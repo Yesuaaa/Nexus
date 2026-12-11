@@ -16,6 +16,7 @@ import {
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { sileo } from "@/lib/toast"
+import { minutesAsHours } from "@/features/attendance/model/attendance"
 import { previewLeave, submitLeave, type LeaveType } from "../api/leave-api"
 
 const types = [
@@ -145,7 +146,7 @@ export function LeaveRequestDialog({
                 : preview.error
                   ? preview.error
                   : preview.data
-                    ? `${preview.data.days.filter((day) => day.leaveMinutes > 0).length} working day(s), ${preview.data.totalMinutes / 60} hours covered.`
+                    ? `${preview.data.days.filter((day) => day.leaveMinutes > 0).length} working day(s), ${minutesAsHours(preview.data.totalMinutes)} hours covered.`
                     : null}
             </div>
           )}

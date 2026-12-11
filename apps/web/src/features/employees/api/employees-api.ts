@@ -8,9 +8,10 @@ export type EmployeeAccountRole = "ADMIN" | "STAFF"
 export type Employee = {
   id: string
   employeeId: string
-  accountRole?: EmployeeAccountRole
+  /** Null, like `accountId`, for an HR record without a login account. */
+  accountRole?: EmployeeAccountRole | null
   accountDeletedAt?: string | null
-  accountId?: string
+  accountId?: string | null
   hasEmployeeRecord?: boolean
   fullName: string
   imageUrl?: string | null
@@ -49,6 +50,8 @@ export type EmployeeInput = {
   replacementHeadEmployeeId?: string
   password?: string
   accountRole?: EmployeeAccountRole | "USER"
+  /** `updatedAt` of the copy being edited; a newer record refuses the save. */
+  expectedUpdatedAt?: string
 }
 
 export type EmployeeStatusOptions = {
@@ -78,9 +81,12 @@ export async function listEmployees(filters: {
   employmentType?: EmploymentType | ""
   status?: EmploymentStatus | ""
   page: number
+  /** Rows per page, up to 100; the API's default is 10. */
+  pageSize?: number
   archived?: boolean
 }): Promise<EmployeeList> {
   const params = new URLSearchParams({ page: String(filters.page) })
+  if (filters.pageSize) params.set("pageSize", String(filters.pageSize))
   if (filters.archived) params.set("archived", "true")
   if (filters.search) params.set("search", filters.search)
   if (filters.departmentId) params.set("departmentId", filters.departmentId)
@@ -101,6 +107,19 @@ export async function getEmployee(
     { signal },
   )
   return result.employee
+}
+
+/** The teams of a department, readable without department details access. */
+export async function listTeamOptions(
+  departmentId: string,
+  signal?: AbortSignal,
+): Promise<{ id: string; name: string }[]> {
+  const params = new URLSearchParams({ departmentId })
+  const result = await apiRequest<{ teams: { id: string; name: string }[] }>(
+    `/api/employees/team-options?${params}`,
+    { signal },
+  )
+  return result.teams
 }
 
 export async function getEmployeeStatusOptions(

@@ -24,7 +24,7 @@
 ## Employee eligibility
 
 - `Employee.status` is `ACTIVE`, `INACTIVE`, or `ON_LEAVE`; `startDate` is nullable. There is no termination/end date, and `Employee.userId` is optional.
-- Payroll selection can include Employees without User accounts. An unknown start date, inactive employee with no historical end date, or on-leave employee creates an eligibility review/block rather than an invented eligibility date or leave rule.
+- Payroll selection can include Employees without User accounts. An unknown start date or on-leave employee creates an eligibility review/block rather than an invented eligibility date or leave rule. An inactive employee with no attendance or approved leave in the period is left out, and the run lists them; one with either stays blocked.
 
 ## Reuse and existing coverage
 

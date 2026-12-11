@@ -157,6 +157,7 @@ export function usePaginatedList<R extends PageInfo, T>({
     const controller = new AbortController()
     let active = true
     let inFlight = false
+    let queued = false
     let hasLoaded = false
     const run = () => {
       if (inFlight) return
@@ -194,14 +195,22 @@ export function usePaginatedList<R extends PageInfo, T>({
         })
         .finally(() => {
           inFlight = false
+          if (queued && active) {
+            queued = false
+            run()
+          }
         })
     }
     run()
     const stopRefresh = refresh
       ? watchVisibleRefresh(run, { poll: refresh === "poll" })
       : undefined
-    // Changes made elsewhere (e.g. Atlas) reload the rows in place.
-    const stopDataChange = onDataChange(run)
+    // Changes made elsewhere (e.g. Atlas) reload the rows in place. A load that
+    // is already running may have missed the change, so load once more after it.
+    const stopDataChange = onDataChange(() => {
+      if (inFlight) queued = true
+      else run()
+    })
     return () => {
       active = false
       controller.abort()

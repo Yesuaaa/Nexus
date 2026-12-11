@@ -230,9 +230,10 @@ export async function billingOverview() {
       id: row.id,
       reference: row.reference || row.id,
       description: row.invoice.client.fullName || row.invoice.client.email,
-      type: "Payment",
+      // Xendit invoice refunds are stored as negative payments.
+      type: row.amount.isNegative() ? "Refund" : "Payment",
       amount: row.amount.toFixed(2),
-      status: "Received",
+      status: row.amount.isNegative() ? "Refunded" : "Received",
       date: row.paidAt,
     })),
     ...realWorkflow

@@ -23,6 +23,7 @@ import {
 import { rowActionButton } from "@/components/ui/row-action-styles"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { cn } from "@/lib/utils"
+import { canChangeTeam } from "../model/project-editing"
 import { TeamMemberPanel, type TeamMember } from "./team-member-panel"
 import { useRequestWorkflow } from "@/features/request-workflow/hooks/use-request-workflow"
 import { ProjectStaffingDialog } from "@/features/request-workflow/components/project-staffing-dialog"
@@ -136,12 +137,14 @@ export function WorkspaceTeam({
       ),
     [rows, streamId, settledSearch],
   )
-  const manageable = workspace.workstreams.filter(
+  const assignable = workspace.workstreams.filter(
     (stream) =>
       stream.canAssign &&
       stream.requestId &&
       (streamId === "all" || stream.id === streamId),
   )
+  const manageable = assignable.filter((stream) => canChangeTeam(stream.status))
+  const onHold = assignable.some((stream) => stream.status === "ON_HOLD")
   const detail = rows.find(({ id }) => id === detailId)
   const teamLead = rows.find(({ person }) => person.isTeamLead)
   const serviceOptions = [
@@ -174,6 +177,11 @@ export function WorkspaceTeam({
               />
             </div>
           ))}
+          {onHold && (
+            <span className="text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+              Resume on-hold services to change their staff.
+            </span>
+          )}
         </div>
       </div>
       <div className={cn("mb-4", filterBarClass)}>

@@ -20,41 +20,19 @@ import {
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { ChangePasswordForm } from "@/features/accounts/components/change-password-form"
-import { saveClient, type Client } from "../api/clients-api"
-import { PASSWORD_MIN_LENGTH, passwordIssue } from "@/lib/validation"
+import { createClient, updateClient, type Client } from "../api/clients-api"
+import {
+  EMAIL_MAX_LENGTH,
+  PASSWORD_MIN_LENGTH,
+  passwordIssue,
+} from "@/lib/validation"
+import {
+  changedClientFields,
+  clientContactIssue,
+  clientEmailIssue,
+  clientNameIssue,
+} from "../model/client-input"
 import { errorMessage } from "@/lib/error-message"
-
-const clientNamePattern = /^(?=.*\p{L})[\p{L}\p{M} ]+$/u
-const clientEmailPattern =
-  /^[A-Za-z0-9_+-]+(?:\.[A-Za-z0-9_+-]+)*@(?:[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\.)+(?:com|ph|org|test)$/i
-
-function isValidClientEmail(value: string) {
-  const localPart = value.split("@")[0]
-  return (
-    value.length <= 254 &&
-    localPart.length <= 64 &&
-    // Client addresses must include a letter or number before the @ symbol.
-    /[A-Za-z0-9]/.test(localPart) &&
-    clientEmailPattern.test(value)
-  )
-}
-
-const clientContactPattern = /^0[89][0-9]{9}$/
-
-function clientNameIssue(value: string) {
-  if (!clientNamePattern.test(value.trim()))
-    return "Use letters and spaces only. Include at least one letter."
-  if (value.trim().length < 2) return "Enter a name with at least 2 characters."
-  return ""
-}
-
-function clientContactIssue(value: string) {
-  if (!/^[0-9]+$/.test(value))
-    return "Use digits only. Letters, spaces, and special characters are not allowed."
-  if (!clientContactPattern.test(value))
-    return "Enter exactly 11 digits starting with 09 or 08."
-  return ""
-}
 
 const fieldClass = `${formFieldClass} content-start pb-4`
 function RequiredLabel({ children }: { children: React.ReactNode }) {
@@ -87,33 +65,42 @@ export function ClientFormPanel({
   const [changingPassword, setChangingPassword] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState("")
+  // A value the person did not touch never blocks saving the rest of the form.
+  const issues = {
+    fullName: (value: string) =>
+      client && value === (client.fullName ?? "") ? "" : clientNameIssue(value),
+    email: (value: string) =>
+      client && value === client.email ? "" : clientEmailIssue(value),
+    contactNumber: (value: string) =>
+      client && value === (client.contactNumber ?? "")
+        ? ""
+        : clientContactIssue(value),
+  }
   async function submit(event: React.FormEvent) {
     event.preventDefault()
     if (pending) return
-    const nameError = clientNameIssue(fullName)
-    const contactError = clientContactIssue(contactNumber)
-    if (nameError || contactError) {
-      setError(nameError || contactError)
-      return
-    }
-    if (!isValidClientEmail(email)) {
-      setError("invalid email address")
-      return
-    }
-    const passwordError = client ? null : passwordIssue(password)
-    if (passwordError) {
-      setError(passwordError)
+    const issue =
+      issues.fullName(fullName) ||
+      issues.contactNumber(contactNumber) ||
+      issues.email(email) ||
+      (client ? "" : (passwordIssue(password) ?? ""))
+    if (issue) {
+      setError(issue)
       return
     }
     setPending(true)
     setError("")
     try {
-      const saved = await saveClient(client?.id ?? null, {
-        fullName: fullName.trim(),
-        email: email.trim(),
-        contactNumber: contactNumber.trim(),
-        ...(!client ? { password, isActive: true } : {}),
-      })
+      const typed = { fullName, email, contactNumber }
+      const saved = client
+        ? await updateClient(client.id, changedClientFields(client, typed))
+        : await createClient({
+            fullName: fullName.trim(),
+            email: email.trim(),
+            contactNumber: contactNumber.trim(),
+            password,
+            isActive: true,
+          })
       panel.close(() => onSaved(saved))
     } catch (reason) {
       setError(
@@ -138,13 +125,12 @@ export function ClientFormPanel({
           value={fullName}
           onChange={(event) => {
             event.currentTarget.setCustomValidity(
-              event.target.value ? clientNameIssue(event.target.value) : "",
+              event.target.value ? issues.fullName(event.target.value) : "",
             )
             setFullName(event.target.value)
             if (event.target.value) event.currentTarget.checkValidity()
           }}
-          required
-          minLength={2}
+          required={!client || Boolean(client.fullName)}
           maxLength={100}
           autoComplete="name"
         />
@@ -157,19 +143,21 @@ export function ClientFormPanel({
         <FormInput
           className="bg-[var(--portal-control-disabled,#f1f5f8)]"
           id="client-email"
-          type="email"
+          // Not type="email": browsers reject some addresses the API accepts.
+          type="text"
+          inputMode="email"
+          autoCapitalize="none"
+          spellCheck={false}
           value={email}
           onChange={(event) => {
             event.currentTarget.setCustomValidity(
-              isValidClientEmail(event.target.value)
-                ? ""
-                : "invalid email address",
+              event.target.value ? issues.email(event.target.value) : "",
             )
             setEmail(event.target.value)
             if (event.target.value) event.currentTarget.checkValidity()
           }}
           required
-          maxLength={254}
+          maxLength={EMAIL_MAX_LENGTH}
           autoComplete="email"
         />
       </label>
@@ -182,20 +170,18 @@ export function ClientFormPanel({
           className="bg-[var(--portal-control-disabled,#f1f5f8)]"
           id="client-contact"
           type="tel"
-          inputMode="numeric"
-          pattern="0[89][0-9]{9}"
-          title="Enter exactly 11 digits starting with 09 or 08"
           value={contactNumber}
           onChange={(event) => {
             event.currentTarget.setCustomValidity(
-              event.target.value ? clientContactIssue(event.target.value) : "",
+              event.target.value
+                ? issues.contactNumber(event.target.value)
+                : "",
             )
             setContactNumber(event.target.value)
             if (event.target.value) event.currentTarget.checkValidity()
           }}
-          required
-          minLength={11}
-          maxLength={11}
+          required={!client || Boolean(client.contactNumber)}
+          maxLength={21}
           autoComplete="tel"
         />
       </label>

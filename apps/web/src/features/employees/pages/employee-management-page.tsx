@@ -43,6 +43,7 @@ import type {
   EmploymentType,
 } from "../api/employees-api"
 import { useEmployeeTable } from "../hooks/use-employee-table"
+import { canEditEmployee } from "../model/employee-access"
 import {
   employmentStatusOptions,
   employmentTypeOptions,
@@ -281,7 +282,7 @@ export function EmployeeManagementPage() {
           }}
           onView={(employee) => setDrawerEmployeeId(employee.id)}
           onEdit={(employee) => {
-            if (canManage) setFormState({ employee })
+            if (canEditEmployee(actor, employee)) setFormState({ employee })
           }}
           onManageLogin={(employee, action) => {
             if (action === "create") {
@@ -335,28 +336,33 @@ export function EmployeeManagementPage() {
         )}
       </section>
 
-      {formState && (formState.employee ? canManage : canCreate) && (
-        <EmployeeFormPanel
-          employee={formState.employee}
-          canCreateAdmin={isSuperadmin}
-          onClose={() => setFormState(null)}
-          onSaved={(saved) => {
-            setFormState(null)
-            setPage(1)
-            sileo.success({
-              title: formState.employee ? "Employee updated" : "Employee added",
-              description: saved.fullName,
-            })
-            retry()
-          }}
-        />
-      )}
+      {formState &&
+        (formState.employee
+          ? canEditEmployee(actor, formState.employee)
+          : canCreate) && (
+          <EmployeeFormPanel
+            employee={formState.employee}
+            canCreateAdmin={isSuperadmin}
+            onClose={() => setFormState(null)}
+            onSaved={(saved) => {
+              setFormState(null)
+              setPage(1)
+              sileo.success({
+                title: formState.employee
+                  ? "Employee updated"
+                  : "Employee added",
+                description: saved.fullName,
+              })
+              retry()
+            }}
+          />
+        )}
       {drawerEmployeeId && (
         <EmployeeDetailsDrawer
           employeeId={drawerEmployeeId}
           onClose={() => setDrawerEmployeeId(null)}
           onEdit={(employee) => {
-            if (!canManage) return
+            if (!canEditEmployee(actor, employee)) return
             setDrawerEmployeeId(null)
             setFormState({ employee })
           }}
@@ -375,6 +381,7 @@ export function EmployeeManagementPage() {
         <ManageMembersDrawer
           departmentId={membersDepartmentId}
           canManage={canManageDepartment}
+          canDelete={hasPermission(actor, Permissions.DEPARTMENTS_DELETE)}
           onClose={() => {
             setMembersDepartmentId(null)
             if (returnEmployeeId) setDrawerEmployeeId(returnEmployeeId)
@@ -410,9 +417,11 @@ export function EmployeeManagementPage() {
               retry()
               sileo.success({
                 title:
-                  loginAction === "deactivate"
-                    ? "Account deactivated"
-                    : "Account reactivated",
+                  loginTarget.accountId === null
+                    ? "Employee status updated"
+                    : loginAction === "deactivate"
+                      ? "Account deactivated"
+                      : "Account reactivated",
               })
             }}
           />

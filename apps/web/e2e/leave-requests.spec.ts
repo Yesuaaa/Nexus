@@ -362,12 +362,12 @@ test("[PG-011-F001-A005-T001] type, status and paired date filters compose", asy
   expect(calls.at(-1)?.searchParams.get("page")).toBe("1")
 
   const fromResponse = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === "/api/leave/requests",
+    (response) =>
+      new URL(response.url()).searchParams.get("from") === "2026-12-10",
   )
   await page.getByLabel("Leave filter start date").fill("2026-12-10")
   await fromResponse
-  expect(calls.at(-1)?.searchParams.has("from")).toBe(false)
-  expect(calls.at(-1)?.searchParams.has("to")).toBe(false)
+  expect(calls.at(-1)?.searchParams.get("to")).toBe("9999-12-31")
   const toResponse = page.waitForResponse(
     (response) =>
       new URL(response.url()).searchParams.get("to") === "2026-12-12",

@@ -21,6 +21,7 @@ import {
   choice,
   date,
   defined,
+  findListed,
   id,
   ids,
   int,
@@ -28,6 +29,8 @@ import {
   label,
   list,
   money,
+  namedDepartment,
+  namedEmployee,
   nameMismatch,
   nullable,
   object,
@@ -38,18 +41,24 @@ import {
   optOneOf,
   optStr,
   page,
+  personName,
   pick,
+  readRecord,
   rowsOf,
   search,
   segment,
+  showRename,
+  showTeam,
   str,
   superadminOnly,
   text,
   withQuery,
   type Args,
   type AssistantTool,
+  type Listing,
   type ReadAsAdmin,
   type Row,
+  type ShowName,
 } from "./kit.js"
 
 type Spec = Omit<AssistantTool, "kind" | "workspace">
@@ -347,6 +356,59 @@ async function archivedLogin(
 const runPath = (input: Args) =>
   `/api/payroll/runs/${segment(id(input, "runId"))}`
 
+/** The payroll run, if its period is still the one on the card. */
+async function namedRun(
+  readAsAdmin: ReadAsAdmin,
+  input: Args,
+): Promise<Row | string> {
+  const run = await lookup(readAsAdmin, runPath(input), "Payroll run")
+  if (typeof run === "string") return run
+  return (
+    nameMismatch(
+      "payroll run",
+      field(field(run, "period"), "cutoffLabel"),
+      str(input, "periodLabel"),
+      "list_payroll_runs",
+    ) ?? run
+  )
+}
+
+/** A department member by employee record id or user id. */
+const memberOf = (department: Row, memberId: string) =>
+  rowsOf(department, "members").find(
+    (row) => row.id === memberId || row.userId === memberId,
+  )
+
+/** The problem when the team's id and name on the card don't match. */
+function teamProblem(department: Row, input: Args): string | null {
+  const teamId = id(input, "teamId")
+  const team = rowsOf(department, "teams").find((row) => row.id === teamId)
+  if (!team)
+    return `That team no longer exists in "${String(department.name)}". Look it up again with get_department.`
+  return nameMismatch(
+    "team",
+    team.name,
+    str(input, "teamName"),
+    "get_department",
+  )
+}
+
+/** Shows a team lead's name on the card; returns the problem or null. */
+function showLead(
+  department: Row,
+  leadId: string | undefined,
+  show: ShowName | undefined,
+): string | null {
+  if (!leadId) return null
+  const lead = rowsOf(department, "members").find(
+    (row) => row.userId === leadId,
+  )
+  if (!lead)
+    return `That team lead is not a member of "${String(department.name)}". Look them up again with get_department and use their USER id.`
+  show?.("leadId", String(lead.fullName))
+  return null
+}
+
 const calculationKeys = [
   "id",
   "revision",
@@ -554,6 +616,26 @@ const departmentTools: AssistantTool[] = [
     },
     title: (value) =>
       `Create team "${label(value, "name")}" in ${label(value, "departmentName")}`,
+    verify: async (value, readAsAdmin, show) => {
+      const input = args(value)
+      const department = await namedDepartment(readAsAdmin, input)
+      if (typeof department === "string") return department
+      const problem = showLead(department, optId(input, "leadUserId"), show)
+      if (problem) return problem
+      const members = input.memberEmployeeIds
+      if (!Array.isArray(members) || !members.length) return null
+      const names: string[] = []
+      for (const memberId of ids(input, "memberEmployeeIds")) {
+        const member = rowsOf(department, "members").find(
+          (row) => row.id === memberId,
+        )
+        if (!member)
+          return `No member of "${String(department.name)}" has the id ${memberId}. Look them up again with get_department and use their employee record id.`
+        names.push(String(member.fullName))
+      }
+      show?.("memberIds", names.join(", "))
+      return null
+    },
   }),
   write({
     name: "update_department_team",
@@ -600,6 +682,15 @@ const departmentTools: AssistantTool[] = [
     },
     title: (value) =>
       `Update team "${label(value, "teamName")}" in ${label(value, "departmentName")}`,
+    verify: async (value, readAsAdmin, show) => {
+      const input = args(value)
+      const department = await namedDepartment(readAsAdmin, input)
+      if (typeof department === "string") return department
+      const problem = teamProblem(department, input)
+      if (problem) return problem
+      if (bool(input, "removeLead")) show?.("leadId", "None")
+      return showLead(department, optId(input, "leadUserId"), show)
+    },
   }),
   write({
     name: "delete_department_team",
@@ -623,30 +714,10 @@ const departmentTools: AssistantTool[] = [
       `Delete team "${label(value, "teamName")}" from ${label(value, "departmentName")}`,
     verify: async (value, readAsAdmin) => {
       const input = args(value)
-      const found = await lookup(
-        readAsAdmin,
-        `/api/departments/${segment(id(input, "departmentId"))}`,
-        "Department",
-      )
-      if (typeof found === "string") return found
-      const department = field(found, "department")
-      const problem = nameMismatch(
-        "department",
-        field(department, "name"),
-        str(input, "departmentName"),
-        "list_departments",
-      )
-      if (problem) return problem
-      const teamId = id(input, "teamId")
-      const team = rowsOf(department, "teams").find((row) => row.id === teamId)
-      if (!team)
-        return `That team no longer exists in "${String(field(department, "name"))}". Look it up again with get_department.`
-      return nameMismatch(
-        "team",
-        team.name,
-        str(input, "teamName"),
-        "get_department",
-      )
+      const department = await namedDepartment(readAsAdmin, input)
+      return typeof department === "string"
+        ? department
+        : teamProblem(department, input)
     },
   }),
   write({
@@ -692,6 +763,23 @@ const departmentTools: AssistantTool[] = [
     },
     title: (value) =>
       `Update ${label(value, "memberName")} in ${label(value, "departmentName")}`,
+    verify: async (value, readAsAdmin, show) => {
+      const input = args(value)
+      const department = await namedDepartment(readAsAdmin, input)
+      if (typeof department === "string") return department
+      const member = memberOf(department, id(input, "memberId"))
+      if (!member)
+        return `That member id is not a member of "${String(department.name)}". Look it up again with get_department.`
+      const problem = nameMismatch(
+        "member",
+        member.fullName,
+        str(input, "memberName"),
+        "get_department",
+      )
+      if (problem) return problem
+      if (bool(input, "removeTeam")) show?.("teamId", "None")
+      return showTeam(department, optId(input, "teamId"), show)
+    },
   }),
 ]
 
@@ -779,6 +867,11 @@ const employeeTools: AssistantTool[] = [
       employeeCode: text(
         "Employee ID code: EXP- followed by letters, digits, _ or -, up to 40 characters.",
       ),
+      currentName: nullable(
+        text(
+          "The login's name in list_employees when fullName is different, otherwise null.",
+        ),
+      ),
       fullName: text("Full name, 2-100 letters, spaces, . ' -"),
       email: text("Work email address."),
       contactNumber: text("Mobile number: 11 digits starting with 09 or 08."),
@@ -792,6 +885,7 @@ const employeeTools: AssistantTool[] = [
     sample: {
       accountId: "atlas-catalog-missing-id",
       employeeCode: "EXP-ATLAS-CHECK",
+      currentName: null,
       fullName: "Atlas Catalog",
       email: "atlas.catalog@example.test",
       contactNumber: "09171234567",
@@ -824,6 +918,27 @@ const employeeTools: AssistantTool[] = [
     },
     title: (value) =>
       `Create employee profile for ${label(value, "fullName")} (${label(value, "employeeCode")})`,
+    verify: async (value, readAsAdmin, show) => {
+      const input = args(value)
+      const account = await namedEmployee(
+        readAsAdmin,
+        `account:${accountId(input, "accountId")}`,
+        optStr(input, "currentName") ?? str(input, "fullName"),
+      )
+      if (typeof account === "string")
+        return `${account} When the profile uses another name than the login, put the login's name in currentName.`
+      showRename(show, account.fullName, str(input, "fullName"), "fullName")
+      const department = await readRecord(
+        readAsAdmin,
+        `/api/departments/${segment(id(input, "departmentId"))}`,
+        "department",
+        "department",
+        "list_departments",
+      )
+      if (typeof department === "string") return department
+      show?.("departmentId", String(department.name))
+      return showTeam(department, optId(input, "teamId"), show)
+    },
   }),
   write({
     name: "set_employee_login_status",
@@ -847,13 +962,12 @@ const employeeTools: AssistantTool[] = [
       `${flag(value, "isActive") ? "Enable" : "Disable"} the login of ${label(value, "employeeName")}`,
     verify: async (value, readAsAdmin) => {
       const input = args(value)
-      const found = await lookup(
+      const employee = await namedEmployee(
         readAsAdmin,
-        `/api/employees/${segment(directoryId(input, "employeeId"))}`,
-        "Employee",
+        directoryId(input, "employeeId"),
+        str(input, "employeeName"),
       )
-      if (typeof found === "string") return found
-      const employee = field(found, "employee")
+      if (typeof employee === "string") return employee
       if (field(employee, "accountRole") !== "STAFF")
         return "Only Staff logins can be changed here; Admin logins are managed in Account Management."
       if (field(employee, "accountIsActive") === bool(input, "isActive"))
@@ -876,14 +990,18 @@ const employeeTools: AssistantTool[] = [
     }),
     title: (value) =>
       `Move the login of ${label(value, "employeeName")} to Archive`,
+    card: {
+      button: "Move to Archive",
+      note: "The HR record stays, and the login can be restored from Archive.",
+    },
     verify: async (value, readAsAdmin) => {
-      const found = await lookup(
+      const input = args(value)
+      const employee = await namedEmployee(
         readAsAdmin,
-        `/api/employees/${segment(directoryId(args(value), "employeeId"))}`,
-        "Employee",
+        directoryId(input, "employeeId"),
+        str(input, "employeeName"),
       )
-      if (typeof found === "string") return found
-      const employee = field(found, "employee")
+      if (typeof employee === "string") return employee
       if (field(employee, "accountRole") !== "STAFF")
         return "Only Staff logins can be archived here."
       return field(employee, "accountIsActive") === true
@@ -1002,6 +1120,16 @@ function runListPath(path: string, input: Args) {
   })
 }
 
+const periodListing: Listing = {
+  what: "payroll period",
+  lookup: "list_payroll_periods",
+  path: (_search, page) => withQuery("/api/payroll/periods", { page }),
+  rows: "rows",
+  name: "cutoffLabel",
+  unsearchable: true,
+  maxPages: 10,
+}
+
 const runListSummary = (body: unknown) => ({
   ...pageInfo(body),
   runs: rowsOf(body, "rows").map(runSummary),
@@ -1049,9 +1177,17 @@ function approvalTool(
       action === "submit"
         ? `Submit payroll run for ${label(value, "periodLabel")} for approval`
         : `${action === "approve" ? "Approve" : "Reject"} payroll run for ${label(value, "periodLabel")}`,
+    ...(action === "approve"
+      ? {
+          card: {
+            button: "Approve",
+            note: "This locks the run's results. It can't be undone.",
+          },
+        }
+      : {}),
     verify: async (value, readAsAdmin) => {
       const input = args(value)
-      const run = await lookup(readAsAdmin, runPath(input), "Payroll run")
+      const run = await namedRun(readAsAdmin, input)
       if (typeof run === "string") return run
       const expected = action === "submit" ? "CALCULATED" : "PENDING_APPROVAL"
       if (run.status !== expected)
@@ -1289,6 +1425,18 @@ const payrollRunTools: AssistantTool[] = [
       body: { periodId: id(args(value), "periodId") },
     }),
     title: (value) => `Open a payroll run for ${label(value, "periodLabel")}`,
+    verify: async (value, readAsAdmin, show) => {
+      const input = args(value)
+      const period = await findListed(
+        readAsAdmin,
+        periodListing,
+        id(input, "periodId"),
+        str(input, "periodLabel"),
+      )
+      if (typeof period === "string") return period
+      show?.("periodId", String(period.cutoffLabel))
+      return null
+    },
   }),
   read({
     name: "get_payroll_run",
@@ -1418,7 +1566,7 @@ const payrollRunTools: AssistantTool[] = [
     title: (value) =>
       `Calculate payroll run for ${label(value, "periodLabel")}`,
     verify: async (value, readAsAdmin) => {
-      const run = await lookup(readAsAdmin, runPath(args(value)), "Payroll run")
+      const run = await namedRun(readAsAdmin, args(value))
       if (typeof run === "string") return run
       return run.status === "PENDING_APPROVAL" || run.status === "APPROVED"
         ? `This run is ${String(run.status)}; pending or approved runs can't be recalculated.`
@@ -1558,6 +1706,10 @@ const reconciliationTools: AssistantTool[] = [
     }),
     title: (value) =>
       `Record payout exceptions for payroll run ${label(value, "periodLabel")}`,
+    verify: async (value, readAsAdmin) => {
+      const run = await namedRun(readAsAdmin, args(value))
+      return typeof run === "string" ? run : null
+    },
   }),
   read({
     name: "list_payroll_exception_decisions",
@@ -1656,6 +1808,56 @@ const reconciliationTools: AssistantTool[] = [
         ASSESS: "Record an assessment of",
       }
       return `${verbs[action ?? ""] ?? "Review"} ${subject}`
+    },
+    verify: async (value, readAsAdmin, show) => {
+      const input = args(value)
+      const category = oneOf(input, "category", exceptionCategories)
+      const subjectId = id(input, "subjectId")
+      const subject = str(input, "subjectLabel")
+      for (let page = 1; page <= 10; page++) {
+        const found = await lookup(
+          readAsAdmin,
+          withQuery(`${runPath(input)}/reconciliation`, {
+            category,
+            exceptionPage: page,
+          }),
+          "Payout exception",
+        )
+        if (typeof found === "string") return found
+        const problem = nameMismatch(
+          "payroll run",
+          found.period,
+          str(input, "periodLabel"),
+          "list_payroll_runs",
+        )
+        if (problem) return problem
+        const exception = rowsOf(found.exceptions, "rows").find(
+          (row) => row.subjectId === subjectId,
+        )
+        if (exception) {
+          // A payout without an employee is shown by its reference.
+          const reference = [exception.payoutId, subjectId].includes(subject)
+          if (!reference) {
+            const mismatch = nameMismatch(
+              "payout exception",
+              exception.employeeName,
+              subject,
+              "get_payroll_reconciliation",
+            )
+            if (mismatch) return mismatch
+          }
+          show?.("subjectId", String(exception.employeeName ?? subject))
+          return null
+        }
+        const { total, pageSize } = pageInfo(found.exceptions)
+        if (
+          typeof total !== "number" ||
+          typeof pageSize !== "number" ||
+          page * pageSize >= total
+        )
+          break
+      }
+      return "That payout exception was not found in this run. Look it up again with get_payroll_reconciliation."
     },
   }),
 ]
@@ -1791,6 +1993,21 @@ const compensationTools: AssistantTool[] = [
     },
     title: (value) =>
       `Set ${label(value, "employeeName")}'s pay to ₱${label(value, "baseRate")} ${(textOf(value, "payType") ?? "").toLowerCase()} from ${label(value, "effectiveFrom")}`,
+    verify: async (value, readAsAdmin) => {
+      const input = args(value)
+      const found = await lookup(
+        readAsAdmin,
+        `/api/payroll/compensation/${segment(id(input, "employeeId"))}`,
+        "Employee",
+      )
+      if (typeof found === "string") return found
+      return nameMismatch(
+        "employee",
+        field(found.employee, "fullName"),
+        str(input, "employeeName"),
+        "list_payroll_compensation",
+      )
+    },
   }),
 ]
 
@@ -1966,7 +2183,7 @@ async function approvedRun(
   input: Args,
   needsAllPayslips = false,
 ) {
-  const run = await lookup(readAsAdmin, runPath(input), "Payroll run")
+  const run = await namedRun(readAsAdmin, input)
   if (typeof run === "string") return run
   if (run.status !== "APPROVED")
     return `This run is ${String(run.status)}; payslips need an APPROVED run.`
@@ -2053,6 +2270,10 @@ const documentTools: AssistantTool[] = [
     }),
     title: (value) =>
       `Publish payslips for ${label(value, "periodLabel")} to staff`,
+    card: {
+      button: "Publish",
+      note: "Staff will see these payslips. This can't be undone.",
+    },
     verify: (value, readAsAdmin) => approvedRun(readAsAdmin, args(value), true),
   }),
   write({
@@ -2070,12 +2291,20 @@ const documentTools: AssistantTool[] = [
     }),
     title: (value) => `Regenerate payslip ${label(value, "reference")}`,
     verify: async (value, readAsAdmin) => {
+      const input = args(value)
       const slip = await lookup(
         readAsAdmin,
-        `/api/payroll/payslips/${segment(id(args(value), "payslipId"))}`,
+        `/api/payroll/payslips/${segment(id(input, "payslipId"))}`,
         "Payslip",
       )
       if (typeof slip === "string") return slip
+      const problem = nameMismatch(
+        "payslip",
+        slip.reference,
+        str(input, "reference"),
+        "list_payslips",
+      )
+      if (problem) return problem
       return slip.publishedAt
         ? "This payslip is already published and can't be regenerated."
         : null
@@ -2166,6 +2395,13 @@ const documentTools: AssistantTool[] = [
         "Payroll request",
       )
       if (typeof request === "string") return request
+      const problem = nameMismatch(
+        "payroll request",
+        field(request.employee, "fullName"),
+        str(input, "employeeName"),
+        "list_staff_payroll_requests",
+      )
+      if (problem) return problem
       // Same separation of duties as the API's PATCH guard.
       if (request.viewerIsSubject === true)
         return "This is your own concern. Another payroll administrator must review it."
@@ -2436,6 +2672,25 @@ const conversationTools: AssistantTool[] = [
     }),
     title: (value) =>
       `Start an internal chat with ${label(value, "recipientName")}`,
+    verify: async (value, readAsAdmin, show) => {
+      const input = args(value)
+      const recipientId = id(input, "recipientId")
+      const result = await readAsAdmin("/api/internal-conversations/contacts")
+      if (result.status !== 200)
+        return "Couldn't re-check the recipient. Look them up again with list_internal_contacts."
+      const contact = entries(result.body).find((row) => row.id === recipientId)
+      if (!contact)
+        return "That person can't be messaged. Look them up again with list_internal_contacts."
+      const problem = nameMismatch(
+        "contact",
+        personName(contact),
+        str(input, "recipientName"),
+        "list_internal_contacts",
+      )
+      if (problem) return problem
+      show?.("recipientId", personName(contact))
+      return null
+    },
   }),
   write({
     name: "send_internal_message",
@@ -2459,6 +2714,22 @@ const conversationTools: AssistantTool[] = [
       }
     },
     title: (value) => `Send a message to ${label(value, "recipientName")}`,
+    card: { button: "Send" },
+    verify: async (value, readAsAdmin) => {
+      const input = args(value)
+      const found = await lookup(
+        readAsAdmin,
+        `/api/internal-conversations/${segment(id(input, "conversationId"))}`,
+        "Conversation",
+      )
+      if (typeof found === "string") return found
+      return nameMismatch(
+        "conversation",
+        personName(found.conversation),
+        str(input, "recipientName"),
+        "list_internal_conversations",
+      )
+    },
   }),
 ]
 

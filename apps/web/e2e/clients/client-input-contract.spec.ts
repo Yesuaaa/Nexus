@@ -101,7 +101,7 @@ test("[NEX-025] client creation accepts exact name, email, contact, and password
   const { dialog, submissions } = await openCreateForm(page)
   const fullName = "C".repeat(100)
   const email = `${"a".repeat(64)}@${"d".repeat(63)}.${"e".repeat(63)}.${"f".repeat(57)}.com`
-  const contactNumber = "09123456789"
+  const contactNumber = `+${"1".repeat(20)}`
   const password = `P${"p".repeat(253)}1!`
   expect(email).toHaveLength(254)
 
@@ -115,7 +115,7 @@ test("[NEX-025] client creation accepts exact name, email, contact, and password
   )
   await expect(dialog.getByLabel("Contact Number")).toHaveAttribute(
     "maxlength",
-    "11",
+    "21",
   )
   await expect(dialog.getByLabel("Initial Password")).toHaveAttribute(
     "maxlength",
@@ -157,18 +157,31 @@ test("[NEX-026] client creation rejects short names and malformed or short conta
 
   await fullName.fill("Client Example")
   const contact = dialog.getByLabel("Contact Number")
-  for (const [value, message] of [
-    ["091234", "Enter exactly 11 digits starting with 09 or 08."],
-    [
-      "0912345678x",
-      "Use digits only. Letters, spaces, and special characters are not allowed.",
-    ],
-  ]) {
+  for (const value of ["091234", "0912345678x"]) {
     await contact.fill(value)
     await dialog.getByRole("button", { name: "Create Client" }).click()
-    await expect(contact).toHaveAccessibleDescription(message)
+    await expect(contact).toHaveAccessibleDescription(
+      "Enter 7 to 20 digits. Spaces, dashes, and a leading + are allowed.",
+    )
     expect(submissions).toHaveLength(0)
   }
+})
+
+test("client creation accepts names, emails and numbers the API accepts", async ({
+  page,
+}) => {
+  const { dialog, submissions } = await openCreateForm(page)
+  await dialog.getByLabel("Full Name").fill("Anne-Marie D'Souza")
+  await dialog.getByLabel("Email Address").fill("anne@company.net")
+  await dialog.getByLabel("Contact Number").fill("+63 917 123 4567")
+  await dialog.getByLabel("Initial Password").fill("Clientpass123!")
+  await dialog.getByRole("button", { name: "Create Client" }).click()
+  await expect(dialog).toHaveCount(0)
+  expect(submissions[0]).toMatchObject({
+    fullName: "Anne-Marie D'Souza",
+    email: "anne@company.net",
+    contactNumber: "+63 917 123 4567",
+  })
 })
 
 test("[NEX-027] client directory trims search, combines active filtering and sorting, and paginates results", async ({

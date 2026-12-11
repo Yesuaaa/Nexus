@@ -1359,6 +1359,16 @@ test(
           (await prisma.project.findUniqueOrThrow({ where: { id } })).name,
           before.name,
         )
+        // The longest allowed brief in a script that takes 3 bytes a letter.
+        assert.equal(
+          (
+            await api(`${path}/brief`, client.id, "PATCH", {
+              name: "Valid name",
+              description: "ก".repeat(6000),
+            })
+          ).status,
+          200,
+        )
         assert.equal(
           (
             await api(`${path}/brief`, client.id, "PATCH", {

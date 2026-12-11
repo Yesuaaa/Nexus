@@ -1,5 +1,6 @@
 import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
+import { isUniqueConflict } from "../../lib/errors.js"
 import { fail } from "../../shared/http-error.js"
 import { isPlainObject } from "../../shared/validation.js"
 import {
@@ -191,15 +192,18 @@ export async function reorderShowcaseEntries(input: unknown) {
   return prisma.$transaction(async (tx) => {
     const current = await tx.projectShowcaseEntry.findMany({
       where: { archivedAt: null },
-      select: { id: true, version: true },
+      select: { id: true, version: true, position: true },
     })
-    const versions = new Map(current.map(({ id, version }) => [id, version]))
+    const saved = new Map(current.map((entry) => [entry.id, entry]))
     if (
       current.length !== requested.length ||
-      requested.some(({ id, version }) => versions.get(id) !== version)
+      requested.some(({ id, version }) => saved.get(id)?.version !== version)
     )
       fail(409, "Projects changed. Refresh and try again.")
     for (const [position, { id, version }] of requested.entries()) {
+      // A project that stays in place keeps its version, so an open edit of it
+      // still saves.
+      if (saved.get(id)?.position === position) continue
       const result = await tx.projectShowcaseEntry.updateMany({
         where: { id, version, archivedAt: null },
         data: { position, version: { increment: 1 } },
@@ -367,6 +371,11 @@ async function saveWithImages(input: unknown, id?: string) {
           : getServiceImageStorage().remove(path),
       ),
     )
+    if (isUniqueConflict(error))
+      fail(
+        409,
+        "Another project already uses this page address. Archived projects keep theirs, so check the archive too.",
+      )
     throw error
   }
   // Outside the try: the saved entry now uses the new uploads, so a cleanup

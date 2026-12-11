@@ -1,6 +1,6 @@
 "use client"
 
-import { useLayoutEffect, useRef } from "react"
+import { useLayoutEffect, useRef, type Ref } from "react"
 import { AccountMenu } from "@/features/auth/components/account-menu"
 import { Breadcrumbs } from "./breadcrumbs"
 import { MenuIcon } from "./icons"
@@ -10,12 +10,14 @@ import { AppearanceToggle } from "@/features/settings/components/appearance-togg
 
 export function Topbar({
   drawerOpen,
+  menuButtonRef,
   onOpenMenu,
   onSignOut,
   showNavigationMenu = true,
   minimal = false,
 }: {
   drawerOpen?: boolean
+  menuButtonRef?: Ref<HTMLButtonElement>
   onOpenMenu?: () => void
   onSignOut: () => void
   showNavigationMenu?: boolean
@@ -58,6 +60,7 @@ export function Topbar({
         <>
           {showNavigationMenu && (
             <button
+              ref={menuButtonRef}
               type="button"
               className={`${iconButtonClass} hidden max-[767px]:grid`}
               aria-label="Open navigation menu"

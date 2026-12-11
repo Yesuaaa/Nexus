@@ -216,8 +216,14 @@ test("Dashboard navigation works from the mobile drawer", async ({ page }) => {
   // PG-020-F001-A004-T001: retain link-close checks, then verify Escape.
   await page.getByRole("button", { name: "Open navigation menu" }).click()
   await expect(sidebar).toHaveAttribute("data-drawer-open", "true")
+  await expect(
+    sidebar.getByRole("button", { name: "Close navigation menu", exact: true }),
+  ).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(sidebar).toHaveAttribute("data-drawer-open", "false")
+  await expect(
+    page.getByRole("button", { name: "Open navigation menu" }),
+  ).toBeFocused()
   await page.getByRole("button", { name: "Open navigation menu" }).click()
   await page
     .getByRole("button", { name: "Close navigation menu", exact: true })

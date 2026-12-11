@@ -17,6 +17,7 @@ const historyLabels: Record<string, string> = {
   QUOTATION_PREPARATION: "Quotation preparation started",
   QUOTATION_INTERNAL_REVIEW: "Quotation submitted for internal review",
   QUOTATION_INTERNAL_APPROVED: "Quotation internally approved",
+  QUOTATION_RETURNED: "Quotation returned by the approver",
   QUOTATION_SENT: "Quotation sent to client",
   QUOTATION_DECLINED: "Quotation declined",
   QUOTATION_REVISION_REQUESTED: "Quotation revision requested",

@@ -1,6 +1,7 @@
 import { Globe2, ArrowUpRight } from "lucide-react"
 import Link from "next/link"
 import Image from "next/image"
+import { contactPath } from "@/lib/support-contact"
 
 const footerClass = [
   "mt-22 [border-top:1px_solid_var(--landing-line)] bg-[color-mix(in_srgb,var(--landing-ink)_3%,var(--landing-paper))]",
@@ -53,10 +54,10 @@ const footerBottomClass = [
 ].join(" ")
 
 const footerPages = [
-  { label: "About Converyn", href: "/" },
+  { label: "About Converyn", href: "/about" },
   { label: "Services", href: "/explore/services" },
   { label: "Flow", href: "/#approach" },
-  { label: "Contact", href: "/#contact" },
+  { label: "Contact", href: contactPath },
 ]
 
 export function LandingFooter({ flush = false }: { flush?: boolean }) {

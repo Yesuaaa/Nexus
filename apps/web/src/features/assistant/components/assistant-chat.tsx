@@ -19,6 +19,11 @@
  * 4. Once every card is settled, the outcome is sent back automatically so
  *    Atlas can report it or take the next step.
  * While a card is waiting, new messages are blocked so changes can't pile up.
+ * When the server's answer to a Confirm never arrives, the card says it isn't
+ * known whether the change was saved. "Try again" then repeats the very same
+ * request, and only for changes whose one-time key stops a second save.
+ * The conversation, draft and "thinking" state live in the launcher
+ * (`AssistantSession`), so closing and reopening the bubble never asks twice.
  */
 
 import {
@@ -27,6 +32,7 @@ import {
   useState,
   type Dispatch,
   type FormEvent,
+  type RefObject,
   type SetStateAction,
 } from "react"
 import {
@@ -53,6 +59,8 @@ import {
   actionFields,
   actionOutcome,
   actionVerb,
+  canRetry,
+  failedState,
   historyFor,
   isSettled,
   messageSegments,
@@ -81,24 +89,47 @@ function newId() {
   return crypto.randomUUID()
 }
 
-export function AssistantChat({
-  entries,
-  setEntries,
-  onClose,
-}: {
+/** What must survive closing the bubble; kept by the launcher. */
+export type AssistantSession = {
   entries: TranscriptEntry[]
   setEntries: Dispatch<SetStateAction<TranscriptEntry[]>>
+  draft: string
+  setDraft: Dispatch<SetStateAction<string>>
+  sending: boolean
+  setSending: Dispatch<SetStateAction<boolean>>
+  activity: string
+  setActivity: Dispatch<SetStateAction<string>>
+  error: string
+  setError: Dispatch<SetStateAction<string>>
+  /** The last card whose outcome was already sent to Atlas. */
+  continuedForRef: RefObject<string | null>
+}
+
+export function AssistantChat({
+  session,
+  onClose,
+}: {
+  session: AssistantSession
   onClose: () => void
 }) {
+  const {
+    entries,
+    setEntries,
+    draft,
+    setDraft,
+    sending,
+    setSending,
+    activity,
+    setActivity,
+    error,
+    setError,
+    continuedForRef,
+  } = session
   const [status, setStatus] = useState<AssistantStatus | null>(null)
-  const [draft, setDraft] = useState("")
-  const [sending, setSending] = useState(false)
-  const [activity, setActivity] = useState("Thinking")
-  const [error, setError] = useState("")
+  const [statusError, setStatusError] = useState("")
   const windowRef = useRef<HTMLElement>(null)
   const bodyRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const continuedFor = useRef<string | null>(null)
   const actionBusy = entries.some(
     (entry) => entry.kind === "action" && !isSettled(entry.state),
   )
@@ -113,10 +144,10 @@ export function AssistantChat({
     getAssistantStatus(controller.signal)
       .then(setStatus)
       .catch((reason: unknown) => {
-        if (!controller.signal.aborted) {
-          setStatus({ configured: false, model: null })
-          setError(errorMessage(reason, "Couldn't reach the assistant."))
-        }
+        // Only the server's own answer means "not set up"; after a network
+        // error the chat stays usable.
+        if (!controller.signal.aborted)
+          setStatusError(errorMessage(reason, "Couldn't reach the assistant."))
       })
     return () => controller.abort()
   }, [])
@@ -150,6 +181,7 @@ export function AssistantChat({
     setEntries(next)
     setSending(true)
     setError("")
+    setStatusError("")
     try {
       setActivity("Thinking")
       const result = await streamAssistantMessages(
@@ -187,10 +219,10 @@ export function AssistantChat({
       sending ||
       actionBusy ||
       last?.kind !== "action" ||
-      continuedFor.current === last.id
+      continuedForRef.current === last.id
     )
       return
-    continuedFor.current = last.id
+    continuedForRef.current = last.id
     void ask(entries)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [entries, ready, sending, actionBusy])
@@ -223,6 +255,15 @@ export function AssistantChat({
       })
       announceDataChange()
     } catch (reason) {
+      if (failedState(reason) === "unknown") {
+        update(entry.id, {
+          state: "unknown",
+          result: actionOutcome(entry.action, "unknown"),
+        })
+        // It may have been saved, so the page behind the chat checks too.
+        announceDataChange()
+        return
+      }
       const error = errorMessage(reason, "The server refused the change.")
       update(entry.id, {
         state: "failed",
@@ -363,12 +404,12 @@ export function AssistantChat({
             ),
           )}
           {sending && <ThinkingDots activity={activity} />}
-          {error && (
+          {(error || statusError) && (
             <p
               role="alert"
               className="m-0 text-xs text-[color:var(--portal-danger,#b4234d)]"
             >
-              {error}
+              {error || statusError}
             </p>
           )}
         </div>
@@ -445,6 +486,11 @@ const outcomeStyles: Record<
     className: "text-[color:var(--portal-muted-foreground,#738096)]",
     text: "Cancelled. Nothing was changed.",
   },
+  unknown: {
+    icon: CircleAlert,
+    className: "text-[color:var(--portal-warning,#805316)]",
+    text: "The server didn't answer, so it isn't known whether this was saved.",
+  },
 }
 
 function ActionCard({
@@ -459,11 +505,14 @@ function ActionCard({
   const { action, state } = entry
   const verb = actionVerb(action.method)
   const fields = actionFields(action)
-  const destructive = verb === "Delete"
+  // Some DELETE requests can be undone (Trash, Archive, removing a member);
+  // the server then sends its own wording.
+  const destructive = verb === "Delete" && !action.card
+  const button = action.card?.button ?? (destructive ? "Delete" : "Confirm")
   const outcome = state === "pending" ? null : outcomeStyles[state]
   return (
     <section
-      aria-label={`${verb}: ${action.title}`}
+      aria-label={`${action.card?.button ?? verb}: ${action.title}`}
       className={cn(
         "rounded-2xl border bg-[var(--portal-elevated,white)] shadow-[0_1px_3px_rgba(24,48,78,0.08)]",
         destructive
@@ -478,9 +527,10 @@ function ActionCard({
         </p>
         {state === "pending" && (
           <p className="m-0 mt-0.5 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
-            {destructive
-              ? "This can't be undone."
-              : "Review the details before saving."}
+            {action.card?.note ??
+              (destructive
+                ? "This can't be undone."
+                : "Review the details before saving.")}
           </p>
         )}
       </div>
@@ -512,7 +562,7 @@ function ActionCard({
             size="sm"
             onClick={onConfirm}
           >
-            {destructive ? "Delete" : "Confirm"}
+            {button}
           </Button>
         </div>
       ) : (
@@ -532,6 +582,22 @@ function ActionCard({
               {state === "failed" && entry.error
                 ? `Failed: ${entry.error}`
                 : outcome.text}
+              {state === "unknown" &&
+                (canRetry(action) ? (
+                  <>
+                    {" "}
+                    Trying again is safe: it can&apos;t be saved twice.{" "}
+                    <button
+                      type="button"
+                      onClick={onConfirm}
+                      className="rounded-sm border-0 bg-transparent p-0 font-semibold text-[color:var(--portal-selected-text,#244993)] underline underline-offset-2 focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#203f8c)] focus-visible:outline-none"
+                    >
+                      Try again
+                    </button>
+                  </>
+                ) : (
+                  " Check the record before doing it again."
+                ))}
             </span>
           </p>
         )

@@ -54,6 +54,23 @@ test(
       publicProjects.projects.map(({ slug }) => slug),
       [...list.projects].reverse().map(({ slug }) => slug),
     )
+
+    // Swapping the last two leaves every other project's version alone, so an
+    // edit of one of those that is open elsewhere still saves.
+    const next = after.projects.map(({ id, version }) => ({ id, version }))
+    next.push(next.splice(-2, 1)[0]!)
+    assert.ok(next.length > 2)
+    assert.equal((await reorder(next)).status, 200)
+    const swapped = (await (
+      await fetch(url, { headers })
+    ).json()) as typeof list
+    assert.deepEqual(
+      swapped.projects.map(({ id, version }) => ({ id, version })),
+      next.map(({ id, version }, index) => ({
+        id,
+        version: index < next.length - 2 ? version : version + 1,
+      })),
+    )
   },
 )
 
@@ -170,7 +187,9 @@ test(
     const { project: draft } = (await created.json()) as {
       project: { id: string; version: number }
     }
-    assert.equal((await create(headers)).status, 409)
+    const duplicate = await create(headers)
+    assert.equal(duplicate.status, 409)
+    assert.match(await duplicate.text(), /already uses this page address/)
     assert.equal((await fetch(publicList + "/" + input.slug)).status, 404)
 
     const update = (published: boolean, version: number, auth = headers) =>

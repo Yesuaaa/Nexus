@@ -39,10 +39,10 @@ function isValidDescriptionText(value: string): boolean {
 }
 
 /**
- * Edit forms re-send the stored description, and older descriptions may
- * contain numbers or symbols. Like the API, only a description that differs
- * from the stored one (both trimmed) is checked; pass `storedDescription`
- * when editing an existing department or team.
+ * Edit forms save only what changed, and older names, codes and descriptions
+ * may contain numbers or symbols. Only a value that differs from the stored
+ * one (both trimmed) is checked; pass the stored values when editing an
+ * existing department or team.
  */
 function descriptionToValidate(
   description: string,
@@ -56,6 +56,7 @@ function descriptionToValidate(
 export function validateDepartmentDraft(
   draft: DepartmentDraft,
   storedDescription?: string | null,
+  stored: { name?: string; code?: string | null } = {},
 ): DepartmentFieldErrors {
   const errors: DepartmentFieldErrors = {}
   const name = draft.name.trim()
@@ -67,6 +68,8 @@ export function validateDepartmentDraft(
 
   if (!name) {
     errors.name = "Please enter a department name"
+  } else if (name === stored.name?.trim()) {
+    // Unchanged, so it is not saved again.
   } else if (name.length < 2 || name.length > 80) {
     errors.name = "Department name must be between 2 and 80 characters"
   } else if (!DEPARTMENT_LETTERS_SPACES_PATTERN.test(name)) {
@@ -74,7 +77,7 @@ export function validateDepartmentDraft(
       "Department name must contain letters and spaces only (no numbers or symbols)"
   }
 
-  if (code) {
+  if (code && code !== stored.code?.trim().toUpperCase()) {
     if (code.length < 2 || code.length > 20) {
       errors.code = "Department code must be between 2 and 20 characters"
     } else if (!DEPARTMENT_CODE_PATTERN.test(code)) {
@@ -106,8 +109,7 @@ export function validateMemberPosition(value: string): string | undefined {
   if (position.length < 2 || position.length > 100) {
     return "Position must be between 2 and 100 characters"
   }
-  // Same job-title rule as Employee Management: the member drawer resends
-  // the position with every team change.
+  // Same job-title rule as Employee Management.
   if (!JOB_TITLE_PATTERN.test(position)) {
     return "Position must include a letter and use only letters, numbers, spaces, and standard punctuation"
   }
@@ -117,6 +119,7 @@ export function validateMemberPosition(value: string): string | undefined {
 export function validateTeamDraft(
   draft: TeamDraft,
   storedDescription?: string | null,
+  storedName?: string,
 ): TeamFieldErrors {
   const errors: TeamFieldErrors = {}
   const name = draft.name.trim()
@@ -127,6 +130,8 @@ export function validateTeamDraft(
 
   if (!name) {
     errors.name = "Please enter a team name"
+  } else if (name === storedName?.trim()) {
+    // Unchanged, so it is not saved again.
   } else if (name.length < 2 || name.length > 80) {
     errors.name = "Team name must be between 2 and 80 characters"
   } else if (!DEPARTMENT_LETTERS_SPACES_PATTERN.test(name)) {

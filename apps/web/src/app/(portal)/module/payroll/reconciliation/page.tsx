@@ -41,7 +41,10 @@ import {
 } from "@/components/ui/table-pagination-footer"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import { apiRequest } from "@/features/auth/api/auth-api"
-import { canManagePayroll } from "@/features/auth/model/permissions"
+import {
+  canManagePayroll,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { listPayrollRuns } from "@/features/payroll/api/payroll-runs-api"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
@@ -574,7 +577,10 @@ function ExceptionInvestigation({
 
 function ReconciliationDashboard() {
   const params = useSearchParams()
-  const manage = canManagePayroll(usePortalAccount())
+  const account = usePortalAccount()
+  const manage =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-reconciliation", "edit")
   const runId = params.get("run") ?? ""
   const [runPage, setRunPage] = useState(1)
   const [runSearch, setRunSearch] = useState("")

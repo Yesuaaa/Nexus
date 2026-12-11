@@ -377,6 +377,95 @@ test(
     )
 
     await t.test(
+      "a forgotten clock-out is corrected through review without submitting the night as overtime",
+      async () => {
+        const staff = await account("forgotten-clock-out")
+        try {
+          now = new Date("2026-11-12T09:00:00+08:00")
+          const punched = await call(staff, "/me/clock-in", {})
+          assert.equal(punched.status, 201, await punched.clone().text())
+          const { workday } = (await punched.json()) as {
+            workday: { activeSessionId: string }
+          }
+          const sessionId = workday.activeSessionId
+          now = new Date("2026-11-13T08:30:00+08:00")
+          const correction = await submit(staff, {
+            ...proposal(
+              "2026-11-12T09:00:00+08:00",
+              "2026-11-12T17:00:00+08:00",
+            ),
+            sessionId,
+          })
+          now = new Date("2026-11-13T08:31:00+08:00")
+          const closed = await call(staff, "/me/clock-out", { sessionId })
+          assert.equal(closed.status, 200, await closed.clone().text())
+          now = new Date("2026-11-13T08:32:00+08:00")
+          const next = await call(staff, "/me/clock-in", {})
+          assert.equal(next.status, 201, await next.clone().text())
+
+          // Nothing is granted before review: the recorded times stand.
+          const waiting = await snapshot(staff.employee.id)
+          assert.deepEqual(
+            waiting.adjustments.map(({ type }) => type),
+            ["CORRECTION"],
+          )
+          const recorded = waiting.sessions.find(({ id }) => id === sessionId)
+          assert.equal(
+            recorded?.endedAt?.toISOString(),
+            "2026-11-13T00:31:00.000Z",
+          )
+          assert.equal((await review(staff, correction.id)).status, 403)
+
+          await reviewed(head, correction.id, "VERIFIED")
+          await reviewed(hr, correction.id, "APPROVED")
+          const after = await snapshot(staff.employee.id)
+          const corrected = after.sessions.find(({ id }) => id === sessionId)
+          assert.equal(
+            corrected?.endedAt?.toISOString(),
+            "2026-11-12T09:00:00.000Z",
+          )
+          assert.equal(
+            after.adjustments.filter(({ type }) => type === "OVERTIME").length,
+            0,
+          )
+        } finally {
+          now = reviewTime
+        }
+      },
+    )
+
+    await t.test(
+      "a correction still goes stale when the start changed after it was requested",
+      async () => {
+        const staff = await account("stale-open-session")
+        try {
+          now = new Date("2026-11-12T09:00:00+08:00")
+          const punched = await call(staff, "/me/clock-in", {})
+          const { workday } = (await punched.json()) as {
+            workday: { activeSessionId: string }
+          }
+          const sessionId = workday.activeSessionId
+          now = new Date("2026-11-12T18:00:00+08:00")
+          const correction = await submit(staff, {
+            ...proposal(
+              "2026-11-12T09:00:00+08:00",
+              "2026-11-12T17:00:00+08:00",
+            ),
+            sessionId,
+          })
+          await prisma.attendanceWorkSession.update({
+            where: { id: sessionId },
+            data: { startedAt: new Date("2026-11-12T10:00:00+08:00") },
+          })
+          const response = await review(head, correction.id)
+          assert.equal(response.status, 409, await response.text())
+        } finally {
+          now = reviewTime
+        }
+      },
+    )
+
+    await t.test(
       "a correction with no increase in excess does not resubmit rejected overtime",
       async () => {
         const staff = await account("unchanged-excess")

@@ -247,7 +247,7 @@ export function OrganizationAttendanceOverview() {
         </div>
         <OverviewPanel
           title="Recent Attendance Activity"
-          description="Latest employee attendance sessions"
+          description="The 20 latest sessions. Search and status apply to these only."
           variant="compact"
           action={
             <Button asChild variant="outline" size="sm">

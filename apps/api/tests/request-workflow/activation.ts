@@ -466,11 +466,18 @@ export async function activationAndStaffing(
         !movedInbox.conversations.some(({ id }) => id === projectChatId),
       )
       assert.equal(movedInbox.unreadCount, 0)
+      // The head still sees the person who left, marked as unavailable.
+      const teamMember = async () =>
+        (await read(head)).internal!.staff.find(({ id }) => id === employee.id)
+      const departed = await teamMember()
+      assert.equal(departed?.assigned, true)
+      assert.equal(departed?.eligible, false)
       await prisma!.employee.update({
         where: { id: employee.id },
         data: { departmentId: department.id },
       })
       assert.equal((await internal(staff, `/${projectChatId}`)).status, 200)
+      assert.equal((await teamMember())?.eligible, true)
     },
   )
 

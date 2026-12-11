@@ -1,8 +1,10 @@
 import {
   isCalendarDateTime,
+  isMeetingLocation,
   isPlainObject,
   isRecordId,
   isUuidV4,
+  meetingLocationMessage,
 } from "../../shared/validation.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 
@@ -49,11 +51,9 @@ function schedule(input: Record<string, unknown>) {
     endsAt.getTime() - startsAt.getTime() > 8 * 60 * 60 * 1000
   )
     invalid("Schedule a future meeting lasting at most eight hours")
-  return {
-    startsAt,
-    endsAt,
-    location: text(input.location, "location or meeting link", 1000),
-  }
+  const location = text(input.location, "location or meeting link", 1000)
+  if (!isMeetingLocation(location)) invalid(meetingLocationMessage)
+  return { startsAt, endsAt, location }
 }
 
 export function parseMeeting(input: unknown) {

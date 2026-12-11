@@ -30,12 +30,13 @@ import {
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { focusRing } from "@/components/layout/styles"
 import { errorMessage } from "@/lib/error-message"
+import { serverNow } from "@/lib/server-clock"
 import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import type { RequestMessage } from "../api/request-conversations-api"
+import { editWindow, unsendWindow } from "../model/message-window"
 import { ConversationBubble } from "../components/conversation-ui"
-const editWindow = 15 * 60_000
-const unsendWindow = 2 * 60_000
+
 function MessageDeletionCountdown({ purgeAt }: { purgeAt: string | null }) {
   const [daysRemaining, setDaysRemaining] = useState<number | null>(null)
 
@@ -103,7 +104,7 @@ export function useMessageActions({
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingMessageBody, setEditingMessageBody] = useState("")
   const [messageActionBusy, setMessageActionBusy] = useState(false)
-  const [messageClock, setMessageClock] = useState(() => Date.now())
+  const [messageClock, setMessageClock] = useState(serverNow)
   const [deleteTarget, setDeleteTarget] = useState<RequestMessage | null>(null)
   const [deleteError, setDeleteError] = useState("")
 
@@ -150,8 +151,8 @@ export function useMessageActions({
     if (nextMessageExpiry === undefined || !Number.isFinite(nextMessageExpiry))
       return
     const timer = window.setTimeout(
-      () => setMessageClock(Date.now()),
-      Math.max(0, nextMessageExpiry - Date.now()),
+      () => setMessageClock(serverNow()),
+      Math.max(0, nextMessageExpiry - serverNow()),
     )
     return () => window.clearTimeout(timer)
   }, [nextMessageExpiry])

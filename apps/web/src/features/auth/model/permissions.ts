@@ -119,6 +119,18 @@ export function canManageBilling(account: Account): boolean {
   )
 }
 
+/** Who a department head can assign as quotation approver or payment verifier. */
+export function canReviewWorkflows(account: Account): boolean {
+  return Boolean(
+    account.isActive &&
+    !account.accountDeletedAt &&
+    (account.role === "SUPERADMIN" ||
+      (account.role === "ADMIN" &&
+        hasPermission(account, Permissions.BILLING_MANAGE) &&
+        canUseAdminPage(account, "billing-invoices", "edit"))),
+  )
+}
+
 export function canManagePayroll(account: Account): boolean {
   return (
     Boolean(account.isActive) &&

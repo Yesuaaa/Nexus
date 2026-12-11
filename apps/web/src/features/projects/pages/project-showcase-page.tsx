@@ -37,7 +37,7 @@ import {
   RowActionLabel,
   RowActionsMenu,
 } from "@/components/ui/row-actions-menu"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import { ApiError, apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { sileo } from "@/lib/toast"
 import { errorMessage } from "@/lib/error-message"
@@ -192,6 +192,15 @@ export function ProjectShowcasePage() {
     }
   }
 
+  /** Refreshes the list after a refused change, with the project's latest version. */
+  async function reloadEntry(id: string) {
+    const latest = await apiRequest<{ projects: ShowcaseEntry[] }>(
+      `/api/project-showcase?archived=${archived}`,
+    )
+    resource.setData(latest)
+    return latest.projects.find((project) => project.id === id) ?? null
+  }
+
   async function confirmAction() {
     if (!target || pending) return
     setPending(true)
@@ -216,7 +225,24 @@ export function ProjectShowcasePage() {
       setTarget(null)
       resource.retry()
     } catch (cause) {
-      setError(errorMessage(cause, "Couldn't update the project."))
+      const { entry } = target
+      const latest =
+        cause instanceof ApiError && cause.status === 409
+          ? await reloadEntry(entry.id).catch(() => entry)
+          : entry
+      if (!latest) {
+        setTarget(null)
+        sileo.error({
+          title: "This project was already archived, restored, or deleted.",
+        })
+        return
+      }
+      setTarget({ ...target, entry: latest })
+      setError(
+        latest.version === entry.version
+          ? errorMessage(cause, "Couldn't update the project.")
+          : "Someone else changed this project. Check it, then try again.",
+      )
     } finally {
       setPending(false)
     }
@@ -499,6 +525,7 @@ export function ProjectShowcasePage() {
             })
             resource.retry()
           }}
+          reloadEntry={reloadEntry}
         />
       )}
       {target && (

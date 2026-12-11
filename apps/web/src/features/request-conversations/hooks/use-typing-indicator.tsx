@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useEffectEvent, useRef, useState } from "react"
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react"
 import { apiRequest, apiStreamRequest } from "@/features/auth/api/auth-api"
 import { readConversationEvents } from "../model/conversation-events"
 import { isLostConversationAccess } from "./use-conversation-thread"
@@ -9,7 +9,8 @@ export function useTypingIndicator(
   kind: "request" | "internal" | "project",
   id: string,
   canSend: boolean,
-  options?: {
+  /** Omit when the chat already holds a live stream and calls `showTyping`. */
+  stream?: {
     watchHistory: boolean
     onMessagesChanged: () => void
     onAccessRevoked: () => void
@@ -17,20 +18,27 @@ export function useTypingIndicator(
 ) {
   const [typing, setTyping] = useState(false)
   const lastSent = useRef(0)
+  const expiry = useRef<ReturnType<typeof setTimeout>>(undefined)
   const base = `/api/${kind}-conversations/${encodeURIComponent(id)}`
-  const enabled = canSend || Boolean(options?.watchHistory)
-  const onMessagesChanged = useEffectEvent(() => options?.onMessagesChanged())
-  const onAccessRevoked = useEffectEvent(() => options?.onAccessRevoked())
+  const enabled = Boolean(stream && (canSend || stream.watchHistory))
+  const onMessagesChanged = useEffectEvent(() => stream?.onMessagesChanged())
+  const onAccessRevoked = useEffectEvent(() => stream?.onAccessRevoked())
+  const showTyping = useCallback(() => {
+    setTyping(true)
+    clearTimeout(expiry.current)
+    expiry.current = setTimeout(() => setTyping(false), 5000)
+  }, [])
+
+  useEffect(() => () => clearTimeout(expiry.current), [])
 
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
-    let expiry: ReturnType<typeof setTimeout>
     let retry: ReturnType<typeof setTimeout>
     let attempts = 0
     function revoke() {
       controller.abort()
-      clearTimeout(expiry)
+      clearTimeout(expiry.current)
       setTyping(false)
       onAccessRevoked()
     }
@@ -50,11 +58,7 @@ export function useTypingIndicator(
           if (event === "connected") attempts = 0
           if (event === "messages-changed") onMessagesChanged()
           if (event === "access-revoked") revoke()
-          if (event === "typing") {
-            setTyping(true)
-            clearTimeout(expiry)
-            expiry = setTimeout(() => setTyping(false), 5000)
-          }
+          if (event === "typing") showTyping()
         })
       } catch (error) {
         if (!controller.signal.aborted && isLostConversationAccess(error))
@@ -70,10 +74,9 @@ export function useTypingIndicator(
     void connect()
     return () => {
       controller.abort()
-      clearTimeout(expiry)
       clearTimeout(retry)
     }
-  }, [base, enabled])
+  }, [base, enabled, showTyping])
 
   function updateTyping(value: string) {
     if (!canSend || !value.trim() || Date.now() - lastSent.current < 2000)
@@ -82,7 +85,7 @@ export function useTypingIndicator(
     void apiRequest<void>(`${base}/typing`, { method: "POST" }).catch(() => {})
   }
 
-  return { typing: canSend && typing, updateTyping }
+  return { typing: canSend && typing, showTyping, updateTyping }
 }
 
 export function TypingBubble() {

@@ -37,7 +37,15 @@ export function EmployeeStatusDialog({
   onSaved: () => void
 }) {
   const deactivating = action === "deactivate"
-  const actionLabel = deactivating ? "Deactivate account" : "Reactivate account"
+  // An HR record without a login has only its own status to change.
+  const withoutLogin = employee.accountId === null
+  const actionLabel = withoutLogin
+    ? deactivating
+      ? "Mark as inactive"
+      : "Mark as active"
+    : deactivating
+      ? "Deactivate account"
+      : "Reactivate account"
   const options = useAsyncResource<EmployeeStatusOptions>(
     (signal) => getEmployeeStatusOptions(employee.id, signal),
     [employee.departmentId, employee.id],
@@ -77,9 +85,11 @@ export function EmployeeStatusDialog({
       setError(
         errorMessage(
           reason,
-          deactivating
-            ? "Couldn't deactivate the account."
-            : "Couldn't reactivate the account.",
+          withoutLogin
+            ? "Couldn't change the employee's status."
+            : deactivating
+              ? "Couldn't deactivate the account."
+              : "Couldn't reactivate the account.",
         ),
       )
     } finally {
@@ -98,9 +108,11 @@ export function EmployeeStatusDialog({
       <SidePanelHeader
         title={actionLabel + "?"}
         description={
-          deactivating
-            ? `This signs ${employee.fullName} out and blocks sign-in. Any open shift stops accruing time and needs a confirmed clock-out in Time Logs.`
-            : `This lets ${employee.fullName} sign in again with their existing password.`
+          withoutLogin
+            ? `${employee.fullName} has no login account. This changes the status on their employee record.`
+            : deactivating
+              ? `This signs ${employee.fullName} out and blocks sign-in. Any open shift stops accruing time and needs a confirmed clock-out in Time Logs.`
+              : `This lets ${employee.fullName} sign in again with their existing password.`
         }
         wrapDescription
         closeLabel={`Close ${actionLabel.toLowerCase()} panel`}

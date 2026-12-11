@@ -4,9 +4,13 @@ import { existsSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { test } from "node:test"
 import { pathToFileURL } from "node:url"
-import { registrationProof } from "../../../src/features/auth/auth.email.js"
+import {
+  registrationProof,
+  sendRegistrationCode,
+} from "../../../src/features/auth/auth.email.js"
 import { hashPassword } from "../../../src/features/auth/auth.password.js"
 import {
+  authService,
   issueSession,
   tokenHash,
 } from "../../../src/features/auth/auth.service.js"
@@ -15,6 +19,7 @@ import {
   startPgliteApp,
   startPgliteDatabase,
 } from "../../support/pglite-app.js"
+import { mockRegistrationEmail } from "../../support/registration-email.js"
 
 type Mail = { from: string; to: string[]; subject: string; text: string }
 const runtimePoliciesMigration = "20261209010000_auth_email_runtime_policies"
@@ -434,3 +439,74 @@ test(
     assert.equal(edited.emailRecoveryBlocked, true)
   },
 )
+
+test("a code that could not be emailed leaves the earlier code working", async (t) => {
+  const { prisma } = await startPgliteApp(t)
+  const codes = mockRegistrationEmail(t)
+  const deliver = globalThis.fetch
+  const registration = {
+    email: "resend@example.com",
+    password: "Original-password1!",
+    fullName: "New Client",
+    contactNumber: "09123456789",
+  }
+  t.mock.method(console, "error", () => undefined)
+
+  // Nothing is left behind by a first email that fails, so asking again works.
+  let failing = true
+  t.mock.method(
+    globalThis,
+    "fetch",
+    (input: string | URL | Request, options?: RequestInit) =>
+      failing
+        ? Promise.resolve(new Response(null, { status: 503 }))
+        : deliver(input, options),
+  )
+  await assert.rejects(sendRegistrationCode(registration.email), {
+    status: 503,
+  })
+  assert.equal(await prisma.registrationEmailChallenge.count(), 0)
+
+  failing = false
+  const { challengeId } = await sendRegistrationCode(registration.email)
+  const code = codes.get(registration.email)
+  assert.ok(code)
+
+  // A minute later the client asks for another code and the email fails.
+  await prisma.registrationEmailChallenge.update({
+    where: { email: registration.email },
+    data: { requestedAt: new Date(Date.now() - 61_000), attemptsRemaining: 3 },
+  })
+  const before = await prisma.registrationEmailChallenge.findMany()
+  failing = true
+  await assert.rejects(sendRegistrationCode(registration.email), {
+    status: 503,
+  })
+  assert.deepEqual(await prisma.registrationEmailChallenge.findMany(), before)
+
+  const account = await authService.register({
+    ...registration,
+    challengeId,
+    verificationCode: code,
+  })
+  assert.ok("token" in account)
+})
+
+test("sign-up says when account email is switched off", async (t) => {
+  await startPgliteApp(t)
+  const before = process.env.AUTH_EMAIL_ENABLED
+  process.env.AUTH_EMAIL_ENABLED = "false"
+  t.after(() => {
+    if (before === undefined) delete process.env.AUTH_EMAIL_ENABLED
+    else process.env.AUTH_EMAIL_ENABLED = before
+  })
+  await assert.rejects(
+    authService.register({
+      email: "off@example.com",
+      password: "Original-password1!",
+      fullName: "New Client",
+      contactNumber: "09123456789",
+    }),
+    { status: 503, code: "REGISTRATION_UNAVAILABLE" },
+  )
+})

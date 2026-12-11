@@ -58,9 +58,11 @@ import {
 } from "@/components/ui/table"
 import {
   PaymentDetails,
+  invoicePaymentLabel,
   paymentDay,
   type Collection,
 } from "../components/payment-details"
+import { money } from "../model/format"
 
 type CollectionPage = { rows: Collection[]; total: number; pageSize: number }
 type PaymentSummary = {
@@ -311,7 +313,7 @@ export function PaymentsPage() {
                     <span className={mobileLabel}>Source</span>
                     {row.source === "COMMENCEMENT"
                       ? "Commencement"
-                      : "Invoice payment"}
+                      : invoicePaymentLabel(row)}
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className="min-w-0 break-words @max-[1000px]:col-start-2 @max-[1000px]:row-start-3">
                     <span className={mobileLabel}>Invoice</span>

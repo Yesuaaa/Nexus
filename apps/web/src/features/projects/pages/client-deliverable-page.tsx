@@ -25,15 +25,20 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { RequestDeliverableRevisionDialog } from "../components/client-project-forms"
 import { errorMessage } from "@/lib/error-message"
 
-function reviewTone(status?: string): PillTone {
+function reviewTone(
+  status: string | undefined,
+  reviewsClosed: boolean,
+): PillTone {
   if (status === "APPROVED") return "success"
   if (status === "REVISION_REQUESTED") return "danger"
+  if (reviewsClosed) return "neutral"
   return "warning"
 }
 
-function reviewLabel(status?: string) {
+function reviewLabel(status: string | undefined, reviewsClosed: boolean) {
   if (status === "APPROVED") return "Approved"
   if (status === "REVISION_REQUESTED") return "Revision requested"
+  if (reviewsClosed) return "Not reviewed"
   return "Awaiting your review"
 }
 
@@ -71,12 +76,13 @@ export function ClientDeliverablePage({
           found.workflowFile.mimeType,
         )
       ) {
+        // Without a preview the client can still download and review the file.
         const url = await createClientDeliverablePreviewUrl(
           projectId,
           deliverableId,
-        )
+        ).catch(() => null)
         if (signal?.aborted) {
-          URL.revokeObjectURL(url)
+          if (url) URL.revokeObjectURL(url)
           return { project: result, previewUrl: null }
         }
         return { project: result, previewUrl: url }
@@ -221,9 +227,9 @@ export function ClientDeliverablePage({
                 </div>
               </div>
               <span
-                className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${pillToneClass(reviewTone(review?.status))}`}
+                className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${pillToneClass(reviewTone(review?.status, project.status === "CANCELLED"))}`}
               >
-                {reviewLabel(review?.status)}
+                {reviewLabel(review?.status, project.status === "CANCELLED")}
               </span>
             </div>
           </header>

@@ -38,7 +38,12 @@ import { OverviewPanel, InlineBar } from "@/components/ui/overview-panel"
 import { MonthlyComparison } from "@/components/ui/overview-charts"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
-import { expenseCategoryTone, invoiceStatus } from "../model/format"
+import {
+  expenseCategoryTone,
+  invoiceStatus,
+  money as formatMoney,
+} from "../model/format"
+import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import {
   DataTableEmptyState,
   ResponsiveDataTable,
@@ -126,6 +131,8 @@ type Dashboard = {
   columns: string[]
   rows: {
     id: string
+    /** The payment a refund row belongs to; the refund has its own ID. */
+    paymentId?: string
     cells: string[]
     status?: string
     payroll?: PayrollRecord
@@ -162,8 +169,6 @@ const kinds: Record<string, string> = {
   "Cash Planning": "cash-planning",
   "Project Financial Performance": "project-financial-performance",
 }
-const formatMoney = (value: string) =>
-  `₱${Number(value).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const stamp = (date: Date) => date.toISOString().slice(0, 10)
 export function calendarMonthRange(month: string) {
   const first = new Date(month + "-01T00:00:00Z")
@@ -276,7 +281,12 @@ const detailFilters: Record<
     {
       key: "source",
       label: "Source",
-      choices: options(["Invoice payment", "Commencement"]),
+      choices: options([
+        "Invoice payment",
+        "Invoice refund",
+        "Commencement",
+        "Commencement refund",
+      ]),
     },
     {
       key: "allocation",
@@ -781,13 +791,17 @@ export function BillingReport({
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [sourceInvoiceId, setSourceInvoiceId] = useState<string | null>(null)
   const isCollection = title === "Collections"
+  // Invoice and payment details come from pages with their own access.
+  const recordPath = isCollection
+    ? "/billing-finance/management/payments"
+    : isRevenue || isReceivables
+      ? "/billing-finance/management/invoices"
+      : null
   const hasRowActions =
     isProjectFinancial ||
     isPlanning ||
     isPayroll ||
-    isCollection ||
-    title === "Revenue" ||
-    title === "Receivables"
+    (recordPath !== null && canAccessRoute(account, recordPath))
   const rowActionLabel = isProjectFinancial
     ? "Inspect project"
     : isPlanning
@@ -806,15 +820,9 @@ export function BillingReport({
           ? planningRange(period, today)
           : period === "calendar-month" && /^\d{4}-\d{2}$/.test(month)
             ? calendarMonthRange(month)
-            : isPayroll &&
-                period === "month" &&
-                preset === "month" &&
-                params.has("from") &&
-                params.has("to")
-              ? { from: params.get("from")!, to: params.get("to")! }
-              : isPayroll && period === "month"
-                ? calendarMonthRange(today.slice(0, 7))
-                : periodRange(period)
+            : isPayroll && period === "month"
+              ? calendarMonthRange(today.slice(0, 7))
+              : periodRange(period)
   const expenseSort = isExpenses
     ? expenseSortOptions.find(
         ({ key, direction }) =>
@@ -869,10 +877,12 @@ export function BillingReport({
             ? revenueSortOptions
             : null
   const endpoint = "/api/billing/reports/" + kinds[title]
+  const { query: searchQuery, pending: searchPending } =
+    useTableSearchQuery(search)
   const query = new URLSearchParams({
     ...range,
     ...filters,
-    search,
+    search: searchQuery,
     ...(isPayroll ? { asOf } : {}),
     ...(isProjectFinancial ||
     isPlanning ||
@@ -884,7 +894,7 @@ export function BillingReport({
   })
   const reportPeriod = new URLSearchParams({
     period,
-    ...(period === "custom" || (isPayroll && period === "month") ? range : {}),
+    ...(period === "custom" ? range : {}),
     ...(period === "calendar-month" ? { month } : {}),
     ...(isPayroll && asOf ? { asOf } : {}),
   })
@@ -923,19 +933,28 @@ export function BillingReport({
   const invalidPlanningRange =
     (isPlanning || (isProjectFinancial && period === "custom")) &&
     (!range.from || !range.to || range.from > range.to)
+  const periodKey = [range.from, range.to, isPayroll ? asOf : ""].join()
   const result = useAsyncResource(
-    (signal) =>
-      apiRequest<Dashboard>(`${endpoint}/dashboard?${query}&page=${page}`, {
-        signal,
-      }),
+    async (signal) => ({
+      periodKey,
+      dashboard: await apiRequest<Dashboard>(
+        `${endpoint}/dashboard?${query}&page=${page}`,
+        { signal },
+      ),
+    }),
     [endpoint, query.toString(), page],
     {
       fallbackError: "Couldn't load the report.",
       enabled: !invalidPlanningRange,
     },
   )
+  const loading = result.loading || searchPending
+  // Another period's totals must not stay on screen under the new label.
   const data =
-    (isPlanning || isProjectFinancial) && result.error ? undefined : result.data
+    ((isPlanning || isProjectFinancial) && result.error) ||
+    result.data?.periodKey !== periodKey
+      ? undefined
+      : result.data.dashboard
   const selectedPlanning = isPlanning
     ? data?.rows.find(({ id }) => id === selectedId)
     : undefined
@@ -1169,7 +1188,7 @@ export function BillingReport({
                       ? rowActionLabel + " " + row.cells[0]
                       : rowActionLabel
               }
-              onClick={() => setSelectedId(row.id)}
+              onClick={() => setSelectedId(row.paymentId ?? row.id)}
             >
               <Eye size={14} aria-hidden="true" />
               <HoverTooltip>{rowActionLabel}</HoverTooltip>
@@ -1900,7 +1919,7 @@ export function BillingReport({
                 <Button
                   variant="brand"
                   size="sm"
-                  disabled={exporting || result.loading || !!result.error}
+                  disabled={exporting || loading || !!result.error}
                   className="ml-auto max-[560px]:justify-self-end"
                   onClick={exportCsv}
                 >
@@ -1916,12 +1935,12 @@ export function BillingReport({
                   Try again
                 </Button>
               </div>
-            ) : result.loading || data.rows.length ? (
+            ) : loading || data.rows.length ? (
               <>
                 {responsive ? (
                   <ResponsiveDataTable
                     label={title + " report"}
-                    aria-busy={result.loading}
+                    aria-busy={loading}
                     className="text-xs"
                     style={
                       {
@@ -1940,7 +1959,7 @@ export function BillingReport({
                       {columnHeaders}
                     </ResponsiveDataTableHeader>
                     <ResponsiveDataTableBody>
-                      {result.loading ? (
+                      {loading ? (
                         <DataTableSkeletonRows
                           label="report records"
                           rowClassName={
@@ -1957,12 +1976,12 @@ export function BillingReport({
                   <Table
                     density="directory"
                     aria-label={title + " report"}
-                    aria-busy={result.loading}
+                    aria-busy={loading}
                   >
                     <TableHeader tinted>
                       <TableRow>{columnHeaders}</TableRow>
                     </TableHeader>
-                    {result.loading ? (
+                    {loading ? (
                       <TableSkeletonBody
                         label="report records"
                         columns={Math.max(1, columns.length)}
@@ -1980,7 +1999,7 @@ export function BillingReport({
                     totalPages={Math.ceil(data.total / data.pageSize)}
                     label="Report pages"
                     onPageChange={setPage}
-                    disabled={result.loading}
+                    disabled={loading}
                   />
                 )}
               </>

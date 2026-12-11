@@ -126,6 +126,19 @@ export function isCalendarDateTime(value: string): boolean {
   return date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
+/** A place may be plain text, but a web link must pass `safeHttpsUrl`. */
+export function isMeetingLocation(value: string): boolean {
+  try {
+    const { protocol } = new URL(value)
+    return !/^https?:$/.test(protocol) || safeHttpsUrl(value) !== null
+  } catch {
+    return true
+  }
+}
+
+export const meetingLocationMessage =
+  "Use a meeting link that starts with https:// and has no username or password, or enter a place."
+
 /** Normalized `https:` URL without embedded credentials, or null. */
 export function safeHttpsUrl(value: string | null | undefined): string | null {
   if (!value) return null

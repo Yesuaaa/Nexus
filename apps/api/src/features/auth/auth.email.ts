@@ -96,6 +96,14 @@ export function registrationProof(email: string, id: unknown, code: unknown) {
   return { id, codeHash: verificationCodeHash(email, id, code) }
 }
 
+type PreviousChallenge = {
+  id: string
+  codeHash: string
+  attemptsRemaining: number
+  requestedAt: Date
+  expiresAt: Date
+}
+
 export async function sendRegistrationCode(email: string) {
   const config = authEmailConfiguration()
   const prisma = getPrisma()!
@@ -113,24 +121,44 @@ export async function sendRegistrationCode(email: string) {
   await prisma.registrationEmailChallenge.deleteMany({
     where: { expiresAt: { lte: requestedAt } },
   })
-  const issued = await prisma.$executeRaw`
-    INSERT INTO "RegistrationEmailChallenge"
-      ("email", "id", "codeHash", "attemptsRemaining", "requestedAt", "expiresAt")
-    VALUES (${email}, ${id}, ${codeHash}, 5, ${requestedAt}, ${expiresAt})
-    ON CONFLICT ("email") DO UPDATE SET
-      "id" = EXCLUDED."id", "codeHash" = EXCLUDED."codeHash",
-      "attemptsRemaining" = EXCLUDED."attemptsRemaining",
-      "requestedAt" = EXCLUDED."requestedAt", "expiresAt" = EXCLUDED."expiresAt"
-    WHERE "RegistrationEmailChallenge"."requestedAt" <= ${resendCutoff}
-  `
+  const { issued, previous } = await prisma.$transaction(async (tx) => {
+    const [previous] = await tx.$queryRaw<PreviousChallenge[]>`
+      SELECT "id", "codeHash", "attemptsRemaining", "requestedAt", "expiresAt"
+      FROM "RegistrationEmailChallenge" WHERE "email" = ${email} FOR UPDATE
+    `
+    const issued = await tx.$executeRaw`
+      INSERT INTO "RegistrationEmailChallenge"
+        ("email", "id", "codeHash", "attemptsRemaining", "requestedAt", "expiresAt")
+      VALUES (${email}, ${id}, ${codeHash}, 5, ${requestedAt}, ${expiresAt})
+      ON CONFLICT ("email") DO UPDATE SET
+        "id" = EXCLUDED."id", "codeHash" = EXCLUDED."codeHash",
+        "attemptsRemaining" = EXCLUDED."attemptsRemaining",
+        "requestedAt" = EXCLUDED."requestedAt", "expiresAt" = EXCLUDED."expiresAt"
+      WHERE "RegistrationEmailChallenge"."requestedAt" <= ${resendCutoff}
+    `
+    return { issued, previous }
+  })
   if (!issued)
     throw new HttpError(429, "Wait a minute before requesting a new code")
 
-  await sendAccountEmail(config, {
-    to: email,
-    subject: "Verify your Converyn email",
-    text: `Your Converyn verification code is ${code}. Enter it on the registration page within ${verificationMinutes} minutes.\n\nIf you didn't start a registration, you can ignore this email.`,
-  })
+  try {
+    await sendAccountEmail(config, {
+      to: email,
+      subject: "Verify your Converyn email",
+      text: `Your Converyn verification code is ${code}. Enter it on the registration page within ${verificationMinutes} minutes.\n\nIf you didn't start a registration, you can ignore this email.`,
+    })
+  } catch (error) {
+    // Nobody can use the new code, so keep the one already in the inbox and
+    // let the client ask again without waiting out the cooldown.
+    const unsent = { email, id }
+    if (previous)
+      await prisma.registrationEmailChallenge.updateMany({
+        where: unsent,
+        data: previous,
+      })
+    else await prisma.registrationEmailChallenge.deleteMany({ where: unsent })
+    throw error
+  }
   return { challengeId: id }
 }
 

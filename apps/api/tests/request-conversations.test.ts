@@ -630,6 +630,31 @@ test(
           ).status,
           400,
         )
+        for (const location of [
+          "http://meet.example.com/shared",
+          "https://meet.example.com@other.example.com/shared",
+        ]) {
+          const refused = await invite({
+            ...input,
+            clientActionId: randomUUID(),
+            location,
+          })
+          assert.equal(refused.status, 400, location)
+          assert.match(await refused.text(), /starts with https:\/\//)
+          assert.equal(
+            (
+              await action(meeting.id, {
+                type: "RESCHEDULE",
+                expectedVersion: 0,
+                startsAt: input.startsAt,
+                endsAt: input.endsAt,
+                location,
+              })
+            ).status,
+            400,
+            location,
+          )
+        }
         assert.equal(
           (await action(meeting.id, { type: "COMPLETE", expectedVersion: 0 }))
             .status,
@@ -1037,6 +1062,12 @@ test(
           },
         )
         assert.equal(meeting.status, 409)
+        const hidden = await fetch(`${base}/request-conversations/${id}`, {
+          method: "DELETE",
+          headers: client.headers,
+        })
+        assert.ok(hidden.ok, await hidden.text())
+        assert.equal((await history(id, client)).status, 404)
 
         const newBooking = await prisma.serviceRequest.create({
           data: {
@@ -1058,6 +1089,16 @@ test(
         assert.equal(reopened.archived, false)
         assert.equal(reopened.canSend, true)
         assert.equal(reopened.messages.length, 2)
+
+        // Hiding the old thread must not hide it again after it was reopened.
+        const setStatus = (status: "CLOSED" | "UNDER_REVIEW") =>
+          prisma.serviceRequest.update({
+            where: { id: newBooking.id },
+            data: { status },
+          })
+        await setStatus("CLOSED")
+        assert.equal((await history(id, client)).status, 200)
+        await setStatus("UNDER_REVIEW")
       },
     )
 

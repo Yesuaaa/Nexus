@@ -116,7 +116,14 @@ export const authService = {
     }
 
     if (!authEmailEnabled()) {
-      throw new AuthError(503, "Account email is temporarily unavailable")
+      throw new AuthError(
+        503,
+        "Account email is temporarily unavailable",
+        undefined,
+        {
+          code: "REGISTRATION_UNAVAILABLE",
+        },
+      )
     }
     if (
       input.challengeId === undefined &&

@@ -249,8 +249,9 @@ export async function listInternalCalendar(
       completed: item.status === "COMPLETED",
       deadline: false,
       unassigned: !head,
+      // Approvers are not part of the client conversation.
       href: canOpen
-        ? `/messages?request=${encodeURIComponent(request.id)}`
+        ? `/${department?.headId === userId ? "messages" : "workflow-approvals"}?request=${encodeURIComponent(request.id)}`
         : null,
     })
   }

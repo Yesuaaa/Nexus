@@ -1,6 +1,6 @@
 "use client"
 
-import { useId, useState } from "react"
+import { useEffect, useId, useRef, useState } from "react"
 import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { readWorkspaceMessageContext } from "@/features/request-conversations/model/workspace-messages"
@@ -596,6 +596,10 @@ export function Sidebar({
   const pathname = usePathname()
   const searchParams = useSearchParams()
   const { appearance } = usePreferences()
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (drawerOpen) closeButtonRef.current?.focus()
+  }, [drawerOpen])
   const showRequestsUnderService =
     account.role === "SUPERADMIN" &&
     canAccessRoute(account, "/services") &&
@@ -1090,6 +1094,7 @@ export function Sidebar({
             </button>
           </div>
           <button
+            ref={closeButtonRef}
             type="button"
             className={cn(iconButtonClass, "hidden size-8 max-[767px]:grid")}
             aria-label="Close navigation menu"
@@ -1100,12 +1105,7 @@ export function Sidebar({
         </div>
 
         <nav
-          className={cn(
-            "grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-0.5 px-3 pt-2 pb-3",
-            collapsed
-              ? "overflow-visible"
-              : "overflow-x-hidden overflow-y-auto",
-          )}
+          className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3"
           aria-label="Main menu"
         >
           <p

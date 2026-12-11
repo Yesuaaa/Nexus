@@ -544,6 +544,13 @@ test(
           }),
           1,
         )
+        const changed = await post({ ...concurrentInput, goals: "New goals" })
+        assert.equal(changed.status, 409)
+        // The web offers "Start a new request" for this one.
+        assert.equal(
+          ((await changed.json()) as { code?: string }).code,
+          "REQUEST_ALREADY_SUBMITTED",
+        )
 
         const staff = await prisma.user.findUniqueOrThrow({
           where: { email: "staff-0@example.com" },

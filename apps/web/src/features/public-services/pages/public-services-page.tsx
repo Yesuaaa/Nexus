@@ -40,6 +40,7 @@ import {
 } from "lucide-react"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { listPublicServices } from "../api/public-services-api"
+import { lastPage, settleSearch } from "../model/catalog-search"
 import { publicServicePath } from "../model/public-service-link"
 import { priceLabel, type PublicService } from "../model/types"
 
@@ -147,9 +148,12 @@ export function PublicServicesPage() {
   const [search, setSearch] = useState(query)
   const [previousQuery, setPreviousQuery] = useState(query)
   const searchTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [typedQueries, setTypedQueries] = useState<string[]>([])
   if (previousQuery !== query) {
+    const { fromTyping, pending } = settleSearch(typedQueries, query)
     setPreviousQuery(query)
-    setSearch(query)
+    setTypedQueries(pending)
+    if (!fromTyping) setSearch(query)
   }
   useEffect(
     () => () => {
@@ -168,6 +172,26 @@ export function PublicServicesPage() {
       fallbackError: "We couldn't load services. Please try again.",
     },
   )
+  const pageCount = resource.data
+    ? lastPage(resource.data.total, resource.data.pageSize)
+    : 1
+  // An old link can name a page that no longer exists.
+  const pastEnd =
+    !resource.loading &&
+    !resource.error &&
+    !!resource.data?.total &&
+    page > pageCount
+  useEffect(() => {
+    if (pastEnd)
+      router.replace(catalogHref(query, pageCount, category), { scroll: false })
+  }, [pastEnd, router, query, pageCount, category])
+
+  function showSearch(text: string, nextCategory: string) {
+    const unchanged = text === (typedQueries.at(-1) ?? query)
+    if (unchanged && nextCategory === category) return
+    if (!unchanged) setTypedQueries((current) => [...current, text])
+    router.push(catalogHref(text, 1, nextCategory), { scroll: false })
+  }
 
   return (
     <>
@@ -236,9 +260,7 @@ export function PublicServicesPage() {
               setSearch(value)
               if (searchTimer.current) clearTimeout(searchTimer.current)
               searchTimer.current = setTimeout(() => {
-                router.push(catalogHref(value.trim(), 1, category), {
-                  scroll: false,
-                })
+                showSearch(value.trim(), category)
                 searchTimer.current = null
               }, 300)
             }}
@@ -248,10 +270,7 @@ export function PublicServicesPage() {
             onValueChange={(value) => {
               if (searchTimer.current) clearTimeout(searchTimer.current)
               searchTimer.current = null
-              router.push(
-                catalogHref(search.trim(), 1, value === "all" ? "" : value),
-                { scroll: false },
-              )
+              showSearch(search.trim(), value === "all" ? "" : value)
             }}
           >
             <SelectTrigger
@@ -273,7 +292,7 @@ export function PublicServicesPage() {
             </SelectContent>
           </Select>
         </div>
-        {resource.loading ? (
+        {resource.loading || pastEnd ? (
           <PublicState loading message="Finding services for you…" />
         ) : resource.error ? (
           <PublicState message={resource.error} onRetry={resource.retry} />
@@ -304,10 +323,7 @@ export function PublicServicesPage() {
               )}
               total={resource.data.total}
               page={resource.data.page}
-              pageCount={Math.max(
-                1,
-                Math.ceil(resource.data.total / resource.data.pageSize),
-              )}
+              pageCount={pageCount}
               onPageChange={(nextPage) =>
                 router.push(catalogHref(query, nextPage, category), {
                   scroll: false,

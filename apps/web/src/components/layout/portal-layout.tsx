@@ -11,6 +11,7 @@ import {
 import { useAccount } from "@/features/auth/hooks/use-account"
 import { loginPathForRole } from "@/features/auth/model/auth-portal"
 import { AccountContext } from "@/features/auth/providers/account-context"
+import { forgetAccountSubmissions } from "@/features/billing/model/expense-submission"
 import {
   PreferencesProvider,
   usePreferences,
@@ -43,7 +44,9 @@ function PortalAppearance({
   useLayoutEffect(() => {
     // Until settings load, only a cached appearance is applied (the layout
     // already set it before first paint); the saved one replaces it later.
-    if (!initialized && !readCachedAppearance()) return
+    // "light" may just be the default, but "dark" was saved by this person.
+    if (!initialized && appearance === "light" && !readCachedAppearance())
+      return
     // Body scope reaches overlays mounted by Radix and custom portals.
     document.body.dataset.portalAppearance = appearance
   }, [appearance, initialized])
@@ -70,10 +73,13 @@ export function PortalLayout({ children }: { children: ReactNode }) {
   }, [])
 
   useEffect(() => {
-    if (denied && account?.role === "ADMIN" && findRoutePolicy(pathname))
+    if (denied && findRoutePolicy(pathname))
       sileo.error({
         title: "You don't have access to this page",
-        description: "Contact a Superadmin if you need access.",
+        description:
+          account?.role === "ADMIN"
+            ? "Contact a Superadmin if you need access."
+            : "It isn't available for your account.",
       })
     if (legacyInternalDashboard || denied)
       router.replace(account?.role === "USER" ? "/dashboard" : "/module")
@@ -81,30 +87,33 @@ export function PortalLayout({ children }: { children: ReactNode }) {
 
   async function handleSignOut() {
     const loginPath = loginPathForRole(account?.role ?? "USER")
-    try {
-      await signOut()
-      router.replace(loginPath)
+    const ended = await signOut()
+    if (account) void forgetAccountSubmissions(account.id)
+    router.replace(loginPath)
+    if (ended)
       sileo.success({
         title: "Signed out",
         description: "See you next time.",
       })
-    } catch {
+    else
       sileo.error({
-        title: "Couldn't sign out",
-        description: "Please try again.",
+        title: "Signed out in this tab only",
+        description:
+          "We couldn't reach the server to end your session there. When you're back online, sign in and use “Sign out all other sessions” in Settings.",
       })
-    }
   }
 
   if (hasLoadError) return <PortalAccountError />
   if (!account) return <PortalAccountLoading />
-  if (denied || legacyInternalDashboard) return null
 
-  const applicationShell = (
-    <RoleLayout account={account} onSignOut={() => void handleSignOut()}>
-      {children}
-    </RoleLayout>
-  )
+  // A page being redirected away from shows nothing, but the providers and
+  // Atlas stay mounted so an open chat or waiting card isn't lost.
+  const applicationShell =
+    denied || legacyInternalDashboard ? null : (
+      <RoleLayout account={account} onSignOut={() => void handleSignOut()}>
+        {children}
+      </RoleLayout>
+    )
 
   return (
     <AccountContext value={account}>

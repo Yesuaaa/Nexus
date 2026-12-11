@@ -199,9 +199,13 @@ export function WorkspaceDirectoryPage({
   )
   useBreadcrumbLabel(scopedDepartmentId ?? "", selectedDepartment?.name)
   const data = list.loading || list.error ? null : list.data
+  const endedStatus =
+    query.status === "COMPLETED" || query.status === "CANCELLED"
   const noResults =
     query.search || query.status
-      ? "No workspaces match these filters"
+      ? query.view === "active" && endedStatus
+        ? "No active workspaces match. Completed and cancelled workspaces are in the Archive."
+        : "No workspaces match these filters"
       : data?.hasWorkspaces
         ? archive
           ? "Archive is empty"

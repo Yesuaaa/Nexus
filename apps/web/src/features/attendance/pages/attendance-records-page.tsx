@@ -1,11 +1,13 @@
 "use client"
 import { useState } from "react"
 import { Download } from "lucide-react"
+import { Alert } from "@/components/ui/alert"
 import { PageHeaderButton } from "@/components/layout/page-header"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
+import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { AttendanceShell } from "../components/attendance-shell"
 import {
@@ -25,11 +27,8 @@ import {
 } from "../api/attendance-api"
 import { EmployeeTable } from "@/features/employees/components/employee-table"
 import { SearchField } from "@/components/ui/search-field"
-import {
-  defaultRange,
-  isSuspendedSession,
-  minutesAsHours,
-} from "../model/attendance"
+import { defaultRange } from "../model/attendance"
+import { attendanceCsv, readAllWorkdays } from "../model/attendance-export"
 
 const recordViews = [
   { value: "logs", label: "All logs" },
@@ -44,14 +43,6 @@ function matchesAttendanceEmployee(item: AttendanceEmployee, query: string) {
   )
 }
 
-function exportSessionStatus(session: AttendanceSession) {
-  if (session.endedAt) return "Closed"
-  if (isSuspendedSession(session)) return "Suspended"
-  return session.breaks.some((pause) => !pause.endedAt && !pause.isPaid)
-    ? "On unpaid break"
-    : "Open"
-}
-
 export function AttendanceRecordsPage() {
   const [view, setView] = useState<RecordView>("employees")
   const [selected, setSelected] = useState<{
@@ -63,6 +54,8 @@ export function AttendanceRecordsPage() {
   const [range, setRange] = useState(defaultRange)
   const [page, setPage] = useState(1)
   const [departmentId, setDepartmentId] = useState("")
+  const [exporting, setExporting] = useState(false)
+  const [exportError, setExportError] = useState("")
   const [reconciliation, setReconciliation] = useState<{
     session: AttendanceSession
     day: AttendanceWorkday
@@ -112,59 +105,35 @@ export function AttendanceRecordsPage() {
     setView(next)
   }
 
-  function exportPage() {
-    if (!matching) return
-    const rows = [
-      [
-        "Workday",
-        "Employee",
-        "Department",
-        "Timezone",
-        "Clock in timestamps",
-        "Clock out timestamps",
-        "Worked hours",
-        "Required hours",
-        "Review excess",
-        "Approved leave hours",
-        "Suspension timestamps",
-        "Session statuses",
-      ],
-      ...matching.workdays.map((day) => [
-        day.workDate,
-        day.employee?.fullName ?? "",
-        day.employee?.department?.name ?? "",
-        day.timeZone,
-        day.sessions.map((session) => session.startedAt).join("; "),
-        day.sessions.map((session) => session.endedAt ?? "").join("; "),
-        String(day.workedHours),
-        minutesAsHours(day.requiredMinutes),
-        String(day.excessRequiresReview),
-        minutesAsHours(day.approvedLeaveMinutes ?? 0),
-        day.sessions.map((session) => session.suspendedAt ?? "").join("; "),
-        day.sessions.map(exportSessionStatus).join("; "),
-      ]),
-    ]
-    const blob = new Blob(
-      [
-        rows
-          .map((row) =>
-            row
-              .map(
-                (cell) =>
-                  `"${(/^[=+\-@\t\r]/.test(cell) ? "'" + cell : cell).replaceAll('"', '""')}"`,
-              )
-              .join(","),
-          )
-          .join("\r\n"),
-      ],
-      { type: "text/csv;charset=utf-8" },
-    )
-    const url = URL.createObjectURL(blob),
-      link = document.createElement("a")
-    link.href = url
-    link.download = `attendance-${range.from}-${range.to}-page-${page}.csv`
-    link.click()
-    URL.revokeObjectURL(url)
+  async function exportLogs() {
+    if (!matching || exporting) return
+    setExporting(true)
+    setExportError("")
+    try {
+      const days = await readAllWorkdays((exportPage) =>
+        attendanceMonitoring(
+          range.from,
+          range.to,
+          exportPage,
+          employeeId,
+          departmentId,
+          undefined,
+          200,
+        ),
+      )
+      const url = URL.createObjectURL(
+        new Blob([attendanceCsv(days)], { type: "text/csv;charset=utf-8" }),
+      )
+      const link = document.createElement("a")
+      link.href = url
+      link.download = `attendance-${range.from}-${range.to}.csv`
+      link.click()
+      URL.revokeObjectURL(url)
+    } catch (failure) {
+      setExportError(errorMessage(failure, "Couldn't export attendance."))
+    } finally {
+      setExporting(false)
+    }
   }
 
   const departmentFilter = (
@@ -199,11 +168,13 @@ export function AttendanceRecordsPage() {
       actions={
         <PageHeaderButton
           type="button"
-          disabled={!range.from || !range.to || !matching?.workdays.length}
-          onClick={exportPage}
+          disabled={
+            exporting || !range.from || !range.to || !matching?.workdays.length
+          }
+          onClick={() => void exportLogs()}
         >
           <Download size={15} aria-hidden="true" />
-          Export
+          {exporting ? "Exporting…" : "Export"}
         </PageHeaderButton>
       }
     >
@@ -212,6 +183,7 @@ export function AttendanceRecordsPage() {
         error={departments.error}
         retry={departments.retry}
       />
+      {exportError && <Alert className="mb-4">{exportError}</Alert>}
       <div className="mb-4 flex flex-wrap items-center gap-[10px]">
         {view === "employees" ? (
           <>
@@ -220,6 +192,7 @@ export function AttendanceRecordsPage() {
               placeholder="Search employee name or ID"
               containerClassName="max-[560px]:w-auto max-[560px]:flex-1"
               value={search}
+              maxLength={100}
               onChange={(event) => {
                 setSearch(event.target.value)
                 setEmployeePage(1)

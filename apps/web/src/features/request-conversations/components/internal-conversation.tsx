@@ -86,7 +86,6 @@ function InternalConversationPanel({
   const markRead = transport?.markRead ?? markInternalConversationRead
   const sendMessage = transport?.sendMessage ?? sendInternalMessage
   const { changeMessage, refreshMessages } = transport ?? internalMessageActions
-  const [replyTargetId, setReplyTargetId] = useState<string>()
   const conversationLabel =
     kind === "project" ? "Project conversation" : "Internal conversation"
   const { formatDate } = useDatePreferences()
@@ -104,6 +103,9 @@ function InternalConversationPanel({
     reload,
     draft,
     setDraft,
+    discardDraft,
+    replyTargetId,
+    setReplyTargetId,
     sending,
     sendError,
     olderLoading,
@@ -117,16 +119,13 @@ function InternalConversationPanel({
   } = useConversationThread<InternalConversationHistory>({
     loadOlderPage: (cursor, signal) =>
       getHistory(conversationId, cursor, signal),
-    replyToId: replyTargetId,
+    draftKey: `${account.id}:${kind}:${conversationId}`,
     send: (body, key, _thread, replyToId) =>
       sendMessage(conversationId, body, key, replyToId),
     readConversationId: () => conversationId,
     markRead,
     onConversationRead,
-    onSent: (message) => {
-      setReplyTargetId(undefined)
-      onLatestMessage?.(conversationId, message)
-    },
+    onSent: (message) => onLatestMessage?.(conversationId, message),
     onAccessLost: () => revokeAccess(),
   })
   const messageActions = useMessageActions({
@@ -151,9 +150,9 @@ function InternalConversationPanel({
   const revokeAccess = useCallback(() => {
     accessRevoked.current = true
     setHistory(null)
-    setDraft("")
+    discardDraft()
     setAccessLost(true)
-  }, [setDraft, setHistory])
+  }, [discardDraft, setHistory])
   const typingIndicator = useTypingIndicator(
     kind === "project" ? "project" : "internal",
     conversationId,
@@ -195,7 +194,6 @@ function InternalConversationPanel({
             revokeAccess()
             return
           }
-          setHistory(null)
           setError(
             errorMessage(reason, "Couldn't load this internal conversation."),
           )
@@ -350,24 +348,21 @@ function InternalConversationPanel({
                     const own = message.sender.id === account.id
                     const previous = timeline[index - 1]
                     const next = timeline[index + 1]
-                    const date = new Date(message.createdAt)
+                    const day = formatDate(message.createdAt)
                     const newDay =
-                      !previous ||
-                      date.toDateString() !==
-                        new Date(previous.createdAt).toDateString()
+                      !previous || formatDate(previous.createdAt) !== day
                     const grouped =
                       !newDay && previous?.sender.id === message.sender.id
                     const groupedWithNext = Boolean(
                       next &&
-                      date.toDateString() ===
-                        new Date(next.createdAt).toDateString() &&
+                      formatDate(next.createdAt) === day &&
                       next.sender.id === message.sender.id,
                     )
                     return (
                       <div key={message.id}>
                         {newDay && (
                           <p className="mt-0 mb-5 text-center text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
-                            {formatDate(date)}
+                            {day}
                           </p>
                         )}
                         <ConversationMessage

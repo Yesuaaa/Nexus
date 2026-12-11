@@ -25,6 +25,8 @@ type DateInputProps = Omit<ComponentProps<"input">, "type"> & {
   triggerLabel?: string
   triggerSize?: "default" | "toolbar"
   triggerClassName?: string
+  /** Zone named beside the time picker. Defaults to the device's zone. */
+  timeZone?: string
   onDateSelect?: (value: string) => void
 }
 
@@ -38,6 +40,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
       triggerLabel,
       triggerSize = "default",
       triggerClassName,
+      timeZone,
       onDateSelect,
       onChange,
       onClick,
@@ -264,7 +267,7 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
             {dateTime && (
               <>
                 <section
-                  aria-label="Expiry time"
+                  aria-label="Time"
                   className="mt-3 space-y-3 border-t border-[color:var(--portal-border,#e8ebef)] pt-3"
                 >
                   <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
@@ -280,7 +283,8 @@ export const DateInput = forwardRef<HTMLInputElement, DateInputProps>(
                   />
                   <p className="m-0 text-[10px] text-[color:var(--portal-muted-foreground,#8791a2)]">
                     Time zone:{" "}
-                    {Intl.DateTimeFormat().resolvedOptions().timeZone}
+                    {timeZone ??
+                      Intl.DateTimeFormat().resolvedOptions().timeZone}
                   </p>
                   {!validDraft && (
                     <Alert variant="text">

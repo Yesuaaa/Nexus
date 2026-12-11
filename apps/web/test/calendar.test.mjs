@@ -3,6 +3,7 @@ import { test } from "node:test"
 import {
   calendarConflicts,
   calendarEventDate,
+  calendarEventPlace,
   calendarEventStatus,
 } from "../src/features/calendar/model/calendar.ts"
 
@@ -36,6 +37,13 @@ test("calendar deadlines use the Philippine due date and actual completion state
     calendarEventStatus({ ...deadline, deadline: false }, "2030-02-04"),
     null,
   )
+})
+
+test("an event's place is shown in words", () => {
+  assert.equal(calendarEventPlace(" EXP office, 2F "), "EXP office, 2F")
+  assert.equal(calendarEventPlace("https://meet.example.test/room"), "Online")
+  for (const nothing of [null, undefined, "  ", "hh"])
+    assert.equal(calendarEventPlace(nothing), null)
 })
 
 test("calendar conflicts require overlapping times and a shared assignee", () => {

@@ -1,5 +1,8 @@
+import type { Metadata } from "next"
 import { AuthPage } from "@/features/auth/pages/auth-page"
 import { parseInquiryService } from "@/features/public-services/model/service-inquiry-link"
+
+export const metadata: Metadata = { title: "Sign in | Converyn" }
 
 export default async function LoginPage({ searchParams }: PageProps<"/login">) {
   return (

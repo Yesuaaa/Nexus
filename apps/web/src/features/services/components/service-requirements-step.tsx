@@ -11,6 +11,7 @@ import {
   type ChangeEvent,
   type FormEvent,
 } from "react"
+import Link from "next/link"
 import { ArrowRight, CheckCircle2, ClipboardList, Tag } from "lucide-react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -85,6 +86,8 @@ export function ServiceRequirementsStep({
   specialistId,
   submitting,
   submissionError,
+  alreadySubmitted,
+  onStartNewRequest,
   onSpecialistChange,
   onChange,
   onSave,
@@ -97,6 +100,9 @@ export function ServiceRequirementsStep({
   specialistId: string | null
   submitting: boolean
   submissionError: string
+  /** An earlier version of this request already reached the department. */
+  alreadySubmitted: boolean
+  onStartNewRequest: () => void
   onSpecialistChange: (id: string | null) => void
   onChange: (draft: ProjectRequirementsDraft) => void
   onSave: () => void
@@ -210,7 +216,14 @@ export function ServiceRequirementsStep({
                   {field.rows ? (
                     <FormTextarea {...inputProps} rows={field.rows} />
                   ) : (
-                    <FormInput {...inputProps} type="text" />
+                    <FormInput
+                      {...inputProps}
+                      type="text"
+                      // Only the Submit button may send the booking.
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter") event.preventDefault()
+                      }}
+                    />
                   )}
                   <div className="mt-1.5 flex items-start justify-between gap-3">
                     {error && (
@@ -351,8 +364,34 @@ export function ServiceRequirementsStep({
               </div>
             </div>
             {submissionError && (
-              <Alert className="mt-4 text-sm leading-6">
+              <Alert as="div" className="mt-4 text-sm leading-6">
                 {submissionError}
+                {alreadySubmitted && (
+                  <>
+                    <p className="mt-2 mb-0">
+                      The version we received is in{" "}
+                      <Link
+                        href="/service-requests"
+                        className="font-semibold underline"
+                      >
+                        Booked Requests
+                      </Link>
+                      . If these details should replace it, cancel it there
+                      first.
+                    </p>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="mt-3 w-full rounded-full"
+                      onClick={() => {
+                        onStartNewRequest()
+                        headingRef.current?.focus()
+                      }}
+                    >
+                      Start a new request
+                    </Button>
+                  </>
+                )}
               </Alert>
             )}
             <div className="mt-5 grid gap-2">

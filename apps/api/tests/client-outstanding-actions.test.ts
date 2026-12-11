@@ -4,6 +4,197 @@ import { issueSession } from "../src/features/auth/auth.service.js"
 import { startPgliteApp } from "./support/pglite-app.js"
 
 test(
+  "unpaid invoices are client actions and payment wording follows the checkout mode",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const [client, other, admin] = await Promise.all(
+      (["USER", "USER", "ADMIN"] as const).map((role, index) =>
+        prisma.user.create({
+          data: {
+            email: `account-${index}@invoices.example.test`,
+            fullName: `Account ${index}`,
+            passwordHash: "test",
+            role,
+          },
+        }),
+      ),
+    )
+    const head = await prisma.user.create({
+      data: {
+        email: "head@invoices.example.test",
+        fullName: "Head",
+        passwordHash: "test",
+        role: "STAFF",
+      },
+    })
+    const department = await prisma.department.create({
+      data: { name: "Invoice department", headId: head.id },
+    })
+    const service = await prisma.service.create({
+      data: { name: "Invoiced service", description: "Test service" },
+    })
+    const request = (
+      clientId: string,
+      referenceNumber: string,
+      status: "ACTIVATED" | "CANCELLED" = "ACTIVATED",
+    ) =>
+      prisma.serviceRequest.create({
+        data: {
+          title: referenceNumber,
+          referenceNumber,
+          serviceId: service.id,
+          clientId,
+          status,
+        },
+      })
+    const invoice = (
+      requestId: string,
+      clientId: string,
+      invoiceNumber: string,
+      status: "DRAFT" | "ISSUED",
+      dueDate: string,
+    ) =>
+      prisma.invoice.create({
+        data: {
+          invoiceNumber,
+          clientId,
+          requestId,
+          description: "Test",
+          total: "1500.00",
+          issueDate: new Date("2020-01-01"),
+          dueDate: new Date(dueDate),
+          createdById: admin!.id,
+          status,
+        },
+      })
+    const own = await request(client!.id, "REQ-OWN")
+    const cancelled = await request(client!.id, "REQ-CANCELLED", "CANCELLED")
+    const foreign = await request(other!.id, "REQ-FOREIGN")
+    const overdue = await invoice(
+      own.id,
+      client!.id,
+      "INV-OVERDUE",
+      "ISSUED",
+      "2020-02-01",
+    )
+    await invoice(own.id, client!.id, "INV-NEXT", "ISSUED", "2099-01-01")
+    await invoice(own.id, client!.id, "INV-DRAFT", "DRAFT", "2020-02-01")
+    await invoice(
+      cancelled.id,
+      client!.id,
+      "INV-CANCELLED",
+      "ISSUED",
+      "2020-02-01",
+    )
+    await invoice(foreign.id, other!.id, "INV-FOREIGN", "ISSUED", "2020-02-01")
+    const { token } = await issueSession(client!)
+    const read = async () => {
+      const response = await fetch(
+        base + "/request-workflows/outstanding-actions",
+        { headers: { authorization: "Bearer " + token } },
+      )
+      assert.equal(response.status, 200)
+      return (await response.json()) as {
+        total: number
+        actions: {
+          id: string
+          title: string
+          reason: string
+          reference: string | null
+          requestId: string | null
+          deadline?: string
+          destination?: string
+        }[]
+      }
+    }
+    const payInvoice = (amount: string) =>
+      prisma.invoicePayment.create({
+        data: {
+          invoiceId: overdue.id,
+          amount,
+          paidAt: new Date("2026-01-01"),
+          createdById: admin!.id,
+          idempotencyKey: "invoice-action-" + amount,
+        },
+      })
+    assert.deepEqual(
+      (await read()).actions.map((item) => [item.reference, item.title]),
+      [
+        ["INV-OVERDUE", "Pay your overdue invoice"],
+        ["INV-NEXT", "Pay your invoice"],
+      ],
+    )
+    await payInvoice("250.00")
+    const [partlyPaid] = (await read()).actions
+    assert.equal(partlyPaid!.id, "invoice:" + overdue.id)
+    assert.equal(partlyPaid!.requestId, own.id)
+    assert.equal(partlyPaid!.reason, "₱1,250.00 is still to be paid.")
+    assert.equal(partlyPaid!.deadline, "2020-02-01T00:00:00.000Z")
+    assert.equal(partlyPaid!.destination, "/billing-logs?invoice=" + overdue.id)
+    await payInvoice("1250.00")
+    assert.deepEqual(
+      (await read()).actions.map((item) => item.reference),
+      ["INV-NEXT"],
+    )
+
+    const payable = await prisma.serviceRequest.create({
+      data: {
+        title: "Payable",
+        referenceNumber: "REQ-PAYABLE",
+        serviceId: service.id,
+        clientId: client!.id,
+        acceptedDepartmentId: department.id,
+        workflow: { create: { state: "AGREEMENT_PAYMENT_PENDING" } },
+      },
+    })
+    await prisma.workflowPayment.create({
+      data: {
+        requestId: payable.id,
+        amount: 500,
+        currency: "PHP",
+        status: "PENDING",
+      },
+    })
+    const environment = (mode: "TEST" | "LIVE", enabled: boolean) => ({
+      NODE_ENV: mode === "TEST" ? "test" : "production",
+      WEB_ORIGIN: "https://app.example.test",
+      [`WORKFLOW_XENDIT_${mode}_ENABLED`]: String(enabled),
+      [`XENDIT_${mode}_SECRET_KEY`]:
+        mode === "TEST" ? "xnd_development_mock" : "xnd_production_mock",
+      [`XENDIT_${mode}_WEBHOOK_TOKEN`]: "mock-token",
+      [`XENDIT_${mode}_PUBLIC_API_ORIGIN`]: "https://api.example.test",
+    })
+    const original = { ...process.env }
+    t.after(() => {
+      for (const key of Object.keys({
+        ...environment("TEST", true),
+        ...environment("LIVE", true),
+      })) {
+        if (original[key] === undefined) delete process.env[key]
+        else process.env[key] = original[key]
+      }
+    })
+    for (const [mode, enabled, reason] of [
+      [
+        "TEST",
+        true,
+        "Pay the outstanding balance through Xendit test checkout.",
+      ],
+      ["TEST", false, "Pay the outstanding balance."],
+      ["LIVE", true, "Pay the outstanding balance through Xendit."],
+    ] as const) {
+      Object.assign(process.env, environment(mode, enabled))
+      assert.equal(
+        (await read()).actions.find((item) => item.id.startsWith("payment:"))
+          ?.reason,
+        reason,
+      )
+    }
+  },
+)
+
+test(
   "client outstanding actions are current, paginated, and independent of notifications",
   { timeout: 120_000 },
   async (t) => {

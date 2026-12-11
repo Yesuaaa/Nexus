@@ -17,6 +17,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import type { WorkflowControls } from "../hooks/use-request-workflow"
+import { defaultValidUntil } from "../model/quotation-validity"
 import type { Workflow } from "../model/workflow"
 import {
   WorkflowField,
@@ -29,10 +30,11 @@ import {
   draftPrimaryButton,
 } from "./workflow-draft-footer"
 import { QuotationMoneyInput } from "./quotation-money-input"
+import { QuotationDateTimePicker } from "./quotation-date-time-picker"
 import {
-  QuotationDateTimePicker,
-  localDateTime,
-} from "./quotation-date-time-picker"
+  meetingInputValue,
+  meetingIso,
+} from "@/features/request-conversations/model/meeting-time"
 
 export function QuotationForm({
   controls,
@@ -47,7 +49,9 @@ export function QuotationForm({
   onCancel?: () => void
   compact?: boolean
 }) {
-  const { formatDateTime } = useDatePreferences()
+  const { formatDateTime, timeZone: savedTimeZone } = useDatePreferences()
+  // Fixed while the form is open, so the typed date keeps meaning one moment.
+  const [timeZone] = useState(savedTimeZone)
   const latest = workflow.quotations.at(-1)
   const fixedPrice = workflow.request.fixedPrice
   const fixedItem = fixedPrice && {
@@ -67,12 +71,9 @@ export function QuotationForm({
   const currency =
     fixedPrice?.currency ?? (workflow.paymentRequired ? "PHP" : quoteCurrency)
   const [validUntil, setValidUntil] = useState(() =>
-    localDateTime(
-      new Date(
-        latest && new Date(latest.validUntil).getTime() > Date.now()
-          ? latest.validUntil
-          : Date.now() + 15 * 60_000,
-      ),
+    meetingInputValue(
+      defaultValidUntil(latest?.validUntil, Date.now()),
+      timeZone,
     ),
   )
   const [error, setError] = useState("")
@@ -147,7 +148,7 @@ export function QuotationForm({
       if (!validateFields([input])) return false
     }
     if (index === 2) {
-      const validity = new Date(validUntil).getTime()
+      const validity = Date.parse(meetingIso(validUntil, timeZone))
       if (
         !Number.isFinite(validity) ||
         validity <= Date.now() ||
@@ -191,7 +192,7 @@ export function QuotationForm({
             timeline: String(data.get("timeline")),
             paymentTerms: String(data.get("paymentTerms")),
             paymentDue: String(data.get("paymentDue")),
-            validUntil: new Date(String(data.get("validUntil"))).toISOString(),
+            validUntil: meetingIso(data.get("validUntil"), timeZone),
           })
         )
           onComplete?.()
@@ -444,6 +445,7 @@ export function QuotationForm({
             <WorkflowField label="Valid until" asGroup>
               <QuotationDateTimePicker
                 value={validUntil}
+                timeZone={timeZone}
                 onChange={(value) => {
                   setValidUntil(value)
                   setError("")
@@ -544,7 +546,7 @@ export function QuotationForm({
               <p className="m-0">
                 <strong>Valid until</strong>
                 <br />
-                {formatDateTime(String(review.get("validUntil")))}
+                {formatDateTime(meetingIso(review.get("validUntil"), timeZone))}
               </p>
             </div>
             <p className="m-0 whitespace-pre-wrap">
@@ -593,6 +595,10 @@ export function QuotationForm({
           variant="brand"
           className={draftPrimaryButton}
           disabled={controls.busy}
+          onClick={(event) => {
+            // Double-clicking "Review" must not also press "Send quotation".
+            if (step === 3 && event.detail > 1) event.preventDefault()
+          }}
         >
           {controls.busy
             ? "Saving…"

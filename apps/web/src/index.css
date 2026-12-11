@@ -180,7 +180,8 @@ body {
   position: fixed;
   inset-block-start: max(32px, env(safe-area-inset-top));
   inset-inline: 0;
-  z-index: 100;
+  /* Above every dialog and popover, so a failure inside one can be read. */
+  z-index: 200;
   display: grid;
   pointer-events: none;
 }
@@ -310,6 +311,11 @@ body {
   animation: toast-countdown 3s linear forwards;
 }
 
+/* Long enough to read a reason; hover or focus still pauses it. */
+.toast-card[data-toast="error"] .toast-countdown {
+  animation-duration: 12s;
+}
+
 .toast-dismiss {
   display: grid;
   width: 32px;
@@ -372,11 +378,14 @@ body {
   transition: opacity 180ms ease;
 }
 
+/* The reason for an error shows at once; other details wait for hover or focus. */
+.toast-card[data-toast="error"]:has(> .toast-description-reveal),
 .toast-card:has(> .toast-description-reveal):focus-within {
   --toast-expanded: 1;
   --toast-seam-transition: 0s;
 }
 
+.toast-card[data-toast="error"] .toast-description-reveal,
 .toast-card:focus-within .toast-description-reveal {
   grid-template-rows: minmax(0, 1fr);
   visibility: visible;

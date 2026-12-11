@@ -4,7 +4,7 @@ import Image from "next/image"
 import Link from "next/link"
 import { useState } from "react"
 import { useCardImageReveal } from "@/components/ui/use-card-image-reveal"
-import { Plus } from "lucide-react"
+import { LoaderCircle, Plus } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
 import { FloatingIcon } from "@/components/ui/floating-icon"
 import { useRadialHoverFill } from "@/components/ui/use-radial-hover-fill"
@@ -17,8 +17,14 @@ import { serviceCardSurface } from "./service-card-styles"
 type CardService = { name: string; iconKey: string; imageUrl: string | null }
 
 type ServiceCardProps =
-  | { service: Service; onSelect: (service: Service) => void; href?: never }
-  | { service: CardService; href: string; onSelect?: never }
+  | {
+      service: Service
+      onSelect: (service: Service) => void
+      /** The service is being opened. */
+      busy?: boolean
+      href?: never
+    }
+  | { service: CardService; href: string; onSelect?: never; busy?: never }
 
 export function ServiceCard(props: ServiceCardProps) {
   const { service } = props
@@ -110,7 +116,15 @@ export function ServiceCard(props: ServiceCardProps) {
             className="grid size-10 shrink-0 place-items-center rounded-full border-2 border-current bg-[rgb(22_48_105_/_10%)]"
             aria-hidden="true"
           >
-            <Plus size={22} strokeWidth={1.8} />
+            {props.busy ? (
+              <LoaderCircle
+                size={22}
+                strokeWidth={1.8}
+                className="animate-spin motion-reduce:animate-none"
+              />
+            ) : (
+              <Plus size={22} strokeWidth={1.8} />
+            )}
           </span>
         </span>
       </span>
@@ -141,11 +155,12 @@ export function ServiceCard(props: ServiceCardProps) {
       </Link>
     )
   }
-  const { onSelect, service: selectedService } = props
+  const { onSelect, service: selectedService, busy } = props
   return (
     <button
       type="button"
       aria-label={`Explore ${service.name}`}
+      aria-busy={busy || undefined}
       className={className}
       onClick={() => onSelect(selectedService)}
       {...interaction}

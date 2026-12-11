@@ -25,6 +25,7 @@ import {
   integer,
   label,
   list,
+  nameMismatch,
   nullable,
   object,
   optInt,
@@ -32,9 +33,11 @@ import {
   optStr,
   page,
   pick,
+  readRecord,
   rowsOf,
   search,
   segment,
+  showRename,
   str,
   strings,
   superadminOnly,
@@ -764,8 +767,12 @@ async function showcaseEntry(
   return rowsOf(result.body, "projects").find((row) => row.id === entryId)
 }
 
-/** Confirms the entry is in the expected list and the version is current. */
-function verifyShowcase(expectArchived: (input: Args) => boolean) {
+/** Confirms the entry is in the expected list under the name on the card, and
+ * the version is current. */
+function verifyShowcase(
+  expectArchived: (input: Args) => boolean,
+  cardName = (input: Args) => str(input, "entryName"),
+) {
   return async (value: unknown, read: ReadAsAdmin) => {
     const input = args(value)
     const entryId = id(input, "showcaseEntryId")
@@ -778,6 +785,13 @@ function verifyShowcase(expectArchived: (input: Args) => boolean) {
           : "This showcase entry is archived. Restore it first."
       return "Showcase entry not found. Look it up again with list_project_showcase_entries."
     }
+    const problem = nameMismatch(
+      "showcase entry",
+      row.name,
+      cardName(input),
+      "list_project_showcase_entries",
+    )
+    if (problem) return problem
     return row.version === int(input, "version")
       ? null
       : `The entry changed since you read it (version is now ${String(row.version)}). Look it up again and use its current values.`
@@ -832,12 +846,22 @@ const writes: AssistantTool[] = [
     title: (value) =>
       `Rename project workspace "${label(value, "currentName")}" to "${label(value, "name")}"`,
     verify: async (value, read) => {
-      const result = await read(
-        `/api/administrative-projects/${segment(id(args(value), "projectId"))}`,
+      const input = args(value)
+      const project = await readRecord(
+        read,
+        `/api/administrative-projects/${segment(id(input, "projectId"))}`,
+        "project",
+        "project",
+        "list_organization_projects",
       )
-      if (result.status === 404)
-        return "Project not found. Look it up again with list_organization_projects."
-      const project = pick(result.body, ["project"]).project
+      if (typeof project === "string") return project
+      const problem = nameMismatch(
+        "project workspace",
+        nameOf(project.workspaceGroup) ?? project.name,
+        str(input, "currentName"),
+        "list_organization_projects",
+      )
+      if (problem) return problem
       return nameOf(pick(project, ["capabilities"]).capabilities, "rename") ===
         true
         ? null
@@ -883,6 +907,9 @@ const writes: AssistantTool[] = [
       "Edit a current (not archived) showcase entry. This replaces the whole entry: read it first and resend every current value you are not changing, with its version.",
     parameters: object({
       showcaseEntryId: showcaseRef.showcaseEntryId,
+      currentName: nullable(
+        text("The entry's current title when changing it, otherwise null."),
+      ),
       version: showcaseRef.version,
       ...showcaseFields,
     }),
@@ -895,10 +922,19 @@ const writes: AssistantTool[] = [
       }
     },
     title: (value) => `Update showcase entry "${label(value, "name")}"`,
-    verify: verifyShowcase(() => false),
+    verify: async (value, read, show) => {
+      const input = args(value)
+      const current = optStr(input, "currentName") ?? str(input, "name")
+      showRename(show, current, str(input, "name"))
+      return verifyShowcase(
+        () => false,
+        () => current,
+      )(value, read)
+    },
     // A no-op edit of a migration-seeded entry: same values, version 0 → 1.
     sample: {
       showcaseEntryId: "f364a70b-6ca3-4b1c-88f0-0887bbd62b04",
+      currentName: null,
       version: 0,
       slug: "sari-sm",
       name: "Sari-SM",
@@ -998,7 +1034,7 @@ const writes: AssistantTool[] = [
       const shown = names.slice(0, 6).join(", ")
       return `Reorder showcase entries: ${shown}${names.length > 6 ? ", …" : ""}`
     },
-    verify: async (value, read) => {
+    verify: async (value, read, show) => {
       const order = reorderList(args(value))
       const current = rowsOf(
         (await read("/api/project-showcase")).body,
@@ -1011,9 +1047,23 @@ const writes: AssistantTool[] = [
             (entry) => entry.id === row.id && entry.version === row.version,
           ),
         )
-      return complete
-        ? null
-        : "The order must list every current showcase entry once with its current version. Look them up again with list_project_showcase_entries."
+      if (!complete)
+        return "The order must list every current showcase entry once with its current version. Look them up again with list_project_showcase_entries."
+      const given = arrayArg(args(value), "order")
+      const names: string[] = []
+      for (const [index, entry] of order.entries()) {
+        const row = current.find((candidate) => candidate.id === entry.id)
+        const problem = nameMismatch(
+          "showcase entry",
+          row?.name,
+          str(args(given[index]), "name"),
+          "list_project_showcase_entries",
+        )
+        if (problem) return problem
+        names.push(`${index + 1}. ${String(row?.name)}`)
+      }
+      show?.("projects", names.join(", "))
+      return null
     },
   },
 ]

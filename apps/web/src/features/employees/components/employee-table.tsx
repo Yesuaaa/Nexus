@@ -130,8 +130,8 @@ export function EmployeeTable(
           <DataTableEmptyRow colSpan={4}>
             {props.loading
               ? props.previewing
-                ? "Searching?"
-                : "Loading employees?"
+                ? "Searching…"
+                : "Loading employees…"
               : props.emptyMessage}
           </DataTableEmptyRow>
         )}
@@ -362,9 +362,13 @@ function EmployeeManagementTable({
                 <div className="min-w-0">
                   <p className="m-0 truncate font-semibold">
                     {employee.fullName}
-                    {employee.accountRole && (
+                    {employee.accountRole !== undefined && (
                       <span className="ml-2 text-[11px] font-medium text-muted-foreground">
-                        {employee.accountRole === "ADMIN" ? "Admin" : "Staff"}
+                        {employee.accountRole === null
+                          ? "No login"
+                          : employee.accountRole === "ADMIN"
+                            ? "Admin"
+                            : "Staff"}
                       </span>
                     )}
                   </p>
