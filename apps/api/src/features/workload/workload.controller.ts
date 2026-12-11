@@ -4,6 +4,7 @@ import { auditDate } from "../service-operation-logs/audit-context.js"
 import { requireAuth } from "../auth/auth.middleware.js"
 import { getPrisma } from "../../lib/db.js"
 import { activeStaff } from "../../shared/query/accounts.js"
+import { lockRows } from "../../shared/db/locks.js"
 import { ProjectStatus, type Prisma } from "../../generated/prisma/client.js"
 import { fail, HttpError } from "../../shared/http-error.js"
 import { requireDepartmentHead } from "../request-inbox/request-inbox.service.js"
@@ -418,6 +419,7 @@ workloadRouter.delete("/assignment/:id", async (req, res) => {
         project: { select: { requestId: true, name: true } },
       },
     })
+    await lockRows(tx, "Project", assignment?.projectId)
     const removed = await tx.projectStaff.deleteMany({
       where: {
         id: String(req.params.id),

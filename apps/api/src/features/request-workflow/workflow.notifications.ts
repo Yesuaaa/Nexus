@@ -175,6 +175,15 @@ async function notificationScope(
 ): Promise<Prisma.WorkflowNotificationWhereInput> {
   const visibility: Prisma.WorkflowNotificationWhereInput[] = [
     {
+      type: "PAYROLL_DESTINATION_DECIDED",
+      // The notification_source constraint requires a payroll destination for
+      // this source. These columns also exist before the payroll rollout.
+      requestId: null,
+      attendanceAdjustmentId: null,
+      leaveRequestId: null,
+      user: activeAccount,
+    },
+    {
       leaveRequest: {
         requestedById: userId,
         requestedBy: activeAccount,

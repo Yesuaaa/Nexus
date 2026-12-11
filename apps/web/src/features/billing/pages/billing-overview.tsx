@@ -232,7 +232,7 @@ export function BillingOverview({ description }: { description: string }) {
               ]}
             />
             <Button
-              variant="outline"
+              variant="brand"
               size="header"
               disabled={
                 exporting ||
@@ -442,6 +442,7 @@ export function BillingOverview({ description }: { description: string }) {
                 action={
                   <Navigation
                     href={`/billing-finance/reports/payroll?period=month&${payrollRange}`}
+                    primary
                   >
                     View payroll report
                   </Navigation>
@@ -494,7 +495,7 @@ export function BillingOverview({ description }: { description: string }) {
               description="Current balances included in 0–30 days"
               className="bg-card"
               action={
-                <Navigation href="/billing-finance/reports/receivables">
+                <Navigation href="/billing-finance/reports/receivables" primary>
                   View receivables
                 </Navigation>
               }
@@ -566,7 +567,7 @@ export function BillingOverview({ description }: { description: string }) {
               }
               className="bg-card"
               action={
-                <Navigation href="/billing-finance/management/invoices">
+                <Navigation href="/billing-finance/management/invoices" primary>
                   View all
                 </Navigation>
               }
@@ -642,7 +643,7 @@ export function BillingOverview({ description }: { description: string }) {
               action={
                 rows.length > activityPreviewLimit && (
                   <Button
-                    variant="outline"
+                    variant="brand"
                     size="sm"
                     onClick={() => setAllActivity(!allActivity)}
                   >

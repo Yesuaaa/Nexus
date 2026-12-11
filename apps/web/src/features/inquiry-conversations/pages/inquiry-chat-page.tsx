@@ -312,7 +312,7 @@ export function InquiryChatPage({
         aria-label="Inquiry"
         className={cn(
           contentClass,
-          "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)] max-[560px]:h-[calc(100dvh-104px)]",
+          "flex h-[calc(100dvh-var(--portal-topbar-height,60px)-24px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-var(--portal-topbar-height,58px)-18px)]",
           !selection && "max-[767px]:hidden",
         )}
       >
@@ -330,7 +330,7 @@ export function InquiryChatPage({
             className="flex-1"
           />
         ) : (
-          <div className="grid flex-1 place-content-center px-6 text-center text-[#52627a]">
+          <div className="grid flex-1 place-content-center px-6 text-center text-[color:var(--portal-secondary-text,#52627a)]">
             <MessageSquare
               size={36}
               aria-hidden="true"

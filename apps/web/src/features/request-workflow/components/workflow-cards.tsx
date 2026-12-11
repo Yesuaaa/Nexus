@@ -401,10 +401,10 @@ export function RequirementRequestCard({
     workflow.permissions.isClient &&
     requirement.status === "REQUESTED"
   return (
-    <section className="my-3 w-full max-w-[390px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
-      <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
-        <h3 className="m-0 flex items-center gap-2 text-xs font-semibold">
-          <ClipboardCheck size={15} aria-hidden="true" />
+    <section className="my-3 w-full min-w-0 max-w-[390px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex flex-wrap items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
+        <h3 className="m-0 flex min-w-0 items-center gap-2 text-xs font-semibold">
+          <ClipboardCheck size={15} className="shrink-0" aria-hidden="true" />
           Additional information
         </h3>
         <Pill
@@ -419,7 +419,7 @@ export function RequirementRequestCard({
           {humanizeEnum(requirement.status)}
         </Pill>
       </header>
-      <div className="flex flex-col gap-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
+      <div className="flex min-w-0 flex-col gap-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
         <BookingReference
           serviceName={workflow.request.serviceName}
           reference={workflow.request.referenceNumber || workflow.request.id}
@@ -853,17 +853,20 @@ export function QuotationProposalCard({
   const valid = new Date(quotation.validUntil).getTime() > now
   const respond = !readOnly && canRespondToQuotation(workflow, quotation, now)
   const limits = workflow.checkoutLimits
-  const outsideCheckoutLimits = (amount: string) =>
-    limits && (Number(amount) < limits.min || Number(amount) > limits.max)
-  const acceptanceError = !workflow.paymentRequired
-    ? ""
-    : quotation.currency !== "PHP"
-      ? "Ask the department head for a PHP quotation before accepting."
-      : outsideCheckoutLimits(quotation.paymentDue)
-        ? "Ask the department head for a quotation with a deposit within the card payment limits."
-        : !workflow.checkoutMode
-          ? "Payment checkout is unavailable. You can accept once it is available."
-          : ""
+  const paymentRemaining = quotation.paymentRemaining ?? quotation.paymentDue
+  const remaining = Number(paymentRemaining)
+  const acceptanceError =
+    !workflow.paymentRequired || remaining === 0
+      ? ""
+      : quotation.currency !== "PHP"
+        ? "Have Billing record the remaining commencement payment against an invoice in the booking currency before accepting."
+        : limits && remaining < limits.min
+          ? "The remaining payment is below the card minimum. Contact Billing to pay the balance against an invoice before accepting."
+          : limits && remaining > limits.max
+            ? "Ask the department head for a quotation with a deposit within the card payment limits."
+            : !workflow.checkoutMode
+              ? "Payment checkout is unavailable. You can accept once it is available."
+              : ""
   const internal = workflow.internal
   const canReassignApprover =
     !readOnly &&
@@ -962,6 +965,14 @@ export function QuotationProposalCard({
               {workflowMoney(quotation.paymentDue, quotation.currency)}
             </strong>
           </p>
+          {respond && paymentRemaining !== quotation.paymentDue && (
+            <p className="m-0 mt-2 flex justify-between gap-3 text-[color:var(--portal-foreground,#203047)]">
+              <span>Remaining after invoice payments</span>
+              <strong>
+                {workflowMoney(paymentRemaining, quotation.currency)}
+              </strong>
+            </p>
+          )}
         </div>
         <dl className="m-0 grid grid-cols-2 gap-3 rounded-xl border border-[color:var(--portal-border,#e0e6ef)] bg-[var(--portal-control-surface,#f5f6f9)] p-3">
           <div>
@@ -1494,7 +1505,9 @@ export function PaymentVerificationCard({
         <p role="status" className="m-0">
           Refunded{" "}
           {workflowMoney(payment.refundedAmount ?? "0.00", payment.currency)}.
-          {writable && " Contact your account manager about the booking."}
+          {writable &&
+            workflow.state === "AGREEMENT_PAYMENT_PENDING" &&
+            " Contact Billing to settle any remaining commencement balance against an invoice."}
         </p>
       )}
       {!pending && !refundLabel && payment.sandbox && (

@@ -25,6 +25,8 @@ import {
 import { ProjectConversationContext } from "./project-conversation-context"
 import { ProjectConversationTools } from "./project-conversation-tools"
 import { ProjectDeliverableMessage } from "./project-deliverable-message"
+import { ConversationMeetingCard } from "./conversation-meetings"
+import { updateProjectMeeting } from "../api/project-conversations-api"
 import {
   getInternalConversation,
   markInternalConversationRead,
@@ -379,11 +381,32 @@ function InternalConversationPanel({
                           }
                           grouped={grouped}
                           groupedWithNext={groupedWithNext}
-                          showSender={Boolean(history.participants)}
+                          showSender={Boolean(
+                            history.group || history.participants,
+                          )}
                           {...messageActions.forMessage(
                             message,
                             message.sender.fullName || "Participant",
-                            message.deliverable && history.project ? (
+                            message.meeting && history.project ? (
+                              <ConversationMeetingCard
+                                project
+                                meeting={message.meeting}
+                                conversationId={history.project.id}
+                                isManager={Boolean(history.canManageMeetings)}
+                                canJoin={history.canSend}
+                                canAct={
+                                  history.canSend &&
+                                  (isClient ||
+                                    Boolean(history.canManageMeetings))
+                                }
+                                saveMeeting={updateProjectMeeting}
+                                onSaved={(meeting) => {
+                                  updateMessage({ ...message, meeting })
+                                  reload()
+                                }}
+                                onRefresh={reload}
+                              />
+                            ) : message.deliverable && history.project ? (
                               <ProjectDeliverableMessage
                                 message={message}
                                 project={history.project}
@@ -426,7 +449,10 @@ function InternalConversationPanel({
                           <ProjectConversationTools
                             history={history}
                             isClient={account.role === "USER"}
-                            onSubmitted={reload}
+                            onSubmitted={() => {
+                              followLatestRef.current = true
+                              reload()
+                            }}
                           />
                         ) : undefined
                       }
@@ -435,7 +461,9 @@ function InternalConversationPanel({
                 ) : (
                   <p className="m-0 shrink-0 border-t border-[color:var(--portal-border,#cbd5e1)] px-5 py-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                     {history.archived
-                      ? "This project is complete or cancelled. The chat is archived and read-only."
+                      ? kind === "project"
+                        ? "This project is complete or cancelled. The chat is archived and read-only."
+                        : "This chat is archived and read-only."
                       : "Messaging is unavailable for this account."}
                   </p>
                 )}

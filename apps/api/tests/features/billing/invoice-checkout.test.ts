@@ -134,14 +134,24 @@ test(
   },
 )
 
-test(
-  "Xendit invoice checkout verifies captures and refunds exactly once",
-  { timeout: 120_000 },
-  async (t) => {
+function testHostedInvoice(name: string, isTest: boolean) {
+  test(name, { timeout: 120_000 }, async (t) => {
     const { prisma, base } = await startPgliteApp(t)
+    const client = await prisma.user.create({
+      data: {
+        email: "xendit-invoice@example.test",
+        role: "USER",
+        passwordHash: "test",
+      },
+    })
     const environment = {
       NODE_ENV: "production",
-      WORKFLOW_XENDIT_LIVE_ENABLED: "true",
+      WORKFLOW_XENDIT_DEMO_CLIENT_IDS: isTest ? "*" : "",
+      WORKFLOW_XENDIT_TEST_ENABLED: String(isTest),
+      XENDIT_TEST_SECRET_KEY: "xnd_development_mock",
+      XENDIT_TEST_WEBHOOK_TOKEN: "test-token",
+      XENDIT_TEST_PUBLIC_API_ORIGIN: "https://api.example.test",
+      WORKFLOW_XENDIT_LIVE_ENABLED: String(!isTest),
       XENDIT_LIVE_SECRET_KEY: "xnd_production_mock",
       XENDIT_LIVE_WEBHOOK_TOKEN: "mock-token",
       XENDIT_LIVE_PUBLIC_API_ORIGIN: "https://api.example.test",
@@ -155,13 +165,6 @@ test(
         else process.env[key] = original
       })
     }
-    const client = await prisma.user.create({
-      data: {
-        email: "live-invoice@example.test",
-        role: "USER",
-        passwordHash: "test",
-      },
-    })
     const service = await prisma.service.create({
       data: { name: "Service", description: "Test" },
     })
@@ -189,6 +192,12 @@ test(
     const sessionId = "ps-hosted-invoice"
     const paymentId = "py-hosted-invoice"
     const refundId = "rfd-hosted-invoice"
+    const checkoutUrl = isTest
+      ? "https://checkout-staging.xendit.co/sessions/ps-hosted-invoice"
+      : "https://checkout.xendit.co/invoice-test"
+    const apiKey = isTest
+      ? environment.XENDIT_TEST_SECRET_KEY
+      : environment.XENDIT_LIVE_SECRET_KEY
     let reference = ""
     let completed = false
     let created = 0
@@ -202,6 +211,10 @@ test(
       ) => {
         const url = new URL(String(input))
         if (url.hostname !== "api.xendit.co") return fetchOriginal(input, init)
+        assert.equal(
+          new Headers(init?.headers).get("Authorization"),
+          `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`,
+        )
         if (url.pathname === "/sessions") {
           created++
           const payload = JSON.parse(String(init?.body)) as {
@@ -247,7 +260,7 @@ test(
           amount: 120,
           reference_id: reference,
           status: completed ? "COMPLETED" : "ACTIVE",
-          payment_link_url: "https://checkout.xendit.co/invoice-test",
+          payment_link_url: checkoutUrl,
         })
       },
     )
@@ -258,12 +271,18 @@ test(
         body: JSON.stringify({ action, amount: "0.01" }),
       })
     assert.equal((await checkout("succeed")).status, 400)
-    assert.equal((await checkout("start")).status, 200)
+    const started = await checkout("start")
+    assert.equal(started.status, 200, await started.clone().text())
+    assert.deepEqual(await started.json(), { status: "checkout", checkoutUrl })
     assert.equal((await checkout("start")).status, 200)
     assert.equal(created, 1)
     assert.equal(await prisma.invoicePayment.count(), 0)
-    const callback = (event: string, data: object, token = "mock-token") =>
-      fetch(base + "/webhooks/xendit", {
+    const route = isTest ? "/test" : ""
+    const webhookToken = isTest
+      ? environment.XENDIT_TEST_WEBHOOK_TOKEN
+      : environment.XENDIT_LIVE_WEBHOOK_TOKEN
+    const callback = (event: string, data: object, token = webhookToken) =>
+      fetch(base + "/webhooks/xendit" + route, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -281,17 +300,48 @@ test(
       (await callback("payment_session.completed", capture)).status,
       200,
     )
-    assert.equal((await checkout("check")).status, 200)
-    assert.equal(await prisma.invoicePayment.count(), 1)
+    const checked = await checkout("check")
+    assert.equal(checked.status, 200)
+    assert.deepEqual(await checked.json(), { status: "verified" })
+    assert.equal(await prisma.invoicePayment.count(), isTest ? 0 : 1)
+    const attempt = await prisma.invoiceCheckout.findUniqueOrThrow({
+      where: { xenditSessionId: sessionId },
+    })
+    assert.equal(attempt.isTest, isTest)
+    assert.equal(attempt.status, "SUCCEEDED")
     const refund = { refund_id: refundId, payment_id: paymentId }
     assert.equal((await callback("refund.succeeded", refund)).status, 200)
     assert.equal((await callback("refund.succeeded", refund)).status, 200)
-    assert.equal(await prisma.invoicePayment.count(), 2)
+    assert.equal(await prisma.invoicePayment.count(), isTest ? 0 : 2)
+    const returned = await fetch(
+      base + "/webhooks/xendit/invoice-return/" + invoice.id,
+      { redirect: "manual" },
+    )
+    assert.equal(returned.status, 303)
+    assert.equal(
+      returned.headers.get("Location"),
+      environment.WEB_ORIGIN + "/billing-logs?invoice=" + invoice.id,
+    )
     const detail = await fetch(path, { headers: auth })
     assert.equal(detail.status, 200)
+    const invoiceDetail = (await detail.json()) as {
+      outstanding: string
+      checkoutMode: string
+    }
     assert.equal(
-      ((await detail.json()) as { outstanding: string }).outstanding,
-      "30.00",
+      invoiceDetail.checkoutMode,
+      isTest ? "xendit-test" : "xendit-live",
     )
-  },
+    assert.equal(invoiceDetail.outstanding, isTest ? "120.00" : "30.00")
+  })
+}
+
+testHostedInvoice(
+  "Xendit invoice checkout verifies captures and refunds exactly once",
+  false,
+)
+
+testHostedInvoice(
+  "production demo invoice checkout confirms test captures without posting payments",
+  true,
 )

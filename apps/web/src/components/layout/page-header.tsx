@@ -28,11 +28,11 @@ const descriptionTones = {
 } as const
 
 const pageHeaderBaseClass =
-  "-mx-[clamp(16px,2.1vw,32px)] flex items-center justify-between gap-6 border-b border-[color:var(--portal-border,#eceef1)] px-[clamp(16px,2.1vw,32px)] pt-0.5 pb-5"
+  "-mx-[clamp(16px,2.1vw,32px)] flex min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-4 border-b border-[color:var(--portal-border,#eceef1)] px-[clamp(16px,2.1vw,32px)] pt-0.5 pb-5"
 
 export const pageHeaderFrameClass = cn(
   pageHeaderBaseClass,
-  "max-[560px]:flex-col max-[560px]:items-start max-[560px]:gap-4 max-[560px]:pb-[18px]",
+  "max-[1025px]:flex-col max-[1025px]:items-stretch max-[1025px]:gap-3 max-[560px]:pb-[18px]",
 )
 
 /**
@@ -49,10 +49,8 @@ export const compactHeaderActionClass =
  * Pass `headingId` when other code focuses the heading (it also makes the
  * heading programmatically focusable).
  *
- * On phones, `mobileActions="icon"` (default) keeps the title and actions on
- * one row (PageHeaderButton/PageHeaderLink shrink to icons) with the
- * description below; `"stack"` puts the actions under the text instead, for
- * actions that can't become icons (text-only buttons, date pickers).
+ * Actions stack below the text on phones and tablets by default. Opt into
+ * `mobileActions="icon"` for a compact phone row when every action has an icon.
  */
 export function PageHeader({
   title,
@@ -63,7 +61,7 @@ export function PageHeader({
   actions,
   headingId,
   tone = "admin",
-  mobileActions = "icon",
+  mobileActions = "stack",
   titleSize = "default",
   className,
 }: {
@@ -89,11 +87,18 @@ export function PageHeader({
         "group/header max-[560px]:pb-[18px]",
         compact
           ? "max-[560px]:grid max-[560px]:grid-cols-[minmax(0,1fr)_auto] max-[560px]:items-center max-[560px]:gap-x-3 max-[560px]:gap-y-1.5"
-          : "max-[560px]:flex-col max-[560px]:items-start max-[560px]:gap-4",
+          : "max-[1025px]:flex-col max-[1025px]:items-stretch max-[1025px]:gap-3",
         className,
       )}
     >
-      <div className={cn("min-w-0", compact && "max-[560px]:contents")}>
+      <div
+        className={cn(
+          "min-w-0 max-w-full flex-[1_1_18rem]",
+          compact
+            ? "max-[560px]:contents"
+            : "max-[1025px]:w-full max-[1025px]:flex-none",
+        )}
+      >
         {eyebrow && (
           <p className="mb-1 text-[11px] font-bold tracking-[0.16em] text-[color:var(--portal-selected-text,#2456b6)] uppercase">
             {eyebrow}
@@ -120,7 +125,7 @@ export function PageHeader({
         {description && (
           <p
             className={cn(
-              "mt-[5px] mb-0 text-xs leading-[1.45]",
+              "mt-[5px] mb-0 max-w-full text-xs leading-[1.45] [overflow-wrap:anywhere]",
               descriptionTones[tone],
               compact &&
                 "max-[560px]:col-span-2 max-[560px]:row-start-2 max-[560px]:mt-0",
@@ -133,7 +138,7 @@ export function PageHeader({
       {actions && (
         <div
           className={cn(
-            "flex flex-wrap items-center gap-2",
+            "flex min-w-0 max-w-full flex-wrap items-center gap-2 [&>*]:min-w-0 [&>*]:max-w-full [&>a]:whitespace-normal [&>button]:whitespace-normal",
             compact &&
               "max-[560px]:col-start-2 max-[560px]:row-start-1 max-[560px]:flex-nowrap",
           )}

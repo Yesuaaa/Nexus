@@ -93,7 +93,7 @@ export function TypingBubble() {
     <div
       role="status"
       aria-label="Someone is typing"
-      className="mt-4 w-fit rounded-2xl rounded-bl-md bg-[#dfe4eb] px-4 py-2 text-sm text-[#52627a]"
+      className="mt-4 w-fit rounded-2xl rounded-bl-md bg-[var(--portal-elevated,#dfe4eb)] px-4 py-2 text-sm text-[color:var(--portal-secondary-text,#52627a)]"
     >
       <span aria-hidden="true">•••</span>
     </div>

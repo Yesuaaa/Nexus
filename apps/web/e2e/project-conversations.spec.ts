@@ -9,7 +9,11 @@ import type { ConversationSummary } from "../src/features/request-conversations/
 
 configureRegressionTest()
 
-async function projectChat(page: Page, role: "USER" | "STAFF") {
+async function projectChat(
+  page: Page,
+  role: "USER" | "STAFF",
+  isDepartmentHead = false,
+) {
   await restoreSession(page, role, {
     account: { id: role === "USER" ? "client" : "staff" },
   })
@@ -203,18 +207,23 @@ async function projectChat(page: Page, role: "USER" | "STAFF") {
         },
         archived: state.archived,
         canSend: !state.archived,
-        canSubmitDeliverables: role === "STAFF" && !state.archived,
+        canSubmitDeliverables:
+          role === "STAFF" && !isDepartmentHead && !state.archived,
+        canShareDeliverables: isDepartmentHead && !state.archived,
+        canManageMeetings: isDepartmentHead && !state.archived,
         deliverables: [
           {
             id: "guide",
             title: "Brand guide",
             description: "Prepare the brand guide.",
             expectedFileType: "Plain text",
-            deliveryStatus: state.messages.some(
-              (message) => message.deliverable,
-            )
-              ? "IN_REVIEW"
-              : "NOT_SUBMITTED",
+            deliveryStatus: isDepartmentHead
+              ? state.messages.some((message) => message.deliverable)
+                ? "SENT_TO_CLIENT"
+                : "APPROVED"
+              : state.messages.some((message) => message.deliverable)
+                ? "IN_REVIEW"
+                : "NOT_SUBMITTED",
           },
         ],
         messages: state.messages,
@@ -699,7 +708,7 @@ for (const width of [1440, 390]) {
       .fill("Unsent chat draft")
     await page.getByRole("button", { name: "Open project tools" }).click()
     await page
-      .getByRole("menuitem", { name: "Submit deliverable", exact: true })
+      .getByRole("menuitem", { name: "Attach file", exact: true })
       .click()
     const dialog = page.getByRole("dialog", {
       name: "Submit deliverable",
@@ -797,12 +806,115 @@ test("client chats offer approved deliverable access without staff submission to
   await expect(
     page.getByRole("menuitem", { name: "Open project" }),
   ).toHaveAttribute("href", "/projects/project-1")
-  await expect(
-    page.getByRole("menuitem", { name: "Submit deliverable" }),
-  ).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: "Attach file" })).toHaveCount(
+    0,
+  )
   await page.keyboard.press("Escape")
   await expect(chat.getByText("Sent to client", { exact: true })).toBeVisible()
   await expect(
     chat.getByRole("link", { name: "View deliverable", exact: true }),
   ).toHaveAttribute("href", "/projects/project-1/deliverables/guide")
+})
+
+test("department head shares a deliverable and sends a consultation from the project tools", async ({
+  page,
+}) => {
+  const state = await projectChat(page, "STAFF", true)
+  await page.route(
+    "**/api/project-workspace/group%3Aworkspace-1/projects/project-1/deliverables/guide/send",
+    async (route) => {
+      expect(route.request().method()).toBe("POST")
+      state.messages.push({
+        ...state.messages[0],
+        id: "shared-guide",
+        createdAt: new Date().toISOString(),
+        body: "Shared a deliverable.",
+        deliverable: {
+          id: "guide",
+          title: "Brand guide",
+          fileName: "final-guide.txt",
+          fileId: "file-1",
+          kind: "delivery",
+        },
+      })
+      await route.fulfill({ json: { id: "workspace-1", workstreams: [] } })
+    },
+  )
+  await page.route(
+    "**/api/project-conversations/project-1/meetings",
+    async (route) => {
+      expect(route.request().method()).toBe("POST")
+      const { clientActionId, startsAt, endsAt, location, notes } = route
+        .request()
+        .postDataJSON() as {
+        clientActionId: string
+        startsAt: string
+        endsAt: string
+        location: string
+        notes: string
+      }
+      expect(Date.parse(endsAt) - Date.parse(startsAt)).toBe(30 * 60_000)
+      const createdAt = new Date().toISOString()
+      const meeting = {
+        id: "consultation",
+        conversationId: null,
+        startsAt,
+        endsAt,
+        location,
+        notes,
+        status: "SCHEDULED" as const,
+        version: 0,
+        proposedStartsAt: null,
+        rescheduleNote: null,
+        createdAt,
+        updatedAt: createdAt,
+        bookings: [],
+      }
+      state.messages.push({
+        ...state.messages[0],
+        id: "consultation-message",
+        clientMessageId: clientActionId,
+        body: "Scheduled a consultation.",
+        createdAt,
+        meeting,
+      })
+      await route.fulfill({ status: 201, json: { meeting } })
+    },
+  )
+  await page.goto("/messages?project=project-1")
+  const tools = page.getByRole("button", { name: "Open project tools" })
+  const composer = page.getByRole("textbox", { name: "Message Website launch" })
+  await composer.fill("Keep this draft")
+  await tools.click()
+  await page
+    .getByRole("menuitem", { name: "Share deliverable", exact: true })
+    .click()
+  const share = page.getByRole("dialog", { name: "Share deliverable" })
+  await share.getByRole("button", { name: "Share with client" }).click()
+  await expect(page.getByText("final-guide.txt", { exact: true })).toBeVisible()
+  await tools.click()
+  await page
+    .getByRole("menuitem", { name: "Schedule consultation/meeting" })
+    .click()
+  const scheduler = page.getByRole("dialog", { name: "Project consultation" })
+  await scheduler
+    .getByLabel("Meeting topic", { exact: true })
+    .fill("Review the handoff")
+  const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  await scheduler
+    .getByLabel("Date and time", { exact: true })
+    .fill(`${date}T14:00`)
+  await scheduler
+    .getByLabel("Meeting link or location")
+    .fill("https://example.com/consultation")
+  await scheduler.getByRole("button", { name: "Send invitation" }).click()
+  await expect(scheduler).toHaveCount(0)
+  await expect(
+    page.getByText("Review the handoff", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("link", { name: "Join meeting" }),
+  ).toHaveAttribute("href", "https://example.com/consultation")
+  await expect(composer).toHaveValue("Keep this draft")
+  expect(state.sends).toBe(0)
 })

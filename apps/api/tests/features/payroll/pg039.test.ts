@@ -448,6 +448,7 @@ test(
         "period",
         "reference",
         "status",
+        "transitionReview",
         "updatedAt",
       ])
       assert.equal(observation.detail.id, run.id)

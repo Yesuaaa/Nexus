@@ -53,6 +53,12 @@ export function QuotationForm({
   // Fixed while the form is open, so the typed date keeps meaning one moment.
   const [timeZone] = useState(savedTimeZone)
   const latest = workflow.quotations.at(-1)
+  const fixedPrice = workflow.request.fixedPrice
+  const fixedItem = fixedPrice && {
+    description: workflow.request.packageName || workflow.request.serviceName,
+    quantity: 1,
+    unitPrice: fixedPrice.amount,
+  }
   const [rows, setRows] = useState(() =>
     latest?.lineItems.length
       ? latest.lineItems.map((item, key) => ({ key, ...item }))
@@ -62,7 +68,12 @@ export function QuotationForm({
   const [step, setStep] = useState(0)
   const [review, setReview] = useState<FormData | null>(null)
   const [quoteCurrency, setCurrency] = useState(latest?.currency || "PHP")
-  const currency = workflow.paymentRequired ? "PHP" : quoteCurrency
+  const currency =
+    fixedPrice?.currency ?? (workflow.paymentRequired ? "PHP" : quoteCurrency)
+  const paidTowardCommencement = Number(
+    workflow.commencementInvoicePayments ?? 0,
+  )
+  const cardLimits = currency === "PHP" ? workflow.checkoutLimits : undefined
   const [validUntil, setValidUntil] = useState(() =>
     meetingInputValue(
       defaultValidUntil(latest?.validUntil, Date.now()),
@@ -71,6 +82,15 @@ export function QuotationForm({
   )
   const [error, setError] = useState("")
   const steps = ["Scope", "Pricing", "Terms", "Review"]
+  function readLineItems(data: FormData) {
+    if (fixedItem) return [fixedItem]
+    return rows.map(({ key }) => ({
+      description: String(data.get(`description-${key}`)),
+      quantity: Number(data.get(`quantity-${key}`)),
+      unitPrice: String(data.get(`price-${key}`)),
+    }))
+  }
+  const reviewItems = review ? readLineItems(review) : []
   function validate(form: HTMLFormElement, index: number) {
     setError("")
     const data = new FormData(form)
@@ -104,20 +124,40 @@ export function QuotationForm({
         })
         if (amount < minimum || amount > maximum)
           input.setCustomValidity(
-            `Enter an amount between ${display.format(minimum)} and ${display.format(maximum)}.`,
+            Number.isFinite(maximum)
+              ? `Enter an amount between ${display.format(minimum)} and ${display.format(maximum)}.`
+              : `Enter an amount of at least ${display.format(minimum)}.`,
           )
       }
       if (input.name === "paymentDueDisplay" && input.value) {
-        const total = rows.reduce(
-          (sum, { key }) =>
-            sum +
-            Math.round(Number(data.get(`price-${key}`)) * 100) *
-              Number(data.get(`quantity-${key}`)),
+        const depositCents = Math.round(Number(data.get("paymentDue")) * 100)
+        const cardCents =
+          depositCents - Math.round(paidTowardCommencement * 100)
+        const total = readLineItems(data).reduce(
+          (sum, { unitPrice, quantity }) =>
+            sum + Math.round(Number(unitPrice) * 100) * quantity,
           0,
         )
-        if (Math.round(Number(data.get("paymentDue")) * 100) > total)
+        if (depositCents > total)
           input.setCustomValidity(
             "The commencement payment cannot exceed the quotation total.",
+          )
+        else if (
+          workflow.paymentRequired &&
+          currency !== "PHP" &&
+          cardCents > 0
+        )
+          input.setCustomValidity(
+            "Have Billing record the remaining commencement amount against an invoice in the booking currency.",
+          )
+        else if (
+          workflow.paymentRequired &&
+          cardLimits &&
+          cardCents > 0 &&
+          (cardCents < cardLimits.min * 100 || cardCents > cardLimits.max * 100)
+        )
+          input.setCustomValidity(
+            `After invoice payments, the amount due by card must be between ${workflowMoney(String(cardLimits.min), currency)} and ${workflowMoney(String(cardLimits.max), currency)}.`,
           )
       }
       if (!validateFields([input])) return false
@@ -162,11 +202,7 @@ export function QuotationForm({
               .split("\n")
               .map((item) => item.trim())
               .filter(Boolean),
-            lineItems: rows.map(({ key }) => ({
-              description: String(data.get(`description-${key}`)),
-              quantity: Number(data.get(`quantity-${key}`)),
-              unitPrice: String(data.get(`price-${key}`)),
-            })),
+            lineItems: readLineItems(data),
             currency,
             timeline: String(data.get("timeline")),
             paymentTerms: String(data.get("paymentTerms")),
@@ -224,7 +260,7 @@ export function QuotationForm({
           aria-valuemax={steps.length}
           aria-valuenow={step + 1}
           aria-valuetext={`Step ${step + 1} of ${steps.length}: ${steps[step]}`}
-          className="h-[3px] overflow-hidden rounded-full bg-[#e8edf5]"
+          className="h-[3px] overflow-hidden rounded-full bg-[var(--portal-skeleton,#e8edf5)]"
         >
           <div
             className="h-full rounded-full bg-[var(--portal-brand,#203f8c)] transition-[width] duration-200 ease-out motion-reduce:transition-none"
@@ -241,7 +277,7 @@ export function QuotationForm({
             {
               [
                 "Define the scope",
-                "Set the pricing",
+                fixedItem ? "Review the booked price" : "Set the pricing",
                 "Timeline & payment terms",
                 "Review quotation",
               ][step]
@@ -251,7 +287,9 @@ export function QuotationForm({
             {
               [
                 "Describe the work and what the client will receive.",
-                "List each item with its quantity and unit price.",
+                fixedItem
+                  ? "The fixed price from this booking applies to the quotation."
+                  : "List each item with its quantity and unit price.",
                 "Set the delivery schedule, expiration date, and upfront deposit.",
                 "Check the details before sending to the client.",
               ][step]
@@ -283,107 +321,127 @@ export function QuotationForm({
           </WorkflowField>
         </div>
         <div data-quotation-step="1" hidden={step !== 1} className="space-y-3">
-          <WorkflowField label="Currency" asGroup>
-            <Select
-              name="currency"
-              value={currency}
-              onValueChange={setCurrency}
-              disabled={workflow.paymentRequired}
-            >
-              <SelectTrigger
-                aria-label="Currency"
-                className={cn(workflowInput, "h-10 shadow-none")}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent className="z-[160]">
-                <SelectItem value="PHP">PHP · Philippine Peso</SelectItem>
-                <SelectItem value="USD">USD · US Dollar</SelectItem>
-                <SelectItem value="EUR">EUR · Euro</SelectItem>
-                <SelectItem value="GBP">GBP · British Pound</SelectItem>
-                {latest &&
-                  !["PHP", "USD", "EUR", "GBP"].includes(latest.currency) && (
-                    <SelectItem value={latest.currency}>
-                      {latest.currency}
-                    </SelectItem>
-                  )}
-              </SelectContent>
-            </Select>
-          </WorkflowField>
-          <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
-            <legend className="mb-2 text-xs font-semibold">
-              Pricing breakdown
-            </legend>
-            {rows.map(({ key }, index) => (
-              <div
-                key={key}
-                className="space-y-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-3"
-              >
-                <WorkflowField label={`Item ${index + 1}`}>
-                  <FormInput
-                    name={`description-${key}`}
-                    defaultValue={rows[index].description}
-                    required
-                    maxLength={300}
-                    placeholder="e.g. Design and development"
-                  />
-                </WorkflowField>
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-start gap-3">
-                  <WorkflowField label="Quantity">
-                    <FormInput
-                      name={`quantity-${key}`}
-                      type="number"
-                      required
-                      min="1"
-                      max="10000"
-                      step="1"
-                      defaultValue={rows[index].quantity}
-                    />
-                  </WorkflowField>
-                  <WorkflowField label="Unit price">
-                    <QuotationMoneyInput
-                      name={`price-${key}`}
-                      label="Unit price"
-                      defaultValue={rows[index].unitPrice}
-                      currency={currency}
-                    />
-                  </WorkflowField>
-                </div>
-                {rows.length > 1 && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label={`Remove item ${index + 1}`}
-                    className="h-8 gap-1.5 border-0 bg-transparent px-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] shadow-none hover:bg-transparent hover:text-[color:var(--portal-danger,#b42318)]"
-                    onClick={() =>
-                      setRows((items) =>
-                        items.filter((item) => item.key !== key),
-                      )
-                    }
+          {fixedItem ? (
+            <dl className="m-0 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-3 text-xs">
+              <dt className="min-w-0 [overflow-wrap:anywhere]">
+                {fixedItem.description}
+              </dt>
+              <dd className="m-0 font-semibold tabular-nums">
+                {workflowMoney(fixedItem.unitPrice, currency)}
+              </dd>
+            </dl>
+          ) : (
+            <>
+              <WorkflowField label="Currency" asGroup>
+                <Select
+                  name="currency"
+                  value={currency}
+                  onValueChange={setCurrency}
+                  disabled={workflow.paymentRequired}
+                >
+                  <SelectTrigger
+                    aria-label="Currency"
+                    className={cn(workflowInput, "h-10 shadow-none")}
                   >
-                    <Trash2 size={12} aria-hidden="true" />
-                    Remove
-                  </Button>
-                )}
-              </div>
-            ))}
-            <Button
-              type="button"
-              variant="outline"
-              className={draftSecondaryButton}
-              disabled={rows.length >= 30}
-              onClick={() => {
-                setRows((items) => [
-                  ...items,
-                  { key: nextKey, description: "", quantity: 1, unitPrice: "" },
-                ])
-                setNextKey((value) => value + 1)
-              }}
-            >
-              <Plus size={12} aria-hidden="true" />
-              Add item
-            </Button>
-          </fieldset>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent className="z-[160]">
+                    <SelectItem value="PHP">PHP · Philippine Peso</SelectItem>
+                    <SelectItem value="USD">USD · US Dollar</SelectItem>
+                    <SelectItem value="EUR">EUR · Euro</SelectItem>
+                    <SelectItem value="GBP">GBP · British Pound</SelectItem>
+                    {latest &&
+                      !["PHP", "USD", "EUR", "GBP"].includes(
+                        latest.currency,
+                      ) && (
+                        <SelectItem value={latest.currency}>
+                          {latest.currency}
+                        </SelectItem>
+                      )}
+                  </SelectContent>
+                </Select>
+              </WorkflowField>
+              <fieldset className="m-0 min-w-0 space-y-2 border-0 p-0">
+                <legend className="mb-2 text-xs font-semibold">
+                  Pricing breakdown
+                </legend>
+                {rows.map(({ key }, index) => (
+                  <div
+                    key={key}
+                    className="space-y-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,white)] p-3"
+                  >
+                    <WorkflowField label={`Item ${index + 1}`}>
+                      <FormInput
+                        name={`description-${key}`}
+                        defaultValue={rows[index].description}
+                        required
+                        maxLength={300}
+                        placeholder="e.g. Design and development"
+                      />
+                    </WorkflowField>
+                    <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,2fr)] items-start gap-3">
+                      <WorkflowField label="Quantity">
+                        <FormInput
+                          name={`quantity-${key}`}
+                          type="number"
+                          required
+                          min="1"
+                          max="10000"
+                          step="1"
+                          defaultValue={rows[index].quantity}
+                        />
+                      </WorkflowField>
+                      <WorkflowField label="Unit price">
+                        <QuotationMoneyInput
+                          name={`price-${key}`}
+                          label="Unit price"
+                          defaultValue={rows[index].unitPrice}
+                          currency={currency}
+                        />
+                      </WorkflowField>
+                    </div>
+                    {rows.length > 1 && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        aria-label={`Remove item ${index + 1}`}
+                        className="h-8 gap-1.5 border-0 bg-transparent px-0 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] shadow-none hover:bg-transparent hover:text-[color:var(--portal-danger,#b42318)]"
+                        onClick={() =>
+                          setRows((items) =>
+                            items.filter((item) => item.key !== key),
+                          )
+                        }
+                      >
+                        <Trash2 size={12} aria-hidden="true" />
+                        Remove
+                      </Button>
+                    )}
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={draftSecondaryButton}
+                  disabled={rows.length >= 30}
+                  onClick={() => {
+                    setRows((items) => [
+                      ...items,
+                      {
+                        key: nextKey,
+                        description: "",
+                        quantity: 1,
+                        unitPrice: "",
+                      },
+                    ])
+                    setNextKey((value) => value + 1)
+                  }}
+                >
+                  <Plus size={12} aria-hidden="true" />
+                  Add item
+                </Button>
+              </fieldset>
+            </>
+          )}
         </div>
         <div data-quotation-step="2" hidden={step !== 2} className="space-y-3">
           <div className="grid grid-cols-2 gap-3" data-quotation-terms-row>
@@ -419,12 +477,14 @@ export function QuotationForm({
               currency={currency}
               min={
                 workflow.paymentRequired
-                  ? (workflow.checkoutLimits?.min ?? 0.01)
+                  ? paidTowardCommencement > 0
+                    ? 0.01
+                    : (cardLimits?.min ?? 0.01)
                   : 0
               }
               max={
-                workflow.paymentRequired
-                  ? workflow.checkoutLimits?.max
+                workflow.paymentRequired && cardLimits
+                  ? cardLimits.max + paidTowardCommencement
                   : undefined
               }
               defaultValue={latest?.paymentDue}
@@ -457,48 +517,44 @@ export function QuotationForm({
               {String(review.get("deliverables"))}
             </p>
             <ul className="m-0 list-none space-y-2 p-0 pr-3">
-              {rows.map(({ key }) => (
-                <li
-                  key={key}
-                  className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3"
-                >
-                  <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
-                    {String(review.get(`description-${key}`))}
-                  </span>
-                  <span className="text-right tabular-nums whitespace-nowrap">
-                    {String(review.get(`quantity-${key}`))} ×{" "}
-                    {workflowMoney(
-                      String(review.get(`price-${key}`)),
-                      currency,
-                    )}
-                  </span>
-                </li>
-              ))}
+              {reviewItems.map(
+                ({ description, quantity, unitPrice }, index) => (
+                  <li
+                    key={fixedItem ? 0 : rows[index].key}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3"
+                  >
+                    <span className="min-w-0 whitespace-pre-wrap [overflow-wrap:anywhere]">
+                      {description}
+                    </span>
+                    <span className="text-right tabular-nums whitespace-nowrap">
+                      {quantity} × {workflowMoney(unitPrice, currency)}
+                    </span>
+                  </li>
+                ),
+              )}
             </ul>
             <div className="rounded-lg bg-[var(--portal-selected,#edf2fb)] px-3 py-2.5">
               <p className="m-0 flex flex-wrap items-center justify-between gap-2 font-semibold text-[color:var(--portal-selected-text,#203f8c)]">
                 <strong>Total:</strong>
                 {workflowMoney(
                   String(
-                    rows.reduce(
-                      (total, { key }) =>
-                        total +
-                        Number(review.get(`quantity-${key}`)) *
-                          Number(review.get(`price-${key}`)),
+                    reviewItems.reduce(
+                      (total, { quantity, unitPrice }) =>
+                        total + quantity * Number(unitPrice),
                       0,
                     ),
                   ),
                   currency,
                 )}
               </p>
-              <p className="m-0 mt-2 flex flex-wrap justify-between gap-2 border-t border-[#d6dfec] pt-2">
+              <p className="m-0 mt-2 flex flex-wrap justify-between gap-2 border-t border-[color:var(--portal-control-track,#d6dfec)] pt-2">
                 <span>Due before commencement:</span>
                 <strong>
                   {workflowMoney(String(review.get("paymentDue")), currency)}
                 </strong>
               </p>
             </div>
-            <div className="grid grid-cols-2 gap-3 border-t border-[#e8ebef] pt-3">
+            <div className="grid grid-cols-2 gap-3 border-t border-[color:var(--portal-border,#e8ebef)] pt-3">
               <p className="m-0 whitespace-pre-wrap">
                 <strong>Timeline</strong>
                 <br />

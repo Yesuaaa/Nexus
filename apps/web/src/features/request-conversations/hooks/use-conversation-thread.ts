@@ -289,7 +289,10 @@ export function useConversationThread<H extends ConversationThreadHistory>({
       const refreshed = [...incoming]
       const staleIds: string[] = []
       for (const message of older)
-        if (mayHaveChanged(message, olderCheckedAt.current, now))
+        if (
+          message.meeting?.status === "SCHEDULED" ||
+          mayHaveChanged(message, olderCheckedAt.current, now)
+        )
           staleIds.push(message.id)
         else refreshed.push(message)
       for (let start = 0; start < staleIds.length; start += 50) {
@@ -308,7 +311,9 @@ export function useConversationThread<H extends ConversationThreadHistory>({
           previous?.messages.filter((message) => {
             const current = byId.get(message.id)
             return current
-              ? version(message) > version(current)
+              ? message.meeting && current.meeting
+                ? message.meeting.version > current.meeting.version
+                : version(message) > version(current)
               : !cachedIds.has(message.id)
           }) ?? []
         const messages = mergeMessages(refreshed, retained)

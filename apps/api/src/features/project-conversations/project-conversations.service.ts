@@ -1,10 +1,11 @@
+import { createHash } from "node:crypto"
 import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { activeAccount, activeStaff } from "../../shared/query/accounts.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { userImageUrl } from "../services/service-image-storage.js"
 import { readDeliverableCard } from "./deliverable-messages.js"
-import { lockRows } from "../../shared/db/locks.js"
+import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
 import { afterReadMarker } from "../../shared/query/conversation-read.js"
 import { projectWorkspaceIdentity } from "../project-workspace/workspace-identity.js"
 import { fail } from "../../shared/http-error.js"
@@ -12,6 +13,17 @@ import {
   messageActionSelect,
   messageChangeData,
 } from "../../shared/query/message-actions.js"
+import { requireAvailableAppointmentTime } from "../projects/appointment-schedule.js"
+import {
+  applyMeetingAction,
+  projectMeetingDto,
+} from "../request-conversations/conversation-meeting-actions.js"
+import {
+  parseMeetingAction,
+  parseMeetingInvitation,
+  requireFutureMeetingStart,
+} from "../request-conversations/conversation-meetings.validation.js"
+import { hasProjectConsultations } from "./project-consultation-schema.js"
 
 export const archivedStatuses = ["COMPLETED", "CANCELLED"] as const
 const messageSelect = {
@@ -24,15 +36,46 @@ const messageSelect = {
   ...messageActionSelect,
   sender: { select: { id: true, fullName: true } },
 } satisfies Prisma.ProjectMessageSelect
-function messageDto({
-  clientVisible,
-  ...message
-}: Prisma.ProjectMessageGetPayload<{ select: typeof messageSelect }>) {
+type ChatMessage = Prisma.ProjectMessageGetPayload<{
+  select: typeof messageSelect
+}>
+
+function messageDto({ clientVisible, ...message }: ChatMessage) {
   return {
     ...message,
     canReply: clientVisible,
     deliverable: readDeliverableCard(message.deliverable),
   }
+}
+
+async function messageHistory(
+  tx: Prisma.TransactionClient,
+  messages: ChatMessage[],
+) {
+  const consultationMessageIds = messages.flatMap(({ id, deliverable }) =>
+    deliverable &&
+    typeof deliverable === "object" &&
+    !Array.isArray(deliverable) &&
+    deliverable.kind === "consultation"
+      ? [id]
+      : [],
+  )
+  const meetings = consultationMessageIds.length
+    ? await tx.projectConsultation.findMany({
+        where: { projectMessageId: { in: consultationMessageIds } },
+        omit: { invitationHash: true },
+      })
+    : []
+  const byMessage = new Map(
+    meetings.map((meeting) => [
+      meeting.projectMessageId,
+      projectMeetingDto(meeting),
+    ]),
+  )
+  return messages.map((message) => ({
+    ...messageDto(message),
+    meeting: byMessage.get(message.id) ?? null,
+  }))
 }
 
 function visibleMessages(userId: string): Prisma.ProjectMessageWhereInput {
@@ -317,12 +360,14 @@ export async function getProjectConversation(
     })
     const messages = rows.slice(0, 50).reverse()
     const isClient = project.client.id === userId
+    const isHead = project.request?.acceptedDepartment?.headId === userId
+    const canSend = !chat.archived && chat.participants.length > 1
     const canSubmitDeliverables =
       !isClient &&
       !chat.archived &&
       ["IN_PROGRESS", "ON_HOLD"].includes(project.status) &&
       Boolean(project.request?.workflow) &&
-      project.request?.acceptedDepartment?.headId !== userId
+      !isHead
     const milestones = isClient
       ? []
       : await tx.projectMilestone.findMany({
@@ -371,9 +416,13 @@ export async function getProjectConversation(
       },
       archived: chat.archived,
       canSubmitDeliverables,
+      canShareDeliverables:
+        canSend && isHead && Boolean(project.request?.workflow),
+      canManageMeetings:
+        canSend && isHead && (await hasProjectConsultations(tx)),
       deliverables,
-      canSend: !chat.archived && chat.participants.length > 1,
-      messages: messages.map(messageDto),
+      canSend,
+      messages: await messageHistory(tx, messages),
       nextCursor: rows.length > 50 ? messages[0].id : null,
     }
   })
@@ -418,13 +467,16 @@ async function requireWritableProject(
   tx: Prisma.TransactionClient,
   userId: string,
   projectId: string,
+  lockDepartment = false,
 ) {
   // Staffing uses the request lock; completion uses the project lock.
   const initial = await access(tx, userId, projectId)
-  if (initial.requestId)
+  if (lockDepartment) await lockServiceRequest(tx, initial.requestId, "share")
+  else if (initial.requestId)
     await lockRows(tx, "ServiceRequest", initial.requestId, "share")
   await lockRows(tx, "Project", projectId)
-  const chat = summary(await access(tx, userId, projectId))
+  const project = await access(tx, userId, projectId)
+  const chat = summary(project)
   if (chat.archived)
     throw new ServiceRequestsError(
       409,
@@ -435,6 +487,7 @@ async function requireWritableProject(
       409,
       "No assigned staff are available to message.",
     )
+  return project
 }
 
 export async function refreshProjectMessages(
@@ -449,7 +502,7 @@ export async function refreshProjectMessages(
         where: { projectId, id: { in: ids }, ...visibleMessages(userId) },
         select: messageSelect,
       })
-      return messages.map(messageDto)
+      return messageHistory(tx, messages)
     },
     { isolationLevel: "RepeatableRead" },
   )
@@ -507,7 +560,11 @@ export async function sendProjectMessage(
       select: messageSelect,
     })
     if (existing) {
-      if (existing.body !== body || existing.replyTo?.id !== replyToId)
+      if (
+        existing.deliverable ||
+        existing.body !== body ||
+        existing.replyTo?.id !== replyToId
+      )
         throw new ServiceRequestsError(
           409,
           "This message ID was already used with different text.",
@@ -535,5 +592,101 @@ export async function sendProjectMessage(
       data: { updatedAt: message.createdAt },
     })
     return messageDto(message)
+  })
+}
+
+export async function scheduleProjectMeeting(
+  userId: string,
+  projectId: string,
+  input: unknown,
+) {
+  const data = parseMeetingInvitation(input)
+  const invitationHash = createHash("sha256")
+    .update(JSON.stringify(data))
+    .digest("hex")
+  return getPrisma()!.$transaction(async (tx) => {
+    const project = await requireWritableProject(tx, userId, projectId, true)
+    if (project.request?.acceptedDepartment?.headId !== userId)
+      fail(403, "Only the assigned department head can schedule consultations")
+    if (!(await hasProjectConsultations(tx)))
+      fail(503, "Project consultations are temporarily unavailable")
+    const existing = await tx.projectMessage.findUnique({
+      where: {
+        projectId_senderId_clientMessageId: {
+          projectId,
+          senderId: userId,
+          clientMessageId: data.clientActionId,
+        },
+      },
+      select: { meeting: true },
+    })
+    if (existing) {
+      if (!existing.meeting)
+        fail(409, "This invitation ID has already been used")
+      const { invitationHash: storedHash, ...meeting } = existing.meeting
+      if (storedHash !== invitationHash)
+        fail(409, "This invitation ID has already been used")
+      return projectMeetingDto(meeting)
+    }
+    requireFutureMeetingStart(data.startsAt)
+    await requireAvailableAppointmentTime(tx, {
+      clientId: project.client.id,
+      headId: userId,
+      conversationId: null,
+      startsAt: data.startsAt,
+      endsAt: data.endsAt,
+    })
+    const message = await tx.projectMessage.create({
+      data: {
+        projectId,
+        senderId: userId,
+        clientMessageId: data.clientActionId,
+        body: "Scheduled a consultation.",
+        // The existing structured-message marker keeps this card immutable.
+        deliverable: { kind: "consultation" },
+      },
+      select: { id: true, createdAt: true },
+    })
+    const meeting = await tx.projectConsultation.create({
+      data: {
+        startsAt: data.startsAt,
+        endsAt: data.endsAt,
+        location: data.location,
+        notes: data.notes,
+        invitationHash,
+        projectMessageId: message.id,
+      },
+      omit: { invitationHash: true },
+    })
+    await tx.project.update({
+      where: { id: projectId },
+      data: { updatedAt: message.createdAt },
+    })
+    return projectMeetingDto(meeting)
+  })
+}
+
+export async function updateProjectMeeting(
+  userId: string,
+  projectId: string,
+  meetingId: string,
+  input: unknown,
+) {
+  const command = parseMeetingAction(input)
+  return getPrisma()!.$transaction(async (tx) => {
+    const project = await requireWritableProject(tx, userId, projectId, true)
+    if (!(await hasProjectConsultations(tx)))
+      fail(503, "Project consultations are temporarily unavailable")
+    const meeting = await tx.projectConsultation.findFirst({
+      where: {
+        id: meetingId,
+        projectMessage: { projectId, clientVisible: true },
+      },
+    })
+    return applyMeetingAction(tx, meeting, command, {
+      userId,
+      clientId: project.client.id,
+      isHead: project.request?.acceptedDepartment?.headId === userId,
+    })
   })
 }

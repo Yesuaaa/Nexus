@@ -10,6 +10,7 @@ function fixture(): Workflow {
       serviceName: "Website Development",
       packageName: "Business Website",
       pricingModel: "CUSTOM_QUOTE",
+      fixedPrice: null,
       goals: "Reach new customers",
       requirements: "Five accessible pages",
       expectedTimeline: "Six weeks",
@@ -361,6 +362,9 @@ for (const width of [1440, 390]) {
       approvedAt: "2026-10-30T08:00:00.000Z",
     }
     workflow.internal = {
+      teams: [
+        { id: "design-team", name: "Design Team", employeeIds: ["employee-1"] },
+      ],
       staff: [
         {
           id: "employee-1",
@@ -370,6 +374,21 @@ for (const width of [1440, 390]) {
           skills: [],
           activeProjectCount: 0,
           assigned: false,
+        },
+        {
+          id: "employee-2",
+          fullName: "Jo Rivera",
+          position: "Coordinator",
+          status: "ACTIVE",
+          skills: [],
+          activeProjectCount: 2,
+          assigned: false,
+          availability: {
+            onFullDayLeave: false,
+            capacityHours: 20,
+            assignedHours: 24,
+            hasUnestimatedAssignments: false,
+          },
         },
       ],
       approvers: [],
@@ -384,8 +403,17 @@ for (const width of [1440, 390]) {
       async (route) => {
         const action = route.request().postDataJSON() as { type: string }
         actions.push(action.type)
-        if (action.type === "STAFF_PROJECT")
-          workflow.internal!.staff[0]!.assigned = true
+        if (action.type === "STAFF_PROJECT") {
+          expect(action).toMatchObject({
+            teamIds: ["design-team"],
+            employeeIds: ["employee-2"],
+            expectedEmployeeIds: expect.arrayContaining([
+              "employee-1",
+              "employee-2",
+            ]),
+          })
+          for (const person of workflow.internal!.staff) person.assigned = true
+        }
         if (action.type === "ACTIVATE_PROJECT")
           workflow.state = "ACTIVE_PROJECT"
         workflow.version++
@@ -405,7 +433,12 @@ for (const width of [1440, 390]) {
       exact: true,
     })
     await expect(sheet).toBeVisible()
-    await sheet.getByRole("checkbox", { name: "Dani Worker" }).check()
+    await sheet.getByRole("checkbox", { name: "Design Team 1 staff" }).check()
+    await expect(
+      sheet.getByRole("checkbox", { name: "Dani Worker" }),
+    ).toBeChecked()
+    await expect(sheet.getByText(/Over capacity/)).toBeVisible()
+    await sheet.getByRole("checkbox", { name: "Jo Rivera" }).check()
     await sheet.getByRole("button", { name: "Approve staffing" }).click()
     await sheet
       .getByRole("button", { name: "Activate project", exact: true })
@@ -414,6 +447,65 @@ for (const width of [1440, 390]) {
     expect(actions).toEqual(["STAFF_PROJECT", "ACTIVATE_PROJECT"])
   })
 }
+
+test("project activation accepts an approved roster above 30 staff", async ({
+  page,
+}) => {
+  const workflow = fixture()
+  workflow.state = "READY_FOR_ACTIVATION"
+  workflow.permissions.manage = true
+  workflow.permissions.isClient = false
+  workflow.approval = {
+    quotationId: "quote-1",
+    amount: "25000.00",
+    currency: "PHP",
+    approvedById: "client-1",
+    approvedAt: "2026-10-30T08:00:00.000Z",
+  }
+  workflow.internal = {
+    staff: Array.from({ length: 31 }, (_, index) => ({
+      id: `employee-${index}`,
+      fullName: `Staff Member ${index + 1}`,
+      position: "Designer",
+      status: "ACTIVE",
+      skills: [],
+      activeProjectCount: 0,
+      assigned: true,
+    })),
+    approvers: [],
+    quotationApproverId: null,
+    paymentVerifierId: null,
+    events: [],
+  }
+  await mock(page, workflow, true)
+  const actions: string[] = []
+  await page.route(
+    "**/api/request-workflows/request-1/actions",
+    async (route) => {
+      const action = route.request().postDataJSON() as { type: string }
+      actions.push(action.type)
+      workflow.state = "ACTIVE_PROJECT"
+      workflow.version++
+      await route.fulfill({ json: workflow })
+    },
+  )
+  await page.goto("/messages?request=request-1")
+  await page.getByRole("button", { name: "Open request actions" }).click()
+  await page.getByRole("menuitem", { name: "Project activation" }).click()
+  await chooseToolBooking(page)
+  const sheet = page.getByRole("region", {
+    name: "Activate project",
+    exact: true,
+  })
+  await expect(
+    sheet.getByRole("status").filter({ hasText: "31 selected" }),
+  ).toBeVisible()
+  await sheet
+    .getByRole("button", { name: "Activate project", exact: true })
+    .click()
+  await expect(sheet).toHaveCount(0)
+  expect(actions).toEqual(["ACTIVATE_PROJECT"])
+})
 
 test("workflow refreshes queue while a previous read is pending", async ({
   page,
@@ -450,6 +542,72 @@ test("workflow refreshes queue while a previous read is pending", async ({
   ).toHaveText("REQ-2026-1001")
   expect(maximumActive).toBe(1)
 })
+
+for (const currency of ["PHP", "USD"]) {
+  test(`the quotation draft carries the ${currency} package price and lets the head set the commencement payment`, async ({
+    page,
+  }) => {
+    const workflow = fixture()
+    workflow.state = "QUOTATION_PENDING"
+    workflow.quotations = []
+    workflow.events = []
+    workflow.paymentRequired = true
+    workflow.permissions.manage = true
+    workflow.permissions.isClient = false
+    workflow.request.pricingModel = "FIXED"
+    workflow.request.fixedPrice = { amount: "1000.00", currency }
+    if (currency === "USD") workflow.commencementInvoicePayments = "250.00"
+    const actions = await mock(page, workflow, true)
+    await page.goto("/messages?request=request-1")
+    await page
+      .getByRole("button", { name: "Open request actions", exact: true })
+      .click()
+    await page
+      .getByRole("menuitem", { name: "Create quotation", exact: true })
+      .click()
+    await chooseToolBooking(page)
+    const draft = page.getByRole("region", { name: "Prepare quotation" })
+    await draft
+      .getByLabel("Deliverables (one per line)")
+      .fill("One accessible website")
+    const next = draft.getByRole("button", { name: "Next", exact: true })
+    await next.click()
+    const pricing = draft.locator('[data-quotation-step="1"]')
+    await expect(pricing).toContainText("Business Website")
+    await expect(pricing).toContainText("1,000.00")
+    await expect(pricing.getByRole("textbox")).toHaveCount(0)
+    await next.click()
+    const due = draft.getByLabel("Amount due before commencement", {
+      exact: true,
+    })
+    await draft
+      .getByLabel("Payment terms", { exact: true })
+      .fill("25% up front, with the balance due on delivery.")
+    await due.fill("1000.01")
+    const review = draft.getByRole("button", { name: "Review", exact: true })
+    await review.click()
+    await expect(due).toHaveAccessibleDescription(
+      "The commencement payment cannot exceed the quotation total.",
+    )
+    await due.fill("250")
+    await review.click()
+    const summary = draft.getByRole("region", { name: "Quotation review" })
+    await expect(summary).toContainText("1,000.00")
+    await expect(summary).toContainText("250.00")
+    await draft
+      .getByRole("button", { name: "Send quotation", exact: true })
+      .click()
+    await expect.poll(() => actions.length).toBe(1)
+    expect(actions[0]).toMatchObject({
+      type: "CREATE_QUOTATION",
+      currency,
+      lineItems: [
+        { description: "Business Website", quantity: 1, unitPrice: "1000.00" },
+      ],
+      paymentDue: "250.00",
+    })
+  })
+}
 
 for (const width of [1280, 390]) {
   for (const manager of [false, true]) {
@@ -1083,8 +1241,8 @@ for (const width of [1280, 390]) {
       .click()
     await expect(details).toBeVisible()
     await expect(draft).toBeHidden()
-    await chat
-      .getByRole("button", { name: "Show messages", exact: true })
+    await page
+      .getByRole("button", { name: "Close message details", exact: true })
       .click()
     await expect(draft).toBeVisible()
     await expect(draft.getByLabel("Deliverables (one per line)")).toHaveValue(
@@ -1165,14 +1323,21 @@ for (const width of [1280, 390]) {
     ).toBeLessThan(1)
     expect(Math.abs(timelineBox!.height - dateBox!.height)).toBeLessThan(1)
     expect(Math.abs(timelineBox!.width - dateBox!.width)).toBeLessThan(1)
-    // A new quotation starts valid for 14 days, not minutes.
-    // The field shows the saved time zone, Asia/Manila in these fixtures.
+    await expect(validity).toHaveAttribute("title", /^Valid until /)
+    // The default deadline is 14 days ahead in the saved time zone (Asia/Manila).
     const startingDate = Date.parse(
       `${await draft.locator('input[name="validUntil"]').inputValue()}+08:00`,
     )
     const validForDays =
       (startingDate - Date.parse("2026-11-06T08:00:00Z")) / 86_400_000
     expect(Math.abs(validForDays - 14)).toBeLessThan(0.01)
+    const currentTime = await page.evaluate(() => Date.now())
+    await page.clock.setSystemTime(startingDate + 60_000)
+    await draft.getByRole("button", { name: "Review", exact: true }).click()
+    await expect(draft.getByRole("alert")).toContainText(
+      "Choose a future validity date",
+    )
+    await page.clock.setSystemTime(currentTime)
     expect(dateBox!.x).toBeGreaterThan(timelineBox!.x + timelineBox!.width)
     await validity.click()
     const picker = page.getByRole("dialog", {
@@ -1370,6 +1535,31 @@ test("clients can only accept or request a revision to a quotation", async ({
     note,
   })
 })
+
+for (const currency of ["PHP", "USD"]) {
+  test(`clients can accept a prepaid ${currency} quotation while checkout is unavailable`, async ({
+    page,
+  }) => {
+    const workflow = fixture()
+    workflow.paymentRequired = true
+    workflow.checkoutMode = null
+    workflow.checkoutLimits = { min: 20, max: 700_000 }
+    workflow.quotations[0]!.currency = currency
+    workflow.quotations[0]!.paymentRemaining = "0.00"
+    const actions = await mock(page, workflow)
+    await page.goto("/messages?request=request-1")
+    await expect(
+      page.getByText("Remaining after invoice payments"),
+    ).toBeVisible()
+    await page
+      .getByRole("checkbox", { name: /I have reviewed this quotation/ })
+      .check()
+    await page
+      .getByRole("button", { name: "Accept quotation", exact: true })
+      .click()
+    await expect.poll(() => actions[0]?.decision).toBe("ACCEPT")
+  })
+}
 
 test("department heads can see historical payments without manual verification controls", async ({
   page,

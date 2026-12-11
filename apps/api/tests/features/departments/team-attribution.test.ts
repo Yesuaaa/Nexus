@@ -100,6 +100,9 @@ test(
           orderBy: { id: "asc" },
         }),
         teams: await prisma.team.findMany({ orderBy: { id: "asc" } }),
+        chats: await prisma.internalConversation.findMany({
+          orderBy: { id: "asc" },
+        }),
         history: await events(),
       }
     }

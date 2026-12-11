@@ -17,8 +17,10 @@ const sent = (clientReview = null) => ({
 })
 const service = (status, options = {}) => ({
   status,
+  name: "Website",
   plan: plan("DONE"),
-  milestones: [sent()],
+  completionPaymentStatus: "PAID",
+  milestones: [sent({ status: "APPROVED" })],
   changeRequests: [],
   ...options,
 })
@@ -92,8 +94,34 @@ test("the completion warning counts what is still open with the client", () => {
       }),
       service("CANCELLED", { changeRequests }),
     ]),
-    { changes: 1, cancellations: 1, unreviewed: 1 },
+    { changes: 1, cancellations: 1 },
   )
+})
+
+test("completion requires full payment and approval of the current deliverable", () => {
+  const unreviewed = service("IN_PROGRESS", { milestones: [sent()] })
+  assert.match(completionBlocker([unreviewed]), /client must accept/)
+  assert.match(
+    completionBlocker([
+      { ...unreviewed, completionPaymentStatus: "BALANCE_DUE" },
+    ]),
+    /Website must be paid in full/,
+  )
+  assert.match(
+    completionBlocker([
+      service("IN_PROGRESS", { completionPaymentStatus: "AMOUNT_UNKNOWN" }),
+    ]),
+    /agreed price/,
+  )
+  assert.match(
+    completionBlocker([
+      service("IN_PROGRESS", {
+        completionPaymentStatus: "INVOICE_BALANCE_DUE",
+      }),
+    ]),
+    /Reconcile outstanding issued invoices/,
+  )
+  assert.equal(completionBlocker([service("IN_PROGRESS")]), null)
 })
 
 test("a file is compared with the expected type only when that type is known", () => {

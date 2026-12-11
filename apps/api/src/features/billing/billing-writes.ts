@@ -6,19 +6,37 @@ import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { fail, HttpError } from "../../shared/http-error.js"
 import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
+import { refreshReadiness } from "../request-workflow/workflow-readiness.js"
 import {
   isSandboxWorkflowPayment,
   remainingCapturedAmount,
 } from "../request-workflow/workflow-payment.js"
 import { claimBillingCreation } from "./billing-creation-receipts.js"
-import { invoiceSummary } from "./billing-summary.js"
+import { invoiceSummary, recognizedCommencement } from "./billing-summary.js"
+import {
+  appliedCommencementCredit,
+  hasNetInvoiceCollections,
+  postCommencementCredit,
+} from "./commencement-credits.js"
 import { calculateInvoiceItems } from "./invoice-itemization.js"
-import { requireBookingCollectionCapacity } from "./booking-collections.js"
+import { invoiceSettlementSchemaAvailable } from "./invoice-settlement-schema.js"
+import {
+  hasInvoiceCurrencyHold,
+  agreedBookingTerms,
+  invoiceBookingTermsSelect,
+  invoiceCurrencyHoldMessage,
+} from "./invoice-currency.js"
+import {
+  bookingCollectionCapacity,
+  bookingCollectionLimitMessage,
+  bookingClosedForBilling,
+  bookedInvoiceCurrency,
+  pendingCommencementReservation,
+  prepareBookingInvoiceIssuance,
+} from "./booking-collections.js"
 
-/** Declined (CLOSED) or cancelled requests can no longer be billed. */
-export const unbillableRequestStatuses = ["CLOSED", "CANCELLED"] as const
 function requireBillableRequest(status: string) {
-  if ((unbillableRequestStatuses as readonly string[]).includes(status))
+  if (bookingClosedForBilling(status))
     throw new HttpError(
       409,
       "Closed or cancelled service requests cannot be invoiced",
@@ -89,7 +107,7 @@ export function amount(value: unknown): Prisma.Decimal {
     typeof value !== "string" ||
     !/^(?:0|[1-9]\d{0,9})(?:\.\d{1,2})?$/.test(value)
   )
-    fail(400, "Enter a valid PHP amount with at most two decimal places")
+    fail(400, "Enter a valid amount with at most two decimal places")
   const result = new Prisma.Decimal(value)
   if (result.lte(0)) fail(400, "Amount must be positive")
   return result
@@ -116,7 +134,7 @@ export function optionalText(
   return value.trim() || null
 }
 function requireOutstanding(invoice: LockedInvoice, value: Prisma.Decimal) {
-  if (invoice.status !== "ISSUED" || invoice.currency !== "PHP")
+  if (invoice.status !== "ISSUED")
     fail(409, "Invoice is not eligible for payment")
   const remaining = new Prisma.Decimal(totals(invoice).outstanding)
   if (remaining.lte(0) || value.gt(remaining))
@@ -170,40 +188,42 @@ export async function requireNoHeldInvoiceCapture(
     )
 }
 
-export async function requireInvoiceCollectionCapacity(
+export async function invoiceCollectionCapacity(
   tx: Prisma.TransactionClient,
   invoice: { requestId: string; currency: string },
-  value: Prisma.Decimal,
+  excludedCheckoutId?: string,
 ) {
   const request = await tx.serviceRequest.findUniqueOrThrow({
     where: { id: invoice.requestId },
     select: {
-      status: true,
-      workflow: { select: { approval: true, payment: true } },
+      ...invoiceBookingTermsSelect,
+      workflow: {
+        select: { ...invoiceBookingTermsSelect.workflow.select, payment: true },
+      },
     },
   })
-  requireBillableRequest(request.status)
-  const approval = request.workflow?.approval
-  const commencement = request.workflow?.payment
-  if (approval?.currency === invoice.currency) {
-    const reserved =
-      commencement?.status === "VERIFIED" &&
-      !isSandboxWorkflowPayment(commencement)
-        ? remainingCapturedAmount(commencement)
-        : commencement?.status !== "VERIFIED" &&
-            commencement?.mandatory &&
-            (process.env.NODE_ENV === "production" ||
-              (commencement.xenditCheckoutId && !commencement.isTest))
-          ? commencement.amount
-          : new Prisma.Decimal(0)
-    await requireBookingCollectionCapacity(
+  const { total, currency } = agreedBookingTerms(request)
+  const payment = request.workflow?.payment
+  const commencement = payment?.currency === invoice.currency ? payment : null
+  if (total !== null) {
+    if (invoice.currency !== currency) fail(409, invoiceCurrencyHoldMessage)
+    const captured = recognizedCommencement({
+      currency,
+      workflowPayment: commencement ?? null,
+    })
+    const reserved = captured
+      ? remainingCapturedAmount(captured)
+      : pendingCommencementReservation(commencement)
+    const capacity = await bookingCollectionCapacity(
       tx,
       invoice.requestId,
       invoice.currency,
-      approval.amount,
-      value.plus(reserved),
+      total,
+      excludedCheckoutId,
     )
+    return Prisma.Decimal.max(0, capacity.minus(reserved))
   }
+  return null
 }
 /**
  * One offline receipt (method label namespace + trimmed reference) is recorded
@@ -289,8 +309,14 @@ export async function recordInvoicePayment(
       }
     }
     requireOutstanding(invoice, value)
+    const request = await tx.serviceRequest.findUniqueOrThrow({
+      where: { id: invoice.requestId },
+      select: { status: true },
+    })
+    requireBillableRequest(request.status)
     await requireNoLiveInvoiceCheckout(tx, { invoiceId: id })
-    await requireInvoiceCollectionCapacity(tx, invoice, value)
+    const capacity = await invoiceCollectionCapacity(tx, invoice)
+    if (capacity && value.gt(capacity)) fail(409, bookingCollectionLimitMessage)
     const [payment] = await tx.invoicePayment.createManyAndReturn({
       skipDuplicates: true,
       data: {
@@ -319,15 +345,85 @@ export async function recordInvoicePayment(
       {
         targetLabel: invoice.invoiceNumber,
         changes: [
-          { field: "Amount", before: null, after: `PHP ${value.toFixed(2)}` },
+          {
+            field: "Amount",
+            before: null,
+            after: `${invoice.currency} ${value.toFixed(2)}`,
+          },
         ],
       },
     )
+    await refreshReadiness(tx, invoice.requestId, null)
     const updated = await readInvoice(tx, id)
     if (!updated) fail(409, "Invoice changed")
     return { created: true, payment, ...totals(updated) }
   })
 }
+async function logCommencementAllocation(
+  tx: Prisma.TransactionClient,
+  invoice: {
+    id: string
+    requestId: string
+    invoiceNumber: string
+    currency: string
+  },
+  actorId: string,
+  captured: Prisma.Decimal,
+) {
+  await writeServiceLog(
+    tx,
+    "INVOICE_PAYMENT_ALLOCATED",
+    invoice.id,
+    invoice.requestId,
+    actorId,
+    undefined,
+    {
+      targetLabel: invoice.invoiceNumber,
+      changes: [
+        {
+          field: "Amount",
+          before: null,
+          after: `${invoice.currency} ${captured.toFixed(2)}`,
+        },
+      ],
+    },
+  )
+}
+
+async function commencementApplication(
+  tx: Prisma.TransactionClient,
+  invoice: LockedInvoice,
+) {
+  if (
+    invoice.status !== "ISSUED" ||
+    invoice.workflowPaymentId ||
+    (await hasInvoiceCurrencyHold(tx, invoice))
+  )
+    return null
+  const payment = await tx.workflowPayment.findUnique({
+    where: { requestId: invoice.requestId },
+    include: { invoice: { select: { id: true } } },
+  })
+  if (
+    !payment ||
+    payment.status !== "VERIFIED" ||
+    isSandboxWorkflowPayment(payment) ||
+    payment.currency !== invoice.currency ||
+    payment.invoice
+  )
+    return null
+  const applied = await appliedCommencementCredit(tx, payment.id)
+  const captured = remainingCapturedAmount(payment)
+  const amount = Prisma.Decimal.min(
+    captured.minus(applied),
+    totals(invoice).outstanding,
+  )
+  if (!amount.gt(0)) return null
+  const useFullLink = applied.isZero() && amount.eq(captured)
+  if (!useFullLink && !(await invoiceSettlementSchemaAvailable(tx))) return null
+  return { payment, amount, useFullLink }
+}
+
 export async function allocateCommencement(
   id: string,
   actorId: string,
@@ -335,48 +431,27 @@ export async function allocateCommencement(
 ) {
   if (!isRecordId(paymentId)) fail(400, "Invalid payment reference")
   return withInvoice(id, async (tx, invoice) => {
-    const payment = await tx.workflowPayment.findUnique({
-      where: { id: paymentId },
-      include: { invoice: { select: { id: true } } },
-    })
-    const captured = payment
-      ? remainingCapturedAmount(payment)
-      : new Prisma.Decimal(0)
-    if (
-      !payment ||
-      payment.status !== "VERIFIED" ||
-      captured.lte(0) ||
-      isSandboxWorkflowPayment(payment) ||
-      payment.requestId !== invoice.requestId ||
-      payment.currency !== invoice.currency ||
-      payment.invoice ||
-      invoice.workflowPaymentId
-    )
+    const allocation = await commencementApplication(tx, invoice)
+    if (!allocation || allocation.payment.id !== paymentId)
       fail(409, "Commencement payment is not eligible for allocation")
-    requireOutstanding(invoice, captured)
+    const { payment, amount, useFullLink } = allocation
     await requireNoLiveInvoiceCheckout(tx, { invoiceId: id })
     await tx.invoice.update({
       where: { id },
-      data: { workflowPaymentId: payment.id, version: { increment: 1 } },
-    })
-    await writeServiceLog(
-      tx,
-      "INVOICE_PAYMENT_ALLOCATED",
-      id,
-      invoice.requestId,
-      actorId,
-      undefined,
-      {
-        targetLabel: invoice.invoiceNumber,
-        changes: [
-          {
-            field: "Amount",
-            before: null,
-            after: `PHP ${captured.toFixed(2)}`,
-          },
-        ],
+      data: {
+        ...(useFullLink ? { workflowPaymentId: payment.id } : {}),
+        version: { increment: 1 },
       },
-    )
+    })
+    if (!useFullLink)
+      await postCommencementCredit(tx, {
+        invoiceId: id,
+        paymentId: payment.id,
+        actorId,
+        amount,
+        date: payment.verifiedAt ?? new Date(),
+      })
+    await logCommencementAllocation(tx, invoice, actorId, amount)
     const updated = await readInvoice(tx, id)
     if (!updated) fail(409, "Invoice changed")
     return totals(updated)
@@ -384,38 +459,18 @@ export async function allocateCommencement(
 }
 
 export async function eligibleCommencement(id: string) {
-  if (!isRecordId(id)) fail(400, "Invalid invoice reference")
+  if (!isRecordId(id)) fail(400, "Invalid payment reference")
   const prisma = getPrisma()!
   const invoice = await readInvoice(prisma, id)
   if (!invoice) fail(404, "Invoice not found")
-  if (
-    invoice.status !== "ISSUED" ||
-    invoice.currency !== "PHP" ||
-    invoice.workflowPaymentId
-  )
-    return null
-  const payment = await prisma.workflowPayment.findUnique({
-    where: { requestId: invoice.requestId },
-    include: { invoice: { select: { id: true } } },
-  })
-  const captured = payment
-    ? remainingCapturedAmount(payment)
-    : new Prisma.Decimal(0)
-  if (
-    !payment ||
-    payment.status !== "VERIFIED" ||
-    captured.lte(0) ||
-    isSandboxWorkflowPayment(payment) ||
-    payment.currency !== invoice.currency ||
-    payment.invoice ||
-    captured.gt(new Prisma.Decimal(totals(invoice).outstanding))
-  )
-    return null
-  return {
-    id: payment.id,
-    amount: captured.toFixed(2),
-    reference: payment.reference,
-  }
+  const allocation = await commencementApplication(prisma, invoice)
+  return allocation
+    ? {
+        id: allocation.payment.id,
+        amount: allocation.amount.toFixed(2),
+        reference: allocation.payment.reference,
+      }
+    : null
 }
 export async function cancelInvoice(
   id: string,
@@ -432,7 +487,7 @@ export async function cancelInvoice(
       invoice.status === "CANCELLED" ||
       (invoice.workflowPayment &&
         remainingCapturedAmount(invoice.workflowPayment).gt(0)) ||
-      invoice.payments.length
+      hasNetInvoiceCollections(invoice.payments)
     )
       fail(409, "Invoice cannot be cancelled")
     const updated = await tx.invoice.update({
@@ -469,7 +524,6 @@ export async function issueInvoice(
       fail(409, "Invoice changed; refresh and retry")
     if (
       invoice.total.lte(0) ||
-      invoice.currency !== "PHP" ||
       invoice.dueDate < invoice.issueDate ||
       invoice.workflowPaymentId ||
       invoice.payments.length
@@ -504,6 +558,7 @@ export async function issueInvoice(
       }))
     )
       fail(409, "Invoice quotation is not approved for this request")
+    const allocation = await prepareBookingInvoiceIssuance(tx, invoice)
     await lockRows(tx, "BillingConfiguration", "global", "share")
     const configuration = await tx.billingConfiguration.findUniqueOrThrow({
       where: { id: "global" },
@@ -512,6 +567,9 @@ export async function issueInvoice(
       where: { id },
       data: {
         status: "ISSUED",
+        ...(allocation?.useFullLink
+          ? { workflowPaymentId: allocation.id }
+          : {}),
         issuedAt: new Date(),
         version: { increment: 1 },
         issuedSnapshot: {
@@ -549,6 +607,17 @@ export async function issueInvoice(
         changes: [{ field: "Status", before: "DRAFT", after: "ISSUED" }],
       },
     )
+    if (allocation) {
+      if (!allocation.useFullLink)
+        await postCommencementCredit(tx, {
+          invoiceId: id,
+          paymentId: allocation.id,
+          actorId,
+          amount: allocation.amount,
+          date: allocation.date,
+        })
+      await logCommencementAllocation(tx, issued, actorId, allocation.amount)
+    }
     return issued
   })
 }
@@ -697,7 +766,7 @@ function prepareInvoiceCreation(
         invoiceNumber,
         clientId,
         createdById: actorId,
-        currency: "PHP",
+        currency: await bookedInvoiceCurrency(tx, draft.requestId),
         recurringTerms: recurring?.paymentTerms,
       },
     })
@@ -724,7 +793,7 @@ function prepareInvoiceCreation(
           {
             field: "Total",
             before: null,
-            after: `PHP ${invoice.total.toFixed(2)}`,
+            after: `${invoice.currency} ${invoice.total.toFixed(2)}`,
           },
         ],
       },
@@ -829,7 +898,12 @@ export async function editInvoice(
       const clientId = await validateDraftAssociations(tx, draft)
       const updated = await tx.invoice.update({
         where: { id },
-        data: { ...draft, clientId, version: { increment: 1 } },
+        data: {
+          ...draft,
+          clientId,
+          currency: await bookedInvoiceCurrency(tx, draft.requestId),
+          version: { increment: 1 },
+        },
       })
       await writeServiceLog(
         tx,
@@ -848,8 +922,8 @@ export async function editInvoice(
             },
             {
               field: "Total",
-              before: `PHP ${invoice.total.toFixed(2)}`,
-              after: `PHP ${updated.total.toFixed(2)}`,
+              before: `${invoice.currency} ${invoice.total.toFixed(2)}`,
+              after: `${updated.currency} ${updated.total.toFixed(2)}`,
             },
             {
               field: "Issue date",

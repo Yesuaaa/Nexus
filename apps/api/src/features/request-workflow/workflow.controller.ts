@@ -20,10 +20,14 @@ import {
 import { readInvoiceDocument } from "../billing/invoice-document.js"
 import { renderInvoicePdf } from "../billing/invoice-pdf.js"
 import {
+  invoicePaymentAcknowledgment,
+  paymentAcknowledgment,
+} from "../billing/payment-acknowledgment.js"
+import {
   actOnXenditInvoice,
   invoiceXenditReturn,
 } from "../billing/invoice-xendit.js"
-import { xenditConfig } from "./xendit-client.js"
+import { xenditCheckoutConfig } from "./xendit-client.js"
 import { processSandboxPayrollWebhook } from "../payroll/payroll-xendit-payout.js"
 
 import {
@@ -46,6 +50,18 @@ xenditWebhookRouter.post(
     await processSandboxPayrollWebhook(
       request.body,
       request.get("x-callback-token"),
+    )
+    response.json({ received: true })
+  },
+)
+xenditWebhookRouter.post(
+  "/test",
+  json({ limit: "128kb", inflate: false }),
+  async (request, response) => {
+    await processXenditWebhook(
+      request.body,
+      request.get("x-callback-token"),
+      "test",
     )
     response.json({ received: true })
   },
@@ -100,6 +116,51 @@ requestWorkflowRouter.get("/billing/invoices", async (request, response) => {
   return response.json(await listClientInvoices(request.auth!.user.id))
 })
 requestWorkflowRouter.get(
+  "/billing/invoices/:id/payments/:paymentId/acknowledgment",
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response
+        .status(403)
+        .json({ error: "Billing Logs are available to clients" })
+    const pdf = await invoicePaymentAcknowledgment({
+      paymentId: String(request.params.paymentId),
+      invoiceId: String(request.params.id),
+      clientId: user.id,
+    })
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    return response
+      .attachment("payment-acknowledgment.pdf")
+      .type("application/pdf")
+      .send(Buffer.from(pdf))
+  },
+)
+requestWorkflowRouter.get(
+  "/billing/invoices/:id/payment-acknowledgment",
+  async (request, response) => {
+    const user = request.auth!.user
+    if (user.role !== "USER")
+      return response
+        .status(403)
+        .json({ error: "Billing Logs are available to clients" })
+    const pdf = await paymentAcknowledgment({
+      invoiceId: String(request.params.id),
+      clientId: user.id,
+    })
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    return response
+      .attachment("payment-acknowledgment.pdf")
+      .type("application/pdf")
+      .send(Buffer.from(pdf))
+  },
+)
+requestWorkflowRouter.get(
   "/billing/invoices/:id{/:format}",
   async (request, response) => {
     const user = request.auth!.user
@@ -121,8 +182,13 @@ requestWorkflowRouter.get(
         .send(Buffer.from(renderInvoicePdf(invoice)))
     }
     const invoice = await readIssuedInvoice(String(request.params.id), user.id)
-    const config = xenditConfig()
-    const checkoutEnabled = Boolean(config) || invoiceSimulatorEnabled()
+    const cardPayable =
+      invoice.currency === "PHP" &&
+      !invoice.currencyOnHold &&
+      !invoice.bookingClosed
+    const config = cardPayable ? xenditCheckoutConfig(user.id) : null
+    const checkoutEnabled =
+      cardPayable && (Boolean(config) || invoiceSimulatorEnabled())
     return response.json({
       ...invoice,
       checkoutEnabled,
@@ -147,7 +213,7 @@ requestWorkflowRouter.post(
     if (user.role !== "USER")
       return response.status(403).json({ error: "Client access required" })
     const { action, reference } = request.body ?? {}
-    const config = xenditConfig()
+    const config = xenditCheckoutConfig(user.id)
     response.set("Cache-Control", "private, no-store")
     if (config) {
       if (action !== "start" && action !== "check")

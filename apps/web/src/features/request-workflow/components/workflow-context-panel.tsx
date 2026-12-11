@@ -376,7 +376,7 @@ export function WorkflowContextPanel({
                               return (
                                 <div
                                   key={consultation.id}
-                                  className="overflow-hidden rounded-xl border border-[#1b367a] bg-[linear-gradient(145deg,#2b5bbb,#203f8c)] text-white shadow-[0_8px_20px_rgb(32_63_140_/_20%)]"
+                                  className="overflow-hidden rounded-xl border border-[color:var(--portal-brand-hover,#1b367a)] bg-[linear-gradient(145deg,var(--portal-brand,#2b5bbb),var(--portal-brand-hover,#203f8c))] text-white shadow-[0_8px_20px_rgb(32_63_140_/_20%)]"
                                 >
                                   <div className="flex items-start justify-between gap-3 border-b border-white/15 px-3.5 py-3">
                                     <div className="flex min-w-0 items-center gap-2.5">

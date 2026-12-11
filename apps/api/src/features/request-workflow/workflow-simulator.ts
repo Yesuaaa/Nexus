@@ -1,8 +1,8 @@
 import type { WorkflowTx } from "./workflow.access.js"
-import { xenditConfig } from "./xendit-client.js"
+import { xenditCheckoutConfig } from "./xendit-client.js"
 
-export async function workflowCheckoutMode(tx: WorkflowTx) {
-  const checkout = xenditConfig()
+export async function workflowCheckoutMode(tx: WorkflowTx, clientId: string) {
+  const checkout = xenditCheckoutConfig(clientId)
   if (checkout) return checkout.isTest ? "xendit-test" : "xendit-live"
   if (process.env.WORKFLOW_LOCAL_PAYMENT_SIMULATOR !== "true") return null
   const database =

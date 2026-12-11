@@ -1,8 +1,17 @@
 import assert from "node:assert/strict"
-import { test } from "node:test"
+import { test, type TestContext } from "node:test"
 import { randomUUID } from "node:crypto"
 import { manilaCalendarDay } from "../src/shared/calendar-date.js"
 import { billingOverview } from "../src/features/billing/billing-overview.js"
+import { billingDashboard } from "../src/features/billing/billing-dashboard.js"
+import { billingCashPlanning } from "../src/features/billing/billing-cash-planning.js"
+import { billingProjectFinancial } from "../src/features/billing/billing-project-financial.js"
+import {
+  listClientInvoices,
+  readIssuedInvoice,
+} from "../src/features/billing/client-invoices.js"
+import { listCollections } from "../src/features/billing/billing-collections.js"
+import { listClientBillingPayments } from "../src/features/request-workflow/workflow.billing.js"
 import {
   allocateCommencement,
   eligibleCommencement,
@@ -176,6 +185,11 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
     })
   const draft = await billing("/invoices", {
     requestId: request.id,
+    projectId: (
+      await prisma.project.findUniqueOrThrow({
+        where: { requestId: request.id },
+      })
+    ).id,
     description: "Full contract amount",
     items: [
       {
@@ -262,6 +276,15 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   })
   assert.equal(payment.isTest, false)
   assert.equal(payment.reference, "py-live-fixture")
+  const unallocatedOverview = await billingOverview()
+  assert.equal(unallocatedOverview.totals.collected, "15000.00")
+  assert.equal(unallocatedOverview.totals.outstanding, "30000.00")
+  const unallocatedAcknowledgment = await fetch(
+    `${base}/billing/payments/${payment.id}/evidence/acknowledgment`,
+    { headers: admin.headers },
+  )
+  assert.equal(unallocatedAcknowledgment.status, 200)
+  assert.match(await unallocatedAcknowledgment.text(), /PAYMENT ACKNOWLEDGMENT/)
   assert.equal((await cancelDraft()).status, 409)
   assert.equal(
     (await prisma.project.findUniqueOrThrow({ where: { id: draftProject.id } }))
@@ -271,7 +294,15 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   assert.equal((await collect("30000.00")).status, 409)
   assert.equal((await eligibleCommencement(invoice.id))?.amount, "15000.00")
   await allocateCommencement(invoice.id, admin.id, payment.id)
+  await assert.rejects(allocateCommencement(invoice.id, admin.id, payment.id))
   assert.equal((await billingOverview()).totals.collected, "15000.00")
+  assert.equal((await billingOverview()).totals.outstanding, "15000.00")
+  const clientAck = await fetch(
+    `${base}/request-workflows/billing/invoices/${invoice.id}/payment-acknowledgment`,
+    { headers: client.headers },
+  )
+  assert.equal(clientAck.status, 200)
+  assert.match(await clientAck.text(), /15,000\.00/)
 
   const refund = (id: string, token = liveConfig.XENDIT_LIVE_WEBHOOK_TOKEN) =>
     fetch(`${origin}/api/webhooks/xendit`, {
@@ -290,6 +321,98 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   assert.equal((await refund("rfd-partial")).status, 200)
   assert.equal((await read()).state, "AGREEMENT_PAYMENT_PENDING")
   assert.equal((await billingOverview()).totals.collected, "10000.00")
+  assert.equal((await billingOverview()).totals.outstanding, "20000.00")
+  const revenueReport = await billingDashboard("revenue", date, date, {})
+  assert.deepEqual(
+    revenueReport.metrics.slice(0, 2).map((metric) => metric.value),
+    ["30000.00", "10000.00"],
+  )
+  const collectionsReport = await billingDashboard(
+    "collections",
+    date,
+    date,
+    {},
+  )
+  assert.equal(collectionsReport.metrics[0]?.value, "10000.00")
+  const receivablesReport = await billingDashboard(
+    "receivables",
+    date,
+    date,
+    {},
+  )
+  assert.equal(receivablesReport.metrics[0]?.value, "20000.00")
+  const financialProject = await billingProjectFinancial({
+    from: date,
+    to: date,
+    clientId: "",
+    search: "",
+    sortBy: "project",
+    sortOrder: "asc",
+  })
+  assert.equal(financialProject.coverage.attributedRevenue, "30000.00")
+  const planning = await billingCashPlanning({
+    from: date,
+    to: date,
+    search: "",
+    type: "",
+    direction: "",
+    status: "",
+    sortBy: "expectedDate",
+    sortOrder: "asc",
+  })
+  assert.equal(
+    planning.rows.find((row) => row.id === invoice.id)?.cells[5],
+    "20000.00",
+  )
+  const repeatPlanning = await billingCashPlanning({
+    from: date,
+    to: date,
+    search: "",
+    type: "",
+    direction: "",
+    status: "",
+    sortBy: "expectedDate",
+    sortOrder: "asc",
+  })
+  assert.deepEqual(repeatPlanning.metrics, planning.metrics)
+  const clientInvoices = await listClientInvoices(client.id)
+  assert.equal(
+    clientInvoices.find((row) => row.id === invoice.id)?.outstanding,
+    "20000.00",
+  )
+  const clientDetail = await readIssuedInvoice(invoice.id, client.id)
+  assert.equal(clientDetail.outstanding, "20000.00")
+  const clientPayments = await listClientBillingPayments(client.id)
+  assert.equal(
+    clientPayments.find((row) => row.id === payment.id)?.refundedAmount,
+    "5000.00",
+  )
+  const collectionList = await listCollections(
+    1,
+    "",
+    "COMMENCEMENT",
+    "",
+    "",
+    payment.id,
+  )
+  assert.equal(collectionList.rows[0]?.amount, "15000.00")
+  assert.equal(collectionList.rows[0]?.refundedAmount, "5000.00")
+  const invoiceList = await fetch(`${base}/billing/invoices?id=${invoice.id}`, {
+    headers: admin.headers,
+  })
+  assert.equal(
+    ((await invoiceList.json()) as { rows: { outstanding: string }[] }).rows[0]
+      ?.outstanding,
+    "20000.00",
+  )
+  const refundedAck = await fetch(
+    `${base}/billing/invoices/${invoice.id}/payment-evidence/acknowledgment`,
+    { headers: admin.headers },
+  )
+  assert.equal(refundedAck.status, 200)
+  const refundedPdf = await refundedAck.text()
+  assert.match(refundedPdf, /Original received amount: PHP 15,000\.00/)
+  assert.match(refundedPdf, /Total refunded: PHP 5,000\.00/)
   const cancel = { type: "CANCEL", note: "Service no longer needed" }
   assert.equal((await send(client, cancel, (await read()).version)).status, 409)
   refundAmount = 10000
@@ -316,11 +439,18 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   )
 })
 
-test("Xendit test checkout verifies the captured deposit once and keeps it out of invoice allocation", async (t) => {
+test("Xendit test checkout verifies the captured deposit once and keeps it out of invoice allocation", (t) =>
+  verifyTestCheckout(t, false))
+
+test("production demo bookings use Xendit test checkout alongside live checkout", (t) =>
+  verifyTestCheckout(t, true))
+
+async function verifyTestCheckout(t: TestContext, productionDemo: boolean) {
   const {
     prisma,
     client,
     otherClient,
+    anotherRequest,
     head,
     department,
     accept,
@@ -332,13 +462,21 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
     send,
   } = await createWorkflowContext(t)
   const config = {
-    NODE_ENV: "test",
+    NODE_ENV: productionDemo ? "production" : "test",
     WORKFLOW_LOCAL_PAYMENT_SIMULATOR: "true",
+    WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR: "false",
     WORKFLOW_XENDIT_TEST_ENABLED: "true",
+    WORKFLOW_XENDIT_DEMO_CLIENT_IDS: productionDemo ? client.id : "",
+    WORKFLOW_XENDIT_LIVE_ENABLED: productionDemo ? "true" : "false",
+    XENDIT_LIVE_SECRET_KEY: "xnd_production_fixture",
+    XENDIT_LIVE_WEBHOOK_TOKEN: "live-fixture-token",
+    XENDIT_LIVE_PUBLIC_API_ORIGIN: "https://billing-api.example",
     XENDIT_TEST_SECRET_KEY: "xnd_development_fixture",
     XENDIT_TEST_WEBHOOK_TOKEN: "fixture-webhook-token",
     XENDIT_TEST_PUBLIC_API_ORIGIN: "https://api-tunnel.example",
-    WEB_ORIGIN: "http://localhost:5173",
+    WEB_ORIGIN: productionDemo
+      ? "https://portal.example"
+      : "http://localhost:5173",
   }
   for (const [name, value] of Object.entries(config)) {
     const prior = process.env[name]
@@ -393,6 +531,33 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
       requestId,
     )
   assert.equal(first.workflow.checkoutMode, "xendit-test")
+  if (productionDemo) {
+    assert.equal(
+      (await read(otherClient, anotherRequest.id)).checkoutMode,
+      "xendit-live",
+    )
+    assert.equal((await read(head, first.id)).checkoutMode, "xendit-test")
+    process.env.WORKFLOW_XENDIT_DEMO_CLIENT_IDS = "*"
+    assert.equal(
+      (await read(otherClient, anotherRequest.id)).checkoutMode,
+      "xendit-test",
+    )
+    process.env.WORKFLOW_XENDIT_TEST_ENABLED = "false"
+    assert.equal(
+      (await read(otherClient, anotherRequest.id)).checkoutMode,
+      null,
+    )
+    process.env.WORKFLOW_XENDIT_DEMO_CLIENT_IDS = ""
+    assert.equal(
+      (await read(otherClient, anotherRequest.id)).checkoutMode,
+      "xendit-live",
+    )
+    process.env.WORKFLOW_XENDIT_TEST_ENABLED = "true"
+    process.env.WORKFLOW_XENDIT_DEMO_CLIENT_IDS = "*"
+    process.env.WEB_ORIGIN = "http://localhost:5173"
+    assert.equal((await read(client, first.id)).checkoutMode, null)
+    process.env.WEB_ORIGIN = config.WEB_ORIGIN
+  }
   for (const [actor, command] of [
     [
       client,
@@ -514,14 +679,16 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
       method: "POST",
       headers: actor.headers,
     })
-  const webhook = (data: Record<string, string>, valid = true) =>
-    fetch(`${origin}/api/webhooks/xendit`, {
+  const webhook = (
+    data: Record<string, string>,
+    token = config.XENDIT_TEST_WEBHOOK_TOKEN,
+    route = productionDemo ? "/test" : "",
+  ) =>
+    fetch(`${origin}/api/webhooks/xendit${route}`, {
       method: "POST",
       headers: {
         "content-type": "application/json",
-        "x-callback-token": valid
-          ? config.XENDIT_TEST_WEBHOOK_TOKEN
-          : "incorrect-token",
+        "x-callback-token": token,
       },
       body: JSON.stringify({
         event: "payment_session.completed",
@@ -557,14 +724,15 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
   assert.equal(returned.status, 303)
   assert.equal(
     returned.headers.get("Location"),
-    `http://localhost:5173/messages?scope=service&request=${first.id}&xendit=success`,
+    `${config.WEB_ORIGIN}/messages?scope=service&request=${first.id}&xendit=success`,
   )
   assert.deepEqual(await (await post(first.id, "check")).json(), {
     verified: false,
   })
   assert.equal((await read(client, first.id)).payment?.status, "PENDING")
   assert.equal(
-    (await webhook({ payment_session_id: "ps-fixture1" }, false)).status,
+    (await webhook({ payment_session_id: "ps-fixture1" }, "incorrect-token"))
+      .status,
     401,
   )
   purchases.get("ps-fixture1")!.status = "COMPLETED"
@@ -586,6 +754,19 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
     "AGREEMENT_PAYMENT_PENDING",
   )
   purchases.get("ps-fixture1")!.capturedAmount = 15000
+  if (productionDemo) {
+    const capture = { payment_session_id: "ps-fixture1" }
+    assert.equal((await webhook(capture, undefined, "")).status, 401)
+    assert.equal(
+      (await webhook(capture, config.XENDIT_LIVE_WEBHOOK_TOKEN)).status,
+      401,
+    )
+    assert.equal(
+      (await webhook(capture, config.XENDIT_LIVE_WEBHOOK_TOKEN, "")).status,
+      200,
+    )
+    assert.equal((await read(client, first.id)).payment?.status, "PENDING")
+  }
   assert.equal(
     (await cancel(first.id, first.workflow.version, head)).status,
     409,
@@ -681,4 +862,4 @@ test("Xendit test checkout verifies the captured deposit once and keeps it out o
   const reconciled = await read(client, legacy.id)
   assert.equal(reconciled.state, "CANCELLED")
   assert.equal(reconciled.payment?.status, "VERIFIED")
-})
+}

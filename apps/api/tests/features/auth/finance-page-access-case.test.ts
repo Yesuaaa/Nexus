@@ -1,7 +1,9 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { issueSession } from "../../../src/features/auth/auth.service.js"
 import {
   account,
+  json,
   request,
   seedRun,
 } from "../../support/pg036-payroll-documents.js"
@@ -58,6 +60,15 @@ test(
       "payroll-reconciliation:edit",
       "payroll-reports:create",
     ])
+    const operations = await account(prisma, "showcase-operations")
+    const operationsUser = await prisma.user.update({
+      where: { id: operations.user.id },
+      data: {
+        email: "operations@showcase.invalid",
+        adminPageAccess: ["payroll-approvals:read"],
+      },
+    })
+    const operationsSession = await issueSession(operationsUser)
     const expensesReader = await admin("case-expenses", [
       "billing-expenses:read",
     ])
@@ -75,6 +86,25 @@ test(
       path: string,
       method: string = "GET",
     ) => request(base, actor, path, method, method === "GET" ? undefined : {})
+
+    const queue = await json<{ rows: unknown[] }>(
+      await request(base, operationsSession, "/payroll/approvals?page=1"),
+    )
+    assert.ok(Array.isArray(queue.rows))
+    const unreadable = await call(runsOnly, "/payroll/approvals?page=1")
+    assert.equal(unreadable.status, 403)
+    assert.deepEqual(await unreadable.json(), denied)
+    for (const path of ["/approve", "/reject"]) {
+      const response = await request(
+        base,
+        operationsSession,
+        runPath + path,
+        "POST",
+        {},
+      )
+      assert.equal(response.status, 403)
+      assert.deepEqual(await response.json(), denied)
+    }
 
     for (const { method, paths } of runOperations)
       for (const path of paths) {

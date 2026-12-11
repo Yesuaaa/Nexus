@@ -1,7 +1,12 @@
 import { useId, type ReactNode } from "react"
 import { ArrowRight, type LucideIcon } from "lucide-react"
 import Link from "next/link"
-import { focusRing } from "@/components/layout/styles"
+import {
+  dashboardCard,
+  dashboardCardHeader,
+  dashboardCardTitle,
+  focusRing,
+} from "@/components/layout/styles"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ProgressMeter } from "@/components/ui/stat-strip"
 import { KpiIcon } from "@/components/ui/kpi-cards"
@@ -15,6 +20,7 @@ import { cn } from "@/lib/utils"
 /** A titled card for an overview page's secondary stats. */
 export function OverviewPanel({
   title,
+  accessibleLabel,
   description,
   inlineDescription = false,
   action,
@@ -24,24 +30,31 @@ export function OverviewPanel({
   children,
 }: {
   title: string
+  accessibleLabel?: string
   description?: string
   inlineDescription?: boolean
   action?: ReactNode
   titleClassName?: string
-  variant?: "default" | "table" | "compact" | "highlight"
+  variant?: "default" | "table" | "compact" | "highlight" | "dashboard"
   className?: string
   children: ReactNode
 }) {
   const headingId = useId()
+  const dashboard = variant === "dashboard"
   return (
     <section
-      aria-labelledby={headingId}
+      aria-labelledby={accessibleLabel ? undefined : headingId}
+      aria-label={accessibleLabel}
       className={cn(
-        "portal-content-card min-w-0 border",
-        variant === "table" ? "rounded-lg" : "rounded-xl",
-        variant === "table"
-          ? "overflow-hidden border-[color:var(--portal-border,#e8ebef)] bg-background"
-          : "border-[color:var(--portal-border,#eceef1)] p-5 max-[560px]:p-4",
+        "portal-content-card",
+        dashboard
+          ? dashboardCard
+          : cn(
+              "min-w-0 border",
+              variant === "table"
+                ? "overflow-hidden rounded-lg border-[color:var(--portal-border,#e8ebef)] bg-background"
+                : "rounded-xl border-[color:var(--portal-border,#eceef1)] p-5 max-[560px]:p-4",
+            ),
         variant === "compact" &&
           "bg-background p-4 shadow-[0_1px_3px_rgb(30_55_80_/_4%)]",
         variant === "highlight" &&
@@ -51,16 +64,17 @@ export function OverviewPanel({
     >
       <div
         className={cn(
-          "flex justify-between gap-3",
+          "flex min-w-0 flex-wrap justify-between gap-3",
           inlineDescription && "flex-wrap items-baseline",
           variant === "table"
             ? "min-h-[39px] items-center border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] px-4"
             : !inlineDescription && "items-start",
+          dashboard && cn(dashboardCardHeader, "items-center"),
         )}
       >
         <div
           className={cn(
-            "min-w-0",
+            "min-w-0 max-w-full flex-[1_1_180px]",
             inlineDescription &&
               "flex flex-wrap items-baseline gap-x-3 gap-y-1",
           )}
@@ -68,10 +82,11 @@ export function OverviewPanel({
           <h2
             id={headingId}
             className={cn(
-              "m-0 font-semibold",
+              "m-0 min-w-0 max-w-full font-semibold [overflow-wrap:anywhere]",
               variant === "table"
                 ? "text-xs text-foreground"
                 : "text-sm text-[color:var(--portal-foreground,#101d35)]",
+              dashboard && dashboardCardTitle,
               titleClassName,
             )}
           >
@@ -88,12 +103,18 @@ export function OverviewPanel({
             </p>
           )}
         </div>
-        {action}
+        {action && (
+          <div className="flex min-w-0 max-w-full flex-wrap gap-2 [&>*]:max-w-full [&>a]:whitespace-normal [&>button]:whitespace-normal">
+            {action}
+          </div>
+        )}
       </div>
       <div
-        className={
-          variant === "table" ? "p-4" : variant === "default" ? "mt-4" : "mt-3"
-        }
+        className={cn(
+          variant === "table" && "p-4",
+          variant === "default" && "mt-4",
+          (variant === "compact" || variant === "highlight") && "mt-3",
+        )}
       >
         {children}
       </div>
@@ -512,10 +533,10 @@ export function Section({
   const headingId = useId()
   return (
     <section aria-labelledby={headingId} className={cn("min-w-0", className)}>
-      <div className="mb-2.5 flex items-baseline justify-between gap-3">
+      <div className="mb-2.5 flex min-w-0 flex-wrap items-baseline justify-between gap-3">
         <h2
           id={headingId}
-          className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#101d35)]"
+          className="m-0 min-w-0 max-w-full text-sm font-semibold text-[color:var(--portal-foreground,#101d35)] [overflow-wrap:anywhere]"
         >
           {title}
         </h2>
@@ -587,6 +608,7 @@ export function RowsSkeleton({ rows = 4 }: { rows?: number }) {
 }
 
 export const tableClass = "w-full border-collapse text-xs"
+export const paddedTableClass = `${tableClass} [&_th]:px-4 [&_th]:py-3 [&_td]:px-4 [&_td]:py-3`
 export const headCellClass =
   "border-b border-[color:var(--portal-border,#e3e7ed)] pb-2 text-left text-[11px] font-medium text-muted-foreground"
 export const cellClass =

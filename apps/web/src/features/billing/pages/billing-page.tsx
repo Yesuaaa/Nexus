@@ -24,7 +24,7 @@ import {
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { Alert } from "@/components/ui/alert"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
-import { day, invoiceStatus } from "../model/format"
+import { day, invoiceStatus, money } from "../model/format"
 import { contentClass } from "@/components/layout/styles"
 import { EmptyState } from "@/components/ui/empty-state"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
@@ -158,7 +158,7 @@ function Invoices() {
     "Service",
     "Due Date",
     "Total",
-    "Outstanding",
+    "Payable balance",
     "Status",
     "Actions",
   ]
@@ -288,7 +288,7 @@ function Invoices() {
                 <ResponsiveDataTableColumnHeader
                   key={column}
                   className={
-                    column === "Total" || column === "Outstanding"
+                    column === "Total" || column === "Payable balance"
                       ? "text-right"
                       : ["Service", "Due Date", "Status", "Actions"].includes(
                             column,
@@ -344,14 +344,31 @@ function Invoices() {
                       {day(invoice.dueDate)}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell className="text-right tabular-nums">
-                      {formatPayrollMoney(invoice.total)}
+                      {money(invoice.total, invoice.currency)}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell className="text-right tabular-nums">
-                      {formatPayrollMoney(invoice.outstanding)}
+                      {money(
+                        invoice.payableBalance ?? invoice.outstanding,
+                        invoice.currency,
+                      )}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell className="flex items-center justify-center max-[850px]:justify-start">
-                      <Pill tone={invoiceStatus(invoice.displayStatus).tone}>
-                        {invoiceStatus(invoice.displayStatus).label}
+                      <Pill
+                        tone={
+                          invoiceStatus(
+                            invoice.displayStatus,
+                            invoice.currencyOnHold,
+                            invoice.bookingClosed,
+                          ).tone
+                        }
+                      >
+                        {
+                          invoiceStatus(
+                            invoice.displayStatus,
+                            invoice.currencyOnHold,
+                            invoice.bookingClosed,
+                          ).label
+                        }
                       </Pill>
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell className="flex items-center justify-center max-[850px]:justify-start">

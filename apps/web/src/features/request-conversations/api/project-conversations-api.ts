@@ -1,6 +1,11 @@
 import { apiRequest } from "@/features/auth/api/auth-api"
 import type { InternalConversationHistory } from "./internal-conversations-api"
-import type { RequestMessage } from "./request-conversations-api"
+import type {
+  ConversationMeeting,
+  MeetingAction,
+  MeetingInvitation,
+  RequestMessage,
+} from "./request-conversations-api"
 import { withUnreadCount } from "../model/unread-messages"
 import { messageActionsApi } from "./message-actions-api"
 
@@ -77,6 +82,32 @@ export async function sendProjectMessage(
   )
   return result.message
 }
+
+export function scheduleProjectMeeting(
+  id: string,
+  { startsAt, endsAt, location, notes, clientActionId }: MeetingInvitation,
+) {
+  return apiRequest<{ meeting: ConversationMeeting }>(`${path(id)}/meetings`, {
+    method: "POST",
+    body: JSON.stringify({ startsAt, endsAt, location, notes, clientActionId }),
+  })
+}
+
+export function updateProjectMeeting(
+  id: string,
+  meetingId: string,
+  expectedVersion: number,
+  action: MeetingAction,
+) {
+  return apiRequest<{ meeting: ConversationMeeting }>(
+    `${path(id)}/meetings/${encodeURIComponent(meetingId)}`,
+    {
+      method: "PATCH",
+      body: JSON.stringify({ ...action, expectedVersion }),
+    },
+  )
+}
+
 export const projectConversationTransport = {
   ...messageActionsApi(path),
   getHistory: getProjectConversation,

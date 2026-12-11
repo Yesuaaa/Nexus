@@ -89,7 +89,12 @@ export type WorkflowCommand =
       quotationApproverId: string | null
       paymentVerifierId?: string | null
     }
-  | { type: "STAFF_PROJECT"; employeeIds: string[] }
+  | {
+      type: "STAFF_PROJECT"
+      employeeIds: string[]
+      teamIds?: string[]
+      expectedEmployeeIds?: string[]
+    }
   | { type: "HOLD" | "RESUME" | "CANCEL" | "INTERNAL_NOTE"; note: string }
 
 export function fail(message: string, status = 400): never {
@@ -357,20 +362,36 @@ export function parseAction(input: unknown) {
         }),
       }
       break
-    case "STAFF_PROJECT":
+    case "STAFF_PROJECT": {
+      const employeeIds = body.employeeIds === undefined ? [] : body.employeeIds
+      const teamIds = body.teamIds === undefined ? [] : body.teamIds
+      const expectedIds = body.expectedEmployeeIds
       if (
-        !Array.isArray(body.employeeIds) ||
-        !body.employeeIds.length ||
-        body.employeeIds.length > 30
+        !Array.isArray(employeeIds) ||
+        !Array.isArray(teamIds) ||
+        (!employeeIds.length && !teamIds.length) ||
+        employeeIds.length > 30 ||
+        teamIds.length > 30 ||
+        (expectedIds !== undefined &&
+          (!Array.isArray(expectedIds) ||
+            expectedIds.length < 1 ||
+            expectedIds.length > 30))
       )
-        fail("Select 1–30 employees")
+        fail("Select department teams or employees")
       command = {
         type: body.type,
-        employeeIds: [
-          ...new Set(body.employeeIds.map((item) => idField(item))),
-        ],
+        employeeIds: [...new Set(employeeIds.map((item) => idField(item)))],
+        ...(teamIds.length && {
+          teamIds: [...new Set(teamIds.map((item) => idField(item)))],
+        }),
+        ...(Array.isArray(expectedIds) && {
+          expectedEmployeeIds: [
+            ...new Set(expectedIds.map((item) => idField(item))),
+          ],
+        }),
       }
       break
+    }
     case "HOLD":
     case "RESUME":
     case "CANCEL":

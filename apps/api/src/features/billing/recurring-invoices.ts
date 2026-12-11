@@ -48,6 +48,7 @@ const scheduleInclude = {
       id: true,
       title: true,
       referenceNumber: true,
+      currency: true,
       project: { select: { id: true, name: true } },
     },
   },
@@ -104,7 +105,12 @@ export async function listRecurringCycles(scheduleId: string, page: number) {
         orderBy: { month: "desc" },
         include: {
           invoice: {
-            select: { invoiceNumber: true, status: true, total: true },
+            select: {
+              invoiceNumber: true,
+              status: true,
+              total: true,
+              currency: true,
+            },
           },
         },
       }),

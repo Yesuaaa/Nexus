@@ -6,6 +6,7 @@ import { startPgliteApp, testImageStorage } from "../support/pglite-app.js"
 import type { TestContext } from "node:test"
 
 export type TestWorkflow = {
+  request: { fixedPrice: { amount: string; currency: string } | null }
   state: string
   version: number
   nextAction: string
@@ -24,7 +25,14 @@ export type TestWorkflow = {
     fileIds: string[]
   }[]
   consultations: { id: string; status: string }[]
-  quotations: { id: string; version: number; status: string; total: string }[]
+  quotations: {
+    id: string
+    version: number
+    status: string
+    total: string
+    paymentDue: string
+    paymentRemaining?: string
+  }[]
   approval: {
     quotationId: string
     amount: string

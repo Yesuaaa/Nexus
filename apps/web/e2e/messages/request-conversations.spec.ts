@@ -644,6 +644,74 @@ function sharedSeoWorkflow(): Workflow {
   }
 }
 
+for (const role of ["USER", "STAFF"] as const) {
+  for (const hasAgreement of [true, false]) {
+    test(`pending payment card faces the client in the ${role} view (${hasAgreement ? "agreement event" : "payment event"})`, async ({
+      page,
+    }) => {
+      const state = sharedFixture()
+      const workflow = sharedSeoWorkflow()
+      const createdAt = "2026-10-30T10:15:00Z"
+      workflow.state = "AGREEMENT_PAYMENT_PENDING"
+      workflow.checkoutMode = "xendit-test"
+      workflow.permissions.manage = role === "STAFF"
+      workflow.permissions.isClient = role === "USER"
+      workflow.payment = {
+        id: "seo-payment",
+        mandatory: true,
+        amount: "125.00",
+        currency: "PHP",
+        status: "PENDING",
+        proofFileId: null,
+        reference: null,
+      }
+      if (hasAgreement) {
+        workflow.approval = {
+          quotationId: "seo-quote",
+          amount: "125.00",
+          currency: "PHP",
+          approvedById: "client-1",
+          approvedAt: createdAt,
+        }
+        workflow.agreement = {
+          id: "seo-agreement",
+          mandatory: false,
+          status: "APPROVED",
+          documentFileId: null,
+          signedFileId: null,
+        }
+      }
+      workflow.events = [
+        {
+          id: "payment-card-event",
+          type: hasAgreement ? "AGREEMENT_CONFIRMED" : "PAYMENT_CREATED",
+          summary: "Payment requested",
+          entityId: hasAgreement ? "seo-agreement" : "seo-payment",
+          createdAt,
+          actor: { id: "client-1", fullName: "Mara Client" },
+        },
+      ]
+      state.workflowOverrides.set("seo", workflow)
+      await mock(page, state, role)
+      await page.goto("/messages?request=shared-design")
+
+      const card = page.getByRole("article").filter({
+        has: page.getByRole("heading", {
+          name: "Payment requirement",
+          exact: true,
+        }),
+      })
+      await expect(card).toBeVisible()
+      await expect(card).toHaveClass(
+        role === "USER" ? /\bmr-auto\b/ : /\bml-auto\b/,
+      )
+      const checkout = card.getByRole("button", { name: "Pay with Xendit" })
+      if (role === "USER") await expect(checkout).toBeVisible()
+      else await expect(checkout).toHaveCount(0)
+    })
+  }
+}
+
 test("booking controls identify the cancellation target and preserve its workflow history", async ({
   page,
 }) => {
@@ -1534,9 +1602,11 @@ for (const width of [1440, 390]) {
     await chat
       .getByRole("button", { name: "Save message", exact: true })
       .click()
-    await expect(
-      page.getByText("Message update unavailable. Try again.", { exact: true }),
-    ).toBeVisible()
+    const failureToast = page.getByRole("group", { name: "Message not saved" })
+    await expect(failureToast).toBeVisible()
+    await expect(failureToast).toHaveAccessibleDescription(
+      "Message update unavailable. Try again.",
+    )
     await expect(chat.getByRole("alert")).toHaveCount(0)
     await expect(chat.getByLabel("Edit message", { exact: true })).toHaveValue(
       "Corrected message",
@@ -1579,6 +1649,49 @@ for (const width of [1440, 390]) {
     await client.close()
   })
 }
+
+test("message actions and the inline editor use the dark theme", async ({
+  page,
+}) => {
+  const state = stateFixture()
+  state.messages = [
+    {
+      id: "editable-1",
+      clientMessageId: "original-id",
+      body: "Original message",
+      editedAt: null,
+      deletedAt: null,
+      purgeAt: null,
+      sender: { id: "head-1", fullName: "Dani Head" },
+      createdAt: new Date().toISOString(),
+    },
+  ]
+  await mock(page, state, "STAFF")
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: {
+        preferences: { ...defaultPreferences, appearance: "dark" },
+        sessions: [],
+      },
+    }),
+  )
+  await page.goto("/messages?request=booking-1")
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  const chat = page.getByRole("region", { name: "Request conversation" })
+  await chat.getByRole("button", { name: /Actions for your message/ }).click()
+  const menu = page.getByRole("menu")
+  const elevatedSurface = "rgb(32, 42, 59)"
+  await expect(menu).toHaveCSS("background-color", elevatedSurface)
+  await expect(menu.locator("polygon")).toHaveCSS("fill", elevatedSurface)
+  await menu.getByRole("menuitem", { name: "Edit message" }).click()
+  const editor = chat.getByRole("textbox", { name: "Edit message" })
+  await expect(editor).toHaveValue("Original message")
+  await expect(editor).toHaveCSS("background-color", elevatedSurface)
+  await expect(editor).toHaveCSS("color", "rgb(237, 243, 255)")
+})
 
 test("service replies quote an earlier message and preserve the draft when canceled", async ({
   page,

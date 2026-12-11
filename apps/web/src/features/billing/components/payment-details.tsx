@@ -14,12 +14,14 @@ import {
 } from "@/components/ui/side-panel"
 import { Pill } from "@/components/ui/pill"
 import { day, money } from "../model/format"
+import { PaymentEvidence } from "./payment-evidence"
 
 export type Collection = {
   id: string
   source: "COMMENCEMENT" | "INVOICE"
   clientName: string
   amount: string
+  currency: string
   refundedAmount?: string
   invoiceNumber: string | null
   allocation: string
@@ -43,7 +45,7 @@ export function PaymentDetails({
   const panel = useSidePanel(onClose)
   const fields = [
     ...(payment.refundedAmount && Number(payment.refundedAmount) > 0
-      ? [["Refunded", money(payment.refundedAmount)]]
+      ? [["Refunded", money(payment.refundedAmount, payment.currency)]]
       : []),
     [
       "Source",
@@ -51,7 +53,10 @@ export function PaymentDetails({
         ? "Commencement payment"
         : invoicePaymentLabel(payment),
     ],
-    ["Invoice", payment.invoiceNumber ?? "Unallocated"],
+    [
+      payment.invoiceNumber?.includes(", ") ? "Invoices" : "Invoice",
+      payment.invoiceNumber ?? "Unallocated",
+    ],
   ]
   return (
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
@@ -69,7 +74,7 @@ export function PaymentDetails({
       <SidePanelBody density="compact">
         <DetailList layout="summary">
           <DetailItem label="Amount" emphasis>
-            {money(payment.amount)}
+            {money(payment.amount, payment.currency)}
           </DetailItem>
           <DetailItem label="Date">{paymentDay(payment)}</DetailItem>
         </DetailList>
@@ -82,6 +87,23 @@ export function PaymentDetails({
             ))}
           </DetailList>
         </SidePanelSection>
+        {payment.source === "COMMENCEMENT" &&
+          ["VERIFIED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(
+            payment.status,
+          ) && (
+            <SidePanelSection title="Payment evidence">
+              <PaymentEvidence
+                metadataPath={`/api/billing/payments/${encodeURIComponent(payment.id)}/evidence`}
+              />
+            </SidePanelSection>
+          )}
+        {payment.source === "INVOICE" && Number(payment.amount) > 0 && (
+          <SidePanelSection title="Payment acknowledgment">
+            <PaymentEvidence
+              acknowledgmentPath={`/api/billing/payments/${encodeURIComponent(payment.id)}/invoice-acknowledgment`}
+            />
+          </SidePanelSection>
+        )}
       </SidePanelBody>
       <SidePanelFooter>
         <SidePanelButton variant="secondary" onClick={() => panel.close()}>

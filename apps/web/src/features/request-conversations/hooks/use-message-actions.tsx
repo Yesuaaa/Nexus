@@ -61,7 +61,11 @@ function MessageDeletionCountdown({ purgeAt }: { purgeAt: string | null }) {
         ? "Permanent deletion is due"
         : `Permanently deleted in ${daysRemaining} ${daysRemaining === 1 ? "day" : "days"}`
 
-  return <span className="text-[11px] text-[#8791a2]">{label}</span>
+  return (
+    <span className="text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
+      {label}
+    </span>
+  )
 }
 
 export function useMessageActions({
@@ -191,7 +195,8 @@ export function useMessageActions({
       !deleted &&
       message.canReply !== false &&
       message.deliverable?.kind !== "submission"
-    const canManageMessage = canReply && own && !message.deliverable
+    const canManageMessage =
+      canReply && own && !message.deliverable && !message.meeting
     const canEdit =
       canManageMessage && date.getTime() + editWindow > messageClock
     const canUnsend =
@@ -215,7 +220,7 @@ export function useMessageActions({
             type="button"
             aria-label={`Jump to original message from ${original.sender.fullName || "participant"}`}
             className={cn(
-              "relative inline-block max-w-[calc(100%-24px)] cursor-pointer rounded-2xl bg-[var(--portal-elevated,#e8ebf0)] px-3 py-2 text-left text-xs leading-4 text-[color:var(--portal-secondary-text,#596579)] transition-colors hover:bg-[var(--portal-hover,#dce2ea)] disabled:cursor-default before:pointer-events-none before:absolute before:top-1/2 before:-bottom-2 before:w-3 before:border-t-2 before:border-[color:var(--portal-border,#aab5c4)]",
+              "relative inline-block max-w-[calc(100%-24px)] cursor-pointer rounded-2xl bg-[var(--portal-neutral-surface,#e8ebf0)] px-3 py-2 text-left text-xs leading-4 text-[color:var(--portal-secondary-text,#596579)] transition-colors hover:bg-[var(--portal-hover,#dce2ea)] disabled:cursor-default before:pointer-events-none before:absolute before:top-1/2 before:-bottom-2 before:w-3 before:border-t-2 before:border-[color:var(--portal-control-track,#aab5c4)]",
               own
                 ? "mr-6 before:-right-4 before:rounded-tr-xl before:border-r-2"
                 : "ml-6 before:-left-4 before:rounded-tl-xl before:border-l-2",
@@ -326,7 +331,7 @@ export function useMessageActions({
                 <Button
                   type="button"
                   variant="outline"
-                  className="size-10 shrink-0 rounded-full border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f1f4fa)] p-0 text-[color:var(--portal-secondary-text,#52627a)]"
+                  className="size-10 shrink-0 rounded-full border-[color:var(--portal-control-border,#dce3ee)] bg-[var(--portal-elevated,#f1f4fa)] p-0 text-[color:var(--portal-secondary-text,#52627a)]"
                   aria-label="Cancel editing"
                   disabled={messageActionBusy}
                   onClick={cancelEditing}
@@ -345,7 +350,7 @@ export function useMessageActions({
                   rows={1}
                   maxLength={4000}
                   value={editingMessageBody}
-                  className="min-h-10 max-h-32 min-w-0 flex-1 resize-none rounded-3xl border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,#f1f4fa)] px-4 py-2.5 text-sm leading-5"
+                  className="min-h-10 max-h-32 min-w-0 flex-1 resize-none rounded-3xl border-[color:var(--portal-control-border,#dce3ee)] bg-[var(--portal-elevated,#f1f4fa)] px-4 py-2.5 text-sm leading-5"
                   onChange={(event) =>
                     setEditingMessageBody(event.target.value)
                   }
@@ -414,7 +419,7 @@ export function useMessageActions({
           {deleted ? (
             <div
               className={cn(
-                "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1 text-[11px] text-[#8791a2]",
+                "mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-1",
                 own && "justify-end",
               )}
             >
@@ -432,10 +437,10 @@ export function useMessageActions({
     composerPreview: (
       <>
         {replyTargetId && (
-          <div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-[#9eafd5] bg-[#edf1f8] py-1 pr-1 pl-3 text-xs text-[#52627a]">
+          <div className="mb-2 flex items-center gap-2 rounded-lg border-l-2 border-[color:var(--portal-ring,#9eafd5)] bg-[var(--portal-selected,#edf1f8)] py-1 pr-1 pl-3 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
             <Reply
               size={16}
-              className="shrink-0 text-[#294a9b]"
+              className="shrink-0 text-[color:var(--portal-selected-text,#294a9b)]"
               aria-hidden="true"
             />
             <div role="status" className="min-w-0 flex-1">
@@ -445,7 +450,7 @@ export function useMessageActions({
                 <>
                   <p>
                     Replying to{" "}
-                    <strong className="text-[#294a9b]">
+                    <strong className="text-[color:var(--portal-selected-text,#294a9b)]">
                       {replyTarget?.sender.fullName || "Participant"}
                     </strong>
                   </p>
@@ -458,7 +463,7 @@ export function useMessageActions({
               variant="outline"
               aria-label="Cancel reply"
               disabled={sending}
-              className="size-8 shrink-0 border-0 bg-transparent p-0 text-[#52627a] hover:bg-[#e7edf8]"
+              className="size-8 shrink-0 border-0 bg-transparent p-0 text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-hover,#e7edf8)]"
               onClick={() => {
                 setReplyTargetId(undefined)
                 messageInputRef.current?.focus()

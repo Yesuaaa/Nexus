@@ -56,10 +56,19 @@ function schedule(input: Record<string, unknown>) {
   return { startsAt, endsAt, location }
 }
 
-export function parseMeeting(input: unknown) {
+export function parseMeetingInvitation(input: unknown) {
   const body = record(input)
   const clientActionId = text(body.clientActionId, "invitation ID", 36)
   if (!isUuidV4(clientActionId)) invalid("Invalid invitation ID")
+  return {
+    ...schedule(body),
+    notes: text(body.notes, "meeting topic", 2000, false),
+    clientActionId,
+  }
+}
+
+export function parseMeeting(input: unknown) {
+  const body = record(input)
   if (
     !Array.isArray(body.bookingIds) ||
     body.bookingIds.length > 100 ||
@@ -67,9 +76,7 @@ export function parseMeeting(input: unknown) {
   )
     invalid("Choose services from this conversation")
   return {
-    ...schedule(body),
-    notes: text(body.notes, "meeting topic", 2000, false),
-    clientActionId,
+    ...parseMeetingInvitation(body),
     bookingIds: [...new Set(body.bookingIds)].sort(),
   }
 }

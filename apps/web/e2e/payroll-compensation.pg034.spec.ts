@@ -62,6 +62,11 @@ type Handler = (
 ) => Promise<boolean>
 
 async function mock(page: Page, rows: Row[], handler?: Handler) {
+  await page.route("**/api/payroll/periods/current", (route) =>
+    route.fulfill({
+      json: { today: "2026-05-01", candidate: null, period: null },
+    }),
+  )
   const hits: {
     method: string
     path: string
@@ -160,6 +165,7 @@ async function keyboardReach(page: Page, target: Locator) {
 
 async function startEdit(page: Page, item: Row) {
   await action(page, item).click()
+  await panel(page).getByRole("tab", { name: "Revisions" }).click()
   await panel(page)
     .getByRole("button", {
       name: item.compensation ? "Create revision" : "Configure compensation",
@@ -167,7 +173,7 @@ async function startEdit(page: Page, item: Row) {
     })
     .click()
   await expect(
-    panel(page).getByRole("heading", { name: "New compensation version" }),
+    panel(page).getByRole("heading", { name: "New compensation revision" }),
   ).toBeVisible()
 }
 
@@ -177,8 +183,8 @@ async function choose(page: Page, label: string, value: string) {
 }
 
 async function typeDraft(page: Page, reason = "Synthetic reason") {
-  await choose(page, "Pay type", "Monthly")
-  await page.getByLabel("Base rate (PHP)").fill("42000.10")
+  await choose(page, "Rate basis", "Monthly")
+  await page.getByLabel("Base rate (PHP per month)").fill("42000.10")
   await page.getByLabel("Reason for change").fill(reason)
 }
 
@@ -194,6 +200,494 @@ function barrier() {
     release = resolve
   })
   return { waiting, release }
+}
+
+test("saved one-time earning returns to the unfinished revision", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  const item = row(1, "Synthetic employee", false)
+  const hits = await mock(page, [item])
+  await page.route("**/api/payroll/runs?**", (route) =>
+    route.fulfill({
+      json: {
+        rows: [
+          {
+            id: "draft-run",
+            reference: "PR-1",
+            status: "DRAFT",
+            period: {
+              cutoffLabel: "December 1–15, 2026",
+              startDate: "2026-12-01",
+              isBenefitRelease: false,
+            },
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        total: 1,
+      },
+    }),
+  )
+  let writes = 0
+  let payload: unknown
+  await page.route(
+    "**/api/payroll/runs/draft-run/benefits/pg034-employee-1",
+    (route) => {
+      writes++
+      payload = route.request().postDataJSON()
+      return route.fulfill({ json: { reference: "TEST-BONUS-1" } })
+    },
+  )
+  await page.goto(routePath)
+  await startEdit(page, item)
+  await typeDraft(page, "Preserve this draft")
+  await page.getByRole("button", { name: "Add item" }).click()
+  await page.getByRole("menuitem", { name: "Additional earning" }).click()
+  await page.getByRole("button", { name: "Applicable payroll run" }).click()
+  await page
+    .getByRole("menuitem", { name: "PR-1 · December 1–15, 2026" })
+    .click()
+  await choose(page, "Earning classification", "Fixed one-time bonus")
+  await page.getByLabel("Bonus amount (PHP)").fill("1000")
+  await page.getByRole("button", { name: "Save earning" }).click()
+  await expect(page.getByText("Earning saved", { exact: true })).toBeVisible()
+  await expect(
+    page.getByText("Pending financial review", { exact: true }),
+  ).toBeVisible()
+  await expect(page.getByRole("button", { name: "Save earning" })).toHaveCount(
+    0,
+  )
+  expect(writes).toBe(1)
+  expect(payload).toMatchObject({ kind: "FIXED_BONUS", amount: "1000.00" })
+  await page.getByRole("button", { name: "Back to revision" }).click()
+  await expect(page.getByLabel("Reason for change")).toHaveValue(
+    "Preserve this draft",
+  )
+  await expect(page.getByLabel("Base rate (PHP per month)")).toHaveValue(
+    "42,000.10",
+  )
+  await expect(review(page)).toBeVisible()
+  await review(page).click()
+  await expect(confirmation(page)).toBeVisible()
+  expect(writes).toBe(1)
+  expect(hits.filter(({ method }) => method === "POST")).toHaveLength(0)
+})
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`deduction configuration returns to revision review in ${appearance} mode`, async ({
+    page,
+  }) => {
+    await restoreSession(page, "ADMIN")
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    const item = row(1, "Synthetic employee", false)
+    const hits = await mock(page, [item])
+    await page.goto(routePath)
+    await startEdit(page, item)
+    await typeDraft(page)
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
+    const deductions = panel(page).getByRole("group", {
+      name: /Recurring deductions/,
+    })
+    await deductions.getByLabel("Deduction name").fill("Synthetic deduction")
+    await deductions.getByLabel("Amount (PHP)", { exact: true }).fill("100")
+    await expect(
+      deductions.getByRole("button", { name: "Advanced configuration" }),
+    ).toHaveAttribute("aria-expanded", "false")
+    await review(page).click()
+    await expect(panel(page).getByRole("alert")).toContainText(
+      "authorization reference",
+    )
+    for (const [label, value] of [
+      ["Deduction amount basis", "Monthly amount"],
+      ["Deduction cutoff allocation", "Both cutoffs"],
+      ["Deduction proration", "Proratable"],
+      ["Deduction authorization status", "Active"],
+      ["Partial collection", "Permitted"],
+      ["Carry-forward permission", "Prohibited"],
+    ])
+      await choose(page, label, value)
+    await deductions
+      .getByLabel("Deduction recipient")
+      .fill("Synthetic recipient")
+    await deductions
+      .getByLabel("Deduction legal basis")
+      .fill("Synthetic agreement")
+    await deductions
+      .getByLabel("Employee authorization reference")
+      .fill("SYN-001")
+    await deductions.getByLabel("Authorization starts").fill("2026-01-01")
+    await deductions
+      .getByRole("button", { name: "Done editing configuration" })
+      .click()
+    await expect(review(page)).toBeVisible()
+    await review(page).click()
+    await expect(confirmation(page)).toBeVisible()
+    await confirmation(page)
+      .getByRole("button", { name: "Back to edit" })
+      .click()
+    await expect(deductions.getByLabel("Deduction name")).toHaveValue(
+      "Synthetic deduction",
+    )
+    await expect(review(page)).toBeVisible()
+    expect(hits.filter(({ method }) => method === "POST")).toHaveLength(0)
+  })
+
+  test(`recurring component entries in ${appearance} mode`, async ({
+    page,
+  }) => {
+    await restoreSession(page, "ADMIN")
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    const item = row(1, "Synthetic employee", false)
+    const hits = await mock(page, [item])
+    await page.goto(routePath)
+    await startEdit(page, item)
+    const drawer = panel(page)
+    const allowances = drawer.getByRole("group", {
+      name: /Recurring allowances/,
+    })
+    const deductions = drawer.getByRole("group", {
+      name: /Recurring deductions/,
+    })
+    await expect(
+      allowances.getByText("No recurring allowances configured."),
+    ).toBeVisible()
+    await expect(
+      deductions.getByText("No recurring deductions configured."),
+    ).toBeVisible()
+    await expect(drawer.getByLabel("Deduction name")).toHaveCount(0)
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Allowance", exact: true }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Allowance", exact: true }).click()
+    await allowances.getByLabel("Allowance name").nth(0).fill("First allowance")
+    await allowances
+      .getByLabel("Allowance name")
+      .nth(1)
+      .fill("Second allowance")
+    await allowances
+      .getByRole("button", { name: "Remove First allowance" })
+      .click()
+    await expect(allowances.getByLabel("Allowance name")).toHaveValue(
+      "Second allowance",
+    )
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
+    await deductions.getByLabel("Deduction name").nth(0).fill("First deduction")
+    await deductions
+      .getByLabel("Deduction name")
+      .nth(1)
+      .fill("Second deduction")
+    await deductions
+      .getByRole("button", { name: "Advanced configuration" })
+      .nth(0)
+      .click()
+    await deductions
+      .getByRole("button", { name: "Advanced configuration" })
+      .nth(1)
+      .click()
+    await expect(
+      deductions.getByRole("combobox", { name: "Deduction amount basis" }),
+    ).toHaveCount(2)
+    await deductions
+      .getByRole("combobox", { name: "Deduction amount basis" })
+      .nth(0)
+      .click()
+    await page.getByRole("option", { name: "Monthly amount" }).click()
+    await deductions
+      .getByRole("combobox", { name: "Deduction amount basis" })
+      .nth(1)
+      .click()
+    await page.getByRole("option", { name: "Per cutoff" }).click()
+    await expect(deductions.getByLabel("Amount (PHP per month)")).toBeVisible()
+    await expect(deductions.getByLabel("Amount (PHP per cutoff)")).toBeVisible()
+    await deductions
+      .getByRole("button", { name: "Remove First deduction" })
+      .click()
+    await expect(deductions.getByLabel("Deduction name")).toHaveValue(
+      "Second deduction",
+    )
+    await expect(deductions.getByLabel("Amount (PHP per cutoff)")).toBeVisible()
+    await drawer.getByRole("button", { name: "Close panel" }).click()
+    await page.getByRole("button", { name: "Discard changes" }).click()
+    await expect(drawer).toBeHidden()
+    expect(hits.filter(({ method }) => method === "POST")).toHaveLength(0)
+  })
+
+  test(`compensation revision navigation and review in ${appearance} mode`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({ width: 1440, height: 1050 })
+    await page.clock.setFixedTime(new Date("2026-12-10T08:00:00Z"))
+    await restoreSession(page, "ADMIN")
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    const item = row()
+    const current = {
+      ...entry,
+      effectiveTo: "2026-12-14",
+      components: [
+        {
+          ...entry.components[0],
+          allowanceBasis: "MONTHLY",
+          allowanceAllocation: "BOTH_CUTOFFS",
+          allowanceProration: "PRORATABLE",
+          allowanceLineageId: "transport",
+        },
+        {
+          id: "deduction-one",
+          type: "RECURRING_DEDUCTION",
+          name: "Equipment repayment",
+          amount: "200.25",
+          calculationType: "FIXED",
+          deductionLineageId: "equipment",
+          deductionRule: {
+            basis: "PER_CUTOFF",
+            allocation: "FIRST_CUTOFF_ONLY",
+            proration: "NON_PRORATABLE",
+            recipient: "Equipment provider",
+            legalBasis: "Repayment agreement",
+            authorizationReference: "TEST-100",
+            authorizationStatus: "AUTHORIZED",
+            authorizedFrom: "2026-01-01",
+            authorizedThrough: null,
+            allowPartial: true,
+            allowCarryForward: false,
+          },
+        },
+      ],
+    }
+    const future = {
+      ...current,
+      id: "future",
+      effectiveFrom: "2026-12-15",
+      effectiveTo: null,
+    }
+    const historical = {
+      ...entry,
+      id: "old",
+      effectiveFrom: "2025-01-01",
+      effectiveTo: "2025-12-31",
+    }
+    const saved: Row["compensation"][] = []
+    item.compensation = current
+    const hits = await mock(page, [item], async (route, path) => {
+      if (path === api + "/" + item.employee.id + "/history") {
+        await route.fulfill({
+          json: { rows: [...saved, future, current, historical] },
+        })
+      } else if (path === api + "/" + item.employee.id) {
+        await route.fulfill({
+          json: {
+            employee: item.employee,
+            current: {
+              ...current,
+              components: [
+                ...current.components,
+                {
+                  ...current.components[1],
+                  id: "legacy",
+                  name: "Legacy deduction",
+                  deductionRule: undefined,
+                  deductionLineageId: undefined,
+                },
+              ],
+            },
+            future,
+          },
+        })
+      } else if (path === api + "/" + item.employee.id + "/loans") {
+        await route.fulfill({ json: { rows: [] } })
+      } else if (
+        path ===
+        api + "/" + item.employee.id + "/benefit-installments"
+      ) {
+        await route.fulfill({ json: { installments: [] } })
+      } else if (
+        path === api + "/" + item.employee.id + "/versions" &&
+        route.request().method() === "POST"
+      ) {
+        const revision = {
+          ...future,
+          ...route.request().postDataJSON(),
+          id: "saved-revision",
+        }
+        saved.push(revision)
+        await route.fulfill({ status: 201, json: { compensation: revision } })
+      } else return false
+      return true
+    })
+    const screenshot = async (name: string) => {
+      await page.screenshot({
+        path: info.outputPath(`${name}-${appearance}.png`),
+        animations: "disabled",
+        style: "nextjs-portal { display: none }",
+      })
+    }
+    await page.goto(routePath)
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      appearance,
+    )
+    await expect(
+      page.getByRole("heading", { name: "Employee Compensation" }),
+    ).toBeVisible()
+    await expect(
+      page.getByText("Compensation Runs", { exact: true }),
+    ).toHaveCount(0)
+    await search(page).fill("SYN-1")
+    await expect(action(page, item)).toBeVisible()
+    await screenshot("compensation")
+    await action(page, item).click()
+    const drawer = panel(page)
+    const revisions = drawer.getByRole("tab", { name: "Revisions" })
+    const create = drawer.getByRole("button", { name: "Create revision" })
+    await expect(
+      drawer
+        .getByRole("tabpanel", { name: "Overview" })
+        .getByText("Equipment repayment")
+        .first(),
+    ).toBeVisible()
+    await screenshot("overview")
+    const overview = drawer.getByRole("tabpanel", { name: "Overview" })
+    await expect(
+      overview.getByText("Unclassified", { exact: true }),
+    ).toBeVisible()
+    await expect(
+      overview.getByText("Monthly amount · Both cutoffs · Proratable").first(),
+    ).toBeVisible()
+    await expect(drawer.getByText(/No end date/)).toHaveCount(0)
+    await expect(
+      overview.getByRole("button", { name: "Create revision" }),
+    ).toHaveCount(0)
+    await revisions.click()
+    for (const state of ["Current", "Scheduled", "Historical"])
+      await expect(drawer.getByText(state, { exact: true })).toBeVisible()
+    await expect(drawer.getByText(/Present/).first()).toBeVisible()
+    await screenshot("revisions")
+    await create.click()
+    await expect(
+      drawer.getByRole("heading", { name: "New compensation revision" }),
+    ).toBeVisible()
+    await screenshot("new-revision")
+    await expect(
+      drawer.getByText("16 December 2026", { exact: true }),
+    ).toBeVisible()
+    for (const [basis, unit] of [
+      ["Daily", "day"],
+      ["Hourly", "hour"],
+      ["Monthly", "month"],
+    ] as const) {
+      await choose(page, "Rate basis", basis)
+      await expect(
+        drawer.getByLabel(`Base rate (PHP per ${unit})`),
+      ).toBeVisible()
+    }
+    const layout = await drawer.evaluate((element) => {
+      const header = element.querySelector("h2")!.getBoundingClientRect()
+      const field = element
+        .querySelector("#payroll-pay-type")!
+        .getBoundingClientRect()
+      const footer = element.querySelector("footer")!.getBoundingClientRect()
+      return {
+        clear: field.top > header.bottom,
+        footer: footer.bottom <= innerHeight,
+      }
+    })
+    expect(layout).toEqual({ clear: true, footer: true })
+    await drawer.getByRole("button", { name: "Open calendar" }).first().click()
+    const calendar = page.getByRole("dialog", { name: "Choose a date" })
+    await expect(
+      calendar.getByRole("button", { name: "Tuesday, December 15, 2026" }),
+    ).toBeDisabled()
+    await calendar
+      .getByRole("button", { name: "Wednesday, December 16, 2026" })
+      .click()
+    await drawer.getByLabel("Allowance name").scrollIntoViewIfNeeded()
+    await screenshot("allowance")
+    await drawer
+      .getByRole("group", { name: /Recurring deductions/ })
+      .getByRole("button", { name: "Advanced configuration" })
+      .click()
+    await drawer.getByLabel("Deduction recipient").scrollIntoViewIfNeeded()
+    await screenshot("deduction")
+    await typeDraft(page, "Adjusted synthetic compensation")
+    await review(page).click()
+    const dialog = confirmation(page)
+    await expect
+      .poll(() =>
+        dialog.evaluate((element) =>
+          Math.round(element.getBoundingClientRect().right),
+        ),
+      )
+      .toBe(1440)
+    await expect(
+      dialog.getByText(
+        `${item.employee.fullName} · ${item.employee.employeeId}`,
+      ),
+    ).toBeVisible()
+    await expect(
+      dialog.getByText("16 December 2026", { exact: true }),
+    ).toBeVisible()
+    await expect(
+      dialog.getByText("Adjusted synthetic compensation", { exact: true }),
+    ).toBeVisible()
+    await expect(dialog.getByText("Unchanged", { exact: true })).toHaveCount(2)
+    await expect(dialog.getByText(/TEST-100/)).toBeVisible()
+    await screenshot("review")
+    await dialog.getByRole("button", { name: "Back to edit" }).click()
+    await expect(drawer.getByLabel("Reason for change")).toHaveValue(
+      "Adjusted synthetic compensation",
+    )
+    if (appearance === "dark") {
+      await drawer.getByRole("button", { name: "Close panel" }).click()
+      await page.getByRole("button", { name: "Discard changes" }).click()
+      expect(hits.filter(({ method }) => method === "POST")).toHaveLength(0)
+      await expect(drawer).toBeHidden()
+    } else {
+      await review(page).click()
+      await confirm(page).click()
+      await expect(
+        drawer.getByText("Adjusted synthetic compensation", { exact: true }),
+      ).toBeVisible()
+      const writes = hits.filter(({ method }) => method === "POST")
+      expect(writes).toHaveLength(1)
+      expect(writes[0].body).toMatchObject({
+        payType: "MONTHLY",
+        baseRate: "42000.10",
+        effectiveFrom: "2026-12-16",
+        changeReason: "Adjusted synthetic compensation",
+        components: [
+          { name: "Transport", amount: "1250.05", allowanceBasis: "MONTHLY" },
+          {
+            name: "Equipment repayment",
+            amount: "200.25",
+            deductionRule: {
+              authorizationReference: "TEST-100",
+              basis: "PER_CUTOFF",
+            },
+          },
+        ],
+      })
+      await expect(revisions).toHaveAttribute("aria-selected", "true")
+      await expect(
+        drawer.getByRole("tab", { name: "Employee loans" }),
+      ).toHaveCount(0)
+      await expect(
+        drawer.getByRole("tab", { name: "Benefit installments" }),
+      ).toHaveCount(0)
+      await drawer.getByRole("button", { name: "Close panel" }).click()
+    }
+    await expect(search(page)).toHaveValue("SYN-1")
+  })
 }
 
 for (const kind of [
@@ -440,10 +934,11 @@ for (const { kind, width } of widths) {
       }),
     ).toBeVisible()
     if (kind === "panel") {
+      await panel(page).getByRole("tab", { name: "Revisions" }).click()
       await panel(page)
         .getByRole("button", { name: "Create revision", exact: true })
         .click()
-      await expect(page.getByLabel("Base rate (PHP)")).toBeVisible()
+      await expect(page.getByLabel("Base rate (PHP per month)")).toBeVisible()
       const sized = await panel(page).evaluate((el) => ({
         width: Math.round(el.getBoundingClientRect().width),
         max: getComputedStyle(el).maxWidth,
@@ -454,8 +949,9 @@ for (const { kind, width } of widths) {
         max: width >= 640 ? "640px" : "none",
         overflow: false,
       })
-      await panel(page)
-        .getByRole("button", { name: "Add allowance", exact: true })
+      await page.getByRole("button", { name: "Add item" }).click()
+      await page
+        .getByRole("menuitem", { name: "Allowance", exact: true })
         .click()
       const allowanceNames = panel(page).getByLabel("Allowance name", {
         exact: true,
@@ -484,13 +980,13 @@ for (const kind of ["invalid form", "component cap"] as const) {
       await page.getByLabel("Reason for change").fill("Synthetic draft")
       await review(page).click()
       await expect(panel(page).getByRole("alert")).toContainText(
-        "Choose a pay type before continuing.",
+        "Choose a rate basis before continuing.",
       )
       await expect(confirmation(page)).toHaveCount(0)
     }
     await typeDraft(page, "")
     if (kind === "invalid form") {
-      const rate = page.getByLabel("Base rate (PHP)")
+      const rate = page.getByLabel("Base rate (PHP per month)")
       await rate.fill("0")
       await review(page).click()
       await expect(rate).toBeFocused()
@@ -511,7 +1007,10 @@ for (const kind of ["invalid form", "component cap"] as const) {
         await expect(confirmation(page)).toHaveCount(0)
       }
       await page.getByLabel("Reason for change").fill("abc")
-      await page.getByRole("button", { name: "Add allowance" }).click()
+      await page.getByRole("button", { name: "Add item" }).click()
+      await page
+        .getByRole("menuitem", { name: "Allowance", exact: true })
+        .click()
       await page.getByLabel("Allowance name").fill(" ")
       await review(page).click()
       await expect(page.getByLabel("Allowance name")).toBeFocused()
@@ -528,7 +1027,10 @@ for (const kind of ["invalid form", "component cap"] as const) {
     } else {
       await page.getByLabel("Reason for change").fill("r".repeat(500))
       for (let index = 1; index <= 30; index++) {
-        await page.getByRole("button", { name: "Add deduction" }).click()
+        await page.getByRole("button", { name: "Add item" }).click()
+        await page
+          .getByRole("menuitem", { name: "Deduction", exact: true })
+          .click()
         await page
           .getByLabel("Deduction name")
           .last()
@@ -537,10 +1039,18 @@ for (const kind of ["invalid form", "component cap"] as const) {
       }
       await review(page).click()
       await expect(confirmation(page)).toBeVisible()
-      await confirmation(page).getByRole("button", { name: "Cancel" }).click()
-      await page.getByRole("button", { name: "Add allowance" }).click()
+      await confirmation(page)
+        .getByRole("button", { name: "Back to edit" })
+        .click()
+      await page.getByRole("button", { name: "Add item" }).click()
+      await page
+        .getByRole("menuitem", { name: "Allowance", exact: true })
+        .click()
       await page.getByLabel("Allowance name").fill("Extra synthetic component")
-      await page.getByLabel("Amount (PHP)", { exact: true }).last().fill("1")
+      await page
+        .getByRole("group", { name: /Recurring allowances/ })
+        .getByLabel("Amount (PHP)", { exact: true })
+        .fill("1")
       await review(page).click()
       await expect(panel(page).getByRole("alert")).toContainText(
         "Enter up to 30 fixed compensation components.",
@@ -583,19 +1093,35 @@ for (const kind of ["cancel", "pending", "pre-commit error"] as const) {
       await page.goto(routePath)
       await startEdit(page, item)
       await typeDraft(page)
+      await panel(page)
+        .getByRole("group", { name: /Recurring allowances/ })
+        .getByRole("button", { name: "Advanced configuration" })
+        .click()
+      await choose(page, "Amount basis", "Monthly amount")
+      await choose(page, "Cutoff allocation", "Both cutoffs")
+      await choose(page, "Proration", "Proratable")
       await review(page).click()
       await expect(confirmation(page)).toBeVisible()
       if (kind === "cancel") {
-        await confirmation(page)
-          .getByRole("button", { name: "Cancel", exact: true })
-          .click()
+        const cancelConfirmation = confirmation(page).getByRole("button", {
+          name: "Back to edit",
+          exact: true,
+        })
+        await cancelConfirmation.click()
         await expect(review(page)).toBeFocused()
         await review(page).click()
-        await page.keyboard.press("Escape")
+        await confirmation(page).evaluate((dialog) =>
+          Promise.allSettled(
+            dialog.getAnimations().map((animation) => animation.finished),
+          ),
+        )
+        await cancelConfirmation.press("Enter")
+        await expect(confirmation(page)).toBeHidden()
         await expect(review(page)).toBeFocused()
         await panel(page)
           .getByRole("button", { name: "Cancel", exact: true })
           .click()
+        await page.getByRole("button", { name: "Discard changes" }).click()
         await expect(
           panel(page).getByRole("heading", {
             name: item.employee.fullName,
@@ -617,7 +1143,7 @@ for (const kind of ["cancel", "pending", "pre-commit error"] as const) {
         await expect(panel(page).getByRole("alert")).toContainText(
           "Synthetic revision rejected",
         )
-        await expect(page.getByLabel("Base rate (PHP)")).toHaveValue(
+        await expect(page.getByLabel("Base rate (PHP per month)")).toHaveValue(
           "42,000.10",
         )
         await expect(page.getByLabel("Reason for change")).toHaveValue(
@@ -782,19 +1308,16 @@ async function race(
         panel(page).getByText("Obsolete revision reason", { exact: true }),
       ).toHaveCount(0)
       await panel(page)
-        .getByRole("tab", { name: "History", exact: true })
+        .getByRole("tab", { name: "Revisions", exact: true })
         .click()
       await expect(
         panel(page)
-          .getByRole("tabpanel", { name: "History" })
+          .getByRole("tabpanel", { name: "Revisions" })
           .getByText("Current revision reason", { exact: true }),
       ).toBeVisible()
       await expect(
         panel(page).getByText("Obsolete revision reason", { exact: true }),
       ).toHaveCount(0)
-      await panel(page)
-        .getByRole("tab", { name: "Overview", exact: true })
-        .click()
       await panel(page)
         .getByRole("button", { name: "Create revision", exact: true })
         .click()
@@ -911,13 +1434,16 @@ test("PG-034-F006-A003-T018 literal name, history and component text", async ({
   await expect(
     panel(page).getByRole("heading", { name: marker, exact: true }),
   ).toBeVisible()
-  await panel(page).getByRole("tab", { name: "History" }).click()
-  const history = panel(page).getByRole("tabpanel", { name: "History" })
-  await expect(history.getByText(marker, { exact: true })).toBeVisible()
+  await panel(page).getByRole("tab", { name: "Revisions" }).click()
+  const history = panel(page).getByRole("tabpanel", { name: "Revisions" })
+  await expect(history.getByText(marker, { exact: true })).toHaveCount(2)
   await expect(
-    history.getByText("Allowance: " + marker + " · ₱1,250.05", {
-      exact: true,
-    }),
+    history
+      .getByRole("region", { name: "Recurring allowances" })
+      .getByText(marker, { exact: true }),
+  ).toBeVisible()
+  await expect(
+    history.getByText("Unclassified allowance", { exact: true }),
   ).toBeVisible()
   await expect(page.locator("pg034-marker")).toHaveCount(0)
   await expect(page.locator("html")).not.toHaveAttribute(

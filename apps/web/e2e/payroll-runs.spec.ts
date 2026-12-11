@@ -3,6 +3,8 @@ import { configureRegressionTest, restoreSession } from "./regression-support"
 
 configureRegressionTest()
 
+const screenshotStyle = "nextjs-portal { display: none }"
+
 function period(year: number, month: number) {
   const monthKey = String(month).padStart(2, "0")
   const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate()
@@ -509,6 +511,337 @@ test("Admin generates periods, creates a draft, and reviews blocked calculations
     { periodId: "period-2026-11" },
   ])
 })
+
+test("Payroll Runs shows known totals and keeps warning evidence in the employee drawer", async ({
+  page,
+}, info) => {
+  await page.setViewportSize({ width: 1440, height: 1200 })
+  await restoreSession(page, "ADMIN")
+  await mockPayrollRuns(page)
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: { preferences: { appearance: "light" }, sessions: [] },
+    }),
+  )
+  const blocked = runFor(period(2026, 11))
+  const revision = summary(1, "blocked-revision")
+  const zero = runFor(period(2026, 10))
+  const blockedView = {
+    ...blocked,
+    status: "CALCULATED",
+    calculationCount: 1,
+    latestCalculation: revision,
+    calculationHistory: [revision],
+  }
+  const zeroView = {
+    ...zero,
+    status: "CALCULATED",
+    latestCalculation: {
+      ...summary(1, "zero-revision"),
+      status: "COMPLETE",
+      calculatedItemCount: 1,
+      blockedItemCount: 0,
+    },
+  }
+  const item = itemFor(blocked, 1)
+  await page.route(
+    `**/api/payroll/runs/${blocked.id}/items/${item.id}`,
+    (route) =>
+      route.fulfill({
+        json: {
+          ...item,
+          premiumEvidence: {
+            id: "synthetic-premium",
+            createdAt: "2026-12-01T00:00:00Z",
+            evidence: {
+              status: "CALCULATED",
+              warnings: [],
+              totals: {
+                firstHoursAdditional: "50.00",
+                overtimeEarnings: "125.00",
+                nightDifferential: "10.00",
+                totalAdditional: "185.00",
+              },
+              segments: [
+                {
+                  segmentId: "synthetic-segment",
+                  classification: "REGULAR_HOLIDAY",
+                  timeKind: "OVERTIME",
+                  minutes: 60,
+                  hourlyRate: "100.00",
+                  multiplier: "1.25",
+                  nightPercent: "10",
+                  overtimeId: "approved-overtime",
+                  additionalPremium: "0.00",
+                  overtimeEarnings: "125.00",
+                  nightDifferential: "10.00",
+                },
+              ],
+            },
+          },
+        },
+      }),
+  )
+  const warning = {
+    code: "FIXED_COMPONENT_ALLOCATION_UNSUPPORTED",
+    message:
+      "A fixed recurring component cannot be allocated to this partial or semi-monthly period.",
+  }
+  await page.route("**/api/payroll/runs?*", (route) =>
+    route.fulfill({
+      json: { rows: [blockedView, zeroView], total: 2, page: 1, pageSize: 10 },
+    }),
+  )
+  await page.route(`**/api/payroll/runs/${blocked.id}`, (route) =>
+    route.fulfill({ json: blockedView }),
+  )
+  await page.route(`**/api/payroll/runs/${blocked.id}/items?*`, (route) =>
+    route.fulfill({
+      json: {
+        rows: [
+          {
+            ...item,
+            warnings: [
+              { ...warning, reference: "meal-source" },
+              { ...warning, reference: "travel-source" },
+            ],
+            components: ["Meal", "Travel"].map((name) => ({
+              id: `line-${name}`,
+              name: `${name} allowance`,
+              componentType: "ALLOWANCE",
+              sourceId: `${name.toLowerCase()}-source`,
+              status: "UNRESOLVED",
+              amount: null,
+              metadata: {},
+            })),
+          },
+        ],
+        total: 1,
+        page: 1,
+        pageSize: 10,
+        calculationId: revision.id,
+      },
+    }),
+  )
+
+  await page.goto("/module/payroll/runs")
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "light",
+  )
+  await expect(
+    page.getByRole("columnheader", { name: "Run status" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("columnheader", { name: "Calculation review" }),
+  ).toBeVisible()
+  const blockedRow = page.getByRole("row").filter({ hasText: "2026-11" })
+  await expect(blockedRow.getByRole("cell").nth(2)).toHaveText("Calculated")
+  await expect(blockedRow.getByRole("cell").nth(3)).toHaveText(
+    "Blocked0 review · 1 blocked",
+  )
+  await expect(blockedRow.getByRole("cell").nth(4)).toHaveText("—")
+  const zeroRow = page.getByRole("row").filter({ hasText: "2026-10" })
+  await expect(zeroRow.getByRole("cell").nth(4)).toHaveText("₱0.00")
+  await page.screenshot({
+    path: info.outputPath("payroll-runs.png"),
+    animations: "disabled",
+    style: screenshotStyle,
+  })
+
+  await blockedRow
+    .getByRole("button", { name: "View 2026-11 payroll run" })
+    .click()
+  const dialog = page.getByRole("dialog", { name: "2026-11" })
+  await expect(
+    dialog
+      .getByRole("region", { name: "Known calculated amounts" })
+      .getByText("—"),
+  ).toHaveCount(3)
+  await dialog.getByRole("tab", { name: "Employees" }).click()
+  const view = dialog.getByRole("button", {
+    name: "View Morgan Payroll calculation",
+  })
+  await expect(view).toBeVisible()
+  await page.screenshot({
+    path: info.outputPath("employee-list.png"),
+    animations: "disabled",
+    style: screenshotStyle,
+  })
+  await view.click()
+  const breakdown = dialog.getByRole("group", {
+    name: "Morgan Payroll calculation breakdown",
+  })
+  await expect(breakdown).toBeFocused()
+  await expect(
+    breakdown.getByText(
+      /not included in payroll totals or confirmed payments/i,
+    ),
+  ).toBeVisible()
+  await expect(breakdown.getByText("₱125.00")).toBeVisible()
+  await breakdown.getByText("View evidence details").click()
+  await expect(breakdown.getByText("approved-overtime")).toBeVisible()
+  await expect(
+    breakdown.getByText("Calculation blocked", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    breakdown.getByText(warning.message, { exact: true }),
+  ).toHaveCount(1)
+  await expect(
+    breakdown
+      .getByRole("list", { name: "Warning sources" })
+      .getByRole("listitem"),
+  ).toHaveText([
+    "Meal allowance · meal-source",
+    "Travel allowance · travel-source",
+  ])
+  await expect(
+    dialog.getByRole("button", { name: "Close panel" }),
+  ).toBeVisible()
+  await page.screenshot({
+    path: info.outputPath("employee-breakdown.png"),
+    animations: "disabled",
+    style: screenshotStyle,
+  })
+  await dialog.getByRole("button", { name: "Back to employees" }).click()
+  await expect(view).toBeFocused()
+})
+
+for (const appearance of ["light", "dark"] as const) {
+  test(`December benefit release uses the calendar and handles validation, failure and success in ${appearance} mode`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize({
+      width: appearance === "dark" ? 390 : 1440,
+      height: 900,
+    })
+    await page.clock.setFixedTime(new Date("2026-12-10T08:00:00Z"))
+    await restoreSession(page, "ADMIN")
+    await mockPayrollRuns(page, true)
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    const release = runFor({
+      ...period(2026, 12),
+      cutoffLabel: "December 13th month benefit release",
+      endDate: "2026-12-08",
+    })
+    const releaseView = {
+      ...release,
+      period: { ...release.period, isBenefitRelease: true },
+    }
+    const firstRequest = latch()
+    const firstResponse = latch()
+    const submissions: unknown[] = []
+    await page.route(
+      "**/api/payroll/runs/december-benefit-release",
+      async (route) => {
+        expect(route.request().method()).toBe("POST")
+        submissions.push(route.request().postDataJSON())
+        if (submissions.length === 1) {
+          firstRequest.open()
+          await firstResponse.wait
+          await route.fulfill({
+            status: 409,
+            json: {
+              error: "A verified monthly schedule is required for this release",
+            },
+          })
+        } else {
+          await route.fulfill({ status: 201, json: releaseView })
+        }
+      },
+    )
+    await page.route(`**/api/payroll/runs/${release.id}`, (route) =>
+      route.fulfill({ json: releaseView }),
+    )
+
+    await page.goto("/module/payroll/runs")
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      appearance,
+    )
+    const opener = page.getByRole("button", {
+      name: "December benefit release",
+      exact: true,
+    })
+    const panel = page.getByRole("dialog", {
+      name: "Create December Benefit Release",
+    })
+    await opener.click()
+    await expect(panel).toBeVisible()
+    await expect(
+      page.getByRole("table", { name: "Payroll runs", includeHidden: true }),
+    ).toBeVisible()
+    await panel.getByRole("button", { name: "Cancel" }).click()
+    await expect(panel).toBeHidden()
+    await expect(opener).toBeFocused()
+    await opener.click()
+    const date = panel.getByLabel("Verified December earnings through")
+    const create = panel.getByRole("button", { name: "Create benefit release" })
+    await create.click()
+    await expect(date).toHaveAttribute("aria-invalid", "true")
+    await date.fill("2026-12-11")
+    await create.click()
+    await expect(date).toHaveAttribute("aria-invalid", "true")
+    expect(submissions).toHaveLength(0)
+    await panel.getByRole("button", { name: "Open calendar" }).click()
+    const calendar = page.getByRole("dialog", { name: "Choose a date" })
+    await expect(
+      calendar.getByRole("button", { name: "Friday, December 11, 2026" }),
+    ).toBeDisabled()
+    await page.keyboard.press("Escape")
+    await expect(calendar).toBeHidden()
+    await expect(panel).toBeVisible()
+    await panel.getByRole("button", { name: "Open calendar" }).click()
+    await calendar
+      .getByRole("button", { name: "Tuesday, December 8, 2026" })
+      .click()
+    await expect(date).toHaveValue("2026-12-08")
+    await expect(date).not.toHaveAttribute("aria-invalid", "true")
+    await expect
+      .poll(() =>
+        page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      )
+      .toBe(true)
+    await page.screenshot({
+      path: info.outputPath(`december-release-${appearance}.png`),
+      animations: "disabled",
+      style: screenshotStyle,
+    })
+
+    await create.click()
+    await firstRequest.wait
+    try {
+      await expect(
+        panel.getByRole("button", { name: "Creating…" }),
+      ).toBeDisabled()
+      await expect(panel.getByRole("button", { name: "Cancel" })).toBeDisabled()
+      await page.keyboard.press("Escape")
+      await expect(panel).toBeVisible()
+      await date.evaluate((input: HTMLInputElement) => {
+        input.form?.dispatchEvent(
+          new SubmitEvent("submit", { bubbles: true, cancelable: true }),
+        )
+      })
+    } finally {
+      firstResponse.open()
+    }
+    await expect(panel.getByRole("alert")).toHaveText(
+      "A verified monthly schedule is required for this release",
+    )
+    expect(submissions).toEqual([{ verifiedThrough: "2026-12-08" }])
+    await create.click()
+    await expect(panel).toBeHidden()
+    await expect(
+      page.getByRole("dialog", { name: "December 13th month benefit release" }),
+    ).toBeVisible()
+    expect(submissions).toEqual([
+      { verifiedThrough: "2026-12-08" },
+      { verifiedThrough: "2026-12-08" },
+    ])
+  })
+}
 
 test("Create Draft Run reloads and selects periods for the chosen year", async ({
   page,
@@ -1332,6 +1665,57 @@ for (const scenario of [
                 grossAmount: revision.grossTotal,
                 deductionsAmount: "1250.00",
                 netAmount: revision.netTotal,
+                components: [
+                  {
+                    id: "deduction-line",
+                    componentType: "DEDUCTION",
+                    status: "CALCULATED",
+                    sourceId: "deduction-source",
+                    name: "Equipment withholding",
+                    amount: "649.95",
+                    metadata: {
+                      deductionLineageId: "fixture-deduction",
+                      scheduled: "1500.00",
+                      proposedCollection: "649.95",
+                      outstanding: "850.05",
+                      allocation: "FIRST_CUTOFF_ONLY",
+                      proration: "PRORATABLE",
+                      eligibleDays: 7,
+                      nominalDays: 10,
+                      authorizationStatus: "AUTHORIZED",
+                    },
+                  },
+                  {
+                    id: "statutory-line",
+                    componentType: "DEDUCTION",
+                    status: "CALCULATED",
+                    sourceId: "statutory-basis",
+                    name: "SSS employee contribution",
+                    amount: "500.00",
+                    metadata: {
+                      statutoryAgency: "SSS",
+                      statutoryMonth: "2026-11-01",
+                      employerShare: "1010.00",
+                      monthlyEmployeeShare: "500.00",
+                      monthlyEmployerShare: "1010.00",
+                    },
+                  },
+                  {
+                    id: "withholding-line",
+                    componentType: "DEDUCTION",
+                    status: "CALCULATED",
+                    sourceId: "tax-certification",
+                    name: "BIR withholding tax",
+                    amount: "100.05",
+                    metadata: {
+                      withholdingTable: "BIR-annex-E-2026-v1",
+                      taxable: "21500.00",
+                      taxMethod: "PERIODIC",
+                      mandatoryEmployee: "500.00",
+                      annualBenefitUsed: "20000.00",
+                    },
+                  },
+                ],
               },
             ],
             total: 1,
@@ -1397,7 +1781,9 @@ for (const scenario of [
     ).toBeVisible()
     await expect(page.getByText("Net pay for approval")).toBeVisible()
     await expect(
-      page.getByRole("dialog").getByText("Payroll Submitter", { exact: true }),
+      page
+        .getByRole("region", { name: "Submission", exact: true })
+        .getByText("Payroll Submitter", { exact: true }),
     ).toBeVisible()
     await expect(page.getByText("submission-1", { exact: true })).toBeVisible()
     await expect(page.getByText("₱40,750.00").first()).toBeVisible()
@@ -1461,6 +1847,27 @@ for (const scenario of [
           name: "Morgan Payroll calculation breakdown",
         }),
       ).toContainText("₱40,750.00")
+      await expect(
+        page.getByText(
+          /₱1,500\.00 scheduled.*₱649\.95 proposed.*₱850\.05 outstanding/,
+        ),
+      ).toBeVisible()
+      await expect(
+        page.getByText("SSS employee contribution", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        page.getByText(
+          /Employer expense and agency liability ₱1,010\.00.*Monthly employee share ₱500\.00/,
+        ),
+      ).toBeVisible()
+      await expect(
+        page.getByText("BIR withholding tax", { exact: true }),
+      ).toBeVisible()
+      await expect(
+        page.getByText(
+          /Taxable compensation ₱21,500\.00.*Mandatory employee contributions ₱500\.00.*Annual benefit exemption used ₱20,000\.00/,
+        ),
+      ).toBeVisible()
       await page.getByRole("button", { name: "Back to employees" }).click()
       await expect
         .poll(() => employeeTable.evaluate((table) => table.scrollLeft))
@@ -1510,9 +1917,22 @@ for (const scenario of [
     await expect(page.getByText("₱1,250.00").last()).toBeVisible()
     await expect(page.getByText("₱40,750.00").last()).toBeVisible()
     await page.getByRole("tab", { name: "Approval", exact: true }).click()
-    await expect(
-      page.getByText("Approval history", { exact: true }),
-    ).toBeVisible()
+    const history = page.getByRole("region", { name: "Approval history" })
+    const submissionEntry = history.locator("dl").filter({
+      has: page.getByText("Submitted", { exact: true }),
+    })
+    await expect(submissionEntry.getByRole("term")).toHaveText([
+      "Revision",
+      "Status",
+      "Created by",
+      "Date",
+    ])
+    await expect(submissionEntry.getByRole("definition")).toHaveText([
+      "1",
+      "Submitted",
+      "Payroll Submitter",
+      "Dec 1, 2026, 4:00 PM",
+    ])
     const footerButtons = footer.getByRole("button")
     const approve = footer.getByRole("button", {
       name: "Approve",
@@ -1564,10 +1984,10 @@ for (const scenario of [
           },
         ])
       }
-      await expect(
-        page.getByText("Revision 1 Approved", { exact: true }),
-      ).toBeVisible()
-      await expect(page.getByText("Payroll Reviewer")).toBeVisible()
+      const approvedEntry = history.locator("dl").filter({
+        has: page.getByText("Approved", { exact: true }),
+      })
+      await expect(approvedEntry.getByText("Payroll Reviewer")).toBeVisible()
       if (scenario === "reviewer") {
         run.calculationCount = 2
         run.latestCalculation = newer
@@ -1613,18 +2033,19 @@ for (const scenario of [
           },
         },
       ])
-      const submissionLabel = page.getByText("Revision 1 Submitted", {
+      const submissionLabel = history.getByText("Submitted", {
         exact: true,
       })
-      const rejectionLabel = page.getByText("Revision 1 Rejected", {
+      const rejectionLabel = history.getByText("Rejected", {
         exact: true,
       })
       await expect(submissionLabel).toBeVisible()
       await expect(rejectionLabel).toBeVisible()
       await expect(
-        page.getByText("Reason: Payroll totals need review.", {
-          exact: true,
-        }),
+        history
+          .locator("dl")
+          .filter({ has: page.getByText("Rejected", { exact: true }) })
+          .getByText("Payroll totals need review.", { exact: true }),
       ).toBeVisible()
       expect(
         await submissionLabel.evaluate(

@@ -19,6 +19,8 @@ Verified against the working tree on 2026-11-15. Paths are repository-relative. 
 
 Supporting context: `docs/filestructure.md`, `docs/modularization.md`, `docs/session.md`, and relevant feature records. Verify older starter/session prose against source.
 
+The explicitly staged Payroll migrations allow core API traffic to use the earlier schema. Payroll routes, payroll summaries, and Cash Planning require the complete Payroll schema and its access-control migrations. Hosted releases use the verified dedicated API runtime role for private payroll and compensation tables. See the [Supabase release procedure](../../../../docs/prismaGuide.md#releasing-to-supabase) for deployment order.
+
 ## Commands and test mechanics
 
 | Purpose             | Command / evidence                                                                                                                                                                                                                                                                                          |

@@ -13,7 +13,7 @@ import {
   InlineBar,
   RowsSkeleton,
   Section,
-  tableClass,
+  paddedTableClass as tableClass,
 } from "@/components/ui/overview-panel"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useDepartments } from "@/features/departments/hooks/use-departments"

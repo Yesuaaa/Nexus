@@ -12,7 +12,7 @@ import {
 } from "./regression-support"
 
 configureRegressionTest()
-const path = "/module/payroll/disbursements"
+const path = "/module/payroll/disbursements/batches"
 const api = "/api/payroll/disbursements"
 const marker = "Synthetic <pg035-marker>literal payment label</pg035-marker>"
 const first = {
@@ -211,9 +211,10 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
         }),
       )
       await page.goto("/module/payroll")
-      const nav = page
-        .getByRole("link", { name: "Disbursements", exact: true })
-        .first()
+      await page
+        .getByRole("button", { name: "Disbursements", exact: true })
+        .click()
+      const nav = page.getByRole("link", { name: "Disbursement Batches" })
       await expect(nav).toHaveAttribute("href", path)
       await nav.click()
       await expect(page).toHaveURL(new RegExp(path + "$"))
@@ -221,7 +222,7 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
         page.getByRole("main", { name: "Disbursements" }),
       ).toBeVisible()
       await expect(
-        page.getByRole("heading", { name: "Disbursements", exact: true }),
+        page.getByRole("heading", { name: "Batches", exact: true }),
       ).toBeVisible()
       await expect.poll(() => hits.some(({ path }) => path === api)).toBe(true)
       await page.goto(path)

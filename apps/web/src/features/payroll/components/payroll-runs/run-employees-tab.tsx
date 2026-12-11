@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronRight, Eye } from "lucide-react"
+import { ArrowLeft, ChevronRight, Eye } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Pill } from "@/components/ui/pill"
@@ -15,10 +15,13 @@ import {
 } from "@/components/ui/responsive-data-table"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { SearchField } from "@/components/ui/search-field"
-import { SidePanelButton, SidePanelSection } from "@/components/ui/side-panel"
+import { SidePanelSection } from "@/components/ui/side-panel"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import type { PayrollRunDetailsState } from "../../hooks/use-payroll-run-details"
 import { PayrollItemBreakdown } from "./payroll-item-breakdown"
+import { PayrollBenefitForm } from "./payroll-benefit-form"
+import { PayrollFinalPayForm } from "./payroll-final-pay-form"
+import { PayrollForm2316Review } from "./payroll-form-2316-review"
 import {
   itemNetColumn,
   itemGrossColumn,
@@ -48,18 +51,22 @@ export function RunEmployeesTab({
     returnToRunRef,
     runBodyRef,
   } = details
+  const release = details.run.data?.period.isBenefitRelease
 
   return (
     <>
       {selectedItem && (
         <>
           <div>
-            <SidePanelButton
-              variant="secondary"
+            <Button
+              type="button"
+              variant="link"
+              className="-ml-4"
               onClick={() => setSelectedItem(null)}
             >
+              <ArrowLeft size={14} aria-hidden="true" />
               Back to employees
-            </SidePanelButton>
+            </Button>
           </div>
           <div
             ref={breakdownRef}
@@ -67,7 +74,47 @@ export function RunEmployeesTab({
             role="group"
             aria-label={`${selectedItem.employeeName} calculation breakdown`}
           >
-            <PayrollItemBreakdown item={selectedItem} />
+            <PayrollItemBreakdown item={selectedItem} runId={details.runId} />
+            {details.runId &&
+              details.run.data?.status === "APPROVED" &&
+              selectedItem.components.some(
+                ({ metadata }) => metadata?.taxMethod === "TERMINATION",
+              ) && (
+                <PayrollForm2316Review
+                  key={selectedItem.id}
+                  runId={details.runId}
+                  employeeId={selectedItem.employeeId}
+                  canManage={details.canManage}
+                />
+              )}
+            {!approvals &&
+              details.canManage &&
+              details.runId &&
+              details.run.data &&
+              !details.run.data.transitionTargetRunId &&
+              ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                details.run.data.status,
+              ) && (
+                <>
+                  {!details.run.data.period.isBenefitRelease && (
+                    <PayrollFinalPayForm
+                      key={`final-pay-${selectedItem.employeeId}`}
+                      runId={details.runId}
+                      employeeId={selectedItem.employeeId}
+                      endDate={details.run.data.period.endDate}
+                    />
+                  )}
+                  {!release && (
+                    <PayrollBenefitForm
+                      showFinancialVerification
+                      key={`benefit-${selectedItem.employeeId}`}
+                      runId={details.runId}
+                      employeeId={selectedItem.employeeId}
+                      year={details.run.data.period.startDate.slice(0, 4)}
+                    />
+                  )}
+                </>
+              )}
           </div>
         </>
       )}
@@ -120,7 +167,7 @@ export function RunEmployeesTab({
               ) : (
                 <>
                   <ResponsiveDataTableColumnHeader>
-                    Result
+                    Review
                   </ResponsiveDataTableColumnHeader>
                   <ResponsiveDataTableColumnHeader
                     className={`text-right ${itemNetColumn}`}
@@ -130,7 +177,7 @@ export function RunEmployeesTab({
                   <ResponsiveDataTableColumnHeader
                     className={`text-right ${itemGrossColumn}`}
                   >
-                    Gross
+                    Known gross
                   </ResponsiveDataTableColumnHeader>
                 </>
               )}
@@ -183,13 +230,7 @@ export function RunEmployeesTab({
                     className={`${employeeColumns} min-h-[48px] border-b border-[color:var(--portal-border,#eceef1)] py-2 text-[11px] last:border-0`}
                   >
                     <ResponsiveDataTableCell className="min-w-0">
-                      <span
-                        className={
-                          approvals
-                            ? "block font-semibold [overflow-wrap:anywhere]"
-                            : "block truncate font-semibold"
-                        }
-                      >
+                      <span className="block font-semibold [overflow-wrap:anywhere]">
                         {item.employeeName}
                       </span>
                       <span

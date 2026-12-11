@@ -26,12 +26,31 @@ import { fail } from "../../shared/http-error.js"
 import { paginate, parsePage } from "../../shared/query/pagination.js"
 import { parseQueryString } from "../../shared/query-helpers.js"
 import {
+  creditedPaymentId,
+  hasNetInvoiceCollections,
+  hasPostedInvoiceCollections,
+} from "./commencement-credits.js"
+import {
+  bookingClosedForBilling,
+  invoicePayableBalance,
+  readBookingPayableBalances,
+  unbillableRequestStatuses,
+} from "./booking-collections.js"
+import {
+  invoiceBookingTermsSelect,
+  invoiceCurrencyOnHold,
+} from "./invoice-currency.js"
+import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
 } from "./billing-summary.js"
 import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
-import { listCollections } from "./billing-collections.js"
+import { listCollections, paymentEvidence } from "./billing-collections.js"
+import {
+  invoicePaymentAcknowledgment,
+  paymentAcknowledgment,
+} from "./payment-acknowledgment.js"
 import {
   billingCashPlanning,
   planningBasis,
@@ -86,13 +105,9 @@ import {
   createInvoiceDraft,
   editInvoice,
   recordInvoicePayment,
-  unbillableRequestStatuses,
 } from "./billing-writes.js"
 
-import {
-  invoiceSimulatorEnabled,
-  listInvoiceCheckouts,
-} from "./invoice-checkout.js"
+import { listInvoiceCheckouts } from "./invoice-checkout.js"
 import {
   applyHeldInvoiceCapture,
   heldCaptureArgs,
@@ -120,21 +135,81 @@ billingRouter.use((request, _response, next) => {
   next()
 })
 
+for (const route of [
+  "/payments/:paymentId/invoice-acknowledgment",
+  "/invoices/:invoiceId/payments/:paymentId/acknowledgment",
+]) {
+  billingRouter.get(route, async (request, response) => {
+    const pdf = await invoicePaymentAcknowledgment({
+      paymentId: String(request.params.paymentId),
+      ...(request.params.invoiceId
+        ? { invoiceId: String(request.params.invoiceId) }
+        : {}),
+    })
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    response
+      .attachment("payment-acknowledgment.pdf")
+      .type("application/pdf")
+      .send(Buffer.from(pdf))
+  })
+}
+
+for (const [route, key] of [
+  ["/payments/:id/evidence", "paymentId"],
+  ["/invoices/:id/payment-evidence", "invoiceId"],
+] as const) {
+  billingRouter.get(route, async (request, response) => {
+    const { file, sandbox, quotation } = await paymentEvidence({
+      [key]: String(request.params.id),
+    })
+    response.set("Cache-Control", "private, no-store")
+    response.json({
+      file: file ? { name: file.name, mimeType: file.mimeType } : null,
+      sandbox,
+      quotation,
+    })
+  })
+  billingRouter.get(route + "/file", async (request, response) => {
+    const { file } = await paymentEvidence({ [key]: String(request.params.id) })
+    if (!file) fail(404, "Payment evidence not found")
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+      "Content-Security-Policy": "sandbox; default-src 'none'",
+    })
+    response
+      .attachment(file.name)
+      .type(file.mimeType)
+      .send(Buffer.from(file.data))
+  })
+  billingRouter.get(route + "/acknowledgment", async (request, response) => {
+    const pdf = await paymentAcknowledgment({
+      [key]: String(request.params.id),
+    })
+    response.set({
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    })
+    response
+      .attachment("payment-acknowledgment.pdf")
+      .type("application/pdf")
+      .send(Buffer.from(pdf))
+  })
+}
+
 billingRouter.get("/payments/reconciliation", async (request, response) => {
-  const enabled = invoiceSimulatorEnabled()
   const page = parsePage(request.query.page)
   const filter = parseQueryString(request.query.filter)
   if (page === null || filter === null || (filter && filter !== "exceptions"))
     fail(400, "Invalid reconciliation filter")
   response.set("Cache-Control", "private, no-store")
-  return response.json(
-    enabled
-      ? {
-          enabled,
-          ...(await listInvoiceCheckouts(page, filter === "exceptions")),
-        }
-      : { enabled, rows: [], total: 0, page, pageSize: 10 },
-  )
+  return response.json({
+    enabled: true,
+    ...(await listInvoiceCheckouts(page, filter === "exceptions")),
+  })
 })
 
 billingRouter.get("/recurring", async (request, response) => {
@@ -235,6 +310,7 @@ billingRouter.get("/requests", async (request, response) => {
           id: true,
           title: true,
           referenceNumber: true,
+          currency: true,
           client: { select: { fullName: true, email: true } },
           project: { select: { id: true, name: true } },
           workflow: {
@@ -1111,6 +1187,7 @@ billingRouter.get("/invoices", async (request, response) => {
               referenceNumber: true,
               service: { select: { name: true } },
               status: true,
+              ...invoiceBookingTermsSelect,
               project: { select: { id: true, name: true } },
             },
           },
@@ -1127,10 +1204,15 @@ billingRouter.get("/invoices", async (request, response) => {
       }),
     count: (db) => db.invoice.count({ where }),
   })
+  const balances = await readBookingPayableBalances(
+    getPrisma()!,
+    result.rows.map(({ requestId }) => requestId),
+  )
   response.set("Cache-Control", "private, no-store")
   response.json({
     ...result,
     rows: result.rows.map(({ checkouts, _count, ...invoice }) => {
+      const { request } = invoice
       const snapshot =
         invoice.status === "ISSUED" &&
         invoice.issuedSnapshot &&
@@ -1148,8 +1230,19 @@ billingRouter.get("/invoices", async (request, response) => {
         snapshot.clientName === null
           ? null
           : (snapshotValue("clientName") ?? invoice.client.fullName)
+      const currencyOnHold =
+        invoice.status === "ISSUED" &&
+        invoiceCurrencyOnHold(invoice.currency, invoice.request)
+      const summary = invoiceSummary(invoice)
       return {
         ...invoice,
+        bookingClosed: bookingClosedForBilling(request.status),
+        currencyOnHold,
+        payableBalance: invoicePayableBalance(
+          summary.outstanding,
+          balances.get(invoice.requestId),
+          currencyOnHold || invoice.status === "CANCELLED",
+        ),
         projectName: invoice.projectId
           ? (snapshotValue("projectName") ?? invoice.project?.name ?? null)
           : null,
@@ -1163,7 +1256,10 @@ billingRouter.get("/invoices", async (request, response) => {
           email: snapshotValue("clientEmail") ?? invoice.client.email,
         },
         request: {
-          ...invoice.request,
+          id: request.id,
+          referenceNumber: request.referenceNumber,
+          status: request.status,
+          currency: request.currency,
           title: snapshotValue("requestTitle") ?? invoice.request.title,
           service: {
             name: snapshotValue("serviceName") ?? invoice.request.service.name,
@@ -1177,9 +1273,17 @@ billingRouter.get("/invoices", async (request, response) => {
             : null,
         },
         heldCaptures: checkouts.map(heldCaptureSummary),
+        payments: invoice.payments.map((payment) => ({
+          ...payment,
+          commencementCredit: Boolean(
+            creditedPaymentId(payment.xenditReference),
+          ),
+        })),
+        hasPostedCollections: hasPostedInvoiceCollections(invoice.payments),
+        hasNetCollections: hasNetInvoiceCollections(invoice.payments),
         /** A live checkout may still capture; held captures wait for it. */
         checkoutPending: _count.checkouts > 0,
-        ...invoiceSummary(invoice),
+        ...summary,
       }
     }),
   })

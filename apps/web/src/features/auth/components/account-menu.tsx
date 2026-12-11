@@ -35,7 +35,7 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
       <DropdownMenuTrigger asChild>
         <button
           type="button"
-          className={`flex h-10 max-w-[180px] cursor-pointer items-center gap-2 rounded-full border-0 bg-[var(--portal-elevated,#f5f5f5)] py-1 pr-3 pl-1 text-xs font-medium text-[color:var(--portal-foreground,#1b1b1b)] transition-colors hover:bg-[var(--portal-hover,#ebedf1)] data-[state=open]:bg-[var(--portal-hover,#ebedf1)] max-[767px]:max-w-[150px] ${focusRing}`}
+          className={`flex h-10 max-w-[180px] cursor-pointer items-center gap-2 rounded-full border-0 bg-[var(--portal-elevated,#f5f5f5)] py-1 pr-3 pl-1 text-xs font-medium text-[color:var(--portal-foreground,#1b1b1b)] transition-colors hover:bg-[var(--portal-hover,#ebedf1)] data-[state=open]:bg-[var(--portal-hover,#ebedf1)] max-[767px]:max-w-[150px] max-[420px]:gap-0 max-[420px]:pr-1 ${focusRing}`}
           aria-label="Account menu"
           aria-describedby={department ? departmentId : undefined}
         >
@@ -44,7 +44,7 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
             imageUrl={account.imageUrl}
             className="size-8 bg-[var(--portal-brand,#294a9b)] text-[10px] text-white"
           />
-          <span className="min-w-0 flex-1 text-left">
+          <span className="min-w-0 flex-1 text-left max-[420px]:hidden">
             <span className="block truncate leading-4">
               {account.fullName?.trim() || "My account"}
             </span>
@@ -59,7 +59,7 @@ export function AccountMenu({ onSignOut }: { onSignOut: () => void }) {
           </span>
           <ChevronDown
             size={14}
-            className="shrink-0 text-[color:var(--portal-secondary-text,#555)]"
+            className="shrink-0 text-[color:var(--portal-secondary-text,#555)] max-[420px]:hidden"
             aria-hidden="true"
           />
         </button>

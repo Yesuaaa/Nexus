@@ -1027,13 +1027,14 @@ test(
         )
         assert.equal(
           created.title,
-          'Create draft invoice for "Avelora Retail · Website Design · Strategy" (₱48000.00)',
+          'Create draft invoice for "Avelora Retail · Website Design · Strategy"',
         )
         const invoice = await prisma.invoice.findFirstOrThrow({
           where: { requestId, description: draftArgs.description },
         })
         assert.equal(invoice.status, "DRAFT")
         assert.equal(invoice.total.toFixed(2), "48000.00")
+        assert.equal(invoice.currency, "PHP")
         assert.equal(invoice.clientId, "showcase-2026-user-022")
         assert.equal(invoice.projectId, avelora)
         assert.equal(invoice.quotationId, quotation.id)

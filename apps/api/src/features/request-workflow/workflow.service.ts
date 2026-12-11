@@ -8,9 +8,13 @@ import {
 } from "./workflow.eligibility.js"
 import { createHash, randomUUID } from "node:crypto"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
-import type { RequestWorkflowState } from "../../generated/prisma/client.js"
+import {
+  Prisma,
+  type RequestWorkflowState,
+} from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
-import { activeStaff } from "../../shared/query/accounts.js"
+import { lockRows } from "../../shared/db/locks.js"
+import { bookingTeams, requireBookingStaff } from "./workflow-staffing.js"
 import {
   appendEvent,
   lockRequest,
@@ -30,10 +34,19 @@ import {
   parseAction,
   type WorkflowCommand,
 } from "./workflow.validation.js"
-import { requireXenditCardAmount } from "./xendit-client.js"
-import { requireBookingCollectionCapacity } from "../billing/booking-collections.js"
-import { workflowPaymentSatisfied } from "./workflow-payment.js"
+import { requireXenditCardAmount, xenditCardLimits } from "./xendit-client.js"
+import {
+  recordedInvoiceCollections,
+  requireBookingCollectionCapacity,
+} from "../billing/booking-collections.js"
+import { requireQuotationInvoiceCurrency } from "../billing/invoice-currency.js"
+import {
+  commencementSatisfied,
+  refreshReadiness,
+} from "./workflow-readiness.js"
 import { requireCancellablePayments } from "./workflow-cancellation.js"
+import { bookedFixedPrice } from "./workflow-pricing.js"
+import { requireAvailableAppointmentTime } from "../projects/appointment-schedule.js"
 
 const consultationStates: readonly RequestWorkflowState[] = [
   "CONSULTATION",
@@ -71,51 +84,6 @@ async function requireConsultationComplete(
     }))
   )
     fail("Complete the required consultation before sending a quotation", 409)
-}
-
-export async function refreshReadiness(
-  tx: WorkflowTx,
-  requestId: string,
-  actorId: string | null,
-) {
-  const workflow = await tx.requestWorkflow.findUniqueOrThrow({
-    where: { requestId },
-    include: {
-      approval: true,
-      payment: true,
-      request: { select: { status: true } },
-    },
-  })
-  if (
-    !workflow.approval ||
-    closedRequestStatuses.some(
-      (status) => status === workflow.request.status,
-    ) ||
-    workflow.state === "ON_HOLD" ||
-    terminal.some((state) => state === workflow.state)
-  )
-    return
-  const outstanding = await tx.workflowRequirement.count({
-    where: { requestId, mandatory: true, status: { not: "COMPLETED" } },
-  })
-  const ready =
-    !outstanding &&
-    (!workflow.paymentRequired || workflowPaymentSatisfied(workflow.payment))
-  const nextState = ready ? "READY_FOR_ACTIVATION" : "AGREEMENT_PAYMENT_PENDING"
-  if (workflow.state !== nextState) {
-    await tx.requestWorkflow.update({
-      where: { requestId },
-      data: { state: nextState },
-    })
-    if (ready)
-      await appendEvent(
-        tx,
-        requestId,
-        actorId,
-        "COMMENCEMENT_READY",
-        "All mandatory commencement requirements are complete. The department head can approve staffing and activate the project.",
-      )
-  }
 }
 
 async function runAction(
@@ -270,6 +238,14 @@ async function runAction(
           endsAt.getTime() - startsAt.getTime() > 8 * 60 * 60 * 1000
         )
           fail("Schedule a future consultation lasting at most eight hours")
+        await requireAvailableAppointmentTime(tx, {
+          clientId: request.clientId,
+          headId: userId,
+          conversationId: request.conversationId,
+          startsAt,
+          endsAt,
+          exclude: { type: "consultation", id: consultation.id },
+        })
         await tx.workflowConsultation.update({
           where: { id: consultation.id },
           data: { startsAt, endsAt, location: command.location },
@@ -384,6 +360,13 @@ async function runAction(
         endsAt.getTime() - startsAt.getTime() > 8 * 60 * 60 * 1000
       )
         fail("Schedule a future consultation lasting at most eight hours")
+      await requireAvailableAppointmentTime(tx, {
+        clientId: request.clientId,
+        headId: userId,
+        conversationId: request.conversationId,
+        startsAt,
+        endsAt,
+      })
       const consultation = await tx.workflowConsultation.create({
         data: {
           requestId,
@@ -449,14 +432,14 @@ async function runAction(
         requestId,
         workflow.consultationRequired,
       )
+      const fixedPrice = bookedFixedPrice(request)
       let input
       if (command.type === "FIXED_QUOTATION") {
-        if (request.pricingModel !== "FIXED" || request.agreedPrice === null)
+        if (!fixedPrice)
           fail(
             "Only a fixed-price booking with a captured price can use package pricing",
             409,
           )
-        const price = request.agreedPrice.toFixed(2)
         input = {
           scope:
             request.projectRequirements || request.description || request.title,
@@ -465,15 +448,15 @@ async function runAction(
             {
               description: request.packageName || request.title,
               quantity: 1,
-              unitPrice: price,
+              unitPrice: fixedPrice.amount,
             },
           ],
-          currency: request.currency || "PHP",
+          currency: fixedPrice.currency,
           timeline:
             request.expectedTimeline ||
             "To be coordinated after project activation",
           paymentTerms: "Full payment before project activation.",
-          paymentDue: workflow.paymentRequired ? price : "0.00",
+          paymentDue: workflow.paymentRequired ? fixedPrice.amount : "0.00",
           validUntil: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
         }
       } else input = { ...command, validUntil: new Date(command.validUntil) }
@@ -489,16 +472,32 @@ async function runAction(
         ),
       )
       if (
+        fixedPrice &&
+        (total !== fixedPrice.amount || input.currency !== fixedPrice.currency)
+      )
+        fail("The quotation must match the booked fixed price and currency.")
+      if (
         cents(input.paymentDue) > cents(total) ||
         (workflow.paymentRequired && cents(input.paymentDue) === 0n)
       )
         fail(
           "The commencement payment must be positive when required and cannot exceed the quotation total",
         )
-      if (workflow.paymentRequired && input.currency !== "PHP")
-        fail("Use PHP for quotations that require a commencement payment.")
-      if (workflow.paymentRequired)
-        requireXenditCardAmount(Number(input.paymentDue))
+      if (workflow.paymentRequired) {
+        const collected = await recordedInvoiceCollections(
+          tx,
+          requestId,
+          input.currency,
+        )
+        const remaining = new Prisma.Decimal(input.paymentDue).minus(collected)
+        if (remaining.gt(0)) {
+          if (input.currency !== "PHP")
+            fail(
+              "Record the required commencement payment against an invoice in the booking currency before sending this quotation.",
+            )
+          requireXenditCardAmount(remaining.toNumber())
+        }
+      }
       if (workflow.quotationApprovalRequired && !workflow.quotationApproverId)
         fail("Assign an authorized quotation approver first", 409)
       const latest = await tx.workflowQuotation.findFirst({
@@ -640,27 +639,42 @@ async function runAction(
       )
       if (command.decision === "DECLINE")
         await requireCancellablePayments(tx, [requestId])
-      if (command.decision === "ACCEPT" && workflow.paymentRequired) {
-        if (quote.currency !== "PHP")
-          fail(
-            "Ask the department head for a PHP quotation before accepting.",
-            409,
-          )
-        requireXenditCardAmount(quote.paymentDue.toNumber(), 409)
-        const checkout = await workflowCheckoutMode(tx)
-        if (!checkout)
-          fail(
-            "Payment checkout is unavailable. Try again before accepting.",
-            409,
-          )
-        if (checkout === "xendit-live")
-          await requireBookingCollectionCapacity(
+      let paymentDue = quote.paymentDue
+      if (command.decision === "ACCEPT") {
+        await requireQuotationInvoiceCurrency(tx, requestId, quote.currency)
+        if (workflow.paymentRequired) {
+          const collected = await recordedInvoiceCollections(
             tx,
             requestId,
             quote.currency,
-            quote.total,
-            quote.paymentDue,
           )
+          paymentDue = Prisma.Decimal.max(0, paymentDue.minus(collected))
+          if (paymentDue.gt(0)) {
+            if (quote.currency !== "PHP")
+              fail(
+                "Have Billing record the remaining commencement payment against an invoice in the booking currency before accepting.",
+                409,
+              )
+            if (paymentDue.lt(xenditCardLimits.min))
+              fail(
+                "The remaining commencement payment is below the card minimum. Have Billing record the balance against an invoice before accepting.",
+                409,
+              )
+            requireXenditCardAmount(paymentDue.toNumber(), 409)
+            if (!(await workflowCheckoutMode(tx, request.clientId)))
+              fail(
+                "Payment checkout is unavailable. Try again before accepting.",
+                409,
+              )
+          }
+        }
+        await requireBookingCollectionCapacity(
+          tx,
+          requestId,
+          quote.currency,
+          quote.total,
+          workflow.paymentRequired ? paymentDue : undefined,
+        )
       }
       const status =
         command.decision === "ACCEPT"
@@ -711,8 +725,8 @@ async function runAction(
       const payment = await tx.workflowPayment.create({
         data: {
           requestId,
-          mandatory: workflow.paymentRequired,
-          amount: quote.paymentDue,
+          mandatory: workflow.paymentRequired && paymentDue.gt(0),
+          amount: paymentDue,
           currency: quote.currency,
         },
       })
@@ -754,7 +768,9 @@ async function runAction(
       await event(
         "PAYMENT_CREATED",
         workflow.paymentRequired
-          ? "Complete the commencement payment before activation."
+          ? payment.mandatory
+            ? "Complete the remaining commencement payment before activation."
+            : "Recorded invoice payments cover the commencement requirement."
           : "No mandatory commencement payment is required.",
         payment.id,
       )
@@ -958,26 +974,48 @@ async function runAction(
         "READY_FOR_ACTIVATION",
         "ACTIVE_PROJECT",
       )
+      const draft = await tx.project.findUnique({
+        where: { requestId },
+        select: { id: true },
+      })
+      await lockRows(tx, "Project", draft?.id)
       const project = await tx.project.findUnique({ where: { requestId } })
       if (!project || !["PLANNED", "IN_PROGRESS"].includes(project.status))
         fail("No planned or active project is available", 409)
-      const eligible = await tx.employee.findMany({
-        where: {
-          id: { in: command.employeeIds },
-          departmentId: request.acceptedDepartmentId,
-          status: "ACTIVE",
-          user: activeStaff,
-        },
-        select: { id: true, fullName: true },
-      })
-      if (eligible.length !== command.employeeIds.length)
-        fail("Select active staff from the responsible department", 409)
+      const teamIds = command.teamIds ?? []
+      const teams =
+        teamIds.length && request.acceptedDepartmentId
+          ? await bookingTeams(tx, request.acceptedDepartmentId, teamIds)
+          : []
+      if (
+        teams.length !== teamIds.length ||
+        teams.some((team) => !team.employees.length)
+      )
+        fail("Select nonempty teams from the responsible department", 409)
+      const selectedIds = new Set([
+        ...command.employeeIds,
+        ...teams.flatMap((team) => team.employees.map(({ id }) => id)),
+      ])
+      if (selectedIds.size > 30) fail("Select at most 30 department staff", 409)
+      if (
+        command.expectedEmployeeIds &&
+        (command.expectedEmployeeIds.length !== selectedIds.size ||
+          command.expectedEmployeeIds.some((id) => !selectedIds.has(id)))
+      )
+        fail(
+          "Team membership changed. Review the current staff and try again.",
+          409,
+        )
+      const eligible = await requireBookingStaff(
+        tx,
+        request.acceptedDepartmentId,
+        [...selectedIds],
+      )
       const previous = await tx.projectStaff.findMany({
         where: { projectId: project.id },
         select: { employeeId: true, employee: { select: { fullName: true } } },
       })
       const previousIds = new Set(previous.map(({ employeeId }) => employeeId))
-      const selectedIds = new Set(command.employeeIds)
       const added = eligible.filter(({ id }) => !previousIds.has(id))
       const removed = previous.filter(
         ({ employeeId }) => !selectedIds.has(employeeId),
@@ -1021,14 +1059,17 @@ async function runAction(
         requestId,
         workflow.consultationRequired,
       )
+      const draft = await tx.project.findUnique({
+        where: { requestId },
+        select: { id: true },
+      })
+      await lockRows(tx, "Project", draft?.id)
       const [approval, payment, project] = await Promise.all([
         tx.workflowApproval.findUnique({ where: { requestId } }),
         tx.workflowPayment.findUnique({ where: { requestId } }),
         tx.project.findUnique({
           where: { requestId },
-          include: {
-            staff: { include: { employee: { include: { user: true } } } },
-          },
+          include: { staff: { select: { employeeId: true } } },
         }),
       ])
       if (!approval || !project || project.quotationId !== approval.quotationId)
@@ -1036,25 +1077,28 @@ async function runAction(
           "A formally accepted quotation and matching draft project are required",
           409,
         )
-      if (workflow.paymentRequired && !workflowPaymentSatisfied(payment))
-        fail("The required commencement payment must be verified", 409)
       if (
-        !project.staff.length ||
-        project.staff.some(
-          ({ employee }) =>
-            employee.status !== "ACTIVE" ||
-            employee.departmentId !== request.acceptedDepartmentId ||
-            employee.user?.role !== "STAFF" ||
-            !employee.user.isActive ||
-            employee.user.accountDeletedAt,
-        )
+        workflow.paymentRequired &&
+        !(await commencementSatisfied(
+          tx,
+          requestId,
+          approval.quotationId,
+          payment,
+        ))
       )
-        fail("Approve eligible department staffing before activation", 409)
+        fail("The required commencement payment must be verified", 409)
+      const now = new Date()
+      await requireBookingStaff(
+        tx,
+        request.acceptedDepartmentId,
+        project.staff.map(({ employeeId }) => employeeId),
+        now,
+      )
       const activated = await tx.project.updateMany({
         where: { id: project.id, status: "PLANNED" },
         data: {
           status: "IN_PROGRESS",
-          startDate: new Date(),
+          startDate: now,
           ...(command.projectName ? { name: command.projectName } : {}),
         },
       })
@@ -1136,7 +1180,7 @@ export async function actOnWorkflow(
       await lockRequest(tx, requestId)
       const { request } = await workflowAccess(tx, userId, requestId)
       if (command.type === "COMPLETE_SANDBOX_PAYMENT") {
-        const mode = await workflowCheckoutMode(tx)
+        const mode = await workflowCheckoutMode(tx, request.clientId)
         if (mode === "xendit-test" || mode === "xendit-live")
           fail("Use Xendit checkout for commencement payment.", 410)
         if (mode !== "local-simulator")

@@ -1281,6 +1281,10 @@ test(
     )
     assert.equal((await headEvents()).at(-1), "PROJECT_CHANGE_REQUESTED")
 
+    await prisma.serviceRequest.update({
+      where: { id: project.requestId! },
+      data: { agreedPrice: 0, currency: "PHP" },
+    })
     const completed = await complete()
     assert.equal(completed.status, 200, await completed.clone().text())
   },

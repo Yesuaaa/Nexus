@@ -1,4 +1,6 @@
 import { financialApproverScope } from "../auth/auth.permissions.js"
+import { Prisma } from "../../generated/prisma/client.js"
+import { recordedInvoiceCollections } from "../billing/booking-collections.js"
 import { readTransaction } from "../../lib/database-read.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import { workflowAccess, type WorkflowTx } from "./workflow.access.js"
@@ -6,6 +8,8 @@ import { projectWorkspaceIdentity } from "../project-workspace/workspace-identit
 import { xenditCardLimits } from "./xendit-client.js"
 import { workflowCheckoutMode } from "./workflow-simulator.js"
 import { isSandboxWorkflowPayment } from "./workflow-payment.js"
+import { bookedFixedPrice } from "./workflow-pricing.js"
+import { bookingStaffAvailability, bookingTeams } from "./workflow-staffing.js"
 
 const eventSelect = {
   id: true,
@@ -84,6 +88,7 @@ export async function snapshot(
       serviceName: request.service.name,
       packageName: request.packageName,
       pricingModel: request.pricingModel,
+      fixedPrice: permissions.manage ? bookedFixedPrice(request) : null,
       goals: participant ? request.projectGoals : "",
       requirements: participant ? request.projectRequirements : "",
       expectedTimeline: request.expectedTimeline,
@@ -107,7 +112,7 @@ export async function snapshot(
       request.service.requiresQuotationApproval,
     paymentRequired:
       workflow?.paymentRequired ?? request.service.requiresPayment,
-    checkoutMode: await workflowCheckoutMode(tx),
+    checkoutMode: await workflowCheckoutMode(tx, request.client.id),
     checkoutLimits: xenditCardLimits,
     permissions,
   }
@@ -296,7 +301,7 @@ export async function snapshot(
   ])
   let internal
   if (!permissions.isClient) {
-    const [staff, approvers, internalEvents] = await Promise.all([
+    const [staff, teams, approvers, internalEvents] = await Promise.all([
       permissions.manage
         ? tx.employee.findMany({
             // Team members who left the department or lost their login stay
@@ -329,6 +334,9 @@ export async function snapshot(
               },
             },
           })
+        : [],
+      permissions.manage && request.acceptedDepartmentId
+        ? bookingTeams(tx, request.acceptedDepartmentId)
         : [],
       permissions.manage
         ? tx.user.findMany({
@@ -363,7 +371,18 @@ export async function snapshot(
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
     ])
+    const availability = staff.length
+      ? await bookingStaffAvailability(
+          tx,
+          staff.map(({ id }) => id),
+        )
+      : undefined
     internal = {
+      teams: teams.map(({ id, name, employees }) => ({
+        id,
+        name,
+        employeeIds: employees.map(({ id }) => id),
+      })),
       staff: staff.map((employee) => ({
         id: employee.id,
         fullName: employee.fullName,
@@ -376,6 +395,7 @@ export async function snapshot(
           employee.user.isActive &&
           !employee.user.accountDeletedAt,
         skills: employee.profileSpecialties,
+        availability: availability?.get(employee.id),
         activeProjectCount: employee.projectAssignments.filter(
           (assignment) => assignment.project.status === "IN_PROGRESS",
         ).length,
@@ -389,9 +409,32 @@ export async function snapshot(
       events: internalEvents,
     }
   }
+  const latestQuote = quotations.at(-1)
+  const sentQuote =
+    participant && latestQuote?.status === "SENT" ? latestQuote : null
+  const showPreparationCredit = permissions.manage && !approval
+  const invoiceCollections =
+    workflow.paymentRequired && (showPreparationCredit || sentQuote)
+      ? await recordedInvoiceCollections(
+          tx,
+          requestId,
+          sentQuote?.currency ?? bookedFixedPrice(request)?.currency ?? "PHP",
+        )
+      : null
+  const paymentRemaining =
+    invoiceCollections && sentQuote
+      ? Prisma.Decimal.max(
+          0,
+          sentQuote.paymentDue.minus(invoiceCollections),
+        ).toFixed(2)
+      : undefined
+
   // Prisma decimals use a canonical two-place string in the public contract.
   return {
     ...base,
+    commencementInvoicePayments: showPreparationCredit
+      ? invoiceCollections?.toFixed(2)
+      : undefined,
     requirements: requirements.map(({ attachments, ...requirement }) => ({
       ...requirement,
       fileIds: attachments.map((file) => file.id),
@@ -402,6 +445,7 @@ export async function snapshot(
       ...quote,
       total: quote.total.toFixed(2),
       paymentDue: quote.paymentDue.toFixed(2),
+      ...(quote.id === latestQuote?.id && { paymentRemaining }),
     })),
     approval: approval
       ? { ...approval, amount: approval.amount.toFixed(2) }

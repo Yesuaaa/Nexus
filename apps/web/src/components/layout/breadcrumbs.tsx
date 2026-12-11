@@ -238,7 +238,7 @@ export function Breadcrumbs({ className = "" }: { className?: string }) {
 
   return (
     <nav
-      className={`min-w-0 overflow-hidden text-[13px] ${className}`}
+      className={`hidden min-w-0 overflow-hidden text-[13px] min-[1025px]:block ${className}`}
       aria-label="Breadcrumb"
     >
       <ol className="flex min-w-0 list-none gap-[7px] p-0 whitespace-nowrap">

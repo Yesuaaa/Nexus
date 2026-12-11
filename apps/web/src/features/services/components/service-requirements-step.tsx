@@ -292,7 +292,7 @@ export function ServiceRequirementsStep({
               description={selectedPackage.description}
               className="rounded-xl"
             >
-              <p className="mt-4 mb-0 text-3xl font-bold text-white">
+              <p className="mt-4 mb-0 text-3xl font-medium text-white">
                 {selectedPackage.price.label === "Custom quotation" ? (
                   "Custom"
                 ) : (

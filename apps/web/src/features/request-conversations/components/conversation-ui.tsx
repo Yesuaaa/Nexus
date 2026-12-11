@@ -163,6 +163,7 @@ export function ConversationMessage({
       data-conversation-message-id={messageId}
       className={cn(
         "group/message relative flex w-fit max-w-[85%] items-end gap-2 pb-1 max-[767px]:max-w-[92%]",
+        cardClassName && "max-[767px]:w-full max-[767px]:max-w-full",
         grouped ? "mt-1" : "mt-4",
         own ? "ml-auto flex-row-reverse" : "mr-auto",
       )}
@@ -180,7 +181,7 @@ export function ConversationMessage({
       )}
       <div
         className={cn(
-          "min-w-0",
+          "min-w-0 max-w-full",
           cardClassName && "[&_section]:my-0",
           cardClassName,
         )}
@@ -204,7 +205,7 @@ export function ConversationMessage({
                 "relative min-w-0 rounded-lg",
                 cardClassName ? "w-full" : "w-fit",
                 highlighted &&
-                  "ring-2 ring-[#9eafd5] ring-offset-2 ring-offset-background",
+                  "ring-2 ring-[color:var(--portal-ring,#9eafd5)] ring-offset-2 ring-offset-background",
               )}
             >
               {children}

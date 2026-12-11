@@ -2,6 +2,10 @@
 
 Cash Planning presents client collections, scheduled payroll, and confirmed Vendor Bills in one read-only forecast. Three cards show expected inflows, expected outflows, and projected net movement. The source breakdown keeps overdue and unscheduled amounts visible outside the dated projection. The chart, records, and CSV use the same financial sources.
 
+For bookings with an accepted quotation, the forecast caps expected collections at the agreed total less net recorded payments. If multiple invoices share that balance, it assigns funds by earliest expected collection date, using the invoice due date when no collection date is set.
+
+Billing Overview and Receivables apply the same collectible balance in invoice due-date order. Earlier invoices consume their share before a report filters the date range. Cancelled or declined bookings have a zero collectible balance, including when their issued invoices remain on record.
+
 ## Previous phase checkpoint
 
 Phase 5.3.3 is checkpointed at `5fcf291`. The reviewed evidence covers clean and populated PostgreSQL migration, collection-date changes, installment settlement, Manila date boundaries, stale writes, and report integrity. The separately authorized local smoke test applied the invoice schedule migration and verified that `SC-INV-00031` returned to its contractual due date after clearing the estimate. Vendor Bills checkpoint `7b779517` and Payroll Payment Scheduling checkpoint `333c6349` remain in branch history. The unrelated Projects sidebar and browser-test changes remain outside both phases. [Phase 5.3.3 report](billing-expected-client-collection-dates-phase-5-3-3.md)

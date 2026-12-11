@@ -125,7 +125,7 @@ export function MessagesPage(props: MessagesPageProps) {
     return (
       <main
         aria-label="Project messages"
-        className="mt-2 flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-76px)] max-[560px]:h-[calc(100dvh-104px)]"
+        className="mt-2 flex h-[calc(100dvh-var(--portal-topbar-height,60px)-24px)] min-w-0 flex-col overflow-hidden max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-var(--portal-topbar-height,58px)-18px)]"
       >
         <InternalConversation
           conversationId={workspace.projectId}
@@ -152,7 +152,7 @@ export function MessagesPage(props: MessagesPageProps) {
   }
   return (
     <ConversationInbox
-      key={mode}
+      key={mode === "internal" ? `internal:${props.view}` : mode}
       {...props}
       mode={mode}
       serviceOnly={serviceOnly}
@@ -213,7 +213,12 @@ function ConversationInbox({
     !serviceOnly && (isClient || account.role === "STAFF")
   const serviceHref = isClient ? "/messages" : messagesViewHref("service")
   const projectHref = messagesViewHref("project")
-  const listHref = projectOnly ? projectHref : serviceHref
+  const listHref =
+    mode === "internal"
+      ? messagesViewHref("internal")
+      : projectOnly
+        ? projectHref
+        : serviceHref
   const visibleListHref =
     view === "archived"
       ? `${listHref}${listHref.includes("?") ? "&" : "?"}view=archived`
@@ -360,17 +365,22 @@ function ConversationInbox({
     async (signal?: AbortSignal) => {
       if (!canUseInternalChat) return
       const version = ++internalListVersion.current
+      const archived = view === "archived"
       try {
         const [next, contacts] = await Promise.all([
-          listInternalConversations(undefined, signal),
-          listInternalContacts(signal),
+          listInternalConversations(undefined, signal, archived),
+          archived ? [] : listInternalContacts(signal),
         ])
         for (
           let page = 1;
           page < loadedInternalPages.current && next.nextCursor;
           page++
         ) {
-          const more = await listInternalConversations(next.nextCursor, signal)
+          const more = await listInternalConversations(
+            next.nextCursor,
+            signal,
+            archived,
+          )
           next.conversations.push(...more.conversations)
           next.nextCursor = more.nextCursor
         }
@@ -391,7 +401,7 @@ function ConversationInbox({
           setInternalLoading(false)
       }
     },
-    [canUseInternalChat],
+    [canUseInternalChat, view],
   )
 
   useEffect(() => {
@@ -490,11 +500,17 @@ function ConversationInbox({
 
   async function loadMoreInternal() {
     if (!internalResult?.nextCursor || internalLoadingMore) return
+    const signal = listSignal.current
+    if (!signal || signal.aborted) return
     const version = ++internalListVersion.current
     setInternalLoadingMore(true)
     try {
-      const next = await listInternalConversations(internalResult.nextCursor)
-      if (version !== internalListVersion.current) return
+      const next = await listInternalConversations(
+        internalResult.nextCursor,
+        signal,
+        view === "archived",
+      )
+      if (signal.aborted || version !== internalListVersion.current) return
       loadedInternalPages.current++
       setInternalResult((previous) =>
         previous
@@ -513,9 +529,10 @@ function ConversationInbox({
       )
       setInternalError("")
     } catch (reason) {
-      setInternalError(
-        errorMessage(reason, "Couldn't load more internal conversations."),
-      )
+      if (!signal.aborted && version === internalListVersion.current)
+        setInternalError(
+          errorMessage(reason, "Couldn't load more internal conversations."),
+        )
     } finally {
       setInternalLoadingMore(false)
     }
@@ -624,17 +641,18 @@ function ConversationInbox({
     internalResult?.conversations ?? []
   ).filter((conversation) =>
     matchesConversationSearch(search, [
-      conversation.participant.fullName,
-      conversation.participant.email,
-      conversation.participant.position,
-      conversation.participant.department?.name,
+      conversation.group?.name,
+      conversation.participant?.fullName,
+      conversation.participant?.email,
+      conversation.participant?.position,
+      conversation.participant?.department?.name,
       messagePreview(conversation.lastMessage),
     ]),
   )
   const visibleContacts = internalContacts.filter(
     (contact) =>
       !internalResult?.conversations.some(
-        (conversation) => conversation.participant.id === contact.id,
+        (conversation) => conversation.participant?.id === contact.id,
       ) &&
       matchesConversationSearch(search, [
         contact.fullName,
@@ -778,7 +796,7 @@ function ConversationInbox({
           collapsed={railCollapsed}
           onExpand={() => setConversationRail(false)}
           trailingAction={
-            mode === "requests" && (isClient || account.role === "STAFF") ? (
+            mode === "internal" || isClient || account.role === "STAFF" ? (
               <Button
                 type="button"
                 variant="outline"
@@ -946,7 +964,6 @@ function ConversationInbox({
                   key={`project:${entry.id}`}
                   conversation={entry.conversation}
                   accountId={account.id}
-                  isClient={isClient}
                   projectId={projectId}
                   view={view}
                   railCollapsed={railCollapsed}
@@ -1038,17 +1055,41 @@ function ConversationInbox({
                     railCollapsed && "hidden max-[767px]:block",
                   )}
                 >
-                  Internal chats
+                  {view === "archived"
+                    ? "Archived internal chats"
+                    : "Internal chats"}
                 </p>
+                {view === "archived" &&
+                  !searching &&
+                  !visibleInternalConversations.length && (
+                    <p className="px-3 py-4 text-xs text-muted-foreground">
+                      No archived internal chats.
+                    </p>
+                  )}
                 {visibleInternalConversations.map((conversation) => {
                   const selected = internalId === conversation.id
+                  const { participant, group } = conversation
                   const name =
-                    conversation.participant.fullName?.trim() ||
-                    conversation.participant.email
+                    group?.name ||
+                    participant?.fullName?.trim() ||
+                    participant?.email ||
+                    "Internal conversation"
+                  const description = group
+                    ? [
+                        group.kind === "DEPARTMENT_TEAM"
+                          ? "Department team"
+                          : "Project staff",
+                        group.archived ? "Archived" : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")
+                    : participant?.position ||
+                      participant?.department?.name ||
+                      "Staff and admin chat"
                   return (
                     <Link
                       key={conversation.id}
-                      href={`/messages?mode=internal&internal=${encodeURIComponent(conversation.id)}`}
+                      href={`${visibleListHref}&internal=${encodeURIComponent(conversation.id)}`}
                       scroll={false}
                       aria-current={selected ? "page" : undefined}
                       aria-label={`${name}${conversation.unreadCount ? `, ${conversation.unreadCount} unread messages` : ""}`}
@@ -1064,7 +1105,7 @@ function ConversationInbox({
                     >
                       <Avatar
                         name={name}
-                        imageUrl={conversation.participant.imageUrl}
+                        imageUrl={participant?.imageUrl}
                         className="size-9 shrink-0"
                       />
                       {railCollapsed && (
@@ -1113,76 +1154,76 @@ function ConversationInbox({
                               : "text-[color:var(--portal-muted-foreground,#8791a2)]",
                           )}
                         >
-                          {conversation.participant.position ||
-                            conversation.participant.department?.name ||
-                            "Staff and admin chat"}
+                          {description}
                         </span>
                       </span>
                     </Link>
                   )
                 })}
               </div>
-              <div
-                className={cn(
-                  "border-t border-[color:var(--portal-border,#efefee)] px-2 pt-2",
-                  railCollapsed && "px-0 max-[767px]:px-2",
-                )}
-              >
-                <p
+              {view === "active" && (
+                <div
                   className={cn(
-                    "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#8791a2)] uppercase",
-                    railCollapsed && "hidden max-[767px]:block",
+                    "border-t border-[color:var(--portal-border,#efefee)] px-2 pt-2",
+                    railCollapsed && "px-0 max-[767px]:px-2",
                   )}
                 >
-                  Start a chat
-                </p>
-                {visibleContacts.map((contact) => {
-                  const name = contact.fullName?.trim() || contact.email
-                  const description =
-                    creatingInternal === contact.id
-                      ? "Opening chat…"
-                      : contact.position ||
-                        contact.department?.name ||
-                        "Staff and admin"
-                  return (
-                    <button
-                      key={contact.id}
-                      type="button"
-                      aria-label={`${name} ${description}`}
-                      className={cn(
-                        "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-[var(--portal-hover,#e9eef5)]",
-                        focusRing,
-                        railCollapsed &&
-                          "mx-auto h-14 w-full max-w-14 justify-center gap-0 px-0 max-[767px]:h-auto max-[767px]:w-full max-[767px]:justify-start max-[767px]:gap-3 max-[767px]:px-3",
-                      )}
-                      disabled={creatingInternal === contact.id}
-                      onClick={() => void openInternalChat(contact.id)}
-                    >
-                      <Avatar
-                        name={name}
-                        imageUrl={contact.imageUrl}
-                        className="size-9 shrink-0"
-                      />
-                      {railCollapsed && (
-                        <HoverTooltip side="right">{name}</HoverTooltip>
-                      )}
-                      <span
+                  <p
+                    className={cn(
+                      "px-3 pt-2 pb-1 text-[11px] font-semibold tracking-[0.08em] text-[color:var(--portal-muted-foreground,#8791a2)] uppercase",
+                      railCollapsed && "hidden max-[767px]:block",
+                    )}
+                  >
+                    Start a chat
+                  </p>
+                  {visibleContacts.map((contact) => {
+                    const name = contact.fullName?.trim() || contact.email
+                    const description =
+                      creatingInternal === contact.id
+                        ? "Opening chat…"
+                        : contact.position ||
+                          contact.department?.name ||
+                          "Staff and admin"
+                    return (
+                      <button
+                        key={contact.id}
+                        type="button"
+                        aria-label={`${name} ${description}`}
                         className={cn(
-                          "min-w-0 flex-1",
-                          railCollapsed && "hidden max-[767px]:block",
+                          "flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left transition-colors hover:bg-[var(--portal-hover,#e9eef5)]",
+                          focusRing,
+                          railCollapsed &&
+                            "mx-auto h-14 w-full max-w-14 justify-center gap-0 px-0 max-[767px]:h-auto max-[767px]:w-full max-[767px]:justify-start max-[767px]:gap-3 max-[767px]:px-3",
                         )}
+                        disabled={creatingInternal === contact.id}
+                        onClick={() => void openInternalChat(contact.id)}
                       >
-                        <span className="block truncate text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
-                          {name}
+                        <Avatar
+                          name={name}
+                          imageUrl={contact.imageUrl}
+                          className="size-9 shrink-0"
+                        />
+                        {railCollapsed && (
+                          <HoverTooltip side="right">{name}</HoverTooltip>
+                        )}
+                        <span
+                          className={cn(
+                            "min-w-0 flex-1",
+                            railCollapsed && "hidden max-[767px]:block",
+                          )}
+                        >
+                          <span className="block truncate text-xs font-semibold text-[color:var(--portal-foreground,#182235)]">
+                            {name}
+                          </span>
+                          <span className="block truncate text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
+                            {description}
+                          </span>
                         </span>
-                        <span className="block truncate text-[11px] text-[color:var(--portal-muted-foreground,#8791a2)]">
-                          {description}
-                        </span>
-                      </span>
-                    </button>
-                  )
-                })}
-              </div>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
               {internalResult?.nextCursor && (
                 <Button
                   variant="outline"
@@ -1226,7 +1267,7 @@ function ConversationInbox({
             (mode === "internal" && internalId)
             ? "mt-2 max-[767px]:mt-1.5"
             : contentClass,
-          "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)] max-[560px]:h-[calc(100dvh-104px)]",
+          "flex h-[calc(100dvh-var(--portal-topbar-height,60px)-24px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-var(--portal-topbar-height,58px)-18px)]",
           !hasSelection && "max-[767px]:hidden",
         )}
       >
@@ -1256,11 +1297,13 @@ function ConversationInbox({
             <InternalConversation
               conversationId={internalId}
               participantName={
-                selectedInternal?.participant.fullName || undefined
+                selectedInternal?.group?.name ||
+                selectedInternal?.participant?.fullName ||
+                undefined
               }
               onLatestMessage={updateInternalPreview}
               onConversationRead={updateInternalUnreadCounts}
-              listHref="/messages?mode=internal"
+              listHref={visibleListHref}
             />
           ) : isClient ? (
             <DataTableEmptyState

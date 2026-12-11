@@ -26,6 +26,7 @@ import { billingRouter } from "./features/billing/billing.controller.js"
 import {
   createHealthRouter,
   requireReadyDatabase,
+  requirePayrollSchema,
 } from "./features/health/health.controller.js"
 import { usersRouter } from "./features/users/users.controller.js"
 import { servicesRouter } from "./features/services/services.controller.js"
@@ -88,6 +89,17 @@ export function createApp(
     app.use(
       "/api",
       requireReadyDatabase(options.isShuttingDown ?? (() => false)),
+    )
+    app.use(
+      [
+        "/api/payroll",
+        "/api/staff/my-payroll",
+        "/api/billing/overview/payroll-summary",
+        "/api/billing/reports/payroll",
+        "/api/billing/reports/cash-planning",
+        "/api/webhooks/xendit/payroll-test",
+      ],
+      requirePayrollSchema,
     )
   }
   app.use(devErrorInterceptor)

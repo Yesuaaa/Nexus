@@ -104,9 +104,7 @@ export function AttendanceShell({
             ? "border-b-0 pb-0 max-[560px]:pb-0"
             : undefined
         }
-        mobileActions={
-          tab === "logs-overview" || tab === "settings" ? "stack" : undefined
-        }
+        mobileActions="stack"
       />
       <div
         className={

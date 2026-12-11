@@ -7,7 +7,7 @@ import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { recordProjectDeliverableMessage } from "../project-conversations/deliverable-messages.js"
-import { lockRows } from "../../shared/db/locks.js"
+import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
 import {
   deliverableInput,
   getDeliverableAccess,
@@ -270,6 +270,16 @@ export async function sendProjectDeliverableToClient(
   deliverableId: string,
 ) {
   await getPrisma()!.$transaction(async (tx) => {
+    const initial = await getDeliverableAccess(
+      tx,
+      userId,
+      workspaceId,
+      projectId,
+      deliverableId,
+      true,
+    )
+    await lockServiceRequest(tx, initial.project.requestId)
+    await lockRows(tx, "Project", projectId)
     const { project, request } = await getDeliverableAccess(
       tx,
       userId,
@@ -280,7 +290,6 @@ export async function sendProjectDeliverableToClient(
     )
     if (!request?.workflow)
       throw new ServiceRequestsError(409, "This project has no client workflow")
-    await lockRows(tx, "Project", project.id)
     const lockedStatus = await tx.project.findUniqueOrThrow({
       where: { id: projectId },
       select: { status: true },

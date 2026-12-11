@@ -1,8 +1,8 @@
 import type { PillTone } from "@/components/ui/pill"
-/** Peso amount; refunds are negative and read as "-₱500.00". */
-export function money(value: string) {
+export function money(value: string, currency = "PHP") {
   const amount = Number(value)
-  return `${amount < 0 ? "-" : ""}₱${Math.abs(amount).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+  const unit = currency === "PHP" ? "₱" : `${currency} `
+  return `${amount < 0 ? "-" : ""}${unit}${Math.abs(amount).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 export const day = (value: string, timeZone = "UTC") =>
@@ -13,10 +13,17 @@ export const day = (value: string, timeZone = "UTC") =>
     timeZone,
   })
 
-export function invoiceStatus(status: string): {
+export function invoiceStatus(
+  status: string,
+  currencyOnHold = false,
+  bookingClosed = false,
+): {
   label: string
   tone: PillTone
 } {
+  if (bookingClosed && !["CANCELLED", "PAID"].includes(status))
+    return { label: "Booking closed", tone: "neutral" }
+  if (currencyOnHold) return { label: "Payment on hold", tone: "warning" }
   switch (status) {
     case "PAID":
       return { label: "Paid", tone: "success" }

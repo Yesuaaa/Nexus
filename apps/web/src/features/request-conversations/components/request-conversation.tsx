@@ -1129,10 +1129,22 @@ function ConversationPanel({
                           controls={entry.controls}
                         />
                       )
-                      const sender = workflowCardSender(
-                        entry.event,
-                        eventWorkflow,
-                      )
+                      const payment = eventWorkflow.payment
+                      const isPaymentRequest =
+                        payment?.mandatory &&
+                        payment.status !== "VERIFIED" &&
+                        (entry.event.entityId === payment.id ||
+                          entry.event.entityId === eventWorkflow.agreement?.id)
+                      // The payment request comes from the department, even
+                      // when the client's quotation acceptance created it.
+                      const sender = isPaymentRequest
+                        ? (history.conversation?.head ?? {
+                            id: eventWorkflow.permissions.manage
+                              ? account.id
+                              : null,
+                            fullName: "Department head",
+                          })
+                        : workflowCardSender(entry.event, eventWorkflow)
                       const cardWidth = eventWorkflow.consultations.some(
                         ({ id }) => id === entry.event.entityId,
                       )

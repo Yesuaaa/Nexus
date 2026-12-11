@@ -15,10 +15,11 @@ import {
   closedRequestStatuses,
   financialWorkflowStates,
 } from "./workflow.eligibility.js"
-import { refreshReadiness } from "./workflow.service.js"
+import { refreshReadiness } from "./workflow-readiness.js"
 import { fail } from "./workflow.validation.js"
 import {
   capturedXenditPayment,
+  xenditCheckoutConfig,
   xenditHostedUrl,
   xenditSession,
   xenditConfig,
@@ -28,13 +29,13 @@ import {
   type XenditSession,
 } from "./xendit-client.js"
 import { requireBookingCollectionCapacity } from "../billing/booking-collections.js"
+import { reverseRefundedCommencementCredits } from "../billing/commencement-credits.js"
 import {
   remainingCapturedAmount,
   workflowPaymentSatisfied,
 } from "./workflow-payment.js"
 
-function requireCheckoutConfig() {
-  const config = xenditConfig()
+function requireCheckoutConfig(config: ReturnType<typeof xenditConfig>) {
   if (!config) fail("Xendit checkout is disabled.", 403)
   return config
 }
@@ -76,7 +77,9 @@ function requireMatchingSession(
 }
 
 export function xenditMessagesReturn(requestId: string, result: string) {
-  const { webOrigin } = requireCheckoutConfig()
+  const { webOrigin } = requireCheckoutConfig(
+    xenditConfig() ?? xenditConfig("test"),
+  )
   if (result !== "success" && result !== "cancelled")
     fail("Invalid checkout return status.")
   const url = new URL("/messages", webOrigin)
@@ -87,7 +90,9 @@ export function xenditMessagesReturn(requestId: string, result: string) {
 }
 
 export async function startXenditCheckout(userId: string, requestId: string) {
-  const { apiKey, publicApiOrigin, isTest } = requireCheckoutConfig()
+  const { apiKey, publicApiOrigin, isTest } = requireCheckoutConfig(
+    xenditCheckoutConfig(userId),
+  )
   // Session creation is serialized per booking. Only a saved session URL can be returned.
   return getPrisma()!.$transaction(
     async (tx) => {
@@ -97,7 +102,7 @@ export async function startXenditCheckout(userId: string, requestId: string) {
         return { status: "verified" as const }
       if (payment.status === "VERIFIED")
         fail(
-          "This commencement payment was refunded. Contact your account manager.",
+          "This commencement payment was refunded. Contact Billing to settle any remaining commencement balance against an invoice.",
           409,
         )
       if (
@@ -256,7 +261,7 @@ async function confirmCheckout(
 }
 
 export async function checkXenditCheckout(userId: string, requestId: string) {
-  const { apiKey, isTest } = requireCheckoutConfig()
+  const { apiKey, isTest } = requireCheckoutConfig(xenditCheckoutConfig(userId))
   const { payment } = await clientPayment(getPrisma()!, userId, requestId)
   if (payment.status === "VERIFIED")
     return { verified: workflowPaymentSatisfied(payment) }
@@ -271,8 +276,12 @@ export async function checkXenditCheckout(userId: string, requestId: string) {
   }
 }
 
-export async function processXenditWebhook(body: unknown, token?: string) {
-  const config = requireCheckoutConfig()
+export async function processXenditWebhook(
+  body: unknown,
+  token: string | undefined,
+  mode?: "test",
+) {
+  const config = requireCheckoutConfig(xenditConfig(mode))
   const { apiKey, webhookToken, isTest } = config
   const notification = parseXenditWebhook(body, token, webhookToken)
   if (!notification) return
@@ -369,6 +378,15 @@ async function recordXenditRefund(
       where: { id: payment.id },
       data: { refundedAmount: { increment: value } },
     })
+    await reverseRefundedCommencementCredits(
+      tx,
+      payment.id,
+      remainingCapturedAmount(payment).minus(value),
+      {
+        id,
+        refundedAt: refund.refundedAt,
+      },
+    )
     await appendEvent(
       tx,
       payment.requestId,

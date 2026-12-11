@@ -17,6 +17,7 @@ import {
 } from "@/features/request-conversations/hooks/use-conversation-thread"
 import { readConversationEvents } from "@/features/request-conversations/model/conversation-events"
 import { useMessageActions } from "@/features/request-conversations/hooks/use-message-actions"
+import { TypingBubble } from "@/features/request-conversations/hooks/use-typing-indicator"
 import { errorMessage } from "@/lib/error-message"
 import {
   DataTableEmptyState,
@@ -328,15 +329,7 @@ export function InquiryThread({
                 </div>
               )
             })}
-            {someoneTyping && (
-              <div
-                role="status"
-                aria-label="Someone is typing"
-                className="mt-4 w-fit rounded-2xl rounded-bl-md bg-[#dfe4eb] px-4 py-2 text-sm text-[#52627a]"
-              >
-                <span aria-hidden="true">•••</span>
-              </div>
-            )}
+            {someoneTyping && <TypingBubble />}
           </div>
           {history.canSend ? (
             <Form
