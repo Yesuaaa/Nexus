@@ -1,7 +1,17 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { createHash } from "node:crypto"
+import { issueSession } from "../../../src/features/auth/auth.service.js"
+import { checkSchemaReadiness } from "../../../src/features/health/schema-readiness.js"
 import {
+  invoiceSettlementMigration,
+  invoiceSettlementSchemaAvailable,
+} from "../../../src/features/billing/invoice-settlement-schema.js"
+import { projectConsultationMigration } from "../../../src/features/project-conversations/project-consultation-schema.js"
+import {
+  applyMigrations,
   migrationNames,
+  readMigration,
   recordAppliedMigrations,
   startPgliteApp,
 } from "../../support/pglite-app.js"
@@ -33,7 +43,13 @@ test("production health and traffic require the release ledger and schema", asyn
   await recordAppliedMigrations(db)
   await check(200)
 
-  const latest = (await migrationNames()).at(-1)!
+  const latest = (await migrationNames())
+    .filter(
+      (name) =>
+        name !== invoiceSettlementMigration &&
+        name !== projectConsultationMigration,
+    )
+    .at(-1)!
   await db.query(
     `UPDATE public._prisma_migrations SET finished_at = NULL WHERE migration_name = $1`,
     [latest],
@@ -68,4 +84,118 @@ test("production health and traffic require the release ledger and schema", asyn
     [latest],
   )
   await check(503)
+})
+
+test("the project consultation release serves existing traffic before its additive migration", async (t) => {
+  const { db, prisma, origin } = await startPgliteApp(t, {
+    app: { requireReadyDatabase: true },
+    async migrate(database) {
+      await applyMigrations(
+        database,
+        (name) => name !== projectConsultationMigration,
+      )
+      await recordAppliedMigrations(database)
+      await database.query(
+        "DELETE FROM public._prisma_migrations WHERE migration_name = $1",
+        [projectConsultationMigration],
+      )
+    },
+  })
+  assert.equal(await checkSchemaReadiness(), true)
+  assert.equal(await checkSchemaReadiness(true), false)
+  const client = await prisma.user.create({
+    data: {
+      email: "staged-release@example.com",
+      role: "USER",
+      passwordHash: "fixture",
+    },
+  })
+  const project = await prisma.project.create({
+    data: {
+      clientId: client.id,
+      name: "Existing project",
+      startDate: new Date(),
+      status: "IN_PROGRESS",
+    },
+  })
+  const headers = {
+    authorization: `Bearer ${(await issueSession(client)).token}`,
+  }
+  for (const route of [
+    `/project-conversations/${project.id}`,
+    "/project-conversations",
+    "/projects/calendar",
+  ]) {
+    const response = await fetch(`${origin}/api${route}`, { headers })
+    assert.equal(response.status, 200, await response.text())
+  }
+
+  const sql = await readMigration(projectConsultationMigration)
+  const checksum = createHash("sha256").update(sql).digest("hex")
+  await db.query(
+    "INSERT INTO public._prisma_migrations (migration_name, checksum) VALUES ($1, 'unexpected')",
+    [projectConsultationMigration],
+  )
+  assert.equal(await checkSchemaReadiness(), false)
+  await db.query(
+    "UPDATE public._prisma_migrations SET checksum = $2 WHERE migration_name = $1",
+    [projectConsultationMigration, checksum],
+  )
+  assert.equal(await checkSchemaReadiness(), true)
+  assert.equal(await checkSchemaReadiness(true), false)
+  await db.exec(sql)
+  assert.equal(await checkSchemaReadiness(), true)
+  assert.equal(await checkSchemaReadiness(true), false)
+  await db.query(
+    "UPDATE public._prisma_migrations SET finished_at = now() WHERE migration_name = $1",
+    [projectConsultationMigration],
+  )
+  assert.equal(await checkSchemaReadiness(), true)
+  assert.equal(await checkSchemaReadiness(true), true)
+  await db.exec(
+    'ALTER TABLE public."ProjectConsultation" RENAME COLUMN "startsAt" TO "invalid"',
+  )
+  assert.equal(await checkSchemaReadiness(), false)
+})
+
+test("a staged invoice migration keeps the API ready and enables billing only after its constraints exist", async (t) => {
+  const { db, prisma, origin } = await startPgliteApp(t, {
+    app: { requireReadyDatabase: true },
+    async migrate(database) {
+      await applyMigrations(
+        database,
+        (name) =>
+          name !== invoiceSettlementMigration &&
+          name !== projectConsultationMigration,
+      )
+      await recordAppliedMigrations(database)
+      await database.query(
+        "DELETE FROM public._prisma_migrations WHERE migration_name IN ($1, $2)",
+        [invoiceSettlementMigration, projectConsultationMigration],
+      )
+    },
+  })
+  assert.equal((await fetch(`${origin}/api/ready`)).status, 200)
+  assert.equal(await invoiceSettlementSchemaAvailable(prisma), false)
+  const sql = await readMigration(invoiceSettlementMigration)
+  await db.query(
+    "INSERT INTO public._prisma_migrations (migration_name, checksum) VALUES ($1, $2)",
+    [
+      invoiceSettlementMigration,
+      createHash("sha256").update(sql).digest("hex"),
+    ],
+  )
+  assert.equal(await checkSchemaReadiness(), true)
+  await db.exec(sql)
+  assert.equal(await invoiceSettlementSchemaAvailable(prisma), true)
+  await db.query(
+    "UPDATE public._prisma_migrations SET finished_at = now() WHERE migration_name = $1",
+    [invoiceSettlementMigration],
+  )
+  assert.equal(await checkSchemaReadiness(), true)
+  assert.equal(await checkSchemaReadiness(true), false)
+  await db.exec(
+    'ALTER TABLE public."Invoice" DROP CONSTRAINT "Invoice_currency_code"',
+  )
+  assert.equal(await checkSchemaReadiness(), false)
 })

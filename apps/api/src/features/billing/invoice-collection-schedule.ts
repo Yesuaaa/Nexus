@@ -4,6 +4,10 @@ import { fail } from "../../shared/http-error.js"
 import { isRecordId } from "../../shared/validation.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { invoiceSummary } from "./billing-summary.js"
+import {
+  hasInvoiceCurrencyHold,
+  invoiceCurrencyHoldMessage,
+} from "./invoice-currency.js"
 import { paymentDate, withInvoice } from "./billing-writes.js"
 
 const select = { expectedCollectionDate: true, version: true } as const
@@ -46,6 +50,8 @@ export async function updateInvoiceCollectionSchedule(
       : paymentDate(input?.expectedCollectionDate, "expected collection date")
 
   return withInvoice(id, async (tx, invoice) => {
+    if (date && (await hasInvoiceCurrencyHold(tx, invoice)))
+      fail(409, invoiceCurrencyHoldMessage)
     if (
       invoice.status !== "ISSUED" ||
       invoice.currency !== "PHP" ||

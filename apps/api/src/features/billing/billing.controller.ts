@@ -26,6 +26,20 @@ import { fail } from "../../shared/http-error.js"
 import { paginate, parsePage } from "../../shared/query/pagination.js"
 import { parseQueryString } from "../../shared/query-helpers.js"
 import {
+  hasNetInvoiceCollections,
+  hasPostedInvoiceCollections,
+} from "./commencement-credits.js"
+import {
+  bookingClosedForBilling,
+  invoicePayableBalance,
+  readBookingPayableBalances,
+  unbillableRequestStatuses,
+} from "./booking-collections.js"
+import {
+  invoiceBookingTermsSelect,
+  invoiceCurrencyOnHold,
+} from "./invoice-currency.js"
+import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
 } from "./billing-summary.js"
@@ -86,7 +100,6 @@ import {
   createInvoiceDraft,
   editInvoice,
   recordInvoicePayment,
-  unbillableRequestStatuses,
 } from "./billing-writes.js"
 
 import {
@@ -235,6 +248,7 @@ billingRouter.get("/requests", async (request, response) => {
           id: true,
           title: true,
           referenceNumber: true,
+          currency: true,
           client: { select: { fullName: true, email: true } },
           project: { select: { id: true, name: true } },
           workflow: {
@@ -1111,6 +1125,7 @@ billingRouter.get("/invoices", async (request, response) => {
               referenceNumber: true,
               service: { select: { name: true } },
               status: true,
+              ...invoiceBookingTermsSelect,
               project: { select: { id: true, name: true } },
             },
           },
@@ -1127,10 +1142,15 @@ billingRouter.get("/invoices", async (request, response) => {
       }),
     count: (db) => db.invoice.count({ where }),
   })
+  const balances = await readBookingPayableBalances(
+    getPrisma()!,
+    result.rows.map(({ requestId }) => requestId),
+  )
   response.set("Cache-Control", "private, no-store")
   response.json({
     ...result,
     rows: result.rows.map(({ checkouts, _count, ...invoice }) => {
+      const { request } = invoice
       const snapshot =
         invoice.status === "ISSUED" &&
         invoice.issuedSnapshot &&
@@ -1148,8 +1168,19 @@ billingRouter.get("/invoices", async (request, response) => {
         snapshot.clientName === null
           ? null
           : (snapshotValue("clientName") ?? invoice.client.fullName)
+      const currencyOnHold =
+        invoice.status === "ISSUED" &&
+        invoiceCurrencyOnHold(invoice.currency, invoice.request)
+      const summary = invoiceSummary(invoice)
       return {
         ...invoice,
+        bookingClosed: bookingClosedForBilling(request.status),
+        currencyOnHold,
+        payableBalance: invoicePayableBalance(
+          summary.outstanding,
+          balances.get(invoice.requestId),
+          currencyOnHold || invoice.status === "CANCELLED",
+        ),
         projectName: invoice.projectId
           ? (snapshotValue("projectName") ?? invoice.project?.name ?? null)
           : null,
@@ -1163,7 +1194,10 @@ billingRouter.get("/invoices", async (request, response) => {
           email: snapshotValue("clientEmail") ?? invoice.client.email,
         },
         request: {
-          ...invoice.request,
+          id: request.id,
+          referenceNumber: request.referenceNumber,
+          status: request.status,
+          currency: request.currency,
           title: snapshotValue("requestTitle") ?? invoice.request.title,
           service: {
             name: snapshotValue("serviceName") ?? invoice.request.service.name,
@@ -1177,9 +1211,11 @@ billingRouter.get("/invoices", async (request, response) => {
             : null,
         },
         heldCaptures: checkouts.map(heldCaptureSummary),
+        hasPostedCollections: hasPostedInvoiceCollections(invoice.payments),
+        hasNetCollections: hasNetInvoiceCollections(invoice.payments),
         /** A live checkout may still capture; held captures wait for it. */
         checkoutPending: _count.checkouts > 0,
-        ...invoiceSummary(invoice),
+        ...summary,
       }
     }),
   })

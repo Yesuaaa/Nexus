@@ -1,8 +1,10 @@
 import { leaveDayOverlapsInterval } from "../leave/leave.repository.js"
 import type { Prisma } from "../../generated/prisma/client.js"
+import { hasProjectConsultations } from "../project-conversations/project-consultation-schema.js"
 import {
   consultationCalendarWhere,
   meetingCalendarWhere,
+  projectConsultationCalendarWhere,
 } from "../projects/calendar.queries.js"
 
 type PolicyAssignment = Prisma.AttendancePolicyAssignmentGetPayload<{
@@ -73,48 +75,63 @@ export async function workloadPlanningContext(
           scheduledOnly: true,
         }
       : null
-  const [assignments, consultations, meetings, approvedLeave] =
-    await Promise.all([
-      tx.attendancePolicyAssignment.findMany({
-        where: {
-          employeeId: { in: staff.map((employee) => employee.id) },
-          cancelledAt: null,
-          effectiveFrom: { lt: until },
-          OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: start } }],
+  const [
+    assignments,
+    consultations,
+    meetings,
+    projectConsultations,
+    approvedLeave,
+  ] = await Promise.all([
+    tx.attendancePolicyAssignment.findMany({
+      where: {
+        employeeId: { in: staff.map((employee) => employee.id) },
+        cancelledAt: null,
+        effectiveFrom: { lt: until },
+        OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: start } }],
+      },
+      include: { policy: { include: { days: true } } },
+    }),
+    head && calendarFilter
+      ? tx.workflowConsultation.findMany({
+          where: consultationCalendarWhere(calendarFilter),
+          select: { id: true, startsAt: true, endsAt: true },
+        })
+      : [],
+    head && calendarFilter
+      ? tx.conversationMeeting.findMany({
+          where: meetingCalendarWhere(calendarFilter),
+          select: { id: true, startsAt: true, endsAt: true },
+        })
+      : [],
+    head && calendarFilter
+      ? hasProjectConsultations(tx).then((available) =>
+          available
+            ? tx.projectConsultation.findMany({
+                where: projectConsultationCalendarWhere(calendarFilter),
+                select: { id: true, startsAt: true, endsAt: true },
+              })
+            : [],
+        )
+      : [],
+    tx.leaveRequestDay.findMany({
+      where: {
+        employeeId: { in: staff.map((employee) => employee.id) },
+        workDate: {
+          gte: new Date(start.getTime() - 86400000),
+          lt: new Date(until.getTime() + 86400000),
         },
-        include: { policy: { include: { days: true } } },
-      }),
-      head && calendarFilter
-        ? tx.workflowConsultation.findMany({
-            where: consultationCalendarWhere(calendarFilter),
-            select: { id: true, startsAt: true, endsAt: true },
-          })
-        : [],
-      head && calendarFilter
-        ? tx.conversationMeeting.findMany({
-            where: meetingCalendarWhere(calendarFilter),
-            select: { id: true, startsAt: true, endsAt: true },
-          })
-        : [],
-      tx.leaveRequestDay.findMany({
-        where: {
-          employeeId: { in: staff.map((employee) => employee.id) },
-          workDate: {
-            gte: new Date(start.getTime() - 86400000),
-            lt: new Date(until.getTime() + 86400000),
-          },
-          leaveMinutes: { gt: 0 },
-          request: { status: "APPROVED" },
-        },
-        select: {
-          employeeId: true,
-          workDate: true,
-          leaveMinutes: true,
-          timeZone: true,
-        },
-        orderBy: [{ workDate: "asc" }, { id: "asc" }],
-      }),
-    ])
+        leaveMinutes: { gt: 0 },
+        request: { status: "APPROVED" },
+      },
+      select: {
+        employeeId: true,
+        workDate: true,
+        leaveMinutes: true,
+        timeZone: true,
+      },
+      orderBy: [{ workDate: "asc" }, { id: "asc" }],
+    }),
+  ])
   const weeklyLeave = approvedLeave.filter(
     (day) => day.workDate >= start && day.workDate < until,
   )
@@ -129,6 +146,11 @@ export async function workloadPlanningContext(
       ...item,
       id: `meeting-${item.id}`,
       title: "Service meeting",
+    })),
+    ...projectConsultations.map((item) => ({
+      ...item,
+      id: `meeting-${item.id}`,
+      title: "Project consultation",
     })),
   ]
     .map((item) => ({

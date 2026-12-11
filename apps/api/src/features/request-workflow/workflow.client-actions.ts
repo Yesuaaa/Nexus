@@ -7,7 +7,15 @@ import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
 } from "../billing/billing-summary.js"
-import { unbillableRequestStatuses } from "../billing/billing-writes.js"
+import {
+  invoicePayableBalance,
+  readBookingPayableBalances,
+  unbillableRequestStatuses,
+} from "../billing/booking-collections.js"
+import {
+  invoiceBookingTermsSelect,
+  invoiceCurrencyOnHold,
+} from "../billing/invoice-currency.js"
 import { workflowCheckoutMode } from "./workflow-simulator.js"
 import {
   canSubmitAgreement,
@@ -234,18 +242,36 @@ export function listClientOutstandingActions(clientId: string, page: number) {
         total: true,
         currency: true,
         dueDate: true,
-        request: { select: { service: { select: { name: true } } } },
+        request: {
+          select: {
+            service: { select: { name: true } },
+            ...invoiceBookingTermsSelect,
+          },
+        },
         payments: { select: { amount: true } },
         workflowPayment: { select: invoiceWorkflowPaymentSelect },
       },
     })
+    const balances = await readBookingPayableBalances(
+      tx,
+      invoices.map(({ requestId }) => requestId),
+    )
     for (const invoice of invoices) {
+      const currencyOnHold = invoiceCurrencyOnHold(
+        invoice.currency,
+        invoice.request,
+      )
       const { outstanding, displayStatus } = invoiceSummary(invoice, now)
-      if (Number(outstanding) <= 0) continue
+      const payable = invoicePayableBalance(
+        outstanding,
+        balances.get(invoice.requestId),
+        currencyOnHold,
+      )
+      if (Number(payable) <= 0) continue
       const amount = new Intl.NumberFormat("en-PH", {
         style: "currency",
         currency: invoice.currency,
-      }).format(Number(outstanding))
+      }).format(Number(payable))
       actions.push({
         id: `invoice:${invoice.id}`,
         requestId: invoice.requestId,

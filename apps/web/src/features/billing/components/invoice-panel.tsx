@@ -12,7 +12,7 @@ import {
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { Pill } from "@/components/ui/pill"
-import { day, invoiceStatus, money } from "../model/format"
+import { day, invoiceStatus, money as formatMoney } from "../model/format"
 import { Button } from "@/components/ui/button"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Alert } from "@/components/ui/alert"
@@ -40,6 +40,8 @@ export type BillingInvoice = {
   requestId: string
   quotationId: string | null
   invoiceNumber: string
+  currency: string
+  currencyOnHold?: boolean
   description: string
   itemization?: {
     items: {
@@ -63,6 +65,7 @@ export type BillingInvoice = {
     title: string
     service?: { name: string }
     referenceNumber: string | null
+    currency?: string | null
     status: ServiceRequestStatus
     project: { id: string; name: string } | null
   }
@@ -73,6 +76,8 @@ export type BillingInvoice = {
   total: string
   collected: string
   outstanding: string
+  payableBalance?: string
+  bookingClosed?: boolean
   displayStatus: string
   payments: {
     id: string
@@ -91,6 +96,8 @@ export type BillingInvoice = {
   heldCaptures?: HeldCapture[]
   /** A live Xendit checkout on this invoice may still capture. */
   checkoutPending?: boolean
+  hasPostedCollections?: boolean
+  hasNetCollections?: boolean
 }
 
 type HeldCapture = {
@@ -135,6 +142,7 @@ export function InvoicePanel({
   const [refreshedInvoice, setRefreshedInvoice] =
     useState<BillingInvoice | null>(null)
   const invoice = refreshedInvoice ?? openedInvoice
+  const money = (value: string) => formatMoney(value, invoice.currency)
   const [confirmation, setConfirmation] = useState<
     "issue" | "cancel" | "commencement" | "apply" | null
   >(null)
@@ -174,11 +182,13 @@ export function InvoicePanel({
   const [showPayment, setShowPayment] = useState(false)
   // The API refuses other payments and cancellation in both cases.
   const cardPaymentOpen = captureHeld || Boolean(invoice.checkoutPending)
+  const payableBalance = invoice.payableBalance ?? invoice.outstanding
   const canRecordPayment =
     canManage &&
     !cardPaymentOpen &&
+    !invoice.currencyOnHold &&
     invoice.status === "ISSUED" &&
-    invoice.outstanding !== "0.00" &&
+    Number(payableBalance) > 0 &&
     requestOpen
   const [amount, setAmount] = useState("")
   const [paidAt, setPaidAt] = useState("")
@@ -248,7 +258,11 @@ export function InvoicePanel({
       idempotencyKey: key,
     })
   }
-  const status = invoiceStatus(invoice.displayStatus)
+  const status = invoiceStatus(
+    invoice.displayStatus,
+    invoice.currencyOnHold,
+    !requestOpen,
+  )
   const rows = [
     ["Service request", invoice.request.title],
     [
@@ -265,9 +279,29 @@ export function InvoicePanel({
   ]
   const details = (
     <>
+      {!requestOpen && invoice.status === "ISSUED" && (
+        <Alert>Payment collection is closed for this booking.</Alert>
+      )}
+      {requestOpen && invoice.currencyOnHold && (
+        <Alert>
+          Payment is on hold because the invoice currency differs from the
+          agreed booking currency. Reconcile the invoice with the booking before
+          collecting payment.
+        </Alert>
+      )}
+      {requestOpen &&
+        !invoice.currencyOnHold &&
+        invoice.status === "ISSUED" &&
+        Number(payableBalance) < Number(invoice.outstanding) && (
+          <Alert>
+            The accepted quotation limits what can be collected to{" "}
+            {money(payableBalance)}. Review the remaining invoice balance in
+            Billing.
+          </Alert>
+        )}
       <DetailList layout="summary">
-        <DetailItem label="Outstanding" emphasis>
-          {money(invoice.outstanding)}
+        <DetailItem label="Payable balance" emphasis>
+          {money(payableBalance)}
         </DetailItem>
         <DetailItem label="Due date">{day(invoice.dueDate)}</DetailItem>
         <DetailItem label="Total">{money(invoice.total)}</DetailItem>
@@ -328,7 +362,12 @@ export function InvoicePanel({
         <InvoiceCollectionScheduleSection
           key={invoice.id}
           invoiceId={invoice.id}
-          canManage={canManage && Number(invoice.outstanding) > 0}
+          canManage={
+            canManage &&
+            !invoice.currencyOnHold &&
+            requestOpen &&
+            Number(payableBalance) > 0
+          }
           today={manilaToday()}
           onChanged={onChanged}
         />
@@ -380,6 +419,7 @@ export function InvoicePanel({
                   </p>
                 ))}
                 {canApplyHeld &&
+                  !invoice.currencyOnHold &&
                   capture.status === "EXCEPTION" &&
                   (Number(capture.remaining) > Number(invoice.outstanding) ? (
                     <p className="text-xs">
@@ -476,14 +516,20 @@ export function InvoicePanel({
         (!invoice.workflowPayment ||
           Number(invoice.workflowPayment.refundedAmount ?? 0) >=
             Number(invoice.workflowPayment.amount)) &&
-        !invoice.payments.length && (
+        !(
+          invoice.hasNetCollections ??
+          invoice.hasPostedCollections ??
+          invoice.payments.length > 0
+        ) && (
           <Button variant="outline" onClick={() => setConfirmation("cancel")}>
             Cancel invoice
           </Button>
         )}
       {showPayment && canRecordPayment && (
         <form className="grid gap-3" onSubmit={submitPayment}>
-          <label htmlFor="invoice-payment-amount">Amount (PHP)</label>
+          <label htmlFor="invoice-payment-amount">
+            Amount ({invoice.currency || "PHP"})
+          </label>
           <MoneyInput
             id="invoice-payment-amount"
             value={amount}
@@ -599,7 +645,9 @@ export function InvoicePanel({
               <TabsContent value="delivery" className="mt-4">
                 <InvoiceDeliveryHistory
                   invoiceId={invoice.id}
-                  canManage={canManage}
+                  canManage={
+                    canManage && requestOpen && !invoice.currencyOnHold
+                  }
                 />
               </TabsContent>
             </Tabs>

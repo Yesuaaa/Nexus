@@ -156,6 +156,8 @@ Use a direct or session-pooler connection for `DIRECT_URL`. The runtime role nee
 
 Once CI passes on `main`, verify the backup and pause live traffic before a schema change. In **Actions → Database release → Run workflow**, select `main` and start the run. When the run succeeds, deploy the same commit to the API host and check `/api/ready` before promoting the web build.
 
+The Project Chats consultation and invoice settlement migrations support a staged rollout when the required earlier migrations are already applied. Deploy the compatible API build to every replica first and verify `/api/ready` while the existing database schema is in use. Run the protected database release from the same commit after the replica rollout finishes. The consultation tool becomes available after its migration. Foreign-currency invoices and split commencement credits become available after the invoice settlement migration. The database release requires the complete ledger and checks the new schema. Retain the compatible API build for recovery after migration.
+
 ## Seeding accounts and departments
 
 For the first Superadmin, add these variables to `apps/api/.env`, replacing the example values:

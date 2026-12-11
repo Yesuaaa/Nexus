@@ -175,7 +175,7 @@ async function deploy() {
     return 1
   }
 
-  if (!(await checkSchemaReadiness())) {
+  if (!(await checkSchemaReadiness(true))) {
     console.error(
       "Migration postflight failed. The runtime connection could not verify the release schema and migration ledger.",
     )

@@ -190,6 +190,12 @@ export type ProjectWorkspaceWorkstream = {
   templateKey: string | null
   taskCount: number
   completedTaskCount: number
+  completionPaymentStatus?:
+    | "PAID"
+    | "BALANCE_DUE"
+    | "INVOICE_BALANCE_DUE"
+    | "AMOUNT_UNKNOWN"
+    | "DRAFT_INVOICES"
   plan?: ProjectWorkPlan | null
   /** Changes only when the plan does, unlike `updatedAt`. */
   planVersion?: string

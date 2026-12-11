@@ -17,7 +17,7 @@ import { InvoicePdfDownload } from "./invoice-pdf-download"
 import { day, invoiceStatus } from "../model/format"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
-import { money } from "../model/format"
+import { money as formatMoney } from "../model/format"
 import {
   BillingHistoryRow,
   billingHistoryListClass,
@@ -37,6 +37,8 @@ import {
 type ClientInvoice = {
   id: string
   invoiceNumber: string
+  currency: string
+  currencyOnHold?: boolean
   description: string
   itemization?: {
     items: {
@@ -53,6 +55,8 @@ type ClientInvoice = {
   total: string
   collected: string
   outstanding: string
+  payableBalance?: string
+  bookingClosed?: boolean
   dueDate: string
   displayStatus: string
 }
@@ -96,6 +100,9 @@ function ClientInvoiceDetails({
     { fallbackError: "Could not load invoice details." },
   )
   const data = result.data
+  const payable = data?.payableBalance ?? data?.outstanding
+  const money = (value: string) =>
+    formatMoney(value, data?.currency ?? invoice.currency)
   const [checkoutBusy, setCheckoutBusy] = useState(false)
   const [checkoutError, setCheckoutError] = useState("")
   const [checkoutMessage, setCheckoutMessage] = useState("")
@@ -185,6 +192,26 @@ function ClientInvoiceDetails({
         ) : (
           data && (
             <>
+              {data.bookingClosed && (
+                <Alert>Payment collection is closed for this booking.</Alert>
+              )}
+              {!data.bookingClosed && data.currencyOnHold && (
+                <Alert>
+                  Payment is on hold because the invoice currency differs from
+                  the agreed booking currency. Contact Billing about this
+                  invoice.
+                </Alert>
+              )}
+              {!data.bookingClosed &&
+                !data.currencyOnHold &&
+                payable !== undefined &&
+                Number(payable) < Number(data.outstanding) && (
+                  <Alert>
+                    Your accepted quotation limits what you owe for this
+                    booking. The amount payable on this invoice is{" "}
+                    {money(payable)}.
+                  </Alert>
+                )}
               {hosted && (
                 <SidePanelSection title="Xendit checkout">
                   {data.checkoutMode === "xendit-test" && (
@@ -206,7 +233,7 @@ function ClientInvoiceDetails({
                       <p>Xendit confirmed your test payment.</p>
                     )}
                   <div className="flex flex-wrap gap-2">
-                    {Number(data.outstanding) > 0 &&
+                    {Number(payable) > 0 &&
                       !underReview &&
                       !(
                         data.checkoutMode === "xendit-test" &&
@@ -258,7 +285,7 @@ function ClientInvoiceDetails({
                       </Button>
                     </div>
                   ) : (
-                    Number(data.outstanding) > 0 && (
+                    Number(payable) > 0 && (
                       <div>
                         <Button
                           size="sm"
@@ -297,10 +324,17 @@ function ClientInvoiceDetails({
                   ["Request", data.request],
                   ["Issued", day(data.issueDate)],
                   ["Due", day(data.dueDate)],
-                  ["Status", invoiceStatus(data.displayStatus).label],
+                  [
+                    "Status",
+                    invoiceStatus(
+                      data.displayStatus,
+                      data.currencyOnHold,
+                      data.bookingClosed,
+                    ).label,
+                  ],
                   ["Total", money(data.total)],
                   ["Paid", money(data.collected)],
-                  ["Outstanding", money(data.outstanding)],
+                  ["Payable balance", money(payable ?? data.outstanding)],
                 ].map(([label, value]) => (
                   <DetailItem key={label} label={label}>
                     {value}
@@ -412,7 +446,11 @@ export function ClientInvoices() {
               key={invoice.id}
               title={invoice.description}
               subtitle={`${invoice.invoiceNumber} · Due ${day(invoice.dueDate)}`}
-              status={invoiceStatus(invoice.displayStatus)}
+              status={invoiceStatus(
+                invoice.displayStatus,
+                invoice.currencyOnHold,
+                invoice.bookingClosed,
+              )}
               actionLabel={`View invoice ${invoice.invoiceNumber}`}
               onOpen={() => setSelected(invoice)}
               fullRowAction
@@ -422,15 +460,22 @@ export function ClientInvoices() {
                     <span className="block text-[11px] font-normal text-[#52627a]">
                       Invoice total
                     </span>
-                    {money(invoice.total)}
+                    {formatMoney(invoice.total, invoice.currency)}
                   </div>
                   {invoice.displayStatus !== "PAID" &&
                     Number(invoice.outstanding) > 0 && (
                       <div>
                         <span className="block text-[11px] font-normal text-[#52627a]">
-                          Outstanding
+                          {invoice.currencyOnHold && !invoice.bookingClosed
+                            ? "Balance on hold"
+                            : "Payable balance"}
                         </span>
-                        {money(invoice.outstanding)}
+                        {formatMoney(
+                          invoice.currencyOnHold && !invoice.bookingClosed
+                            ? invoice.outstanding
+                            : (invoice.payableBalance ?? invoice.outstanding),
+                          invoice.currency,
+                        )}
                       </div>
                     )}
                 </div>

@@ -15,7 +15,7 @@ import {
   closedRequestStatuses,
   financialWorkflowStates,
 } from "./workflow.eligibility.js"
-import { refreshReadiness } from "./workflow.service.js"
+import { refreshReadiness } from "./workflow-readiness.js"
 import { fail } from "./workflow.validation.js"
 import {
   capturedXenditPayment,
@@ -29,6 +29,7 @@ import {
   type XenditSession,
 } from "./xendit-client.js"
 import { requireBookingCollectionCapacity } from "../billing/booking-collections.js"
+import { reverseRefundedCommencementCredits } from "../billing/commencement-credits.js"
 import {
   remainingCapturedAmount,
   workflowPaymentSatisfied,
@@ -101,7 +102,7 @@ export async function startXenditCheckout(userId: string, requestId: string) {
         return { status: "verified" as const }
       if (payment.status === "VERIFIED")
         fail(
-          "This commencement payment was refunded. Contact your account manager.",
+          "This commencement payment was refunded. Contact Billing to settle any remaining commencement balance against an invoice.",
           409,
         )
       if (
@@ -377,6 +378,15 @@ async function recordXenditRefund(
       where: { id: payment.id },
       data: { refundedAmount: { increment: value } },
     })
+    await reverseRefundedCommencementCredits(
+      tx,
+      payment.id,
+      remainingCapturedAmount(payment).minus(value),
+      {
+        id,
+        refundedAt: refund.refundedAt,
+      },
+    )
     await appendEvent(
       tx,
       payment.requestId,

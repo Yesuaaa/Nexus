@@ -2,6 +2,12 @@ import { createHash } from "node:crypto"
 import { readdirSync, readFileSync } from "node:fs"
 import { $Enums, Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
+import { projectConsultationMigration } from "../project-conversations/project-consultation-schema.js"
+import {
+  invoiceCreditConstraint,
+  invoiceCurrencyConstraint,
+  invoiceSettlementMigration,
+} from "../billing/invoice-settlement-schema.js"
 
 export const databaseProbeOptions = { maxWait: 2_500, timeout: 3_500 }
 
@@ -24,8 +30,20 @@ const enumLabels = JSON.stringify(
   ),
 )
 
-let expectedMigrations: { count: number; digest: string } | undefined
-let inFlight: Promise<boolean> | undefined
+type Fingerprint = { count: number; digest: string }
+type Readiness = { compatible: boolean; full: boolean }
+const stagedMigrations = new Set([
+  projectConsultationMigration,
+  invoiceSettlementMigration,
+])
+let expectedMigrations:
+  | {
+      full: Fingerprint
+      base: Fingerprint
+      staged: string
+    }
+  | undefined
+let inFlight: Promise<Readiness> | undefined
 
 function releaseMigrations() {
   if (expectedMigrations) return expectedMigrations
@@ -37,36 +55,76 @@ function releaseMigrations() {
     const sql = readFileSync(
       new URL(`${name}/migration.sql`, migrationsDirectory),
     )
-    return `${name}:${createHash("sha256").update(sql).digest("hex")}`
+    return { name, checksum: createHash("sha256").update(sql).digest("hex") }
   })
+  function fingerprint(list: typeof entries): Fingerprint {
+    return {
+      count: list.length,
+      digest: createHash("sha256")
+        .update(
+          list.map(({ name, checksum }) => `${name}:${checksum}`).join(","),
+        )
+        .digest("hex"),
+    }
+  }
+  const staged = entries.filter(({ name }) => stagedMigrations.has(name))
   expectedMigrations = {
-    count: names.length,
-    digest: createHash("sha256").update(entries.join(",")).digest("hex"),
+    full: fingerprint(entries),
+    base: fingerprint(
+      entries.filter(({ name }) => !stagedMigrations.has(name)),
+    ),
+    staged: JSON.stringify(
+      staged.map(({ name, checksum }) => ({
+        name,
+        expected_checksum: checksum,
+      })),
+    ),
   }
   return expectedMigrations
 }
 
-async function verifySchema() {
+async function verifySchema(): Promise<Readiness> {
+  const unavailable = { compatible: false, full: false }
   try {
     const prisma = getPrisma()
-    if (!prisma) return false
+    if (!prisma) return unavailable
     const expected = releaseMigrations()
-    if (expected.count === 0) return false
+    if (expected.full.count === 0) return unavailable
 
     return await prisma.$transaction(async (transaction) => {
       await transaction.$executeRaw`SET LOCAL statement_timeout = '2500ms'`
-      const [result] = await transaction.$queryRaw<{ compatible: boolean }[]>`
-        SELECT (
-          (SELECT count(*) = ${expected.count}
-            AND bool_and(finished_at IS NOT NULL)
-            AND encode(sha256(convert_to(string_agg(migration_name || ':' || checksum, ','
-              ORDER BY migration_name COLLATE "C"), 'UTF8')), 'hex') = ${expected.digest}
+      const [result] = await transaction.$queryRaw<Readiness[]>`
+        WITH staged AS (
+          SELECT * FROM jsonb_to_recordset(${expected.staged}::jsonb) AS entry(name text, expected_checksum text)
+        ), ledger AS (
+          SELECT count(*) AS count, bool_and(finished_at IS NOT NULL) AS finished,
+                 encode(sha256(convert_to(string_agg(migration_name || ':' || checksum, ','
+                   ORDER BY migration_name COLLATE "C"), 'UTF8')), 'hex') AS digest,
+                 count(*) FILTER (WHERE staged.name IS NULL) AS base_count,
+                 bool_and(finished_at IS NOT NULL)
+                   FILTER (WHERE staged.name IS NULL) AS base_finished,
+                 encode(sha256(convert_to(string_agg(migration_name || ':' || checksum, ','
+                   ORDER BY migration_name COLLATE "C")
+                   FILTER (WHERE staged.name IS NULL), 'UTF8')), 'hex') AS base_digest,
+                 count(DISTINCT migration_name) FILTER (WHERE checksum = staged.expected_checksum) AS staged_count,
+                 count(*) FILTER (WHERE migration_name = ${projectConsultationMigration} AND finished_at IS NOT NULL) > 0 AS consultations_applied,
+                 count(*) FILTER (WHERE migration_name = ${invoiceSettlementMigration} AND finished_at IS NOT NULL) > 0 AS invoice_settlement_applied
           FROM (
             SELECT migration_name, checksum, finished_at
             FROM public._prisma_migrations
             WHERE rolled_back_at IS NULL
-            LIMIT ${expected.count + 1}
-          ) AS active)
+            LIMIT ${expected.full.count + 1}
+          ) AS active LEFT JOIN staged ON staged.name = active.migration_name
+        ), release AS (
+          SELECT finished AND count = ${expected.full.count} AND digest = ${expected.full.digest} AS full,
+                 base_finished AND base_count = ${expected.base.count}
+                   AND base_digest = ${expected.base.digest}
+                   AND count = base_count + staged_count AS base,
+                 consultations_applied, invoice_settlement_applied
+          FROM ledger
+        )
+        SELECT (
+          (release.full OR release.base)
           AND current_schema() = 'public'
           AND current_setting('transaction_read_only') = 'off'
           AND NOT EXISTS (
@@ -82,7 +140,12 @@ async function verifySchema() {
                 AND attribute.attname = expected_column.name
                 AND attribute.attnum > 0 AND NOT attribute.attisdropped
               WHERE attribute.attnum IS NULL
+                AND (model.name <> 'ProjectConsultation' OR release.consultations_applied)
           )
+          AND (NOT release.invoice_settlement_applied OR (
+            EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conrelid = to_regclass('public."Invoice"') AND conname = ${invoiceCurrencyConstraint})
+            AND EXISTS (SELECT 1 FROM pg_catalog.pg_constraint WHERE conrelid = to_regclass('public."InvoicePayment"') AND conname = ${invoiceCreditConstraint})
+          ))
           AND NOT EXISTS (
               SELECT 1 FROM jsonb_each(${enumLabels}::jsonb) AS expected_enum(name, labels)
               LEFT JOIN pg_catalog.pg_type AS enum_type
@@ -94,19 +157,23 @@ async function verifySchema() {
                 FROM pg_catalog.pg_enum WHERE enumtypid = enum_type.oid
               )
           )
-        ) IS TRUE AS compatible
+        ) IS TRUE AS compatible,
+        release.full IS TRUE AS full
+        FROM release
       `
-      return result.compatible
+      return result
     }, databaseProbeOptions)
   } catch {
-    return false
+    return unavailable
   }
 }
 
-export function checkSchemaReadiness() {
+export function checkSchemaReadiness(requireFullRelease = false) {
   // Share concurrent probes, while checking fresh state for the next request.
   inFlight ??= verifySchema().finally(() => {
     inFlight = undefined
   })
-  return inFlight
+  return inFlight.then(
+    ({ compatible, full }) => compatible && (!requireFullRelease || full),
+  )
 }

@@ -20,6 +20,7 @@ export type Collection = {
   source: "COMMENCEMENT" | "INVOICE"
   clientName: string
   amount: string
+  currency: string
   refundedAmount?: string
   invoiceNumber: string | null
   allocation: string
@@ -43,7 +44,7 @@ export function PaymentDetails({
   const panel = useSidePanel(onClose)
   const fields = [
     ...(payment.refundedAmount && Number(payment.refundedAmount) > 0
-      ? [["Refunded", money(payment.refundedAmount)]]
+      ? [["Refunded", money(payment.refundedAmount, payment.currency)]]
       : []),
     [
       "Source",
@@ -51,7 +52,10 @@ export function PaymentDetails({
         ? "Commencement payment"
         : invoicePaymentLabel(payment),
     ],
-    ["Invoice", payment.invoiceNumber ?? "Unallocated"],
+    [
+      payment.invoiceNumber?.includes(", ") ? "Invoices" : "Invoice",
+      payment.invoiceNumber ?? "Unallocated",
+    ],
   ]
   return (
     <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
@@ -69,7 +73,7 @@ export function PaymentDetails({
       <SidePanelBody density="compact">
         <DetailList layout="summary">
           <DetailItem label="Amount" emphasis>
-            {money(payment.amount)}
+            {money(payment.amount, payment.currency)}
           </DetailItem>
           <DetailItem label="Date">{paymentDay(payment)}</DetailItem>
         </DetailList>

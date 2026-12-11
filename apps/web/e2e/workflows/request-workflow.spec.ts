@@ -543,68 +543,71 @@ test("workflow refreshes queue while a previous read is pending", async ({
   expect(maximumActive).toBe(1)
 })
 
-test("the quotation draft carries the booked package price and lets the head set the commencement payment", async ({
-  page,
-}) => {
-  const workflow = fixture()
-  workflow.state = "QUOTATION_PENDING"
-  workflow.quotations = []
-  workflow.events = []
-  workflow.paymentRequired = true
-  workflow.permissions.manage = true
-  workflow.permissions.isClient = false
-  workflow.request.pricingModel = "FIXED"
-  workflow.request.fixedPrice = { amount: "1000.00", currency: "PHP" }
-  const actions = await mock(page, workflow, true)
-  await page.goto("/messages?request=request-1")
-  await page
-    .getByRole("button", { name: "Open request actions", exact: true })
-    .click()
-  await page
-    .getByRole("menuitem", { name: "Create quotation", exact: true })
-    .click()
-  await chooseToolBooking(page)
-  const draft = page.getByRole("region", { name: "Prepare quotation" })
-  await draft
-    .getByLabel("Deliverables (one per line)")
-    .fill("One accessible website")
-  const next = draft.getByRole("button", { name: "Next", exact: true })
-  await next.click()
-  const pricing = draft.locator('[data-quotation-step="1"]')
-  await expect(pricing).toContainText("Business Website")
-  await expect(pricing).toContainText("₱1,000.00")
-  await expect(pricing.getByRole("textbox")).toHaveCount(0)
-  await next.click()
-  const due = draft.getByLabel("Amount due before commencement", {
-    exact: true,
+for (const currency of ["PHP", "USD"]) {
+  test(`the quotation draft carries the ${currency} package price and lets the head set the commencement payment`, async ({
+    page,
+  }) => {
+    const workflow = fixture()
+    workflow.state = "QUOTATION_PENDING"
+    workflow.quotations = []
+    workflow.events = []
+    workflow.paymentRequired = true
+    workflow.permissions.manage = true
+    workflow.permissions.isClient = false
+    workflow.request.pricingModel = "FIXED"
+    workflow.request.fixedPrice = { amount: "1000.00", currency }
+    if (currency === "USD") workflow.commencementInvoicePayments = "250.00"
+    const actions = await mock(page, workflow, true)
+    await page.goto("/messages?request=request-1")
+    await page
+      .getByRole("button", { name: "Open request actions", exact: true })
+      .click()
+    await page
+      .getByRole("menuitem", { name: "Create quotation", exact: true })
+      .click()
+    await chooseToolBooking(page)
+    const draft = page.getByRole("region", { name: "Prepare quotation" })
+    await draft
+      .getByLabel("Deliverables (one per line)")
+      .fill("One accessible website")
+    const next = draft.getByRole("button", { name: "Next", exact: true })
+    await next.click()
+    const pricing = draft.locator('[data-quotation-step="1"]')
+    await expect(pricing).toContainText("Business Website")
+    await expect(pricing).toContainText("1,000.00")
+    await expect(pricing.getByRole("textbox")).toHaveCount(0)
+    await next.click()
+    const due = draft.getByLabel("Amount due before commencement", {
+      exact: true,
+    })
+    await draft
+      .getByLabel("Payment terms", { exact: true })
+      .fill("25% up front, with the balance due on delivery.")
+    await due.fill("1000.01")
+    const review = draft.getByRole("button", { name: "Review", exact: true })
+    await review.click()
+    await expect(due).toHaveAccessibleDescription(
+      "The commencement payment cannot exceed the quotation total.",
+    )
+    await due.fill("250")
+    await review.click()
+    const summary = draft.getByRole("region", { name: "Quotation review" })
+    await expect(summary).toContainText("1,000.00")
+    await expect(summary).toContainText("250.00")
+    await draft
+      .getByRole("button", { name: "Send quotation", exact: true })
+      .click()
+    await expect.poll(() => actions.length).toBe(1)
+    expect(actions[0]).toMatchObject({
+      type: "CREATE_QUOTATION",
+      currency,
+      lineItems: [
+        { description: "Business Website", quantity: 1, unitPrice: "1000.00" },
+      ],
+      paymentDue: "250.00",
+    })
   })
-  await draft
-    .getByLabel("Payment terms", { exact: true })
-    .fill("25% up front, with the balance due on delivery.")
-  await due.fill("1000.01")
-  const review = draft.getByRole("button", { name: "Review", exact: true })
-  await review.click()
-  await expect(due).toHaveAccessibleDescription(
-    "The commencement payment cannot exceed the quotation total.",
-  )
-  await due.fill("250")
-  await review.click()
-  const summary = draft.getByRole("region", { name: "Quotation review" })
-  await expect(summary).toContainText("₱1,000.00")
-  await expect(summary).toContainText("₱250.00")
-  await draft
-    .getByRole("button", { name: "Send quotation", exact: true })
-    .click()
-  await expect.poll(() => actions.length).toBe(1)
-  expect(actions[0]).toMatchObject({
-    type: "CREATE_QUOTATION",
-    currency: "PHP",
-    lineItems: [
-      { description: "Business Website", quantity: 1, unitPrice: "1000.00" },
-    ],
-    paymentDue: "250.00",
-  })
-})
+}
 
 for (const width of [1280, 390]) {
   for (const manager of [false, true]) {
@@ -1532,6 +1535,31 @@ test("clients can only accept or request a revision to a quotation", async ({
     note,
   })
 })
+
+for (const currency of ["PHP", "USD"]) {
+  test(`clients can accept a prepaid ${currency} quotation while checkout is unavailable`, async ({
+    page,
+  }) => {
+    const workflow = fixture()
+    workflow.paymentRequired = true
+    workflow.checkoutMode = null
+    workflow.checkoutLimits = { min: 20, max: 700_000 }
+    workflow.quotations[0]!.currency = currency
+    workflow.quotations[0]!.paymentRemaining = "0.00"
+    const actions = await mock(page, workflow)
+    await page.goto("/messages?request=request-1")
+    await expect(
+      page.getByText("Remaining after invoice payments"),
+    ).toBeVisible()
+    await page
+      .getByRole("checkbox", { name: /I have reviewed this quotation/ })
+      .check()
+    await page
+      .getByRole("button", { name: "Accept quotation", exact: true })
+      .click()
+    await expect.poll(() => actions[0]?.decision).toBe("ACCEPT")
+  })
+}
 
 test("department heads can see historical payments without manual verification controls", async ({
   page,

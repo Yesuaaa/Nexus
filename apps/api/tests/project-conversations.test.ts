@@ -214,6 +214,8 @@ test(
         serviceId: service.id,
         title: "Brand project",
         acceptedDepartmentId: department.id,
+        agreedPrice: 0,
+        currency: "PHP",
         workflow: { create: { state: "ACTIVE_PROJECT" } },
       },
     })
@@ -911,6 +913,322 @@ test(
         assert.equal(
           await prisma.workflowFile.count({ where: { requestId: booking.id } }),
           1,
+        )
+      },
+    )
+    await t.test(
+      "project consultations stay in their chat and share appointment conflicts with service meetings",
+      async () => {
+        const headEmployee = await prisma.employee.create({
+          data: {
+            employeeId: "CHAT-HEAD",
+            fullName: "Head",
+            userId: head.id,
+            departmentId: department.id,
+          },
+        })
+        const serviceChat = await prisma.requestConversation.upsert({
+          where: {
+            clientId_departmentId: {
+              clientId: client.id,
+              departmentId: department.id,
+            },
+          },
+          create: { clientId: client.id, departmentId: department.id },
+          update: {},
+        })
+        const booking = await prisma.serviceRequest.create({
+          data: {
+            title: "Consultation booking",
+            clientId: client.id,
+            serviceId: service.id,
+            status: "ACTIVATED",
+            acceptedDepartmentId: department.id,
+            conversationId: serviceChat.id,
+            workflow: { create: { state: "ACTIVE_PROJECT" } },
+          },
+        })
+        const work = await prisma.project.create({
+          data: {
+            name: "Project consultation",
+            clientId: client.id,
+            requestId: booking.id,
+            status: "IN_PROGRESS",
+            startDate: new Date(),
+            staff: {
+              create: [headEmployee.id, employee.id].map((employeeId) => ({
+                employeeId,
+                approvedById: head.id,
+              })),
+            },
+          },
+        })
+        const path = `/${work.id}/meetings`
+        const startsAt = new Date(Date.now() + 86_400_000)
+        const input = {
+          clientActionId: randomUUID(),
+          startsAt: startsAt.toISOString(),
+          endsAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
+          location: "https://example.com/consultation",
+          notes: "Review the handoff",
+        }
+        for (const who of [client, staff, outsider, superadmin]) {
+          const reply = await call(who, path, "POST", input)
+          assert.equal(reply.status, who === outsider ? 404 : 403)
+        }
+        const scheduled = await call(head, path, "POST", input)
+        assert.equal(scheduled.status, 201, await scheduled.clone().text())
+        const { meeting } = (await scheduled.json()) as {
+          meeting: { id: string; version: number }
+        }
+        assert.equal((await call(head, path, "POST", input)).status, 201)
+        assert.equal(
+          (
+            await call(head, path, "POST", {
+              ...input,
+              notes: "Different topic",
+            })
+          ).status,
+          409,
+        )
+        assert.equal(
+          (
+            await call(head, path, "POST", {
+              ...input,
+              clientActionId: randomUUID(),
+            })
+          ).status,
+          409,
+        )
+
+        const servicePath = `${base}/request-conversations/${serviceChat.id}`
+        const headHeaders = {
+          authorization: `Bearer ${head.token}`,
+          "content-type": "application/json",
+        }
+        assert.equal(
+          (
+            await fetch(`${servicePath}/meetings`, {
+              method: "POST",
+              headers: headHeaders,
+              body: JSON.stringify({
+                ...input,
+                bookingIds: [],
+                clientActionId: randomUUID(),
+              }),
+            })
+          ).status,
+          409,
+        )
+        const serviceHistory = await fetch(servicePath, {
+          headers: headHeaders,
+        })
+        assert.equal(serviceHistory.status, 200)
+        assert.doesNotMatch(await serviceHistory.text(), /Review the handoff/)
+
+        const history = (await (await call(client, `/${work.id}`)).json()) as {
+          messages: {
+            id: string
+            meeting?: { id: string; notes: string; invitationHash?: string }
+          }[]
+        }
+        assert.equal(history.messages.length, 1)
+        assert.equal(history.messages[0].meeting?.id, meeting.id)
+        assert.equal(history.messages[0].meeting?.notes, input.notes)
+        assert.equal(history.messages[0].meeting?.invitationHash, undefined)
+        assert.equal(
+          (
+            await call(
+              head,
+              `/${work.id}/messages/${history.messages[0].id}`,
+              "DELETE",
+            )
+          ).status,
+          404,
+        )
+        for (const who of [client, head]) {
+          const calendar = await fetch(
+            `${base}/projects/calendar?month=${input.startsAt.slice(0, 7)}`,
+            {
+              headers: { authorization: `Bearer ${who.token}` },
+            },
+          )
+          assert.equal(calendar.status, 200)
+          type Event = { id: string; href: string }
+          const result = (await calendar.json()) as
+            Event[] | { events: Event[] }
+          const events = Array.isArray(result) ? result : result.events
+          assert.equal(
+            events.find((item) => item.id === `meeting-${meeting.id}`)?.href,
+            `/messages?project=${work.id}`,
+          )
+        }
+
+        const meetingPath = `${path}/${meeting.id}`
+        const reschedule = {
+          type: "REQUEST_RESCHEDULE",
+          expectedVersion: meeting.version,
+          startsAt: new Date(startsAt.getTime() + 3_600_000).toISOString(),
+          note: "Please move the meeting",
+        }
+        assert.equal(
+          (await call(staff, meetingPath, "PATCH", reschedule)).status,
+          403,
+        )
+        assert.equal(
+          (await call(client, meetingPath, "PATCH", reschedule)).status,
+          200,
+        )
+        const cancel = { type: "CANCEL", expectedVersion: meeting.version + 1 }
+        assert.equal(
+          (await call(client, meetingPath, "PATCH", cancel)).status,
+          403,
+        )
+        assert.equal(
+          (await call(head, meetingPath, "PATCH", cancel)).status,
+          200,
+        )
+        assert.equal(
+          (
+            await db.query(
+              "SELECT event FROM realtime.test_broadcasts WHERE topic = $1 AND event = $2",
+              [`project-conversation:${work.id}`, "messages-changed"],
+            )
+          ).rows.length,
+          3,
+        )
+        const scheduledAgain = await call(head, path, "POST", {
+          ...input,
+          clientActionId: randomUUID(),
+        })
+        assert.equal(
+          scheduledAgain.status,
+          201,
+          await scheduledAgain.clone().text(),
+        )
+        const next = (await scheduledAgain.json()) as {
+          meeting: { id: string }
+        }
+        const replaceHead = (headId: string) =>
+          fetch(`${base}/departments/${department.id}`, {
+            method: "PUT",
+            headers: {
+              authorization: `Bearer ${superadmin.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ headId }),
+          })
+        const handoff = await replaceHead(teammate.id)
+        assert.equal(handoff.status, 200, await handoff.text())
+        assert.equal((await call(teammate, `/${work.id}`)).status, 404)
+        const cancelledByHandoff =
+          await prisma.projectConsultation.findUniqueOrThrow({
+            where: { id: next.meeting.id },
+          })
+        assert.equal(cancelledByHandoff.status, "CANCELLED")
+        assert.equal(cancelledByHandoff.version, 1)
+        const otherServiceChat = await prisma.requestConversation.upsert({
+          where: {
+            clientId_departmentId: {
+              clientId: otherClient.id,
+              departmentId: department.id,
+            },
+          },
+          create: { clientId: otherClient.id, departmentId: department.id },
+          update: {},
+        })
+        await prisma.serviceRequest.create({
+          data: {
+            title: "Replacement head booking",
+            clientId: otherClient.id,
+            serviceId: service.id,
+            status: "UNDER_REVIEW",
+            acceptedDepartmentId: department.id,
+            conversationId: otherServiceChat.id,
+          },
+        })
+        const successorBooking = await fetch(
+          `${base}/request-conversations/${otherServiceChat.id}/meetings`,
+          {
+            method: "POST",
+            headers: {
+              ...headHeaders,
+              authorization: `Bearer ${teammate.token}`,
+            },
+            body: JSON.stringify({
+              ...input,
+              bookingIds: [],
+              clientActionId: randomUUID(),
+            }),
+          },
+        )
+        assert.equal(
+          successorBooking.status,
+          201,
+          await successorBooking.text(),
+        )
+        const restored = await replaceHead(head.id)
+        assert.equal(restored.status, 200, await restored.text())
+
+        const archiveStart = new Date(startsAt.getTime() + 86_400_000)
+        const archiveSlot = {
+          ...input,
+          startsAt: archiveStart.toISOString(),
+          endsAt: new Date(archiveStart.getTime() + 30 * 60_000).toISOString(),
+        }
+        const inviteBeforeClose = await call(head, path, "POST", {
+          ...archiveSlot,
+          clientActionId: randomUUID(),
+        })
+        assert.equal(
+          inviteBeforeClose.status,
+          201,
+          await inviteBeforeClose.clone().text(),
+        )
+        const closing = (await inviteBeforeClose.json()) as {
+          meeting: { id: string }
+        }
+        await prisma.serviceRequest.create({
+          data: {
+            title: "Another booking",
+            clientId: client.id,
+            serviceId: service.id,
+            status: "UNDER_REVIEW",
+            acceptedDepartmentId: department.id,
+            conversationId: serviceChat.id,
+          },
+        })
+        const archived = await fetch(
+          `${base}/project-workspace/${work.id}/cancel`,
+          {
+            method: "POST",
+            headers: headHeaders,
+          },
+        )
+        assert.equal(archived.status, 200, await archived.text())
+        const released = await prisma.projectConsultation.findUniqueOrThrow({
+          where: { id: closing.meeting.id },
+        })
+        assert.equal(released.status, "CANCELLED")
+        assert.equal(released.version, 1)
+        const replacement = await fetch(`${servicePath}/meetings`, {
+          method: "POST",
+          headers: headHeaders,
+          body: JSON.stringify({
+            ...archiveSlot,
+            bookingIds: [],
+            clientActionId: randomUUID(),
+          }),
+        })
+        assert.equal(replacement.status, 201, await replacement.text())
+        assert.equal(
+          (
+            await call(head, path, "POST", {
+              ...input,
+              clientActionId: randomUUID(),
+            })
+          ).status,
+          409,
         )
       },
     )

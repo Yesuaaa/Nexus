@@ -293,7 +293,7 @@ export function PaymentsPage() {
                     {row.clientName}
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className="pr-2 text-right tabular-nums">
-                    {money(row.amount)}
+                    {money(row.amount, row.currency)}
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className="min-w-0 break-words">
                     {row.source === "COMMENCEMENT"

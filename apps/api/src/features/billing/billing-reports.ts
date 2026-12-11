@@ -1,13 +1,17 @@
 import { recordedExpenseWhere } from "./recorded-expense.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
+import { readTransaction } from "../../lib/database-read.js"
 import { fail } from "../../shared/http-error.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
 import { paymentDate } from "./billing-writes.js"
+import { cashInvoicePayment } from "./commencement-credits.js"
+import { invoiceWorkflowPaymentSelect } from "./billing-summary.js"
+import { invoiceBookingTermsSelect } from "./invoice-currency.js"
 import {
-  invoiceSummary,
-  invoiceWorkflowPaymentSelect,
-} from "./billing-summary.js"
+  allocateInvoiceReceivables,
+  readBookingPayableBalances,
+} from "./booking-collections.js"
 
 type ReportRow = { label: string; total: string }
 function result(groups: Map<string, Prisma.Decimal>) {
@@ -44,7 +48,7 @@ export async function billingReport(kind: string, from: string, to: string) {
   if (kind === "revenue") {
     const rows = await db.invoice.groupBy({
       by: ["issueDate"],
-      where: { status: "ISSUED", issueDate: range },
+      where: { status: "ISSUED", currency: "PHP", issueDate: range },
       _sum: { total: true },
       orderBy: { issueDate: "asc" },
     })
@@ -73,7 +77,14 @@ export async function billingReport(kind: string, from: string, to: string) {
     const [manual, workflow, refunds] = await db.$transaction(
       [
         db.invoicePayment.aggregate({
-          where: { invoice: { status: "ISSUED" }, paidAt: range },
+          where: {
+            ...cashInvoicePayment,
+            invoice: {
+              status: { in: ["ISSUED", "CANCELLED"] },
+              currency: "PHP",
+            },
+            paidAt: range,
+          },
           _sum: { amount: true },
         }),
         db.workflowPayment.findMany({
@@ -118,24 +129,40 @@ export async function billingReport(kind: string, from: string, to: string) {
     return result(groups)
   }
   if (kind === "receivables") {
-    const invoices = await db.invoice.findMany({
-      where: { status: "ISSUED", dueDate: range },
-      select: {
-        total: true,
-        currency: true,
-        status: true,
-        dueDate: true,
-        payments: { select: { amount: true } },
-        workflowPayment: { select: invoiceWorkflowPaymentSelect },
-      },
+    const { invoices, bookingBalances } = await readTransaction(async (tx) => {
+      const invoices = await tx.invoice.findMany({
+        where: {
+          status: "ISSUED",
+          currency: "PHP",
+          dueDate: endExclusive ? { lt: endExclusive } : undefined,
+        },
+        select: {
+          id: true,
+          requestId: true,
+          total: true,
+          currency: true,
+          status: true,
+          dueDate: true,
+          payments: { select: { amount: true } },
+          workflowPayment: { select: invoiceWorkflowPaymentSelect },
+          request: { select: invoiceBookingTermsSelect },
+        },
+      })
+      const bookingBalances = await readBookingPayableBalances(
+        tx,
+        invoices.map(({ requestId }) => requestId),
+      )
+      return { invoices, bookingBalances }
     })
-    for (const invoice of invoices) {
-      const summary = invoiceSummary(invoice)
-      const outstanding = new Prisma.Decimal(summary.outstanding)
-      if (outstanding.gt(0))
+    for (const { invoice, summary, receivable } of allocateInvoiceReceivables(
+      invoices,
+      bookingBalances,
+      new Date(),
+    )) {
+      if (receivable.gt(0) && (!start || invoice.dueDate >= start))
         add(
           summary.displayStatus === "OVERDUE" ? "Overdue" : "Current",
-          outstanding,
+          receivable,
         )
     }
     return result(groups)

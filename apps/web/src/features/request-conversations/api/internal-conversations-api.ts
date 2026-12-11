@@ -52,6 +52,8 @@ export type InternalConversationHistory = {
   }[]
   project?: ProjectConversationDetails
   canSubmitDeliverables?: boolean
+  canShareDeliverables?: boolean
+  canManageMeetings?: boolean
   deliverables?: Pick<
     ProjectDeliverable,
     | "id"

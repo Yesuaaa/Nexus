@@ -864,6 +864,7 @@ test("PG-054-T011 team lead", async (t) => {
 test("PG-054-T012 lifecycle", async (t) => {
   const f = await fixture(t)
   const project = f.assignedA
+  assert.ok(project.requestId)
   const sibling = "pg054-project-a-unassigned"
   const group = "pg054-lifecycle"
   const task = {
@@ -890,11 +891,25 @@ test("PG-054-T012 lifecycle", async (t) => {
     where: { id: sibling },
     data: { status: "COMPLETED" },
   })
+  const file = await f.prisma.workflowFile.create({
+    data: {
+      requestId: project.requestId,
+      uploaderId: f.staffA.id,
+      uploadId: "pg054-lifecycle-deliverable",
+      name: "delivery.txt",
+      mimeType: "text/plain",
+      size: 8,
+      sha256: createHash("sha256").update("Delivery").digest("hex"),
+      data: Buffer.from("Delivery"),
+      clientVisible: true,
+    },
+  })
   const milestone = await f.prisma.projectMilestone.create({
     data: {
       projectId: project.id,
       title: "Synthetic delivery",
       deliveryStatus: "SENT_TO_CLIENT",
+      workflowFileId: file.id,
     },
   })
   const submit = (action: string, actor = f.headA.id) =>
@@ -973,6 +988,58 @@ test("PG-054-T012 lifecycle", async (t) => {
   await reject("V085", "INVALID", [400])
   await reject("V086-staff", "ON_HOLD", [403], f.staffA.id)
   await reject("V086-foreign", "ON_HOLD", [404], f.headB.id)
+  const invoiceData = {
+    requestId: project.requestId,
+    clientId: f.client.id,
+    createdById: f.headA.id,
+    description: "Legacy service charge",
+    total: 100,
+    issueDate: new Date(),
+    dueDate: new Date(),
+  }
+  const invoice = await f.prisma.invoice.create({
+    data: {
+      ...invoiceData,
+      invoiceNumber: "PG054-LEGACY-BALANCE",
+      status: "ISSUED",
+    },
+  })
+  const unpaid = await submit("COMPLETE")
+  assert.equal(unpaid.status, 409)
+  assert.match(await unpaid.text(), /paid in full/)
+  await f.prisma.invoicePayment.create({
+    data: {
+      invoiceId: invoice.id,
+      amount: 100,
+      paidAt: new Date(),
+      createdById: f.headA.id,
+      idempotencyKey: "pg054-legacy-settlement",
+    },
+  })
+  const draft = await f.prisma.invoice.create({
+    data: { ...invoiceData, invoiceNumber: "PG054-LEGACY-DRAFT" },
+  })
+  const waitingForBilling = await submit("COMPLETE")
+  assert.equal(waitingForBilling.status, 409)
+  assert.match(await waitingForBilling.text(), /draft invoices/)
+  await f.prisma.invoice.update({
+    where: { id: draft.id },
+    data: { status: "CANCELLED" },
+  })
+  const waitingForClient = await submit("COMPLETE")
+  assert.equal(waitingForClient.status, 409)
+  assert.match(
+    await waitingForClient.text(),
+    /client must accept every deliverable/,
+  )
+  await f.prisma.projectDeliverableClientReview.create({
+    data: {
+      milestoneId: milestone.id,
+      workflowFileId: file.id,
+      clientId: f.client.id,
+      status: "APPROVED",
+    },
+  })
   for (const [variant, action, status, event] of [
     ["V079", "ON_HOLD", "ON_HOLD", "WORKSPACE_ON_HOLD"],
     ["V080", "RESUME", "IN_PROGRESS", "WORKSPACE_RESUMED"],
