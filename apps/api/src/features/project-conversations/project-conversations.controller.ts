@@ -23,6 +23,8 @@ import {
   sendProjectMessage,
   changeProjectMessage,
   refreshProjectMessages,
+  scheduleProjectMeeting,
+  updateProjectMeeting,
 } from "./project-conversations.service.js"
 
 export function createProjectConversationsRouter(
@@ -38,6 +40,7 @@ export function createProjectConversationsRouter(
     next()
   })
   router.param("id", recordIdParam("Invalid project ID"))
+  router.param("meetingId", recordIdParam("Invalid meeting ID"))
   router.post(
     "/:id/typing",
     authRateLimit(60),
@@ -108,6 +111,27 @@ export function createProjectConversationsRouter(
     )
     response.status(201).json({ message })
   })
+  router.post("/:id/meetings", authRateLimit(30), async (request, response) => {
+    const meeting = await scheduleProjectMeeting(
+      request.auth!.user.id,
+      String(request.params.id),
+      request.body,
+    )
+    response.status(201).json({ meeting })
+  })
+  router.patch(
+    "/:id/meetings/:meetingId",
+    authRateLimit(30),
+    async (request, response) => {
+      const meeting = await updateProjectMeeting(
+        request.auth!.user.id,
+        String(request.params.id),
+        String(request.params.meetingId),
+        request.body,
+      )
+      response.json({ meeting })
+    },
+  )
   registerMessageActions(router, {
     refresh: (actor, id, ids) => refreshProjectMessages(actor.id, id, ids),
     change: (actor, id, messageId, body) =>

@@ -1,4 +1,6 @@
 import { financialApproverScope } from "../auth/auth.permissions.js"
+import { Prisma } from "../../generated/prisma/client.js"
+import { recordedInvoiceCollections } from "../billing/booking-collections.js"
 import { readTransaction } from "../../lib/database-read.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import { workflowAccess, type WorkflowTx } from "./workflow.access.js"
@@ -407,9 +409,32 @@ export async function snapshot(
       events: internalEvents,
     }
   }
+  const latestQuote = quotations.at(-1)
+  const sentQuote =
+    participant && latestQuote?.status === "SENT" ? latestQuote : null
+  const showPreparationCredit = permissions.manage && !approval
+  const invoiceCollections =
+    workflow.paymentRequired && (showPreparationCredit || sentQuote)
+      ? await recordedInvoiceCollections(
+          tx,
+          requestId,
+          sentQuote?.currency ?? bookedFixedPrice(request)?.currency ?? "PHP",
+        )
+      : null
+  const paymentRemaining =
+    invoiceCollections && sentQuote
+      ? Prisma.Decimal.max(
+          0,
+          sentQuote.paymentDue.minus(invoiceCollections),
+        ).toFixed(2)
+      : undefined
+
   // Prisma decimals use a canonical two-place string in the public contract.
   return {
     ...base,
+    commencementInvoicePayments: showPreparationCredit
+      ? invoiceCollections?.toFixed(2)
+      : undefined,
     requirements: requirements.map(({ attachments, ...requirement }) => ({
       ...requirement,
       fileIds: attachments.map((file) => file.id),
@@ -420,6 +445,7 @@ export async function snapshot(
       ...quote,
       total: quote.total.toFixed(2),
       paymentDue: quote.paymentDue.toFixed(2),
+      ...(quote.id === latestQuote?.id && { paymentRemaining }),
     })),
     approval: approval
       ? { ...approval, amount: approval.amount.toFixed(2) }

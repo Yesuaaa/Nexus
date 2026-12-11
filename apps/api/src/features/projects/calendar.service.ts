@@ -10,9 +10,11 @@ import { activeAccount } from "../../shared/query/accounts.js"
 import { readWorkPlan } from "../project-workspace/templates.js"
 import { projectWorkspaceIdentity } from "../project-workspace/workspace-identity.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
+import { hasProjectConsultations } from "../project-conversations/project-consultation-schema.js"
 import {
   consultationCalendarWhere,
   meetingCalendarWhere,
+  projectConsultationCalendarWhere,
   type ServiceCalendarScope,
 } from "./calendar.queries.js"
 
@@ -129,7 +131,19 @@ export async function listInternalCalendar(
   const timedScope: ServiceCalendarScope = organization
     ? { kind: "ORGANIZATION" }
     : { kind: "HEAD", userId }
-  const [consultations, meetings, projects, leaveRequests] = await Promise.all([
+  const meetingDepartmentSelect = {
+    id: true,
+    name: true,
+    headId: true,
+    head: { select: { id: true, fullName: true } },
+  } as const
+  const [
+    consultations,
+    meetings,
+    projectConsultations,
+    projects,
+    leaveRequests,
+  ] = await Promise.all([
     prisma.workflowConsultation.findMany({
       where: consultationCalendarWhere({ scope: timedScope }),
       include: {
@@ -156,19 +170,41 @@ export async function listInternalCalendar(
       where: meetingCalendarWhere({ scope: timedScope }),
       include: {
         conversation: {
-          include: {
-            department: {
-              select: {
-                id: true,
-                name: true,
-                headId: true,
-                head: { select: { id: true, fullName: true } },
-              },
-            },
-          },
+          select: { department: { select: meetingDepartmentSelect } },
         },
       },
     }),
+    hasProjectConsultations(prisma).then((available) =>
+      available
+        ? prisma.projectConsultation.findMany({
+            where: projectConsultationCalendarWhere({ scope: timedScope }),
+            include: {
+              projectMessage: {
+                select: {
+                  project: {
+                    select: {
+                      id: true,
+                      name: true,
+                      request: {
+                        select: {
+                          acceptedDepartment: {
+                            select: meetingDepartmentSelect,
+                          },
+                        },
+                      },
+                      staff: {
+                        where: { employee: { userId, status: "ACTIVE" } },
+                        select: { id: true },
+                        take: 1,
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          })
+        : [],
+    ),
     prisma.project.findMany({
       where: {
         AND: [projectScope, teamScope, { status: { not: "CANCELLED" } }],
@@ -255,15 +291,33 @@ export async function listInternalCalendar(
         : null,
     })
   }
-  for (const item of meetings) {
-    const { department } = item.conversation
-    const head = department.head
-    const canOpen = department.headId === userId
+  const meetingEvents = [
+    ...meetings.map((item) => ({
+      item,
+      project: null,
+      department: item.conversation.department,
+      canOpen: item.conversation.department.headId === userId,
+      href: `/messages?request=${encodeURIComponent(item.conversationId)}`,
+    })),
+    ...projectConsultations.map((item) => {
+      const project = item.projectMessage.project
+      const department = project.request?.acceptedDepartment
+      return {
+        item,
+        project,
+        department,
+        canOpen: department?.headId === userId && project.staff.length > 0,
+        href: `/messages?project=${encodeURIComponent(project.id)}`,
+      }
+    }),
+  ]
+  for (const { item, project, department, canOpen, href } of meetingEvents) {
+    const head = department?.head
     events.push({
       id: `meeting-${item.id}`,
       type: "meeting",
-      title: "Service meeting",
-      context: department.name,
+      title: project ? "Project consultation" : "Service meeting",
+      context: project?.name ?? department?.name ?? "Service conversation",
       startsAt: item.startsAt,
       endsAt: item.endsAt,
       location: canOpen ? item.location : null,
@@ -271,15 +325,15 @@ export async function listInternalCalendar(
       staffMembers: head
         ? [{ id: head.id, name: head.fullName ?? "Department head" }]
         : [],
-      department: { id: department.id, name: department.name },
-      project: null,
+      department: department
+        ? { id: department.id, name: department.name }
+        : null,
+      project: project ? { id: project.id, name: project.name } : null,
       pending: Boolean(item.proposedStartsAt),
       completed: item.status === "COMPLETED",
       deadline: false,
       unassigned: !head,
-      href: canOpen
-        ? `/messages?request=${encodeURIComponent(item.conversationId)}`
-        : null,
+      href: canOpen ? href : null,
     })
   }
   for (const project of projects) {

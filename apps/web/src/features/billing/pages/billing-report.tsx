@@ -148,7 +148,7 @@ type Dashboard = {
 }
 const reportingBasis: Record<string, string> = {
   "Project Financial Performance":
-    "Revenue uses eligible issued invoice totals by issue date. Expenses use recorded expense dates. Project tags do not establish direct cost classification. Missing expenses do not establish zero costs. Labor and overhead allocations are unavailable. Attribution coverage measures recorded activity only. This report does not measure full project profitability.",
+    "Revenue totals, charts, and attribution coverage use issued PHP invoices by issue date. Other currencies are listed separately. Expenses use recorded expense dates. Project tags do not establish direct cost classification. Missing expenses do not establish zero costs. Labor and overhead allocations are unavailable. Attribution coverage measures recorded activity only. This report does not measure full project profitability.",
   "Cash Planning":
     "Projected Net Movement is expected inflows minus expected outflows. This partial forecast does not report cash balances or profit. Collections use expected dates when set and contractual invoice due dates otherwise. Overdue and unscheduled balances stay outside dated projections. Payroll uses expected payment dates and vendor bills use outstanding balances by due date. The projection is partial and excludes simulator activity.",
   Revenue:
@@ -540,6 +540,7 @@ type ProjectFinancialSource = {
   reference: string
   date: string
   amount: string
+  currency?: string
 }
 type ProjectFinancialDetail = {
   name: string
@@ -549,6 +550,7 @@ type ProjectFinancialDetail = {
   cells: string[]
   invoices: ProjectFinancialSource[]
   expenses: ProjectFinancialSource[]
+  foreignRevenue?: { currency: string; amount: string }[]
 }
 
 function ProjectFinancialDetails({
@@ -629,9 +631,17 @@ function ProjectFinancialDetails({
                 · {reportingBasis["Project Financial Performance"]}
               </p>
               <DetailList layout="summary">
-                <DetailItem label="Project revenue" emphasis>
+                <DetailItem label="Project revenue (PHP)" emphasis>
                   {formatPayrollMoney(detail.cells[3])}
                 </DetailItem>
+                {detail.foreignRevenue?.map(({ currency, amount }) => (
+                  <DetailItem
+                    key={currency}
+                    label={`Project revenue (${currency})`}
+                  >
+                    {formatMoney(amount, currency)}
+                  </DetailItem>
+                ))}
                 <DetailItem label="Project-tagged expenses">
                   {detail.expenses.length
                     ? formatPayrollMoney(detail.cells[5])
@@ -667,7 +677,7 @@ function ProjectFinancialDetails({
                             </p>
                           </div>
                           <span className="shrink-0 tabular-nums">
-                            {formatPayrollMoney(item.amount)}
+                            {formatMoney(item.amount, item.currency)}
                           </span>
                         </li>
                       ))}

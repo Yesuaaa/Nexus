@@ -8,6 +8,7 @@ import {
   wrapPdfText,
 } from "../../shared/pdf.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
+import { cashInvoicePayment } from "./commencement-credits.js"
 
 export async function paymentAcknowledgment(scope: {
   paymentId?: string
@@ -162,6 +163,7 @@ export async function invoicePaymentAcknowledgment(scope: {
     fail(404, "Payment acknowledgment not found")
   const payment = await getPrisma()!.invoicePayment.findFirst({
     where: {
+      ...cashInvoicePayment,
       id: scope.paymentId,
       amount: { gt: 0 },
       ...(scope.invoiceId ? { invoiceId: scope.invoiceId } : {}),

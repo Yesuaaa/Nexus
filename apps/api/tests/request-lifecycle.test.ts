@@ -80,6 +80,10 @@ test(
       )
     }
     const active = records[2]!
+    await prisma.serviceRequest.update({
+      where: { id: active.id },
+      data: { agreedPrice: 0, currency: "PHP" },
+    })
     const project = await prisma.project.create({
       data: {
         clientId: client.id,

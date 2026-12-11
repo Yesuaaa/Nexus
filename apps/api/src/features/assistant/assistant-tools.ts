@@ -902,6 +902,11 @@ function showInvoiceLinks(
     )
   }
   show?.("requestId", String(request.title))
+  const currency =
+    rowsOf(request.workflow, "quotations")[0]?.currency ??
+    request.currency ??
+    "PHP"
+  show?.("total", `${String(currency)} ${invoiceBody(input).total}`)
   return null
 }
 
@@ -1563,7 +1568,7 @@ const writes: LegacyTool[] = [
       body: { ...invoiceBody(args(value)), idempotencyKey: randomUUID() },
     }),
     title: (value) =>
-      `Create draft invoice for "${label(value, "requestLabel")}" (₱${invoiceBody(args(value)).total})`,
+      `Create draft invoice for "${label(value, "requestLabel")}"`,
     verify: async (value, read, show) => {
       const input = args(value)
       const request = await findListed(

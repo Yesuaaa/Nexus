@@ -17,17 +17,33 @@ const rows = [
   {
     id: "harbor",
     reference: "REQ-HARBOR",
-    cells: ["Brand Launch", "Harbor & Co.", "2", "180000.00", "3", "55000.00"],
+    cells: [
+      "Brand Launch",
+      "Harbor & Co.",
+      "3",
+      "180000.00",
+      "3",
+      "55000.00",
+      "USD 30000.00",
+    ],
   },
   {
     id: "cedar",
     reference: "REQ-CEDAR",
-    cells: ["Brand Launch", "Cedar Home", "1", "90000.00", "1", "2000.00"],
+    cells: ["Brand Launch", "Cedar Home", "1", "90000.00", "1", "2000.00", ""],
   },
   {
     id: "solstice",
     reference: "REQ-SOLSTICE",
-    cells: ["Venue Campaign", "Solstice Events", "0", "0.00", "1", "18000.00"],
+    cells: [
+      "Venue Campaign",
+      "Solstice Events",
+      "0",
+      "0.00",
+      "1",
+      "18000.00",
+      "",
+    ],
   },
   {
     id: "atlas",
@@ -39,6 +55,7 @@ const rows = [
       "40000.00",
       "1",
       "55000.00",
+      "",
     ],
   },
 ]
@@ -56,6 +73,7 @@ const dashboard = {
     "Project Revenue",
     "Recorded Expenses",
     "Tagged Expense Amount",
+    "Revenue in Other Currencies",
   ],
   metrics: [
     money("Project Revenue", "310000.00", "4 of 6 issued invoices attributed"),
@@ -146,12 +164,20 @@ for (const appearance of ["light", "dark"] as const) {
           reference: rows[0].reference,
           cells: rows[0].cells,
           workspaceIdentity: "group:harbor-workspace",
+          foreignRevenue: [{ currency: "USD", amount: "30000.00" }],
           invoices: [
             {
               id: "invoice-harbor",
               reference: "INV-000002",
               date: "2026-11-01",
               amount: "120000.00",
+            },
+            {
+              id: "invoice-harbor-usd",
+              reference: "INV-USD",
+              date: "2026-11-05",
+              currency: "USD",
+              amount: "30000.00",
             },
           ],
           expenses: [
@@ -204,6 +230,9 @@ for (const appearance of ["light", "dark"] as const) {
       table.getByRole("cell", { name: "Brand Launch", exact: true }),
     ).toHaveCount(2)
     await expect(
+      table.getByRole("cell", { name: "USD 30000.00", exact: true }),
+    ).toBeVisible()
+    await expect(
       table.getByRole("cell", { name: "Venue Campaign", exact: true }),
     ).toBeVisible()
     await expect(
@@ -241,6 +270,9 @@ for (const appearance of ["light", "dark"] as const) {
       .click()
     const panel = page.getByRole("dialog", { name: "Brand Launch" })
     await expect(panel.getByText("INV-000002", { exact: true })).toBeVisible()
+    await expect(panel.getByText("USD 30,000.00", { exact: true })).toHaveCount(
+      2,
+    )
     await expect(panel.getByRole("button", { name: "INV-000002" })).toHaveCount(
       0,
     )

@@ -16,13 +16,13 @@ flowchart LR
   Record -. not consumed .-> Reconciliation[Payroll reconciliation]
 ```
 
-| Implementation | Product and API | Caller and behavior |
-| --- | --- | --- |
-| `apps/api/src/features/request-workflow/xendit-client.ts` | POST `/sessions`, GET `/sessions/{id}`, GET `/v3/payments/{id}`, GET `/v3/refunds/{id}` and refund list | Shared HTTPS client for incoming workflow and invoice checkout. Hosted session uses `PAYMENT_LINK`, automatic capture and cards. |
-| `apps/api/src/features/billing/invoice-xendit.ts` | Checkout session, payment and refund retrieval | Client invoice collection. Matches provider session, currency, amount and capture, then records billing evidence. |
-| `apps/api/src/features/request-workflow/workflow.xendit.ts` | Same incoming products | Commencement payment checkout and confirmation. |
-| `apps/api/src/features/payroll/payroll-xendit-payout.ts` | POST `/v3/payouts`, GET `/v3/payouts/{id}`, API version `2025-09-01` | Payroll test payouts to a single configured synthetic GCash wallet. |
-| `apps/api/src/features/request-workflow/workflow.controller.ts` | POST `/api/webhooks/xendit` and `/api/webhooks/xendit/payroll-test` | Separate handlers under one router for incoming checkout events and payroll test events. |
+| Implementation                                                  | Product and API                                                                                         | Caller and behavior                                                                                                              |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/src/features/request-workflow/xendit-client.ts`       | POST `/sessions`, GET `/sessions/{id}`, GET `/v3/payments/{id}`, GET `/v3/refunds/{id}` and refund list | Shared HTTPS client for incoming workflow and invoice checkout. Hosted session uses `PAYMENT_LINK`, automatic capture and cards. |
+| `apps/api/src/features/billing/invoice-xendit.ts`               | Checkout session, payment and refund retrieval                                                          | Client invoice collection. Matches provider session, currency, amount and capture, then records billing evidence.                |
+| `apps/api/src/features/request-workflow/workflow.xendit.ts`     | Same incoming products                                                                                  | Commencement payment checkout and confirmation.                                                                                  |
+| `apps/api/src/features/payroll/payroll-xendit-payout.ts`        | POST `/v3/payouts`, GET `/v3/payouts/{id}`, API version `2025-09-01`                                    | Payroll test payouts to a single configured synthetic GCash wallet.                                                              |
+| `apps/api/src/features/request-workflow/workflow.controller.ts` | POST `/api/webhooks/xendit` and `/api/webhooks/xendit/payroll-test`                                     | Separate handlers under one router for incoming checkout events and payroll test events.                                         |
 
 No separate Xendit invoice-creation API was identified in the inspected implementation. Billing invoices are application records collected through hosted checkout. No Xendit live payroll payout route was identified.
 
@@ -38,14 +38,14 @@ Employee payout destinations are not managed by this adapter. The simulator stor
 
 ## Capability assessment
 
-| Capability | Assessment |
-| --- | --- |
-| Create and retrieve test payout | Implemented, external operation unverified |
-| Persist provider ID and current status | Implemented, mock test exists |
-| Handle provider pending, success, failure and reversal status | Status strings accepted; reconciliation and settlement effects missing |
-| Safe replay of uncertain request | Implemented with same request ID and hash; provider-side behavior unverified in this audit |
-| New attempt after confirmed failure | Missing from one-record-per-item model |
-| Live payroll transfer | Disabled and unavailable |
-| Provider-confirmed payroll settlement | Missing automated integration |
+| Capability                                                    | Assessment                                                                                 |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
+| Create and retrieve test payout                               | Implemented, external operation unverified                                                 |
+| Persist provider ID and current status                        | Implemented, mock test exists                                                              |
+| Handle provider pending, success, failure and reversal status | Status strings accepted; reconciliation and settlement effects missing                     |
+| Safe replay of uncertain request                              | Implemented with same request ID and hash; provider-side behavior unverified in this audit |
+| New attempt after confirmed failure                           | Missing from one-record-per-item model                                                     |
+| Live payroll transfer                                         | Disabled and unavailable                                                                   |
+| Provider-confirmed payroll settlement                         | Missing automated integration                                                              |
 
 Xendit documents minor-unit amounts, idempotent retries and reversal events. Actual channel requirements and enabled products require dashboard and provider validation. [Create payout](https://docs.xendit.co/apidocs/create-payout-v3), [Payout webhooks](https://docs.xendit.co/apidocs/payout-v3-webhook), [Payout integration](https://docs.xendit.co/docs/integration-payouts).

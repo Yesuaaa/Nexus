@@ -25,6 +25,8 @@ import {
 import { ProjectConversationContext } from "./project-conversation-context"
 import { ProjectConversationTools } from "./project-conversation-tools"
 import { ProjectDeliverableMessage } from "./project-deliverable-message"
+import { ConversationMeetingCard } from "./conversation-meetings"
+import { updateProjectMeeting } from "../api/project-conversations-api"
 import {
   getInternalConversation,
   markInternalConversationRead,
@@ -385,7 +387,26 @@ function InternalConversationPanel({
                           {...messageActions.forMessage(
                             message,
                             message.sender.fullName || "Participant",
-                            message.deliverable && history.project ? (
+                            message.meeting && history.project ? (
+                              <ConversationMeetingCard
+                                project
+                                meeting={message.meeting}
+                                conversationId={history.project.id}
+                                isManager={Boolean(history.canManageMeetings)}
+                                canJoin={history.canSend}
+                                canAct={
+                                  history.canSend &&
+                                  (isClient ||
+                                    Boolean(history.canManageMeetings))
+                                }
+                                saveMeeting={updateProjectMeeting}
+                                onSaved={(meeting) => {
+                                  updateMessage({ ...message, meeting })
+                                  reload()
+                                }}
+                                onRefresh={reload}
+                              />
+                            ) : message.deliverable && history.project ? (
                               <ProjectDeliverableMessage
                                 message={message}
                                 project={history.project}
@@ -428,7 +449,10 @@ function InternalConversationPanel({
                           <ProjectConversationTools
                             history={history}
                             isClient={account.role === "USER"}
-                            onSubmitted={reload}
+                            onSubmitted={() => {
+                              followLatestRef.current = true
+                              reload()
+                            }}
                           />
                         ) : undefined
                       }

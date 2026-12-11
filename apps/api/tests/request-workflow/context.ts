@@ -31,6 +31,7 @@ export type TestWorkflow = {
     status: string
     total: string
     paymentDue: string
+    paymentRemaining?: string
   }[]
   approval: {
     quotationId: string

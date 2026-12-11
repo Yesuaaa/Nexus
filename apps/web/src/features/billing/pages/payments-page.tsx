@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { Alert } from "@/components/ui/alert"
 import { formatPayrollMoney } from "@/features/payroll/model/money"
+import { money } from "../model/format"
 import { humanizeEnum } from "@/lib/format"
 import { Pill } from "@/components/ui/pill"
 import {
@@ -313,7 +314,7 @@ export function PaymentsPage() {
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className="min-w-0 pr-2 text-right tabular-nums @max-[1000px]:col-start-1 @max-[1000px]:row-start-2 @max-[1000px]:text-left">
                     <span className={mobileLabel}>Amount</span>
-                    {formatPayrollMoney(row.amount)}
+                    {money(row.amount, row.currency)}
                   </ResponsiveDataTableCell>
                   <ResponsiveDataTableCell className="min-w-0 break-words @max-[1000px]:col-start-1 @max-[1000px]:row-start-3">
                     <span className={mobileLabel}>Source</span>

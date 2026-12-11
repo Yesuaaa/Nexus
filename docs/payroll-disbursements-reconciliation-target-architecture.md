@@ -33,17 +33,17 @@ flowchart LR
 
 ## Reuse decisions
 
-| Existing implementation | Proposed use and boundary |
-| --- | --- |
-| `approvedRevision` and approved snapshot guards | Preserve revision and immutable obligation identity. |
-| `verifiedObligationBalance` and `PayrollVerifiedSettlement` | Extend for attributable verified provider evidence and reversals after defining manual/provider coexistence and duplicate-reference rules. |
-| `payroll-xendit-payout.ts` and `xendit-client.ts` | Extend existing adapter, authentication, timeout, status validation and stable idempotency. Add payout-specific errors rather than copying checkout messages. |
-| Existing Xendit webhook router and token verification | Extend for durable payout observations and safe reprocessing. Avoid a parallel ingress system. |
-| `evaluateReconciliation`, observation and decision functions | Extend existing reconciliation and exception lifecycle; retain evidence versioning and independent finalization. |
-| `writeWorkforceManagementChange` and `createManagementOperation` | Continue transactional audit attribution, with sensitive payloads excluded. |
-| `apiRequest`, `useAsyncResource`, `useTableSearchQuery`, `SidePanel`, `DetailList`, `Pill`, `FilterSelect`, responsive tables and pagination | Reuse for interface changes and status presentation. |
-| Billing payment methods and invoice reconciliation | Reuse established verification patterns where appropriate. Billing payment methods are labels and incoming collection records, so they do not supply employee payout destinations. |
-| `workflow.notifications.ts` | Inspect its recipient and authorization model before extending notification delivery for payroll events. No payroll-specific notification reuse has been proven. |
+| Existing implementation                                                                                                                      | Proposed use and boundary                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `approvedRevision` and approved snapshot guards                                                                                              | Preserve revision and immutable obligation identity.                                                                                                                               |
+| `verifiedObligationBalance` and `PayrollVerifiedSettlement`                                                                                  | Extend for attributable verified provider evidence and reversals after defining manual/provider coexistence and duplicate-reference rules.                                         |
+| `payroll-xendit-payout.ts` and `xendit-client.ts`                                                                                            | Extend existing adapter, authentication, timeout, status validation and stable idempotency. Add payout-specific errors rather than copying checkout messages.                      |
+| Existing Xendit webhook router and token verification                                                                                        | Extend for durable payout observations and safe reprocessing. Avoid a parallel ingress system.                                                                                     |
+| `evaluateReconciliation`, observation and decision functions                                                                                 | Extend existing reconciliation and exception lifecycle; retain evidence versioning and independent finalization.                                                                   |
+| `writeWorkforceManagementChange` and `createManagementOperation`                                                                             | Continue transactional audit attribution, with sensitive payloads excluded.                                                                                                        |
+| `apiRequest`, `useAsyncResource`, `useTableSearchQuery`, `SidePanel`, `DetailList`, `Pill`, `FilterSelect`, responsive tables and pagination | Reuse for interface changes and status presentation.                                                                                                                               |
+| Billing payment methods and invoice reconciliation                                                                                           | Reuse established verification patterns where appropriate. Billing payment methods are labels and incoming collection records, so they do not supply employee payout destinations. |
+| `workflow.notifications.ts`                                                                                                                  | Inspect its recipient and authorization model before extending notification delivery for payroll events. No payroll-specific notification reuse has been proven.                   |
 
 The proposed instruction/attempt and provider-observation concepts require persistence that the current one-payout-per-item and latest-status-only models cannot express. Extend those existing models and services first; a new provider abstraction, repository, webhook system or shared UI component is not required by the evidence reviewed.
 

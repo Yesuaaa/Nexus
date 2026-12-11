@@ -121,7 +121,9 @@ test("an administrator saves a draft and confirms activation", async ({
   await page.goto("/module/payroll/settings/overtime-premium")
   await page.getByLabel("Configuration name").fill("Synthetic policy")
   await page.getByLabel("Effective date", { exact: true }).fill("2099-01-01")
-  await page.getByLabel("Change reason", { exact: true }).fill("Synthetic review")
+  await page
+    .getByLabel("Change reason", { exact: true })
+    .fill("Synthetic review")
   await page.getByRole("button", { name: "Save draft revision" }).click()
   await expect(
     page.getByText("Synthetic policy", { exact: true }),

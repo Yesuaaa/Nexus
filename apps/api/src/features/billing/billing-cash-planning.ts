@@ -1,15 +1,17 @@
 import { outstandingVendorBills } from "./vendor-bills.js"
 import { Prisma } from "../../generated/prisma/client.js"
-import { getPrisma } from "../../lib/db.js"
+import { readTransaction } from "../../lib/database-read.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { fail } from "../../shared/http-error.js"
 import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
-import {
-  invoiceSummary,
-  invoiceWorkflowPaymentSelect,
-} from "./billing-summary.js"
+import { invoiceWorkflowPaymentSelect } from "./billing-summary.js"
 import { billingPayrollReport } from "./billing-payroll-report.js"
+import { invoiceBookingTermsSelect } from "./invoice-currency.js"
 import { paymentDate } from "./billing-writes.js"
+import {
+  allocateInvoiceReceivables,
+  readBookingPayableBalances,
+} from "./booking-collections.js"
 import { payrollRemittanceObligations } from "../payroll/payroll-agency-obligations.js"
 
 const zero = new Prisma.Decimal(0)
@@ -30,7 +32,7 @@ export const planningStatuses = [
 ]
 export const planningSortKeys = ["expectedDate", "amount", "reference"]
 export const planningBasis =
-  "Collections use expected dates when set and contractual invoice due dates otherwise. Net payroll uses expected payment dates from approved payroll schedules. Payroll remittances are listed as unscheduled. Vendor bills use outstanding verified balances by due date. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
+  "Collections use expected dates when set and contractual invoice due dates otherwise. The remaining agreed booking balance is assigned to invoices by earliest collection date. Net payroll uses expected payment dates from approved payroll schedules. Payroll remittances are listed as unscheduled. Vendor bills use outstanding verified balances by due date. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
 
 type Activity = {
   id: string
@@ -80,50 +82,63 @@ export async function billingCashPlanning({
   const effectiveFrom = day(start < today ? today : start)
   const effectiveTo = day(end)
   const cutoff = end < today ? today : end
-  const [invoices, payroll, vendorBills, remittances] = await Promise.all([
-    getPrisma()!.invoice.findMany({
-      where: {
-        status: "ISSUED",
-        currency: "PHP",
-        OR: [
-          {
-            collectionSchedule: {
-              is: { expectedCollectionDate: { lte: cutoff } },
-            },
-          },
-          {
-            dueDate: { lt: new Date(cutoff.getTime() + dayMs) },
+  const [{ invoices, bookingBalances }, payroll, vendorBills, remittances] =
+    await Promise.all([
+      readTransaction(async (tx) => {
+        const invoices = await tx.invoice.findMany({
+          where: {
+            status: "ISSUED",
+            currency: "PHP",
             OR: [
-              { collectionSchedule: { is: null } },
-              { collectionSchedule: { is: { expectedCollectionDate: null } } },
+              {
+                collectionSchedule: {
+                  is: { expectedCollectionDate: { lte: cutoff } },
+                },
+              },
+              {
+                dueDate: { lt: new Date(cutoff.getTime() + dayMs) },
+                OR: [
+                  { collectionSchedule: { is: null } },
+                  {
+                    collectionSchedule: {
+                      is: { expectedCollectionDate: null },
+                    },
+                  },
+                ],
+              },
             ],
           },
-        ],
-      },
-      select: {
-        id: true,
-        invoiceNumber: true,
-        dueDate: true,
-        collectionSchedule: { select: { expectedCollectionDate: true } },
-        status: true,
-        currency: true,
-        total: true,
-        payments: { select: { amount: true } },
-        workflowPayment: { select: invoiceWorkflowPaymentSelect },
-        client: { select: { fullName: true } },
-      },
-    }),
-    billingPayrollReport({
-      from: "0001-01-01",
-      to: "9999-12-31",
-      asOf: observedOn,
-    }),
-    outstandingVendorBills(),
-    getPrisma()!.$transaction(
-      (tx) => payrollRemittanceObligations(tx, { asOf: today }),
-      { isolationLevel: "RepeatableRead" },
-    ),
-  ])
+          select: {
+            id: true,
+            requestId: true,
+            invoiceNumber: true,
+            dueDate: true,
+            collectionSchedule: { select: { expectedCollectionDate: true } },
+            status: true,
+            currency: true,
+            total: true,
+            payments: { select: { amount: true } },
+            workflowPayment: { select: invoiceWorkflowPaymentSelect },
+            client: { select: { fullName: true } },
+            request: { select: invoiceBookingTermsSelect },
+          },
+        })
+        const bookingBalances = await readBookingPayableBalances(
+          tx,
+          invoices.map(({ requestId }) => requestId),
+        )
+        return { invoices, bookingBalances }
+      }),
+      billingPayrollReport({
+        from: "0001-01-01",
+        to: "9999-12-31",
+        asOf: observedOn,
+      }),
+      outstandingVendorBills(),
+      readTransaction((tx) =>
+        payrollRemittanceObligations(tx, { asOf: today }),
+      ),
+    ])
   const records: Activity[] = []
   let expected = zero
   let overdue = zero
@@ -138,15 +153,24 @@ export async function billingCashPlanning({
   const buckets = new Map<string, Prisma.Decimal>()
   const monthly =
     (end.getTime() - Math.max(today.getTime(), start.getTime())) / dayMs > 30
-  for (const invoice of invoices) {
-    const summary = invoiceSummary(invoice, now)
-    const amount = new Prisma.Decimal(summary.outstanding)
-    if (!amount.gt(0)) continue
-    const scheduledDate = invoice.collectionSchedule?.expectedCollectionDate
-    const date = day(scheduledDate ?? invoice.dueDate)
+  const collectionDate = (invoice: (typeof invoices)[number]) =>
+    invoice.collectionSchedule?.expectedCollectionDate ?? invoice.dueDate
+  for (const {
+    invoice,
+    summary,
+    receivable: amount,
+  } of allocateInvoiceReceivables(
+    invoices,
+    bookingBalances,
+    now,
+    collectionDate,
+  )) {
+    if (amount.lte(0)) continue
+    const date = day(collectionDate(invoice))
     const pastDue = date < observedOn
     const included = date >= effectiveFrom && date <= effectiveTo
     if (!pastDue && !included) continue
+    const scheduledDate = invoice.collectionSchedule?.expectedCollectionDate
     if (pastDue) overdue = overdue.plus(amount)
     else {
       expected = expected.plus(amount)
@@ -358,7 +382,7 @@ export async function billingCashPlanning({
         value: expected.toFixed(2),
         money: true,
         description:
-          "Outstanding invoices by expected date or contractual due date",
+          "Collectible invoice balances by expected date or invoice due date",
       },
       {
         label: "Expected Outflows",

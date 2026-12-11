@@ -70,6 +70,10 @@ export function QuotationForm({
   const [quoteCurrency, setCurrency] = useState(latest?.currency || "PHP")
   const currency =
     fixedPrice?.currency ?? (workflow.paymentRequired ? "PHP" : quoteCurrency)
+  const paidTowardCommencement = Number(
+    workflow.commencementInvoicePayments ?? 0,
+  )
+  const cardLimits = currency === "PHP" ? workflow.checkoutLimits : undefined
   const [validUntil, setValidUntil] = useState(() =>
     meetingInputValue(
       defaultValidUntil(latest?.validUntil, Date.now()),
@@ -89,17 +93,6 @@ export function QuotationForm({
   const reviewItems = review ? readLineItems(review) : []
   function validate(form: HTMLFormElement, index: number) {
     setError("")
-    if (
-      index === 1 &&
-      fixedPrice &&
-      workflow.paymentRequired &&
-      currency !== "PHP"
-    ) {
-      setError(
-        `Commencement checkout requires PHP. This booking has a fixed price in ${currency}.`,
-      )
-      return false
-    }
     const data = new FormData(form)
     const section = form.querySelector(`[data-quotation-step="${index}"]`)
     for (const input of section?.querySelectorAll<
@@ -131,18 +124,40 @@ export function QuotationForm({
         })
         if (amount < minimum || amount > maximum)
           input.setCustomValidity(
-            `Enter an amount between ${display.format(minimum)} and ${display.format(maximum)}.`,
+            Number.isFinite(maximum)
+              ? `Enter an amount between ${display.format(minimum)} and ${display.format(maximum)}.`
+              : `Enter an amount of at least ${display.format(minimum)}.`,
           )
       }
       if (input.name === "paymentDueDisplay" && input.value) {
+        const depositCents = Math.round(Number(data.get("paymentDue")) * 100)
+        const cardCents =
+          depositCents - Math.round(paidTowardCommencement * 100)
         const total = readLineItems(data).reduce(
           (sum, { unitPrice, quantity }) =>
             sum + Math.round(Number(unitPrice) * 100) * quantity,
           0,
         )
-        if (Math.round(Number(data.get("paymentDue")) * 100) > total)
+        if (depositCents > total)
           input.setCustomValidity(
             "The commencement payment cannot exceed the quotation total.",
+          )
+        else if (
+          workflow.paymentRequired &&
+          currency !== "PHP" &&
+          cardCents > 0
+        )
+          input.setCustomValidity(
+            "Have Billing record the remaining commencement amount against an invoice in the booking currency.",
+          )
+        else if (
+          workflow.paymentRequired &&
+          cardLimits &&
+          cardCents > 0 &&
+          (cardCents < cardLimits.min * 100 || cardCents > cardLimits.max * 100)
+        )
+          input.setCustomValidity(
+            `After invoice payments, the amount due by card must be between ${workflowMoney(String(cardLimits.min), currency)} and ${workflowMoney(String(cardLimits.max), currency)}.`,
           )
       }
       if (!validateFields([input])) return false
@@ -462,12 +477,14 @@ export function QuotationForm({
               currency={currency}
               min={
                 workflow.paymentRequired
-                  ? (workflow.checkoutLimits?.min ?? 0.01)
+                  ? paidTowardCommencement > 0
+                    ? 0.01
+                    : (cardLimits?.min ?? 0.01)
                   : 0
               }
               max={
-                workflow.paymentRequired
-                  ? workflow.checkoutLimits?.max
+                workflow.paymentRequired && cardLimits
+                  ? cardLimits.max + paidTowardCommencement
                   : undefined
               }
               defaultValue={latest?.paymentDue}

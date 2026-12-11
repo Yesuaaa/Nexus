@@ -142,10 +142,13 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
   const loadError = project.error
   const error = actionError || (project.loading ? "" : loadError)
   const tab = readDetailTab(searchParams.get("tab"))
+  const canManage = workspace?.canManage
   useEffect(() => {
-    if (tab === "deliverables" && !project.loading)
-      return watchVisibleRefresh(project.retry)
-  }, [tab, project.loading, project.retry])
+    if (!project.loading && (tab === "deliverables" || canManage))
+      return watchVisibleRefresh(project.retry, {
+        poll: tab === "deliverables",
+      })
+  }, [canManage, tab, project.loading, project.retry])
   const [workView, setWorkView] = useState("list")
   const detailPath = `/project-workspace/${encodeURIComponent(id)}`
   function tabHref(next: DetailTab) {
@@ -227,8 +230,6 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
       `${openItems.changes} ${openItems.changes === 1 ? "change request" : "change requests"} waiting for your answer`,
     openItems.cancellations > 0 &&
       `${openItems.cancellations} ${openItems.cancellations === 1 ? "cancellation request" : "cancellation requests"} waiting for your answer`,
-    openItems.unreviewed > 0 &&
-      `${openItems.unreviewed} ${openItems.unreviewed === 1 ? "deliverable" : "deliverables"} the client has not reviewed`,
   ].filter((warning) => warning !== false)
   const workViewSelector = (
     <Tabs value={workView} onValueChange={setWorkView}>
@@ -521,12 +522,10 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
                     <li key={warning}>{warning}</li>
                   ))}
                 </ul>
-                {openItems.changes + openItems.cancellations > 0 && (
-                  <p className="m-0">
-                    Requests can&apos;t be answered after the workspace is
-                    complete. Answer them in Client requests first.
-                  </p>
-                )}
+                <p className="m-0">
+                  Answer these requests in Client requests before completing the
+                  workspace.
+                </p>
               </div>
             )}
           </ConfirmationDialog>

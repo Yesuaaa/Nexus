@@ -154,7 +154,11 @@ The [Database release workflow](../.github/workflows/release.yml) applies checke
 
 Use a direct or session-pooler connection for `DIRECT_URL`. The runtime role needs application privileges and `SELECT` on `public._prisma_migrations`. Set default privileges for the migration role's new objects before the first release. If using the transaction pooler for `DATABASE_URL`, use port `6543` with `pgbouncer=true`.
 
-Once CI passes on `main`, verify the backup and pause live traffic before a schema change. In **Actions → Database release → Run workflow**, select `main` and start the run. When the run succeeds, deploy the same commit to the API host and check `/api/ready` before promoting the web build.
+Once CI passes on `main`, verify the backup. For releases that require a schema change before the API can serve traffic, pause ingress, run **Actions → Database release → Run workflow** on `main`, deploy the API from that commit after the workflow succeeds, then check `/api/ready` before resuming ingress and promoting the web build.
+
+The Payroll, Project Chats consultation, and invoice settlement migrations support a staged rollout when the earlier required migrations are already applied. Deploy the compatible API build from `main` to every replica first. Verify `/api/ready` on each replica and drain the preceding build before dispatching the protected database workflow from the same commit. Core API traffic continues during the migration. Payroll, payroll summaries, and Cash Planning return `503` until the Payroll migrations and their access controls are applied. Consultation scheduling and the newer invoice settlement features become available after their respective schema checks pass. Promote the web build after the workflow verifies the complete ledger and schema. Keep the compatible API build available for recovery.
+
+The Payroll rollout revokes default table grants for Supabase client roles under the migration identity before new tables are created. The final Payroll migration removes existing client grants on payroll and compensation tables and applies row-level policies for the verified API runtime role. Keep that role's application grants in place. The migration fails if a client role still inherits access or if the API identity lacks read access to a protected table.
 
 ## Seeding accounts and departments
 

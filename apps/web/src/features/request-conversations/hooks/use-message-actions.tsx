@@ -192,7 +192,8 @@ export function useMessageActions({
       !deleted &&
       message.canReply !== false &&
       message.deliverable?.kind !== "submission"
-    const canManageMessage = canReply && own && !message.deliverable
+    const canManageMessage =
+      canReply && own && !message.deliverable && !message.meeting
     const canEdit =
       canManageMessage && date.getTime() + editWindow > messageClock
     const canUnsend =

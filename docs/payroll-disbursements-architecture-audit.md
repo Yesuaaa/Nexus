@@ -4,15 +4,15 @@ Audit date: 2026-12-10. Scope: repository at `e6007871` and the existing dirty w
 
 ## Inventory
 
-| Area | Classification | Actual behavior |
-| --- | --- | --- |
-| Batch list | Implemented | Search by batch ID or cutoff, status filter and server pagination; creation-date ordering. Loading, empty and error states exist. |
-| Prepare | Implemented | Searches approved runs, previews source and posts the selected run ID. Preparation validates the current approved revision and outstanding balance. |
-| Detail and source | Implemented | Drawer shows run, revision, approved, verified paid, outstanding, allocated, available and staleness. |
-| Employee payouts | Partially implemented | Search, status filter, name/net sorting and pagination. Local simulation and Xendit test actions are separately gated. Positive items remain blocked for production. |
-| Activity | Implemented | Displays recorded workforce management changes for the batch, with actor names. |
-| Validate and cancel | Partially implemented | Validation checks allocation and sets `BLOCKED`; cancellation sets `CANCELLED`. Cancellation does not check outstanding provider requests. |
-| Live transfers | Missing | The server declares live payroll disbursements unavailable. |
+| Area                | Classification        | Actual behavior                                                                                                                                                      |
+| ------------------- | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Batch list          | Implemented           | Search by batch ID or cutoff, status filter and server pagination; creation-date ordering. Loading, empty and error states exist.                                    |
+| Prepare             | Implemented           | Searches approved runs, previews source and posts the selected run ID. Preparation validates the current approved revision and outstanding balance.                  |
+| Detail and source   | Implemented           | Drawer shows run, revision, approved, verified paid, outstanding, allocated, available and staleness.                                                                |
+| Employee payouts    | Partially implemented | Search, status filter, name/net sorting and pagination. Local simulation and Xendit test actions are separately gated. Positive items remain blocked for production. |
+| Activity            | Implemented           | Displays recorded workforce management changes for the batch, with actor names.                                                                                      |
+| Validate and cancel | Partially implemented | Validation checks allocation and sets `BLOCKED`; cancellation sets `CANCELLED`. Cancellation does not check outstanding provider requests.                           |
+| Live transfers      | Missing               | The server declares live payroll disbursements unavailable.                                                                                                          |
 
 Source: `apps/web/src/app/(portal)/module/payroll/disbursements/page.tsx`, `apps/api/src/features/payroll/payroll-disbursements.controller.ts`.
 

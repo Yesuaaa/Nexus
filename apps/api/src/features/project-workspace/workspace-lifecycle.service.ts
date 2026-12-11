@@ -8,6 +8,7 @@ import type { Prisma, ProjectStatus } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows } from "../../shared/db/locks.js"
 import { activeStaff } from "../../shared/query/accounts.js"
+import { readBookingSettlements } from "../billing/booking-collections.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { readWorkPlan } from "./templates.js"
 import {
@@ -289,22 +290,26 @@ export async function updateProjectWorkspaceStatus(
           "Start every service before completing the workspace",
         )
 
+      affected = remaining.filter(({ status }) => status !== "COMPLETED")
+      if (!affected.length)
+        throw new ServiceRequestsError(
+          409,
+          "This workspace is already complete",
+        )
       const projects = await tx.project.findMany({
-        where: { id: { in: remaining.map(({ id }) => id) } },
+        where: { id: { in: affected.map(({ id }) => id) } },
         select: {
-          id: true,
-          name: true,
-          status: true,
           clientId: true,
           workPlan: true,
           milestones: {
             select: {
+              id: true,
               deliveryStatus: true,
               workflowFile: {
                 select: {
+                  clientVisible: true,
                   clientDeliverableReviews: {
-                    where: { status: "REVISION_REQUESTED" },
-                    select: { clientId: true },
+                    select: { milestoneId: true, clientId: true, status: true },
                   },
                 },
               },
@@ -337,16 +342,16 @@ export async function updateProjectWorkspaceStatus(
           409,
           "Send every deliverable to the client before completing the workspace",
         )
-      // Completed services take no new uploads, so only open ones can block.
       if (
-        projects.some(
-          (project) =>
-            project.status !== "COMPLETED" &&
-            project.milestones.some(({ workflowFile }) =>
-              workflowFile?.clientDeliverableReviews.some(
-                ({ clientId }) => clientId === project.clientId,
-              ),
+        projects.some((project) =>
+          project.milestones.some(({ id, workflowFile }) =>
+            workflowFile?.clientDeliverableReviews.some(
+              ({ milestoneId, clientId, status }) =>
+                milestoneId === id &&
+                clientId === project.clientId &&
+                status === "REVISION_REQUESTED",
             ),
+          ),
         )
       )
         throw new ServiceRequestsError(
@@ -354,14 +359,41 @@ export async function updateProjectWorkspaceStatus(
           "Send the client the revisions they asked for before completing the workspace",
         )
 
-      affected = workspace.projects.filter(
-        ({ status: currentStatus }) =>
-          currentStatus === "IN_PROGRESS" || currentStatus === "ON_HOLD",
+      const settlements = await readBookingSettlements(
+        tx,
+        affected.flatMap(({ requestId }) => requestId ?? []),
       )
-      if (!affected.length)
+      for (const { name, requestId } of affected) {
+        const settlement = requestId ? settlements.get(requestId) : undefined
+        if (settlement === "PAID") continue
+        const requirement =
+          settlement === "BALANCE_DUE"
+            ? "The service must be paid in full before completing the workspace"
+            : settlement === "DRAFT_INVOICES"
+              ? "Issue or cancel draft invoices before completing the workspace"
+              : "Confirm the agreed service price or issue an invoice before completing the workspace"
         throw new ServiceRequestsError(
           409,
-          "This workspace is already complete",
+          affected.length === 1 ? requirement : `${name}: ${requirement}`,
+        )
+      }
+      if (
+        projects.some((project) =>
+          project.milestones.some(
+            ({ id, workflowFile }) =>
+              !workflowFile?.clientVisible ||
+              !workflowFile.clientDeliverableReviews.some(
+                ({ milestoneId, clientId, status }) =>
+                  milestoneId === id &&
+                  clientId === project.clientId &&
+                  status === "APPROVED",
+              ),
+          ),
+        )
+      )
+        throw new ServiceRequestsError(
+          409,
+          "The client must accept every deliverable before completing the workspace",
         )
       status = "COMPLETED"
       eventType = "WORKSPACE_COMPLETED"

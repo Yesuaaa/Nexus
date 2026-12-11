@@ -4,6 +4,7 @@ import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import { isSandboxWorkflowPayment } from "../request-workflow/workflow-payment.js"
 import { fail } from "../../shared/http-error.js"
 import { isRecordId } from "../../shared/validation.js"
+import { commencementCreditPrefix } from "./commencement-credits.js"
 
 export async function paymentEvidence(scope: {
   paymentId?: string
@@ -92,11 +93,21 @@ export async function listCollections(
   id = "",
 ) {
   const union = Prisma.sql`
-    SELECT wp."id", 'COMMENCEMENT'::text AS "source", wp."amount", wp."refundedAmount", wp."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", wp."verifiedAt" AS "paidAt", wp."reference", wp."status"::text AS "status", wp."verifiedById", wp."isTest"
+    SELECT wp."id", 'COMMENCEMENT'::text AS "source", wp."amount", wp."refundedAmount", wp."currency", COALESCE(u."fullName", u."email") AS "clientName", COALESCE(i."id", credit."id") AS "invoiceId", COALESCE(i."invoiceNumber", credit."invoiceNumber") AS "invoiceNumber", wp."verifiedAt" AS "paidAt", wp."reference", wp."status"::text AS "status", wp."verifiedById", wp."isTest"
     FROM "WorkflowPayment" wp JOIN "ServiceRequest" r ON r."id" = wp."requestId" JOIN "User" u ON u."id" = r."clientId" LEFT JOIN "Invoice" i ON i."workflowPaymentId" = wp."id"
+    LEFT JOIN LATERAL (
+      SELECT min(applied."id") AS "id", string_agg(applied."invoiceNumber", ', ' ORDER BY applied."invoiceNumber") AS "invoiceNumber"
+      FROM (
+        SELECT linked."id", linked."invoiceNumber"
+        FROM "Invoice" linked JOIN "InvoicePayment" entry ON entry."invoiceId" = linked."id"
+        WHERE linked."requestId" = wp."requestId" AND starts_with(entry."xenditReference", ${commencementCreditPrefix} || wp."id" || ':')
+        GROUP BY linked."id", linked."invoiceNumber" HAVING sum(entry."amount") > 0
+      ) AS applied
+    ) credit ON i."id" IS NULL
     UNION ALL
     SELECT p."id", 'INVOICE'::text AS "source", p."amount", 0::decimal AS "refundedAmount", i."currency", COALESCE(u."fullName", u."email") AS "clientName", i."id" AS "invoiceId", i."invoiceNumber", p."paidAt", p."reference", CASE WHEN p."amount" < 0 THEN 'REFUNDED' ELSE 'RECORDED' END AS "status", NULL::text AS "verifiedById", false AS "isTest"
     FROM "InvoicePayment" p JOIN "Invoice" i ON i."id" = p."invoiceId" JOIN "User" u ON u."id" = i."clientId"
+    WHERE NOT COALESCE(starts_with(p."xenditReference", ${commencementCreditPrefix}), false)
   `
   const displayStatus = Prisma.sql`
     CASE

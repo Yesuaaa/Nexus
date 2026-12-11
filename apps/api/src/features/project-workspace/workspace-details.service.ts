@@ -1,6 +1,7 @@
 import { getPrisma } from "../../lib/db.js"
 import { activeAccount } from "../../shared/query/accounts.js"
 import { hasPermission, Permission } from "../auth/auth.permissions.js"
+import { readBookingSettlements } from "../billing/booking-collections.js"
 import {
   AdministrativeCapability,
   hasAdministrativeCapability,
@@ -338,98 +339,110 @@ export async function getProjectWorkspace(userId: string, workspaceId: string) {
       const milestoneIds = projects.flatMap(({ milestones }) =>
         milestones.map(({ id: milestoneId }) => milestoneId),
       )
-      const [notes, changeRequests, submissions] = await Promise.all([
-        tx.projectNote.findMany({
-          where: { projectId: { in: projectIds } },
-          select: {
-            id: true,
-            projectId: true,
-            createdAt: true,
-            updatedAt: true,
-            createdBy: { select: { id: true, fullName: true } },
-            revisions: {
-              select: {
-                id: true,
-                revision: true,
-                content: true,
-                authorId: true,
-                status: true,
-                submittedAt: true,
-                reviewedAt: true,
-                feedback: true,
-                escalatedAt: true,
-                clientVisible: true,
-                publishedAt: true,
-                publishedById: true,
-                publishedBy: { select: { id: true, fullName: true } },
-                supersededAt: true,
-                supersededByRevisionId: true,
-                supersededByRevision: {
-                  select: { id: true, revision: true },
+      const [paymentSettlements, notes, changeRequests, submissions] =
+        await Promise.all([
+          readBookingSettlements(
+            tx,
+            workspace.canManage
+              ? projects.flatMap(({ requestId, status }) =>
+                  requestId &&
+                  (status === "IN_PROGRESS" || status === "ON_HOLD")
+                    ? [requestId]
+                    : [],
+                )
+              : [],
+          ),
+          tx.projectNote.findMany({
+            where: { projectId: { in: projectIds } },
+            select: {
+              id: true,
+              projectId: true,
+              createdAt: true,
+              updatedAt: true,
+              createdBy: { select: { id: true, fullName: true } },
+              revisions: {
+                select: {
+                  id: true,
+                  revision: true,
+                  content: true,
+                  authorId: true,
+                  status: true,
+                  submittedAt: true,
+                  reviewedAt: true,
+                  feedback: true,
+                  escalatedAt: true,
+                  clientVisible: true,
+                  publishedAt: true,
+                  publishedById: true,
+                  publishedBy: { select: { id: true, fullName: true } },
+                  supersededAt: true,
+                  supersededByRevisionId: true,
+                  supersededByRevision: {
+                    select: { id: true, revision: true },
+                  },
+                  unpublishedAt: true,
+                  unpublishedById: true,
+                  unpublishedBy: { select: { id: true, fullName: true } },
+                  author: { select: { id: true, fullName: true } },
+                  reviewedBy: { select: { id: true, fullName: true } },
                 },
-                unpublishedAt: true,
-                unpublishedById: true,
-                unpublishedBy: { select: { id: true, fullName: true } },
-                author: { select: { id: true, fullName: true } },
-                reviewedBy: { select: { id: true, fullName: true } },
+                orderBy: [{ revision: "asc" }, { id: "asc" }],
               },
-              orderBy: [{ revision: "asc" }, { id: "asc" }],
             },
-          },
-          orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
-        }),
-        tx.projectChangeRequest.findMany({
-          where: { projectId: { in: projectIds } },
-          select: {
-            id: true,
-            projectId: true,
-            kind: true,
-            details: true,
-            status: true,
-            responseNote: true,
-            createdAt: true,
-            reviewedAt: true,
-            requestedBy: { select: { fullName: true } },
-          },
-          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-        }),
-        tx.projectDeliverableSubmission.findMany({
-          where: { milestoneId: { in: milestoneIds } },
-          select: {
-            id: true,
-            milestoneId: true,
-            version: true,
-            note: true,
-            status: true,
-            submittedAt: true,
-            submittedById: true,
-            submittedBy: { select: { id: true, fullName: true } },
-            reviewedAt: true,
-            feedback: true,
-            escalatedAt: true,
-            reviewedBy: { select: { id: true, fullName: true } },
-            workflowFile: {
-              select: {
-                id: true,
-                name: true,
-                mimeType: true,
-                size: true,
-                createdAt: true,
-                clientDeliverableReviews: {
-                  select: {
-                    milestoneId: true,
-                    clientId: true,
-                    status: true,
-                    note: true,
-                    createdAt: true,
+            orderBy: [{ updatedAt: "desc" }, { id: "desc" }],
+          }),
+          tx.projectChangeRequest.findMany({
+            where: { projectId: { in: projectIds } },
+            select: {
+              id: true,
+              projectId: true,
+              kind: true,
+              details: true,
+              status: true,
+              responseNote: true,
+              createdAt: true,
+              reviewedAt: true,
+              requestedBy: { select: { fullName: true } },
+            },
+            orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          }),
+          tx.projectDeliverableSubmission.findMany({
+            where: { milestoneId: { in: milestoneIds } },
+            select: {
+              id: true,
+              milestoneId: true,
+              version: true,
+              note: true,
+              status: true,
+              submittedAt: true,
+              submittedById: true,
+              submittedBy: { select: { id: true, fullName: true } },
+              reviewedAt: true,
+              feedback: true,
+              escalatedAt: true,
+              reviewedBy: { select: { id: true, fullName: true } },
+              workflowFile: {
+                select: {
+                  id: true,
+                  name: true,
+                  mimeType: true,
+                  size: true,
+                  createdAt: true,
+                  clientDeliverableReviews: {
+                    select: {
+                      milestoneId: true,
+                      clientId: true,
+                      status: true,
+                      note: true,
+                      createdAt: true,
+                    },
                   },
                 },
               },
             },
-          },
-          orderBy: [{ version: "desc" }, { id: "desc" }],
-        }),
-      ])
+            orderBy: [{ version: "desc" }, { id: "desc" }],
+          }),
+        ])
       const notesByProject = new Map<string, typeof notes>()
       for (const note of notes) {
         const projectNotes = notesByProject.get(note.projectId) ?? []
@@ -480,6 +493,9 @@ export async function getProjectWorkspace(userId: string, workspaceId: string) {
       }
       const detailedWorkstreams = workspace.workstreams.map((workstream) => ({
         ...workstream,
+        completionPaymentStatus: workstream.requestId
+          ? paymentSettlements.get(workstream.requestId)
+          : undefined,
         notes: notesByProject.get(workstream.id) ?? [],
         changeRequests: requestsByProject.get(workstream.id) ?? [],
         milestones: workstream.milestones.map((milestone) => ({

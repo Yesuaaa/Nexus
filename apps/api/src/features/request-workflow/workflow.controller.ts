@@ -182,8 +182,13 @@ requestWorkflowRouter.get(
         .send(Buffer.from(renderInvoicePdf(invoice)))
     }
     const invoice = await readIssuedInvoice(String(request.params.id), user.id)
-    const config = xenditCheckoutConfig(user.id)
-    const checkoutEnabled = Boolean(config) || invoiceSimulatorEnabled()
+    const cardPayable =
+      invoice.currency === "PHP" &&
+      !invoice.currencyOnHold &&
+      !invoice.bookingClosed
+    const config = cardPayable ? xenditCheckoutConfig(user.id) : null
+    const checkoutEnabled =
+      cardPayable && (Boolean(config) || invoiceSimulatorEnabled())
     return response.json({
       ...invoice,
       checkoutEnabled,

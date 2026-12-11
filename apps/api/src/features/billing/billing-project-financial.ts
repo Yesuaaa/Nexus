@@ -9,7 +9,7 @@ import {
 } from "./billing-project-label.js"
 
 export const projectFinancialBasis =
-  "Issued invoice totals by issue date. Project-tagged expense amounts by recorded expense date. Tags and attribution coverage do not establish direct-cost classification or cost completeness. Missing expenses do not establish zero costs. Labor, overhead and profit are outside this report."
+  "Revenue totals, charts, and attribution coverage use issued PHP invoices by issue date. Other-currency invoices are listed separately at face value. Project-tagged expense amounts use recorded expense dates. Tags and attribution coverage do not establish direct-cost classification or cost completeness. Missing expenses do not establish zero costs. Labor, overhead and profit are outside this report."
 
 export const projectFinancialSortKeys = [
   "project",
@@ -29,10 +29,21 @@ const projectSelect = {
   workspaceGroupId: true,
 } satisfies Prisma.ProjectSelect
 type Project = Prisma.ProjectGetPayload<{ select: typeof projectSelect }>
-type Source = { id: string; reference: string; date: string; amount: string }
+type Source = {
+  id: string
+  reference: string
+  date: string
+  amount: string
+  currency: string
+}
+const currencyTotals = (totals: Map<string, Prisma.Decimal>) =>
+  [...totals]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([currency, amount]) => ({ currency, amount: money(amount) }))
 type Group = {
   project: Project
   revenue: Prisma.Decimal
+  foreignRevenue: Map<string, Prisma.Decimal>
   expenses: Prisma.Decimal
   invoiceCount: number
   expenseCount: number
@@ -79,6 +90,7 @@ export async function billingProjectFinancial({
           issuedSnapshot: true,
           issueDate: true,
           total: true,
+          currency: true,
         },
         orderBy: [{ issueDate: "asc" }, { id: "asc" }],
       }),
@@ -93,6 +105,7 @@ export async function billingProjectFinancial({
           reference: true,
           description: true,
           amount: true,
+          currency: true,
           expenseDate: true,
           project: { select: projectSelect },
         },
@@ -108,6 +121,7 @@ export async function billingProjectFinancial({
       group = {
         project,
         revenue: zero,
+        foreignRevenue: new Map(),
         expenses: zero,
         invoiceCount: 0,
         expenseCount: 0,
@@ -124,10 +138,15 @@ export async function billingProjectFinancial({
   let taggedExpenses = zero
   let invalidRevenue = zero
   let invoiceCount = 0
+  let eligibleInvoiceCount = 0
   let expenseCount = 0
   let invalidInvoiceCount = 0
   for (const invoice of invoices) {
-    totalRevenue = totalRevenue.plus(invoice.total)
+    const pesoInvoice = invoice.currency === "PHP"
+    if (pesoInvoice) {
+      totalRevenue = totalRevenue.plus(invoice.total)
+      eligibleInvoiceCount++
+    }
     if (!invoice.projectId) continue
     const snapshot = invoice.issuedSnapshot
     if (
@@ -140,14 +159,25 @@ export async function billingProjectFinancial({
         Object.hasOwn(snapshot, "projectId") &&
         snapshot.projectId !== invoice.projectId)
     ) {
-      invalidRevenue = invalidRevenue.plus(invoice.total)
-      invalidInvoiceCount++
+      if (pesoInvoice) {
+        invalidRevenue = invalidRevenue.plus(invoice.total)
+        invalidInvoiceCount++
+      }
       continue
     }
     const group = groupFor(invoice.project)
-    attributedRevenue = attributedRevenue.plus(invoice.total)
-    invoiceCount++
-    group.revenue = group.revenue.plus(invoice.total)
+    if (pesoInvoice) {
+      attributedRevenue = attributedRevenue.plus(invoice.total)
+      invoiceCount++
+      group.revenue = group.revenue.plus(invoice.total)
+    } else {
+      group.foreignRevenue.set(
+        invoice.currency,
+        (group.foreignRevenue.get(invoice.currency) ?? zero).plus(
+          invoice.total,
+        ),
+      )
+    }
     group.invoiceCount++
     if (projectId)
       group.invoices.push({
@@ -155,6 +185,7 @@ export async function billingProjectFinancial({
         reference: invoice.invoiceNumber,
         date: day(invoice.issueDate),
         amount: money(invoice.total),
+        currency: invoice.currency,
       })
   }
   for (const expense of expenses) {
@@ -171,6 +202,7 @@ export async function billingProjectFinancial({
         reference: expense.reference || expense.description,
         date: day(expense.expenseDate),
         amount: money(expense.amount),
+        currency: expense.currency,
       })
   }
   const clientName = (project: Project) => project.client.fullName || "Client"
@@ -209,6 +241,9 @@ export async function billingProjectFinancial({
   const { skip, take } = pageWindow(safePage)
   const visible =
     page === undefined ? matching : matching.slice(skip, skip + take)
+  const hasForeignRevenue = matching.some(
+    ({ foreignRevenue }) => foreignRevenue.size > 0,
+  )
   const rows = visible.map((group) => ({
     id: group.project.id,
     reference: group.project.request?.referenceNumber || group.project.id,
@@ -219,6 +254,13 @@ export async function billingProjectFinancial({
       money(group.revenue),
       String(group.expenseCount),
       money(group.expenses),
+      ...(hasForeignRevenue
+        ? [
+            currencyTotals(group.foreignRevenue)
+              .map(({ currency, amount }) => `${currency} ${amount}`)
+              .join(", "),
+          ]
+        : []),
     ],
   }))
   const selected = projectId ? groups.get(projectId) : undefined
@@ -239,6 +281,7 @@ export async function billingProjectFinancial({
       "Project Revenue",
       "Recorded Expenses",
       "Tagged Expense Amount",
+      ...(hasForeignRevenue ? ["Revenue in Other Currencies"] : []),
     ],
     rows,
     total: matching.length,
@@ -254,7 +297,7 @@ export async function billingProjectFinancial({
         label: "Project Revenue",
         value: money(attributedRevenue),
         money: true,
-        description: `${invoiceCount} of ${invoices.length} issued invoices attributed`,
+        description: `${invoiceCount} of ${eligibleInvoiceCount} issued PHP invoices attributed`,
       },
       {
         label: "Project-Tagged Expenses",
@@ -283,7 +326,7 @@ export async function billingProjectFinancial({
       taggedExpenses: money(taggedExpenses),
       expenseCoverage,
       invoiceCount,
-      eligibleInvoiceCount: invoices.length,
+      eligibleInvoiceCount,
       expenseCount,
       eligibleExpenseCount: expenses.length,
       invalidRevenue: money(invalidRevenue),
@@ -320,6 +363,7 @@ export async function billingProjectFinancial({
             : "ungrouped-project:" + selected.project.id,
           invoices: selected.invoices,
           expenses: selected.expenseRecords,
+          foreignRevenue: currencyTotals(selected.foreignRevenue),
         }
       : undefined,
   }
