@@ -36,6 +36,7 @@ import { requireBookingCollectionCapacity } from "../billing/booking-collections
 import { workflowPaymentSatisfied } from "./workflow-payment.js"
 import { requireCancellablePayments } from "./workflow-cancellation.js"
 import { bookedFixedPrice } from "./workflow-pricing.js"
+import { requireAvailableAppointmentTime } from "../projects/appointment-schedule.js"
 
 const consultationStates: readonly RequestWorkflowState[] = [
   "CONSULTATION",
@@ -272,6 +273,14 @@ async function runAction(
           endsAt.getTime() - startsAt.getTime() > 8 * 60 * 60 * 1000
         )
           fail("Schedule a future consultation lasting at most eight hours")
+        await requireAvailableAppointmentTime(tx, {
+          clientId: request.clientId,
+          headId: userId,
+          conversationId: request.conversationId,
+          startsAt,
+          endsAt,
+          exclude: { type: "consultation", id: consultation.id },
+        })
         await tx.workflowConsultation.update({
           where: { id: consultation.id },
           data: { startsAt, endsAt, location: command.location },
@@ -386,6 +395,13 @@ async function runAction(
         endsAt.getTime() - startsAt.getTime() > 8 * 60 * 60 * 1000
       )
         fail("Schedule a future consultation lasting at most eight hours")
+      await requireAvailableAppointmentTime(tx, {
+        clientId: request.clientId,
+        headId: userId,
+        conversationId: request.conversationId,
+        startsAt,
+        endsAt,
+      })
       const consultation = await tx.workflowConsultation.create({
         data: {
           requestId,

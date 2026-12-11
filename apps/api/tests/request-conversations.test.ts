@@ -755,6 +755,174 @@ test(
     )
 
     await t.test(
+      "appointments cannot overlap for either clients or department heads",
+      async () => {
+        const otherConversation =
+          await prisma.requestConversation.findUniqueOrThrow({
+            where: {
+              clientId_departmentId: {
+                clientId: client.id,
+                departmentId: marketing.id,
+              },
+            },
+          })
+        const start = Date.now() + 7 * 86_400_000
+        const slot = (minutes: number) => ({
+          startsAt: new Date(start + minutes * 60_000).toISOString(),
+          endsAt: new Date(start + (minutes + 30) * 60_000).toISOString(),
+          location: "Office",
+        })
+        const meetings = `${base}/request-conversations/${designConversation.id}/meetings`
+        const otherMeetings = `${base}/request-conversations/${otherConversation.id}/meetings`
+        const workflow = `${base}/request-workflows/${bookingC.id}/actions`
+        const send = (
+          url: string,
+          actor: typeof head,
+          body: object,
+          method = "POST",
+        ) =>
+          fetch(url, {
+            method,
+            headers: { ...actor.headers, "content-type": "application/json" },
+            body: JSON.stringify(body),
+          })
+        const meeting = (minutes: number) => ({
+          ...slot(minutes),
+          clientActionId: randomUUID(),
+          bookingIds: [],
+          notes: "",
+        })
+        const workflowState = await prisma.requestWorkflow.findUniqueOrThrow({
+          where: { requestId: bookingC.id },
+        })
+        const consultation = (minutes: number) => ({
+          ...slot(minutes),
+          actionId: randomUUID(),
+          expectedVersion: workflowState.version,
+          type: "SCHEDULE_CONSULTATION",
+          notes: "",
+        })
+
+        const invite = meeting(0)
+        const [first, second] = await Promise.all([
+          send(meetings, head, invite),
+          send(otherMeetings, otherHead, meeting(0)),
+        ])
+        assert.deepEqual([first.status, second.status].sort(), [201, 409])
+        const rejected = first.ok ? second : first
+        assert.match(
+          await rejected.text(),
+          /client already has an appointment/i,
+        )
+        const appointment = (await (first.ok ? first : second).json()) as {
+          meeting: { id: string; version: number }
+        }
+        const appointmentUrl = `${first.ok ? meetings : otherMeetings}/${appointment.meeting.id}`
+        const appointmentHead = first.ok ? head : otherHead
+        const conflict = await send(workflow, otherHead, consultation(15))
+        assert.equal(conflict.status, 409)
+        assert.match(
+          await conflict.text(),
+          /client already has an appointment/i,
+        )
+        const adjacent = await send(workflow, otherHead, consultation(30))
+        assert.equal(adjacent.status, 200, await adjacent.clone().text())
+
+        const reschedule = await send(
+          appointmentUrl,
+          appointmentHead,
+          {
+            ...slot(45),
+            type: "RESCHEDULE",
+            expectedVersion: appointment.meeting.version,
+          },
+          "PATCH",
+        )
+        assert.equal(reschedule.status, 409)
+        assert.match(
+          await reschedule.text(),
+          /client already has an appointment/i,
+        )
+        const unchanged = await prisma.conversationMeeting.findUniqueOrThrow({
+          where: { id: appointment.meeting.id },
+        })
+        assert.equal(unchanged.startsAt.toISOString(), invite.startsAt)
+
+        const foreignBooking = await prisma.serviceRequest.create({
+          data: {
+            clientId: foreignClient.id,
+            serviceId: service.id,
+            title: "Another client's appointment",
+          },
+        })
+        assert.equal((await accept(foreignBooking.id, otherHead)).status, 200)
+        const foreignConversation =
+          await prisma.requestConversation.findUniqueOrThrow({
+            where: {
+              clientId_departmentId: {
+                clientId: foreignClient.id,
+                departmentId: marketing.id,
+              },
+            },
+          })
+        const foreignMeetings = `${base}/request-conversations/${foreignConversation.id}/meetings`
+        const [oneClient, anotherClient] = await Promise.all([
+          send(otherMeetings, otherHead, meeting(120)),
+          send(foreignMeetings, otherHead, meeting(120)),
+        ])
+        assert.deepEqual(
+          [oneClient.status, anotherClient.status].sort(),
+          [201, 409],
+        )
+        const headConflict = oneClient.ok ? anotherClient : oneClient
+        assert.match(
+          await headConflict.text(),
+          /you already have an appointment/i,
+        )
+
+        const foreignInvite = await send(
+          foreignMeetings,
+          otherHead,
+          meeting(180),
+        )
+        assert.equal(
+          foreignInvite.status,
+          201,
+          await foreignInvite.clone().text(),
+        )
+        const { meeting: foreignAppointment } =
+          (await foreignInvite.json()) as {
+            meeting: { id: string; version: number }
+          }
+        const headReschedule = await send(
+          `${foreignMeetings}/${foreignAppointment.id}`,
+          otherHead,
+          {
+            ...slot(45),
+            type: "RESCHEDULE",
+            expectedVersion: foreignAppointment.version,
+          },
+          "PATCH",
+        )
+        assert.equal(headReschedule.status, 409)
+        assert.match(
+          await headReschedule.text(),
+          /you already have an appointment/i,
+        )
+
+        const headConsultation = await send(workflow, otherHead, {
+          ...consultation(195),
+          expectedVersion: workflowState.version + 1,
+        })
+        assert.equal(headConsultation.status, 409)
+        assert.match(
+          await headConsultation.text(),
+          /you already have an appointment/i,
+        )
+      },
+    )
+
+    await t.test(
       "ended bookings reject new meetings but keep idempotent retries of saved invitations",
       async (meetingTest) => {
         const booking = await prisma.serviceRequest.create({
