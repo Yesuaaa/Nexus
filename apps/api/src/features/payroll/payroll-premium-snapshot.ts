@@ -5,7 +5,10 @@ import {
 } from "./payroll-overtime-approval.js"
 import { createHash } from "node:crypto"
 import { fail } from "../../shared/http-error.js"
-import { attendanceWorkDate } from "../attendance/attendance.validation.js"
+import {
+  attendanceWorkDate,
+  attendanceWorkedMilliseconds,
+} from "../attendance/attendance.validation.js"
 import {
   calculatePremiumEntitlement,
   premiumClassificationReconciles,
@@ -320,7 +323,7 @@ export async function assertNoUnpaidPremiumPreviews(
     if (evidence.status === "REVIEW_REQUIRED") {
       const attendance = record.attendanceSnapshot
       // Unapproved requests alone cannot establish a payroll entitlement.
-      const noRecordedWorkOrApprovedOvertime =
+      const noPremiumWork =
         premiums.length === 0 &&
         attendance &&
         typeof attendance === "object" &&
@@ -333,7 +336,8 @@ export async function assertNoUnpaidPremiumPreviews(
             typeof day === "object" &&
             !Array.isArray(day) &&
             Array.isArray(day.sessions) &&
-            day.sessions.length === 0,
+            (day.sessions.length === 0 ||
+              evidence.ordinaryAttendanceWithoutPremiumPolicy === true),
         ) &&
         attendance.overtimeAdjustments.every(
           (adjustment) =>
@@ -344,7 +348,7 @@ export async function assertNoUnpaidPremiumPreviews(
               String(adjustment.status),
             ),
         )
-      if (!options.baseOnly && !noRecordedWorkOrApprovedOvertime)
+      if (!options.baseOnly && !noPremiumWork)
         fail(
           409,
           "Premium evidence requires review. Recalculate and resolve the outstanding work premium before submitting or approving this run.",
@@ -709,6 +713,9 @@ export async function buildRunPremiumPreviews(
     }
     const attendance = item.attendanceSnapshot as unknown as {
       workdays?: {
+        workDate: string
+        isWorkingDay: boolean
+        requiredMinutes: number
         sessions?: {
           id: string
           startedAt: string
@@ -810,6 +817,69 @@ export async function buildRunPremiumPreviews(
           premiumResult.warnings[0]?.code ?? "PREMIUM_RESULT_UNRESOLVED"
       } else reviewReason = loaded.warnings[0]?.code ?? reviewReason
     }
+    // Only positively identified daytime work on regular days can proceed
+    // without a premium policy. Freshness validation rebuilds these facts.
+    const latestHolidays = new Map(holidays.map((row) => [row.holidayId, row]))
+    const ordinaryAttendanceWithoutPremiumPolicy =
+      !!premiumInput &&
+      !policies.some(
+        (policy) =>
+          policy.status === "ACTIVE" &&
+          policy.enabled &&
+          policy.effectiveFrom.toISOString().slice(0, 10) <= endDate,
+      ) &&
+      !overtime.some(
+        (row) =>
+          row.employeeId === item.employeeId &&
+          hasTwoStageOvertimeApproval(row),
+      ) &&
+      premiumInput.days.length > 0 &&
+      premiumInput.days.every(
+        (day) =>
+          day.isWorkingDay === true &&
+          !day.holidays.length &&
+          ![...latestHolidays.values()].some(
+            (holiday) =>
+              holiday.active &&
+              holiday.holidayDate.toISOString().slice(0, 10) === day.date,
+          ),
+      ) &&
+      !!attendance.workdays?.every((day) => {
+        if (!day.sessions) return false
+        if (!day.sessions.length) return true
+        if (!day.isWorkingDay || !(day.requiredMinutes > 0)) return false
+        const formatter = new Intl.DateTimeFormat("en-GB", {
+          timeZone: premiumInput.timeZone,
+          hour: "2-digit",
+          minute: "2-digit",
+        })
+        try {
+          const intervals = day.sessions.map((session) => ({
+            startedAt: new Date(session.startedAt),
+            endedAt: new Date(session.endedAt ?? ""),
+            breaks: session.breaks.map((pause) => ({
+              startedAt: new Date(pause.startedAt),
+              endedAt: new Date(pause.endedAt ?? ""),
+              isPaid: pause.isPaid,
+            })),
+          }))
+          return (
+            attendanceWorkedMilliseconds(intervals) <=
+              Math.min(day.requiredMinutes, 480) * 60_000 &&
+            intervals.every(
+              ({ startedAt, endedAt }) =>
+                attendanceWorkDate(startedAt, premiumInput.timeZone) ===
+                  day.workDate &&
+                attendanceWorkDate(endedAt, premiumInput.timeZone) ===
+                  day.workDate &&
+                formatter.format(startedAt) >= "06:00" &&
+                formatter.format(new Date(endedAt.getTime() - 1)) < "22:00",
+            )
+          )
+        } catch {
+          return false
+        }
+      })
     const candidates =
       premiumResult?.status === "CALCULATED"
         ? premiumClaimCandidates(item.employeeId, premiumResult.segments)
@@ -1048,6 +1118,7 @@ export async function buildRunPremiumPreviews(
                         : reviewReason,
                 },
               ],
+        ordinaryAttendanceWithoutPremiumPolicy,
         premiumSourceEvidence: sourceEvidence,
         baseCalculation,
       } as Prisma.InputJsonValue,
@@ -1239,6 +1310,11 @@ export async function assertPremiumSnapshotsFresh(
     if (
       canonicalEvidence(withoutBaseCoverage(saved.premiumInput)) !==
       canonicalEvidence(withoutBaseCoverage(rebuiltEvidence.premiumInput))
+    )
+      stale()
+    if (
+      saved.ordinaryAttendanceWithoutPremiumPolicy === true &&
+      rebuiltEvidence.ordinaryAttendanceWithoutPremiumPolicy !== true
     )
       stale()
     const review = rebuiltEvidence.claimReview

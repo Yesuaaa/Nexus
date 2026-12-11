@@ -139,7 +139,7 @@ payrollRouter.get(
       filters,
       1,
       true,
-      format !== undefined,
+      format !== undefined && !(filters.dashboard && filters.kind !== "summary" && filters.kind !== "remittances"),
     )
     response.set("Cache-Control", "private, no-store")
     if (format === undefined) {

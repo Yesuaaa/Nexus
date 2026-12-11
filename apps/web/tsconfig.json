@@ -1,7 +1,11 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["DOM", "DOM.Iterable", "ES2022"],
+    "lib": [
+      "DOM",
+      "DOM.Iterable",
+      "ES2022"
+    ],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -24,7 +28,9 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["./src/*"]
+      "@/*": [
+        "./src/*"
+      ]
     }
   },
   "include": [
@@ -38,7 +44,16 @@
     ".next/showcase-prod/types/**/*.ts",
     ".next/showcase-prod/dev/types/**/*.ts",
     ".next/request-overview-prod/types/**/*.ts",
-    ".next/request-overview-prod/dev/types/**/*.ts"
+    ".next/request-overview-prod/dev/types/**/*.ts",
+    ".next/payroll-e2e-bd6db97ca20c4918a208fa76b26dcddc/types/**/*.ts",
+    ".next/payroll-e2e-bd6db97ca20c4918a208fa76b26dcddc/dev/types/**/*.ts",
+    ".next/payroll-e2e-faa73eff6fb24ff9b5c0fbcc90d12934/types/**/*.ts",
+    ".next/payroll-e2e-faa73eff6fb24ff9b5c0fbcc90d12934/dev/types/**/*.ts",
+    ".next/payroll-e2e-2e74d7df5df346f3b1b95e263790b0ca/types/**/*.ts",
+    ".next/payroll-e2e-2e74d7df5df346f3b1b95e263790b0ca/dev/types/**/*.ts"
   ],
-  "exclude": ["node_modules", "e2e"]
+  "exclude": [
+    "node_modules",
+    "e2e"
+  ]
 }

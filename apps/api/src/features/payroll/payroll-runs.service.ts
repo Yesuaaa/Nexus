@@ -1341,7 +1341,7 @@ export const payrollRunsService = {
           }),
         )
       },
-      { isolationLevel: "Serializable" },
+      { isolationLevel: "Serializable", timeout: 30_000 },
     )
   },
 
@@ -3099,7 +3099,7 @@ export const payrollRunsService = {
             include: runInclude,
           })
         },
-        { isolationLevel: "Serializable" },
+        { isolationLevel: "Serializable", timeout: 30_000 },
       )
       return runView(calculated)
     } catch (error) {

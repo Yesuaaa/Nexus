@@ -158,7 +158,7 @@ const reportingBasis: Record<string, string> = {
     "The reporting period filters by invoice due date. Outstanding balances and aging reflect the current invoice balances.",
   "Expense Overview": "Expenses are grouped by expense date.",
   "Payroll Report":
-    "Approved payroll uses the cutoff end date. Confirmed payouts use settlement date. Outstanding uses payments linked to selected runs through the as-of date, in Manila time. Approval and reconciliation statuses are current, and simulator activity is separate.",
+    "Approved payroll uses the cutoff end date. Confirmed payouts use settlement date. Outstanding balances use payments linked to the selected runs in Manila time. Approval and reconciliation statuses are current, and simulator activity is separate.",
 }
 const kinds: Record<string, string> = {
   Revenue: "revenue",
@@ -766,7 +766,7 @@ export function BillingReport({
   const [customTo, setCustomTo] = useState(
     acceptsReportQuery ? (params.get("to") ?? "") : "",
   )
-  const [asOf, setAsOf] = useState(isPayroll ? (params.get("asOf") ?? "") : "")
+  const asOf = isPayroll ? (params.get("asOf") ?? "") : ""
   const [month, setMonth] = useState(() => {
     const requested = params.get("month")
     return isPayroll && requested && /^\d{4}-(0[1-9]|1[0-2])$/.test(requested)
@@ -1474,7 +1474,7 @@ export function BillingReport({
           </SidePanelFooter>
         </SidePanel>
       )}
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-end gap-x-3 gap-y-2">
         {allDueDates ? (
           <span className="text-sm text-muted-foreground">All Due Dates</span>
         ) : (
@@ -1523,6 +1523,7 @@ export function BillingReport({
               </label>
               <DateInput
                 id="report-from"
+                className="h-[34px] max-[560px]:h-11"
                 value={customFrom}
                 onChange={(event) => {
                   setCustomFrom(event.target.value)
@@ -1539,6 +1540,7 @@ export function BillingReport({
               </label>
               <DateInput
                 id="report-to"
+                className="h-[34px] max-[560px]:h-11"
                 value={customTo}
                 onChange={(event) => {
                   setCustomTo(event.target.value)
@@ -1558,6 +1560,7 @@ export function BillingReport({
             </label>
             <Input
               id="payroll-report-month"
+              className="h-[34px] max-[560px]:h-11"
               type="month"
               value={month}
               onChange={(event) => {
@@ -1567,38 +1570,9 @@ export function BillingReport({
             />
           </div>
         )}
-        <InfoTip
-          label="Reporting basis"
-          controls={
-            isPayroll ? (
-              <div className="grid gap-2">
-                <label htmlFor="payroll-report-as-of">Outstanding as of</label>
-                <DateInput
-                  id="payroll-report-as-of"
-                  max={today}
-                  value={asOf || today}
-                  onChange={(event) => {
-                    setAsOf(event.target.value)
-                    setPage(1)
-                  }}
-                />
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!asOf || asOf === today}
-                  onClick={() => {
-                    setAsOf("")
-                    setPage(1)
-                  }}
-                >
-                  Reset to today
-                </Button>
-              </div>
-            ) : undefined
-          }
-        >
-          {reportingBasis[title]}
-        </InfoTip>
+        <div className="flex h-[34px] items-center max-[560px]:h-11">
+          <InfoTip label="Reporting basis">{reportingBasis[title]}</InfoTip>
+        </div>
       </div>
       {invalidPlanningRange ? (
         <Alert>Choose a start and end date in chronological order.</Alert>

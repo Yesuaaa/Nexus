@@ -2,15 +2,13 @@
 
 import { AccordionSection } from "@/components/ui/simple-accordion"
 import { useState } from "react"
+import { OverviewPanel } from "@/components/ui/overview-panel"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { Pill } from "@/components/ui/pill"
-import {
-  SettingsSection,
-  SettingsSwitchRow,
-} from "@/components/ui/settings-section"
+import { SettingsSwitchRow } from "@/components/ui/settings-section"
 import {
   ResponsiveDataTable,
   ResponsiveDataTableBody,
@@ -199,7 +197,7 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
     </label>
   )
   return (
-    <div className="mt-5 grid gap-5">
+    <div className="grid min-w-0 gap-4">
       <Alert>
         Configuration only. Overtime and premium pay are not yet calculated;
         disabling these settings does not establish that compensation is zero.
@@ -209,7 +207,8 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
       {resource.loading && <p role="status">Loading premium pay policies…</p>}
       {canManage && (
         <>
-          <SettingsSection
+          <OverviewPanel
+            variant="compact"
             title="Overtime Configuration"
             description="Save each change as a new draft revision. Coverage and eligibility require EXP confirmation."
           >
@@ -275,8 +274,9 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                 disabled={busy}
               />
             ))}
-          </SettingsSection>
-          <SettingsSection
+          </OverviewPanel>
+          <OverviewPanel
+            variant="compact"
             title="Premium Pay Rates"
             description="Enter separate multipliers for the first hours and overtime. Blank values are allowed in drafts; review requires a complete matrix."
           >
@@ -329,8 +329,9 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                 ))}
               </ResponsiveDataTableBody>
             </ResponsiveDataTable>
-          </SettingsSection>
-          <SettingsSection
+          </OverviewPanel>
+          <OverviewPanel
+            variant="compact"
             title="Night Shift Differential"
             description="Enter the differential percentage and local time window. Payroll Run totals remain unchanged."
           >
@@ -346,8 +347,9 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
               {field("Start time", "nightStart", "time")}
               {field("End time", "nightEnd", "time")}
             </div>
-          </SettingsSection>
-          <SettingsSection
+          </OverviewPanel>
+          <OverviewPanel
+            variant="compact"
             title="Overtime thresholds"
             description="Set the applicable overtime threshold in worked minutes for each pay basis. Leave unconfirmed values blank; scheduled hours and rate-derivation hours do not establish this threshold."
           >
@@ -378,8 +380,9 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                 </label>
               ))}
             </div>
-          </SettingsSection>
-          <SettingsSection
+          </OverviewPanel>
+          <OverviewPanel
+            variant="compact"
             title="Rate Derivation Policy"
             description="Leave values blank until EXP confirms the applicable policy."
           >
@@ -392,7 +395,7 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
               Hourly employees use their existing hourly basic rate. The policy
               reference above records the source for these assumptions.
             </p>
-          </SettingsSection>
+          </OverviewPanel>
           <div>
             <Button
               type="button"
@@ -404,7 +407,8 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
           </div>
         </>
       )}
-      <SettingsSection
+      <OverviewPanel
+        variant="compact"
         title="Configuration History"
         description="Active revisions apply from their effective dates until the next active revision. Drafts do not affect payroll."
       >
@@ -517,7 +521,7 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
             </div>
           ))}
         </div>
-      </SettingsSection>
+      </OverviewPanel>
       {activation && (
         <ConfirmationDialog
           title="Activate premium policy"

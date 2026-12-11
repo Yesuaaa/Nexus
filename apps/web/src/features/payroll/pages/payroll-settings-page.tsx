@@ -12,6 +12,7 @@ import { formatDateTime, humanizeEnum } from "@/lib/format"
 import { CalendarRange, Eye, Plus } from "lucide-react"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
+import { OverviewPanel } from "@/components/ui/overview-panel"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
@@ -20,10 +21,7 @@ import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Form } from "@/components/ui/form"
 import { FormTextarea } from "@/components/ui/form-input"
-import {
-  SettingsSection,
-  SettingsSwitchRow,
-} from "@/components/ui/settings-section"
+import { SettingsSwitchRow } from "@/components/ui/settings-section"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Pill } from "@/components/ui/pill"
 import {
@@ -237,9 +235,9 @@ export function PayrollSettingsPage({
               }
             />
           ) : (
-            <div className="mt-5 grid min-w-0 gap-6">
+            <div className="grid min-w-0 gap-4">
               {!settings.loading && (
-                <div className="grid gap-4">
+                <div className="grid min-w-0 gap-4 lg:grid-cols-2">
                   <ScheduleCard
                     title="Current schedule"
                     configuration={settings.data?.settings.current ?? null}
@@ -251,7 +249,8 @@ export function PayrollSettingsPage({
                   />
                 </div>
               )}
-              <SettingsSection
+              <OverviewPanel
+                variant="compact"
                 title="Configuration history"
                 description="A mid-period change limits each generated period to its schedule’s effective dates."
               >
@@ -365,19 +364,19 @@ export function PayrollSettingsPage({
                     hidePaginationWhenSinglePage
                   />
                 )}
-              </SettingsSection>
+              </OverviewPanel>
             </div>
           )}
         </TabsContent>
         <PayrollPreferenceTabs canManage={canManage} />
-        <TabsContent value="Readiness">
+        <TabsContent value="Readiness" className="mt-0 min-w-0">
           <PayrollReadiness
             onOpenSchedule={() =>
               router.push("/module/payroll/settings/schedule")
             }
           />
         </TabsContent>
-        <TabsContent value="Audit History">
+        <TabsContent value="Audit History" className="mt-0 min-w-0">
           <PayrollAudit />
         </TabsContent>
       </Tabs>
@@ -457,7 +456,7 @@ function PayrollPreferenceTabs({ canManage }: { canManage: boolean }) {
           key={section}
           value={section}
           forceMount
-          className="mt-5 min-w-0 data-[state=inactive]:hidden"
+          className="mt-0 min-w-0 data-[state=inactive]:hidden"
         >
           {preferences.error && (
             <Alert role="alert" className="mb-4">
@@ -555,12 +554,11 @@ function PayrollPreferenceForm({
   }
 
   return (
-    <SettingsSection
-      tone="tinted"
+    <OverviewPanel
+      variant="compact"
       title={`${section === "Payslips" ? "Payslip" : "Disbursement"} preferences`}
     >
       <Form onSubmit={save} className="grid gap-4">
-        {!canManage && <Pill tone="neutral">Read only</Pill>}
         {fields.map(([key, label, description]) => (
           <SettingsSwitchRow
             key={key}
@@ -618,7 +616,7 @@ function PayrollPreferenceForm({
           </div>
         )}
       </Form>
-    </SettingsSection>
+    </OverviewPanel>
   )
 }
 
@@ -632,14 +630,21 @@ function ScheduleCard({
   scheduled?: boolean
 }) {
   return (
-    <SettingsSection title={title}>
+    <OverviewPanel
+      variant="compact"
+      title={title}
+      action={
+        scheduled && configuration ? (
+          <Pill tone="warning">Scheduled</Pill>
+        ) : undefined
+      }
+    >
       {configuration ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-base font-semibold">
               {frequencyLabel(configuration.frequency)}
             </span>
-            {scheduled && <Pill tone="warning">Scheduled</Pill>}
           </div>
           <DetailList>
             <DetailItem label="Cutoff dates">
@@ -658,7 +663,7 @@ function ScheduleCard({
             : "A schedule has not been configured."}
         </p>
       )}
-    </SettingsSection>
+    </OverviewPanel>
   )
 }
 
@@ -907,11 +912,11 @@ function PayrollReadiness({ onOpenSchedule }: { onOpenSchedule: () => void }) {
   )
   return (
     <div className="grid min-w-0 gap-4">
-      <SettingsSection title="Payroll Operational Readiness">
-        <p className="m-0 text-xs text-muted-foreground">
-          These checks describe capability availability. Each payroll run still
-          has its own prerequisites.
-        </p>
+      <OverviewPanel
+        variant="compact"
+        title="Payroll Operational Readiness"
+        description="These checks describe capability availability. Each payroll run still has its own prerequisites."
+      >
         {result.error ? (
           <Alert>
             {result.error}{" "}
@@ -950,7 +955,7 @@ function PayrollReadiness({ onOpenSchedule }: { onOpenSchedule: () => void }) {
                       {readinessLabels[capability.state]}
                     </Pill>
                   </div>
-                  <p className="m-0 text-xs text-muted-foreground">
+                  <p className="m-0 max-w-prose text-xs leading-5 text-muted-foreground">
                     {capability.description}
                   </p>
                 </div>
@@ -983,9 +988,9 @@ function PayrollReadiness({ onOpenSchedule }: { onOpenSchedule: () => void }) {
             ))}
           </ul>
         )}
-      </SettingsSection>
+      </OverviewPanel>
       {result.data && (
-        <SettingsSection title="Payroll Access">
+        <OverviewPanel variant="compact" title="Payroll Access">
           <DetailList>
             {result.data.permissions.map(({ role, read, manage }) => (
               <DetailItem
@@ -1002,7 +1007,7 @@ function PayrollReadiness({ onOpenSchedule }: { onOpenSchedule: () => void }) {
               </DetailItem>
             ))}
           </DetailList>
-        </SettingsSection>
+        </OverviewPanel>
       )}
     </div>
   )
@@ -1043,23 +1048,28 @@ function PayrollAudit() {
   )
   const data = result.loading || result.error ? undefined : result.data
   return (
-    <SettingsSection title="Payroll Audit History">
-      <FilterSelect
-        fitOptions
-        label="Audit category"
-        value={subject}
-        options={[
-          { value: "", label: "All Payroll events" },
-          { value: "PAYROLL_CONFIGURATION", label: "Configuration" },
-          { value: "COMPENSATION", label: "Compensation" },
-          { value: "PAYROLL_PERIOD", label: "Payroll periods" },
-          { value: "PAYROLL_RUN", label: "Runs and operational actions" },
-        ]}
-        onChange={(value) => {
-          setSubject(value)
-          setPage(1)
-        }}
-      />
+    <OverviewPanel
+      variant="compact"
+      title="Payroll Audit History"
+      action={
+        <FilterSelect
+          fitOptions
+          label="Audit category"
+          value={subject}
+          options={[
+            { value: "", label: "All Payroll events" },
+            { value: "PAYROLL_CONFIGURATION", label: "Configuration" },
+            { value: "COMPENSATION", label: "Compensation" },
+            { value: "PAYROLL_PERIOD", label: "Payroll periods" },
+            { value: "PAYROLL_RUN", label: "Runs and operational actions" },
+          ]}
+          onChange={(value) => {
+            setSubject(value)
+            setPage(1)
+          }}
+        />
+      }
+    >
       {result.error ? (
         <Alert>
           {result.error}{" "}
@@ -1138,6 +1148,6 @@ function PayrollAudit() {
           onPageChange={setPage}
         />
       )}
-    </SettingsSection>
+    </OverviewPanel>
   )
 }

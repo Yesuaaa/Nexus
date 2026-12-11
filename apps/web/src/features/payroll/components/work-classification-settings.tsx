@@ -2,11 +2,11 @@
 
 import { AccordionSection } from "@/components/ui/simple-accordion"
 import { useState, type FormEvent } from "react"
+import { OverviewPanel } from "@/components/ui/overview-panel"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { FormInput } from "@/components/ui/form-input"
 import { Pill } from "@/components/ui/pill"
-import { SettingsSection } from "@/components/ui/settings-section"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -149,7 +149,7 @@ export function WorkClassificationSettings({
       row.name.toLowerCase().includes(search.toLowerCase()),
   )
   return (
-    <div className="mt-5 grid gap-5">
+    <div className="grid min-w-0 gap-4">
       <Alert>
         Classification only. Eligibility must be legally confirmed; no overtime
         amounts are calculated.
@@ -157,7 +157,8 @@ export function WorkClassificationSettings({
       {resource.loading && <p>Loading classification settings…</p>}
       {resource.error && <Alert>{resource.error}</Alert>}
       {error && <Alert role="alert">{error}</Alert>}
-      <SettingsSection
+      <OverviewPanel
+        variant="compact"
         title="Employee eligibility"
         description="Assignments use effective dates. Employees without a confirmed determination require review."
       >
@@ -393,8 +394,9 @@ export function WorkClassificationSettings({
             </p>
           ))}
         </AccordionSection>
-      </SettingsSection>
-      <SettingsSection
+      </OverviewPanel>
+      <OverviewPanel
+        variant="compact"
         title="Holiday calendar"
         description="Confirm coverage separately for each location and year. No holidays are preloaded."
       >
@@ -630,7 +632,7 @@ export function WorkClassificationSettings({
             </p>
           ))}
         </AccordionSection>
-      </SettingsSection>
+      </OverviewPanel>
     </div>
   )
 }

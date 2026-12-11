@@ -7,6 +7,8 @@ import { assertPhase2Target } from "./showcase-phase2-foundation.js"
 import { assertShowcaseRealtimeDisabled } from "./showcase-realtime.js"
 import { showcaseId, showcaseUuid } from "./showcase-plan.js"
 
+import { showcasePayrollMonths } from "./showcase-integrated-attendance.js"
+
 const reviewerEmail = "payroll.reviewer@showcase.invalid"
 const fixtureEmails = [
   "demo.staff@example.test",
@@ -18,8 +20,22 @@ const dateKey = (date: Date) => date.toISOString().slice(0, 10)
 export async function seedPayrollDashboard(
   password: string,
   enrichTrend = false,
+  validateBatches = false,
 ) {
-  const target = assertPhase2Target(process.env)
+  return applyPayrollDashboard(
+    password,
+    assertPhase2Target(process.env).database,
+    enrichTrend,
+    validateBatches,
+  )
+}
+
+export async function applyPayrollDashboard(
+  password: string,
+  database: string,
+  enrichTrend: boolean,
+  validateBatches: boolean,
+) {
   if (
     process.env.NODE_ENV !== "development" ||
     process.env.PAYROLL_LOCAL_SIMULATOR !== "true" ||
@@ -33,7 +49,7 @@ export async function seedPayrollDashboard(
     const [connected] = await tx.$queryRaw<
       { name: string }[]
     >`SELECT current_database() AS name`
-    if (connected?.name !== target.database)
+    if (connected?.name !== database)
       throw new Error(
         "The connected database does not match the confirmed target",
       )
@@ -42,14 +58,7 @@ export async function seedPayrollDashboard(
   const baseline = await db.employeeCompensation.findUniqueOrThrow({
     where: { id: showcaseId("compensation", 0) },
   })
-  const anchor = new Date(baseline.effectiveFrom.getTime() + 365 * 86400000)
-  const months = Array.from(
-    { length: 6 },
-    (_, index) =>
-      new Date(
-        Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() - 6 + index, 1),
-      ),
-  )
+  const months = showcasePayrollMonths(baseline.effectiveFrom)
   const effective = dateKey(months[0])
   const fixtureStart = dateKey(
     new Date(
@@ -152,7 +161,7 @@ export async function seedPayrollDashboard(
       include: { employee: true },
     })
     if (
-      target.database === "nexus_dev" &&
+      database === "nexus_dev" &&
       fixtureUsers.length !== fixtureEmails.length
     )
       throw new Error("The expected three local test accounts were not found")
@@ -405,6 +414,12 @@ export async function seedPayrollDashboard(
         const batch = await call("/payroll/disbursements", admin, "POST", {
           runId: run.id,
         })
+        if (validateBatches)
+          await call(
+            `/payroll/disbursements/${batch.id}/validate`,
+            admin,
+            "POST",
+          )
         const items = await db.payrollDisbursementItem.findMany({
           where: { batchId: batch.id },
           include: { destination: true, attempt: true },
@@ -451,7 +466,7 @@ export async function seedPayrollDashboard(
       }
       summary.push({ period: dateKey(months[index]), status: run.status })
     }
-    return { database: target.database, runs: summary, reviewer: reviewerEmail }
+    return { database: database, runs: summary, reviewer: reviewerEmail }
   } finally {
     for (const session of sessions) await authService.logout(session)
     await new Promise<void>((resolve, reject) =>

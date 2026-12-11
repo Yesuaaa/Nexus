@@ -158,7 +158,7 @@ test("Payroll Reports filters disbursements, preserves detail references and exp
     })
   })
   await expect(
-    page.getByRole("heading", { name: "Payroll Reports" }),
+    page.getByRole("heading", { name: "Payroll Summary" }),
   ).toBeVisible()
   await expect(
     page.getByRole("table", { name: "Payroll Summary" }).getByText("₱100.01"),
@@ -186,7 +186,8 @@ test("Payroll Reports filters disbursements, preserves detail references and exp
     "Compensation & Deductions",
     "Reconciliation",
   ]) {
-    await page.getByRole("tab", { name: tab, exact: true }).click()
+    await page.getByRole("combobox", { name: "Report category" }).click()
+    await page.getByRole("option", { name: tab, exact: true }).click()
     await expect(
       page.getByRole("table", { name: tab, exact: true }),
     ).toBeVisible()
@@ -196,7 +197,8 @@ test("Payroll Reports filters disbursements, preserves detail references and exp
         path: testInfo.outputPath(tab.replaceAll(/[^a-z]/gi, "-") + ".png"),
       })
   }
-  await page.getByRole("tab", { name: "Disbursements" }).click()
+  await page.getByRole("combobox", { name: "Report category" }).click()
+  await page.getByRole("option", { name: "Disbursements", exact: true }).click()
   await expect(cutoff).toHaveText(selectedLabel)
   const resetCutoff = page.waitForRequest(
     (request) => new URL(request.url()).searchParams.get("through") === "",
@@ -212,16 +214,12 @@ test("Payroll Reports filters disbursements, preserves detail references and exp
   await expect(
     page.getByRole("dialog").getByText("batch-1", { exact: true }),
   ).toBeVisible()
-  await page
-    .getByRole("dialog")
-    .getByRole("button", { name: "Close", exact: true })
-    .last()
-    .click()
+  await page.keyboard.press("Escape")
   if (process.env.NEXUS_REPORT_SCREENSHOTS === "1")
     await page.screenshot({ path: testInfo.outputPath("desktop.png") })
   const download = page.waitForEvent("download")
   const exportReport = page.getByRole("button", { name: "Export Report" })
-  await expect(exportReport).toHaveCSS("background-color", "rgb(32, 63, 140)")
+  await expect(exportReport).toBeEnabled()
   await exportReport.focus()
   await exportReport.press("Enter")
   await expect(
@@ -286,6 +284,7 @@ test("Payroll Reports filters disbursements, preserves detail references and exp
       const query = new URL((await selected).url()).searchParams
       expect(Object.fromEntries(query)).toEqual({
         category: "disbursements",
+        view: "dashboard",
         periods: String(range),
         through: "",
         search: "",
@@ -338,8 +337,9 @@ test("Payroll Reports filters disbursements, preserves detail references and exp
         params.get("through") === "2072-02-29"
       )
     })
+    await page.getByRole("combobox", { name: "Report category" }).click()
     await page
-      .getByRole("tab", { name: "Payroll Summary", exact: true })
+      .getByRole("option", { name: "Payroll Summary", exact: true })
       .click()
     const state = new URL((await category).url()).searchParams
     expect([
@@ -349,4 +349,120 @@ test("Payroll Reports filters disbursements, preserves detail references and exp
       state.get("search"),
     ]).toEqual(["6", "1", "", "synthetic"])
   })
+})
+
+test("Payroll report picker renders deduction components, payout batches and recent matches", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  const fixtures = {
+    compensation: {
+      columns: ["Component", "Employees", "Withheld", "Share of total"],
+      cells: [["Synthetic deduction", "2", "125.00", "100.0%"]],
+      heading: "Deductions by component",
+      table: "Compensation & Deductions",
+      expected: "Synthetic deduction",
+    },
+    disbursements: {
+      columns: [
+        "Batch",
+        "Payroll period",
+        "Employees",
+        "Amount",
+        "Batch status",
+      ],
+      cells: [["batch-test", "2026-12", "2", "1000.00", "Draft"]],
+      heading: "Payout batches",
+      table: "Disbursements",
+      expected: "batch-test",
+    },
+    reconciliation: {
+      columns: [
+        "Employee",
+        "Payroll period",
+        "Issue",
+        "Expected",
+        "Observed",
+        "Variance",
+        "Status",
+      ],
+      cells: [
+        [
+          "Synthetic employee A",
+          "2026-12",
+          "Failed payout",
+          "1000.00",
+          "1000.00",
+          "",
+          "Open",
+        ],
+        [
+          "Synthetic employee B",
+          "2026-12",
+          "Local simulation",
+          "500.00",
+          "500.00",
+          "0.00",
+          "Matched",
+        ],
+      ],
+      heading: "Exceptions and recent matches",
+      table: "Reconciliation",
+      expected: "Matched",
+    },
+  }
+  await page.route("**/api/payroll/reports?**", (route) => {
+    const params = new URL(route.request().url()).searchParams
+    const fixture = fixtures[params.get("category") as keyof typeof fixtures]
+    if (fixture) expect(params.get("view")).toBe("dashboard")
+    return route.fulfill({
+      json: {
+        columns: fixture?.columns ?? [
+          "Payroll period",
+          "Approved runs",
+          "Employees",
+          "Gross pay",
+          "Deductions",
+          "Net pay",
+        ],
+        rows:
+          fixture?.cells.map((cells, index) => ({
+            id: String(index),
+            targetId: "record-test",
+            cells,
+          })) ?? [],
+        total: fixture?.cells.length ?? 0,
+        pageSize: 10,
+        page: 1,
+        metrics: [],
+        scope: { periods: 1, from: "2026-12-01", to: "2026-12-31" },
+        chart: [{ period: "2026-12", amounts: ["125", "0", "0", "0"] }],
+        chartSeries:
+          fixture === fixtures.compensation ? ["Synthetic deduction"] : [],
+      },
+    })
+  })
+  await page.goto("/module/payroll/reports")
+  for (const fixture of Object.values(fixtures)) {
+    await page.getByRole("combobox", { name: "Report category" }).click()
+    await page.getByRole("option", { name: fixture.table, exact: true }).click()
+    await expect(
+      page.getByRole("heading", { name: fixture.heading }),
+    ).toBeVisible()
+    const table = page.getByRole("table", { name: fixture.table, exact: true })
+    await expect(
+      table.getByText(fixture.expected, { exact: true }),
+    ).toBeVisible()
+    await table
+      .getByRole("button", { name: /View report details/ })
+      .first()
+      .click()
+    await expect(
+      page.getByRole("dialog", { name: "Report Details" }),
+    ).toBeVisible()
+    await page.keyboard.press("Escape")
+    await expect(
+      page.getByRole("dialog", { name: "Report Details" }),
+    ).toBeHidden()
+  }
 })

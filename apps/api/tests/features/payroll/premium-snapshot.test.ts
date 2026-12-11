@@ -8,7 +8,13 @@ import {
   buildRunPremiumPreviews,
 } from "../../../src/features/payroll/payroll-premium-snapshot.js"
 import { Prisma } from "../../../src/generated/prisma/client.js"
-import { actor, startDisbursements } from "../../support/pg035-disbursements.js"
+import {
+  actor,
+  call,
+  itemAction,
+  simulationKey,
+  startDisbursements,
+} from "../../support/pg035-disbursements.js"
 import { payrollRows, payrollRequest } from "../../support/pg033-payroll.js"
 import {
   calculatePremiumEntitlement,
@@ -65,6 +71,24 @@ test("premium approval guard rejects missing, unresolved, unpaid and unpriced pr
     },
   })
   await check({ status: "REVIEW_REQUIRED" })
+  const ordinaryAttendance = {
+    status: "REVIEW_REQUIRED",
+    ordinaryAttendanceWithoutPremiumPolicy: true,
+  }
+  await check(ordinaryAttendance, workAttendance)
+  await assert.rejects(
+    check(ordinaryAttendance, {
+      ...workAttendance,
+      overtimeAdjustments: [{ status: "APPROVED" }],
+    }),
+    /requires review/,
+  )
+  await assert.rejects(
+    check(ordinaryAttendance, workAttendance, false, [
+      { status: "CALCULATED", amount: new Prisma.Decimal("0.01") },
+    ]),
+    /do not reconcile/,
+  )
   for (const status of ["PENDING", "VERIFIED", "REJECTED"]) {
     await check(
       { status: "REVIEW_REQUIRED" },
@@ -1133,5 +1157,280 @@ test(
       JSON.stringify(staleApproval.json),
       /Premium evidence changed since calculation/i,
     )
+  },
+)
+
+test(
+  "ordinary attendance without a premium policy can be approved, but unresolved holiday work cannot",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startDisbursements(t)
+    const simulatorEnv = {
+      NODE_ENV: "development",
+      PAYROLL_LOCAL_SIMULATOR: "true",
+      PAYROLL_SIMULATOR_SKIP_PREMIUM_REVIEW: "false",
+    }
+    for (const [key, value] of Object.entries(simulatorEnv)) {
+      const previous = process.env[key]
+      process.env[key] = value
+      t.after(() => {
+        if (previous === undefined) delete process.env[key]
+        else process.env[key] = previous
+      })
+    }
+    const preparer = await actor(prisma, "ordinary-attendance-preparer")
+    const reviewer = await actor(prisma, "ordinary-attendance-reviewer")
+    const seed = await payrollRows(prisma, preparer.user.id)
+    const ordinary = await seed(1, { status: "CALCULATED" })
+    const holiday = await seed(2, { status: "CALCULATED" })
+    const employee = await prisma.employee.findUniqueOrThrow({
+      where: { employeeId: "PG033-EMP-001" },
+    })
+    const effectiveFrom = new Date("2026-01-01")
+    await prisma.employeeCompensation.create({
+      data: {
+        employeeId: employee.id,
+        payType: "MONTHLY",
+        baseRate: "30000",
+        currency: "PHP",
+        effectiveFrom,
+        createdById: preparer.user.id,
+        changeReason: "Synthetic monthly compensation",
+      },
+    })
+    const policy = await prisma.attendancePolicy.create({
+      data: {
+        name: "Synthetic daytime schedule",
+        timeZone: "Asia/Manila",
+        days: {
+          create: Array.from({ length: 7 }, (_, weekday) => ({
+            weekday,
+            isWorkingDay: true,
+            requiredMinutes: 480,
+          })),
+        },
+      },
+    })
+    const assignment = await prisma.attendancePolicyAssignment.create({
+      data: { employeeId: employee.id, policyId: policy.id, effectiveFrom },
+    })
+    const dates = [
+      ...Array.from({ length: 31 }, (_, index) =>
+        new Date(Date.UTC(2026, 0, index + 1)).toISOString().slice(0, 10),
+      ),
+      ...Array.from({ length: 28 }, (_, index) =>
+        new Date(Date.UTC(2026, 1, index + 1)).toISOString().slice(0, 10),
+      ),
+    ]
+    for (const date of dates) {
+      const day = await prisma.attendanceWorkday.create({
+        data: {
+          employeeId: employee.id,
+          assignmentId: assignment.id,
+          workDate: new Date(date),
+          timeZone: "Asia/Manila",
+          isWorkingDay: true,
+          requiredMinutes: 480,
+          policyName: policy.name,
+          unpaidBreaksEnabled: true,
+          overnightRequiresReview: false,
+        },
+      })
+      await prisma.attendanceWorkSession.create({
+        data: {
+          employeeId: employee.id,
+          workdayId: day.id,
+          startedAt: new Date(date + "T01:00:00Z"),
+          endedAt: new Date(date + "T09:00:00Z"),
+        },
+      })
+    }
+    await prisma.payrollHolidayRevision.create({
+      data: {
+        holidayId: "synthetic-february-holiday",
+        revision: 1,
+        name: "Synthetic February holiday",
+        holidayDate: new Date("2026-02-05"),
+        classification: "REGULAR",
+        description: "",
+        scope: "NATIONAL",
+        locationCode: "PH",
+        source: "Synthetic",
+        active: true,
+        reason: "Synthetic",
+        createdBy: preparer.user.id,
+      },
+    })
+    assert.equal(await prisma.payrollPremiumPolicy.count(), 0)
+
+    for (const [run, from, to, expectedOrdinary] of [
+      [ordinary, "2026-01-01", "2026-01-31", true],
+      [holiday, "2026-02-01", "2026-02-28", false],
+    ] as const) {
+      const savedRun = await prisma.payrollRun.findUniqueOrThrow({
+        where: { id: run.id },
+      })
+      await prisma.payrollPeriod.update({
+        where: { id: savedRun.periodId },
+        data: { startDate: new Date(from), endDate: new Date(to) },
+      })
+      const calculated = await payrollRequest(
+        base,
+        preparer.headers,
+        `/runs/${run.id}/calculate`,
+        {},
+      )
+      assert.equal(calculated.status, 200, JSON.stringify(calculated.json))
+      const revision = await prisma.payrollRunCalculation.findFirstOrThrow({
+        where: { runId: run.id },
+        orderBy: { revision: "desc" },
+        include: {
+          items: { include: { components: true, premiumEvidence: true } },
+        },
+      })
+      assert.equal(
+        revision.status,
+        "COMPLETE",
+        JSON.stringify(
+          revision.items.map(({ blocks, warnings }) => ({ blocks, warnings })),
+        ),
+      )
+      const item = revision.items.find((row) => row.employeeId === employee.id)!
+      assert.ok(item)
+      assert.equal(
+        (
+          item.premiumEvidence?.evidence as {
+            ordinaryAttendanceWithoutPremiumPolicy: boolean
+          }
+        ).ordinaryAttendanceWithoutPremiumPolicy,
+        expectedOrdinary,
+      )
+      assert.equal(
+        item.components.some((row) => row.componentType === "PREMIUM_EARNING"),
+        false,
+      )
+      const payload = { calculationId: revision.id }
+      const submit = await payrollRequest(
+        base,
+        preparer.headers,
+        `/runs/${run.id}/submit`,
+        payload,
+      )
+      if (expectedOrdinary) {
+        assert.equal(submit.status, 200, JSON.stringify(submit.json))
+        const prepareEarly = await call(base, preparer.headers, "", {
+          runId: run.id,
+        })
+        assert.equal(
+          prepareEarly.status,
+          409,
+          JSON.stringify(prepareEarly.json),
+        )
+        assert.equal(await prisma.payrollDisbursementBatch.count(), 0)
+        const approval = await payrollRequest(
+          base,
+          reviewer.headers,
+          `/runs/${run.id}/approve`,
+          payload,
+        )
+        assert.equal(approval.status, 200, JSON.stringify(approval.json))
+        const prepared = await call(base, preparer.headers, "", {
+          runId: run.id,
+        })
+        assert.equal(prepared.status, 200, JSON.stringify(prepared.json))
+        const batch = await prisma.payrollDisbursementBatch.findUniqueOrThrow({
+          where: { calculationId: revision.id },
+          include: { items: true },
+        })
+        assert.equal(batch.status, "DRAFT")
+        assert.equal(batch.items.length, 1)
+        const [payout] = batch.items
+        assert.equal(payout.payrollItemId, item.id)
+        assert.equal(payout.amount.toFixed(2), item.netAmount?.toFixed(2))
+        const validate = await call(
+          base,
+          preparer.headers,
+          "/" + batch.id + "/validate",
+          {},
+        )
+        assert.equal(validate.status, 200, JSON.stringify(validate.json))
+        const simulatePath = itemAction(batch.id, payout.id, "simulate")
+        const simulation = {
+          outcome: "SUCCEEDED",
+          idempotencyKey: simulationKey,
+        }
+        const missingDestination = await call(
+          base,
+          preparer.headers,
+          simulatePath,
+          simulation,
+        )
+        assert.equal(
+          missingDestination.status,
+          409,
+          JSON.stringify(missingDestination.json),
+        )
+        assert.match(
+          JSON.stringify(missingDestination.json),
+          /cannot be simulated/i,
+        )
+        assert.equal(await prisma.payrollTransferAttempt.count(), 0)
+
+        const destination = await call(
+          base,
+          preparer.headers,
+          itemAction(batch.id, payout.id, "destination"),
+          {
+            kind: "TEST_BANK",
+            institutionName: "Synthetic Bank",
+            holderName: "Test Employee",
+            testReference: "1234",
+            currency: "PHP",
+          },
+        )
+        assert.equal(destination.status, 200, JSON.stringify(destination.json))
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const simulated = await call(
+            base,
+            preparer.headers,
+            simulatePath,
+            simulation,
+          )
+          assert.equal(simulated.status, 200, JSON.stringify(simulated.json))
+        }
+        const attempts = await prisma.payrollTransferAttempt.findMany({
+          where: { itemId: payout.id },
+          select: { outcome: true, idempotencyKey: true },
+        })
+        assert.deepEqual(attempts, [
+          { outcome: "SUCCEEDED", idempotencyKey: simulationKey },
+        ])
+        assert.equal(await prisma.payrollXenditPayout.count(), 0)
+      } else {
+        assert.equal(submit.status, 409, JSON.stringify(submit.json))
+        assert.match(
+          JSON.stringify(submit.json),
+          /Premium evidence requires review/,
+        )
+      }
+      assert.equal(
+        (await prisma.payrollRun.findUniqueOrThrow({ where: { id: run.id } }))
+          .status,
+        expectedOrdinary ? "APPROVED" : "CALCULATED",
+      )
+      const events = await prisma.payrollApprovalEvent.findMany({
+        where: { calculationId: revision.id },
+      })
+      assert.deepEqual(
+        events.map(({ action, actorId }) => [action, actorId]).sort(),
+        expectedOrdinary
+          ? [
+              ["PAYROLL_APPROVED", reviewer.user.id],
+              ["PAYROLL_SUBMITTED", preparer.user.id],
+            ]
+          : [],
+      )
+    }
+    assert.equal(await prisma.payrollPremiumClaim.count(), 0)
   },
 )

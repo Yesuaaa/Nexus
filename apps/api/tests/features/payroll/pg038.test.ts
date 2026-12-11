@@ -391,3 +391,75 @@ test(
     )
   },
 )
+
+test(
+  "dashboard reports group deductions and batches and include saved simulation matches",
+  { timeout: 90000 },
+  async (t) => {
+    const { prisma, base } = await pg036App(t)
+    const admin = await account(prisma, "report-dashboard")
+    const run = await seedRun(
+      prisma,
+      admin.user.id,
+      admin.user.id,
+      "report-dashboard",
+      [{ snapshot: "Synthetic report employee", amount: "100.00" }],
+      "draft",
+    )
+    const item = run.items[0]!
+    await prisma.payrollRunItemComponent.create({
+      data: {
+        itemId: item.id,
+        name: "Synthetic deduction",
+        componentType: "DEDUCTION",
+        status: "CALCULATED",
+        amount: "25.00",
+        metadata: {},
+      },
+    })
+    await approveReport(prisma, run, admin.user.id, "100.00")
+    const batch = await prisma.payrollDisbursementBatch.create({
+      data: { calculationId: run.calculation.id, createdBy: admin.user.id },
+    })
+    await prisma.payrollDisbursementItem.create({
+      data: {
+        batchId: batch.id,
+        payrollItemId: item.id,
+        amount: "100.00",
+        attempt: {
+          create: {
+            idempotencyKey: randomUUID(),
+            outcome: "SUCCEEDED",
+            createdBy: admin.user.id,
+          },
+        },
+      },
+    })
+    const report = async (category: string) =>
+      json<Report>(
+        await request(
+          base,
+          admin,
+          path + "?view=dashboard&category=" + category,
+        ),
+      )
+    const deductions = await report("compensation")
+    assert.deepEqual(deductions.rows[0]?.cells, [
+      "Synthetic deduction",
+      "1",
+      "25.00",
+      "100.0%",
+    ])
+    const payouts = await report("disbursements")
+    assert.equal(payouts.total, 1)
+    assert.deepEqual(payouts.rows[0]?.cells.slice(2), ["1", "100.00", "Draft"])
+    const reconciliation = await report("reconciliation")
+    assert.deepEqual(reconciliation.rows[0]?.cells.slice(2), [
+      "Local simulation",
+      "100.00",
+      "100.00",
+      "0.00",
+      "Matched",
+    ])
+  },
+)

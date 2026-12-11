@@ -59,7 +59,10 @@ export async function seedShowcase(
   prisma: PrismaClient,
   password: string,
   now = new Date(),
+  compensationBasis: "MONTHLY" | "HOURLY" = "MONTHLY",
 ) {
+  const baseline = atDay(now, -365)
+  if (compensationBasis === "HOURLY") baseline.setUTCDate(1)
   const passwordHash = await hashPassword(password)
   return prisma.$transaction(
     async (tx) => {
@@ -273,17 +276,19 @@ export async function seedShowcase(
             email: `team${i + 1}@showcase.invalid`,
             position: positions[i % positions.length],
             departmentId: deptId,
-            startDate: atDay(now, -365),
+            startDate: baseline,
           },
         })
         await tx.employeeCompensation.create({
           data: {
             id: showcaseId("compensation", i),
             employeeId: employeeId(i),
-            payType: "MONTHLY",
-            baseRate: ["48000.00", "36000.00", "32000.00", "40000.00"][i % 4],
+            payType: compensationBasis,
+            baseRate: (compensationBasis === "HOURLY"
+              ? ["275.00", "225.00", "200.00", "250.00"]
+              : ["48000.00", "36000.00", "32000.00", "40000.00"])[i % 4],
             currency: "PHP",
-            effectiveFrom: atDay(now, -365),
+            effectiveFrom: baseline,
             createdById: adminId,
             changeReason: "Fictional showcase compensation",
           },

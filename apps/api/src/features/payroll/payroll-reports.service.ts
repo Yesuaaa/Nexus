@@ -55,6 +55,26 @@ export const reportColumns = {
   ],
 } as const
 
+const dashboardColumns = {
+  compensation: ["Component", "Employees", "Withheld", "Share of total"],
+  disbursements: [
+    "Batch",
+    "Payroll period",
+    "Employees",
+    "Amount",
+    "Batch status",
+  ],
+  reconciliation: [
+    "Employee",
+    "Payroll period",
+    "Issue",
+    "Expected",
+    "Observed",
+    "Variance",
+    "Status",
+  ],
+} as const
+
 export type ReportKind = keyof typeof reportColumns
 const dataLimit = 10_000
 const exportLimit = 5_000
@@ -90,6 +110,7 @@ export function payrollReportFilters(query: Record<string, unknown>) {
     through = "",
     search = "",
     status = "",
+    view,
   } = query
   if (typeof category !== "string" || !Object.hasOwn(reportColumns, category))
     fail(400, "Invalid report category")
@@ -130,6 +151,7 @@ export function payrollReportFilters(query: Record<string, unknown>) {
     fail(400, "Invalid report filter")
   return {
     kind: category as ReportKind,
+    dashboard: view === "dashboard",
     periods: Number(periods),
     cutoff,
     search: search.trim().toLowerCase(),
@@ -191,7 +213,7 @@ export async function readPayrollReport(
               grossTotal: true,
               deductionsTotal: true,
               netTotal: true,
-              disbursement: { select: { id: true } },
+              disbursement: { select: { id: true, status: true } },
             },
           })
         : []
@@ -203,9 +225,9 @@ export async function readPayrollReport(
           calculationId: true,
           employeeId: true,
           employeeNumberSnapshot: true,
+          employeeNameSnapshot: true,
           ...(detailed
             ? {
-                employeeNameSnapshot: true,
                 grossAmount: true,
                 deductionsAmount: true,
               }
@@ -297,31 +319,43 @@ export async function readPayrollReport(
       )
       const byItem = new Map(items.map((item) => [item.id, item]))
       const rows: ReportRow[] = []
+      const dashboardRows: ReportRow[] = []
+      const deductionsByPeriod = new Map<string, Map<string, Prisma.Decimal>>()
+      const recentMatches: { timestamp: number; row: ReportRow }[] = []
+      const deductionGroups = new Map<
+        string,
+        { amount: Prisma.Decimal; employees: Set<string>; runs: Set<string> }
+      >()
       const details: ReportRow[] = []
       const approvedRows: ReportRow[] = []
       const employeeExport =
         detailed &&
         (filters.kind === "summary" || filters.kind === "compensation")
-      const deductionLines = employeeExport
-        ? await tx.payrollRunItemComponent.findMany({
-            where: {
-              item: { calculationId: { in: ids } },
-              status: "CALCULATED",
-              componentType: "DEDUCTION",
-              amount: { not: null },
-            },
-            select: { itemId: true, name: true, amount: true },
-            orderBy: [{ name: "asc" }, { id: "asc" }],
-            take: dataLimit + 1,
-          })
-        : []
+      const deductionLines =
+        employeeExport || (filters.dashboard && filters.kind === "compensation")
+          ? await tx.payrollRunItemComponent.findMany({
+              where: {
+                item: { calculationId: { in: ids } },
+                status: "CALCULATED",
+                componentType: "DEDUCTION",
+                amount: { not: null },
+              },
+              select: { itemId: true, name: true, amount: true },
+              orderBy: [{ name: "asc" }, { id: "asc" }],
+              take: dataLimit + 1,
+            })
+          : []
       if (deductionLines.length > dataLimit)
         fail(
           422,
           "Too many recorded deduction lines. Narrow the reporting scope.",
         )
+      const deductionComponentsByItem = new Map<string, typeof deductionLines>()
       const deductionsByItem = new Map<string, string[]>()
       for (const line of deductionLines) {
+        const components = deductionComponentsByItem.get(line.itemId) ?? []
+        components.push(line)
+        deductionComponentsByItem.set(line.itemId, components)
         const itemLines = deductionsByItem.get(line.itemId) ?? []
         itemLines.push(line.name + ": " + dollars(line.amount))
         deductionsByItem.set(line.itemId, itemLines)
@@ -339,6 +373,13 @@ export async function readPayrollReport(
         deductions: string
         net: string
       }[] = []
+      const chart = new Map(
+        periods.map(({ cutoffLabel }) => [
+          cutoffLabel,
+          [zero, zero, zero, zero],
+        ]),
+      )
+      const chartStatuses = ["SUCCEEDED", "PENDING", "FAILED", "BLOCKED"]
       const employees = new Set<string>()
       let gross = zero,
         deductions = zero,
@@ -490,6 +531,28 @@ export async function readPayrollReport(
                     dollars(run.netTotal),
                   ],
           }
+          if (filters.dashboard && filters.kind === "compensation") {
+            const periodDeductions = new Map<string, Prisma.Decimal>()
+            deductionsByPeriod.set(label, periodDeductions)
+            for (const item of obligations) {
+              for (const line of deductionComponentsByItem.get(item.id) ?? []) {
+                const group = deductionGroups.get(line.name) ?? {
+                  amount: zero,
+                  employees: new Set<string>(),
+                  runs: new Set<string>(),
+                }
+                const amount = line.amount ?? zero
+                periodDeductions.set(
+                  line.name,
+                  (periodDeductions.get(line.name) ?? zero).plus(amount),
+                )
+                group.amount = group.amount.plus(amount)
+                group.employees.add(item.employeeId)
+                group.runs.add(run.runId)
+                deductionGroups.set(line.name, group)
+              }
+            }
+          }
           if (!matches(row)) continue
           rows.push(row)
           if (employeeExport) {
@@ -560,6 +623,8 @@ export async function readPayrollReport(
         }
         if (filters.kind === "disbursements") {
           if (!run.disbursement) continue
+          const batchRows: ReportRow[] = []
+          let batchAmount = zero
           for (const payout of payouts.filter(
             ({ batchId }) => batchId === run.disbursement?.id,
           )) {
@@ -582,8 +647,13 @@ export async function readPayrollReport(
                 payout.attempt?.createdAt.toISOString() ?? "",
               ],
             }
+            batchRows.push(row)
+            batchAmount = batchAmount.plus(payout.amount)
             if (matches(row)) {
               rows.push(row)
+              const totals = chart.get(label)!
+              const index = chartStatuses.indexOf(status)
+              if (index >= 0) totals[index] = totals[index]!.plus(payout.amount)
               if (detailed)
                 details.push({
                   ...row,
@@ -601,8 +671,32 @@ export async function readPayrollReport(
                 })
             }
           }
+          const batch = run.disbursement
+          const batchRow = {
+            id: batch.id,
+            targetId: batch.id,
+            runReference: reference,
+            status: batch.status,
+            cells: [
+              batch.id,
+              label,
+              String(batchRows.length),
+              dollars(batchAmount),
+              batch.status
+                .toLowerCase()
+                .replace(/^./, (letter) => letter.toUpperCase()),
+            ],
+          }
+          if (
+            filters.dashboard &&
+            (batchRows.some(matches) || (!filters.status && matches(batchRow)))
+          ) {
+            dashboardRows.push(batchRow)
+          }
           continue
         }
+        const cancelled =
+          filters.dashboard && run.disbursement?.status === "CANCELLED"
         const evaluation = evaluateReconciliation(
           obligations.map((item) => {
             if (
@@ -617,13 +711,19 @@ export async function readPayrollReport(
               )
             return { id: item.id, amount: item.netAmount }
           }),
-          payouts.filter(
-            (payout) =>
-              payout.batchId === run.disbursement?.id ||
-              payout.payrollItem.calculationId === run.id,
-          ),
-          run.disbursement?.id,
+          cancelled
+            ? []
+            : payouts.filter(
+                (payout) =>
+                  payout.batchId === run.disbursement?.id ||
+                  payout.payrollItem.calculationId === run.id,
+              ),
+          cancelled ? undefined : run.disbursement?.id,
         )
+        if (!filters.search && !filters.status) {
+          const totals = chart.get(label)!
+          totals[0] = totals[0]!.plus(evaluation.amounts.unresolved)
+        }
         const observed = history.filter(
           (entry) => entry.calculationId === run.id,
         )
@@ -636,7 +736,12 @@ export async function readPayrollReport(
         ]
         const current = new Set(currentExceptions.map(key))
         const add = (
-          entry: { category: string; subjectId: string },
+          entry: {
+            category: string
+            subjectId: string
+            expected?: string | null
+            observed?: string | null
+          },
           employeeItem: string,
           active: boolean,
           recurring: boolean,
@@ -663,6 +768,27 @@ export async function readPayrollReport(
             ],
           }
           if (matches(row)) {
+            if (filters.dashboard) {
+              const item = byItem.get(employeeItem)
+              const expected = entry.expected ?? ""
+              const observed = entry.observed ?? ""
+              dashboardRows.push({
+                ...row,
+                cells: [
+                  item?.employeeNameSnapshot ||
+                    item?.employeeNumberSnapshot ||
+                    entry.subjectId,
+                  label,
+                  row.cells[1]!,
+                  expected,
+                  observed,
+                  expected && observed && entry.category === "AMOUNT_MISMATCH"
+                    ? dollars(new Prisma.Decimal(observed).minus(expected))
+                    : "",
+                  active ? row.cells[4]! : "Historical",
+                ],
+              })
+            }
             rows.push(row)
             if (detailed)
               details.push({
@@ -689,6 +815,40 @@ export async function readPayrollReport(
             Boolean(saved && startsReviewCycle(saved, entry)),
           )
         }
+        if (filters.dashboard && !filters.status) {
+          for (const match of evaluation.rows) {
+            if (
+              match.status !== "MATCHED" ||
+              !match.attempt ||
+              match.attempt.outcome !== "SUCCEEDED" ||
+              !new Prisma.Decimal(match.amounts.simulatedConfirmed).gt(0)
+            )
+              continue
+            const item = byItem.get(match.payrollItemId)
+            const row = {
+              id: "match:" + match.payrollItemId,
+              targetId: run.runId,
+              runReference: reference,
+              status: "MATCHED",
+              cells: [
+                item?.employeeNameSnapshot ||
+                  item?.employeeNumberSnapshot ||
+                  "",
+                label,
+                "Local simulation",
+                match.amounts.approved,
+                match.amounts.simulatedConfirmed,
+                "0.00",
+                "Matched",
+              ],
+            }
+            if (matches(row))
+              recentMatches.push({
+                timestamp: match.attempt.createdAt.getTime(),
+                row,
+              })
+          }
+        }
         for (const entry of observed) {
           if (!current.has(key(entry))) {
             const evidence = entry.lastEvidence
@@ -703,8 +863,6 @@ export async function readPayrollReport(
           }
         }
       }
-      if (exporting && rows.length > exportLimit)
-        fail(422, "CSV export exceeds 5,000 matching rows. Narrow the filters.")
       const count = (status: string) =>
         rows.filter((row) => row.status.split("|").includes(status)).length
       const metrics =
@@ -754,16 +912,89 @@ export async function readPayrollReport(
                   value: String(count("RECURRING")),
                 },
               ]
+      dashboardRows.push(
+        ...recentMatches
+          .sort((a, b) => b.timestamp - a.timestamp)
+          .map(({ row }) => row),
+      )
+      const componentNames = [...deductionGroups]
+        .sort(
+          ([aName, a], [bName, b]) =>
+            b.amount.comparedTo(a.amount) || aName.localeCompare(bName),
+        )
+        .map(([name]) => name)
+      const leadingComponents = componentNames.slice(
+        0,
+        componentNames.length > 4 ? 3 : 4,
+      )
+      const chartSeries =
+        componentNames.length > 4
+          ? [...leadingComponents, "Other recorded deductions"]
+          : leadingComponents
+      if (filters.dashboard && filters.kind === "compensation") {
+        const totalWithheld = [...deductionGroups.values()].reduce(
+          (sum, group) => sum.plus(group.amount),
+          zero,
+        )
+        for (const [name, group] of deductionGroups) {
+          const row = {
+            id: name,
+            targetId: group.runs.size === 1 ? [...group.runs][0]! : "",
+            status: "",
+            cells: [
+              name,
+              String(group.employees.size),
+              dollars(group.amount),
+              totalWithheld.gt(0)
+                ? group.amount.div(totalWithheld).times(100).toFixed(1) + "%"
+                : "—",
+            ],
+          }
+          if (matches(row)) dashboardRows.push(row)
+        }
+        dashboardRows.sort(
+          (a, b) =>
+            Number(b.cells[2]) - Number(a.cells[2]) || a.id.localeCompare(b.id),
+        )
+      }
+      const columns =
+        filters.dashboard && filters.kind in dashboardColumns
+          ? dashboardColumns[filters.kind as keyof typeof dashboardColumns]
+          : reportColumns[filters.kind]
+      const resultRows =
+        columns === reportColumns[filters.kind] ? rows : dashboardRows
+      if (exporting && resultRows.length > exportLimit)
+        fail(422, "CSV export exceeds 5,000 matching rows. Narrow the filters.")
       const { skip, take } = pageWindow(page)
       return {
-        columns: reportColumns[filters.kind],
+        columns,
         ...(detailed ? { exportData: { details, approvedRows } } : {}),
-        rows: exporting ? rows : rows.slice(skip, skip + take),
-        total: rows.length,
+        rows: exporting ? resultRows : resultRows.slice(skip, skip + take),
+        total: resultRows.length,
         page,
         pageSize: PAGE_SIZE,
         metrics,
         trend: trend.reverse(),
+        chartSeries,
+        chart: [...chart].reverse().map(([period, amounts]) => {
+          if (chartSeries.length) {
+            const components = deductionsByPeriod.get(period)
+            amounts = leadingComponents.map(
+              (name) => components?.get(name) ?? zero,
+            )
+            if (componentNames.length > 4) {
+              amounts.push(
+                componentNames
+                  .slice(3)
+                  .reduce(
+                    (sum, name) => sum.plus(components?.get(name) ?? zero),
+                    zero,
+                  ),
+              )
+            }
+          }
+          return { period, amounts: amounts.map(dollars) }
+        }),
         scope: {
           periods: periods.length,
           from: periods.at(-1)?.startDate ?? null,
