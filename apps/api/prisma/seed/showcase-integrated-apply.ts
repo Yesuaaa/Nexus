@@ -1,5 +1,6 @@
 import { getPrisma } from "../../src/lib/db.js"
 import { bootstrapShowcase } from "./showcase-phase2-foundation.js"
+import { seedShowcaseClientCatalog } from "./showcase-client-catalog.js"
 import { showcaseId } from "./showcase-plan.js"
 import { assertShowcaseRealtimeDisabled } from "./showcase-realtime.js"
 
@@ -59,6 +60,7 @@ export async function applyIntegratedShowcase(
     ? new Date("2027-01-12T00:00:00Z")
     : new Date()
   const billing = await seedShowcase(prisma, password, fixtureDate, "HOURLY")
+  await seedShowcaseClientCatalog(prisma)
   await prisma.$transaction(async (tx) => {
     const primary = await tx.user.findUniqueOrThrow({
       where: { email: "oversight@showcase.invalid" },
