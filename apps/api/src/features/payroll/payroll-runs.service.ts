@@ -1130,7 +1130,7 @@ export const payrollRunsService = {
         if (action !== "reject") {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
           const skipPremiumReview =
-            allowsPayrollWithoutPremiumReview() &&
+            allowsPayrollWithoutPremiumReview(run.reference) &&
             !(await tx.payrollRunItem.findFirst({
               where: {
                 calculationId: revision.id,
