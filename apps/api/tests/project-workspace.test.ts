@@ -751,16 +751,11 @@ test(
           },
         })
 
-        const addTask = await request(
-          `${projectPath}/tasks`,
-          staff.id,
-          "POST",
-          {
-            phaseId: "nex004-planning",
-            title: "  Prepare assets  ",
-            role: "Designer",
-          },
-        )
+        const addTask = await request(`${projectPath}/tasks`, head.id, "POST", {
+          phaseId: "nex004-planning",
+          title: "  Prepare assets  ",
+          role: "Designer",
+        })
         assert.equal(addTask.status, 200, await addTask.clone().text())
         const addedPlan = planFromResponse(
           (await addTask.json()) as WorkspacePlanResponse,

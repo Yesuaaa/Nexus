@@ -2885,6 +2885,13 @@ test("PG-054-T008 task creation", async (t) => {
   await denied("V056", f.headA.id, "pg054-other-phase", "Synthetic task", 404)
   await denied("V058", f.headA.id, phase.id, " ", 400)
   await denied("V059", "pg054-staff-b", phase.id, "Synthetic task", 404)
+  await denied(
+    "Assigned staff cannot add tasks",
+    f.staffA.id,
+    phase.id,
+    "Synthetic task",
+    403,
+  )
   await f.prisma.project.update({
     where: { id: project.id },
     data: {
@@ -3088,6 +3095,17 @@ test("PG-054-T007 plan save and stale version", async (t) => {
   const assignedEdit = {
     phases: [{ ...approvedPlan.phases[0], title: "Updated delivery" }],
   }
+  await denied(
+    "Assigned staff cannot save plans",
+    f.staffA.id,
+    403,
+    await latest(),
+    assignedEdit,
+  )
+  await f.prisma.projectStaff.update({
+    where: { id: assignment.id },
+    data: { isTeamLead: true },
+  })
   await successful("V051", f.staffA.id, await latest(), assignedEdit)
   await denied("V052", f.staffA.id, 403, await latest(), plan)
   await t.test("V054", async () => {

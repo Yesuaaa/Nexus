@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { CheckCircle2, ChevronRight, Circle, Flag, Layers3 } from "lucide-react"
+import { CheckCircle2, ChevronRight, Circle } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
 import { AnimatedSlotGridBody } from "@/components/ui/animated-data-row"
 import { Button } from "@/components/ui/button"
@@ -13,16 +13,17 @@ import {
   ResponsiveDataTableColumnHeader,
   ResponsiveDataTableHeader,
 } from "@/components/ui/responsive-data-table"
-import { ProgressMeter, StatStrip } from "@/components/ui/stat-strip"
+import { ProgressMeter } from "@/components/ui/stat-strip"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { cn } from "@/lib/utils"
 import type {
   ProjectWorkspaceDetail,
   ProjectWorkPlan,
 } from "../api/project-workspace-api"
-import { awaitsSubmission, isProjectEnded } from "../model/project-editing"
+import { canEditProjectPlan, isProjectEnded } from "../model/project-editing"
 import { taskStatusLabels, taskStatusTones } from "../model/task-status"
 import { TaskRowActions } from "./task-row-actions"
+import { WorkspacePlanSummary } from "./workspace-plan-summary"
 
 type Workstream = ProjectWorkspaceDetail["workstreams"][number]
 type Phase = ProjectWorkPlan["phases"][number]
@@ -172,55 +173,9 @@ export function WorkspaceOverview({
   busy: boolean
   readOnly?: boolean
 }) {
-  const phases = workspace.workstreams.flatMap(
-    (stream) => stream.plan?.phases ?? [],
-  )
-  const tasks = phases.flatMap((phase) => phase.tasks)
-  const done = tasks.filter((task) => task.status === "DONE").length
-  const completedPhases = phases.filter(
-    (phase) =>
-      phase.tasks.length > 0 &&
-      phase.tasks.every((task) => task.status === "DONE"),
-  ).length
-  const isPending = (item: NonNullable<Workstream["milestones"]>[number]) =>
-    item.deliveryStatus !== "SENT_TO_CLIENT" || awaitsSubmission(item)
-  const nextWorkstream = workspace.workstreams.find(
-    (stream) =>
-      !isProjectEnded(stream.status) && stream.milestones?.some(isPending),
-  )
-  const milestone = nextWorkstream?.milestones?.find(isPending)
   return (
     <div className="grid min-w-0 gap-5">
-      <StatStrip
-        label="Work plan summary"
-        pending={false}
-        unavailable={false}
-        compact
-        className="grid-cols-3 max-[1050px]:grid-cols-3 max-[650px]:grid-cols-1"
-        items={[
-          {
-            label: "Tasks complete",
-            value: `${done} / ${tasks.length}`,
-            caption: `${tasks.length - done} remaining`,
-            icon: CheckCircle2,
-            tone: "bg-[var(--portal-success-surface,#e8f3ed)] text-[color:var(--portal-success,#267449)]",
-          },
-          {
-            label: "Phases complete",
-            value: `${completedPhases} / ${phases.length}`,
-            caption: `${phases.length - completedPhases} remaining`,
-            icon: Layers3,
-            tone: "bg-[var(--portal-selected,#e7eefb)] text-[color:var(--portal-selected-text,#294c96)]",
-          },
-          {
-            label: "Next deliverable",
-            value: milestone?.title || "None pending",
-            caption: nextWorkstream?.serviceName ?? "No pending milestone",
-            icon: Flag,
-            tone: "bg-[var(--portal-warning-surface,#fff2e2)] text-[color:var(--portal-warning,#986018)]",
-          },
-        ]}
-      />
+      <WorkspacePlanSummary workstreams={workspace.workstreams} />
       {workspace.workstreams.map((stream) => (
         <OverviewPanel
           key={stream.id}
@@ -236,7 +191,7 @@ export function WorkspaceOverview({
           }
           action={
             !readOnly &&
-            !isProjectEnded(stream.status) && (
+            canEditProjectPlan(stream) && (
               <Button
                 variant="outline"
                 size="sm"
