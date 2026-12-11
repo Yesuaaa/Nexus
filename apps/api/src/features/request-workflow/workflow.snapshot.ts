@@ -6,6 +6,8 @@ import { projectWorkspaceIdentity } from "../project-workspace/workspace-identit
 import { xenditCardLimits } from "./xendit-client.js"
 import { workflowCheckoutMode } from "./workflow-simulator.js"
 import { isSandboxWorkflowPayment } from "./workflow-payment.js"
+import { bookedFixedPrice } from "./workflow-pricing.js"
+import { bookingStaffAvailability, bookingTeams } from "./workflow-staffing.js"
 
 const eventSelect = {
   id: true,
@@ -32,7 +34,7 @@ export function nextAction(state: string) {
     QUOTATION_PENDING:
       "The department head is preparing the quotation or awaiting internal approval.",
     CLIENT_APPROVAL:
-      "The client must formally accept, decline, or request revisions to the latest valid quotation.",
+      "The client must formally accept or request revisions to the latest valid quotation.",
     REVISION_REQUESTED: "The department head will send a revised quotation.",
     AGREEMENT_PAYMENT_PENDING:
       "Complete the required payment before the department head assigns staff and activates the service workspace.",
@@ -84,6 +86,7 @@ export async function snapshot(
       serviceName: request.service.name,
       packageName: request.packageName,
       pricingModel: request.pricingModel,
+      fixedPrice: permissions.manage ? bookedFixedPrice(request) : null,
       goals: participant ? request.projectGoals : "",
       requirements: participant ? request.projectRequirements : "",
       expectedTimeline: request.expectedTimeline,
@@ -107,7 +110,7 @@ export async function snapshot(
       request.service.requiresQuotationApproval,
     paymentRequired:
       workflow?.paymentRequired ?? request.service.requiresPayment,
-    checkoutMode: await workflowCheckoutMode(tx),
+    checkoutMode: await workflowCheckoutMode(tx, request.client.id),
     checkoutLimits: xenditCardLimits,
     permissions,
   }
@@ -296,12 +299,19 @@ export async function snapshot(
   ])
   let internal
   if (!permissions.isClient) {
-    const [staff, approvers, internalEvents] = await Promise.all([
+    const [staff, teams, approvers, internalEvents] = await Promise.all([
       permissions.manage
         ? tx.employee.findMany({
+            // Team members who left the department or lost their login stay
+            // listed, so the head can see why activation needs a new approval.
             where: {
-              departmentId: request.acceptedDepartmentId!,
-              user: activeStaff,
+              OR: [
+                {
+                  departmentId: request.acceptedDepartmentId!,
+                  user: activeStaff,
+                },
+                { projectAssignments: { some: { project: { requestId } } } },
+              ],
             },
             orderBy: [{ status: "asc" }, { fullName: "asc" }],
             select: {
@@ -309,6 +319,10 @@ export async function snapshot(
               fullName: true,
               position: true,
               status: true,
+              departmentId: true,
+              user: {
+                select: { role: true, isActive: true, accountDeletedAt: true },
+              },
               profileSpecialties: true,
               projectAssignments: {
                 select: {
@@ -318,6 +332,9 @@ export async function snapshot(
               },
             },
           })
+        : [],
+      permissions.manage && request.acceptedDepartmentId
+        ? bookingTeams(tx, request.acceptedDepartmentId)
         : [],
       permissions.manage
         ? tx.user.findMany({
@@ -352,13 +369,31 @@ export async function snapshot(
         orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       }),
     ])
+    const availability = staff.length
+      ? await bookingStaffAvailability(
+          tx,
+          staff.map(({ id }) => id),
+        )
+      : undefined
     internal = {
+      teams: teams.map(({ id, name, employees }) => ({
+        id,
+        name,
+        employeeIds: employees.map(({ id }) => id),
+      })),
       staff: staff.map((employee) => ({
         id: employee.id,
         fullName: employee.fullName,
         position: employee.position,
         status: employee.status,
+        eligible:
+          employee.status === "ACTIVE" &&
+          employee.departmentId === request.acceptedDepartmentId &&
+          employee.user?.role === activeStaff.role &&
+          employee.user.isActive &&
+          !employee.user.accountDeletedAt,
         skills: employee.profileSpecialties,
+        availability: availability?.get(employee.id),
         activeProjectCount: employee.projectAssignments.filter(
           (assignment) => assignment.project.status === "IN_PROGRESS",
         ).length,

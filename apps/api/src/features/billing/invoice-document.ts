@@ -31,7 +31,7 @@ export async function readInvoiceDocument(
     typeof snapshot[key] === "string" ? snapshot[key] : fallback
   const invoiceNumber = field("invoiceNumber", invoice.invoiceNumber)
   const defaultTerms =
-    draft && invoice.recurringTerms === null
+    draft && !invoice.recurringTerms
       ? (
           await db.billingConfiguration.findUnique({
             where: { id: "global" },
@@ -54,7 +54,7 @@ export async function readInvoiceDocument(
       ? snapshot.itemization
       : invoice.itemization,
     paymentTerms: draft
-      ? (invoice.recurringTerms ?? defaultTerms ?? "")
+      ? invoice.recurringTerms || defaultTerms || ""
       : field("paymentTerms"),
   }
 }

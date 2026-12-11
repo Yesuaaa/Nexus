@@ -32,6 +32,7 @@ import {
 import {
   COMPANY_DEPARTMENT_PRESETS,
   createDepartment,
+  listDepartments,
   listEligibleHeads,
   updateDepartment,
   type Department,
@@ -43,9 +44,9 @@ import {
   type DepartmentField,
 } from "../model/department-validation"
 import { errorMessage } from "@/lib/error-message"
+import { changedFields, rebaseDraft } from "@/lib/form-changes"
+import { isStaleRecordError, staleRecordMessage } from "@/lib/stale-record"
 import { useAsyncResource } from "@/lib/use-async-resource"
-
-const noHeads: EligibleHead[] = []
 
 const fieldIds: Record<DepartmentField, string> = {
   name: "dept-name",
@@ -61,8 +62,19 @@ const fieldErrorClass =
   "m-0 text-[11px] leading-4 text-[color:var(--portal-danger,#bc3649)]"
 const inputClass = `w-full min-w-0 rounded-lg border border-[color:var(--portal-control-border,#d6dfec)] bg-background px-3 text-sm text-foreground placeholder:text-[color:var(--portal-muted-foreground,#9aa8bb)] ${focusRing}`
 
+/** The form values of a saved department. */
+function toDraft(department: Department) {
+  return {
+    name: department.name.trim(),
+    code: department.code?.trim() ?? "",
+    description: department.description?.trim() ?? "",
+    headId: department.headId ?? "",
+    color: getDepartmentColorValue(department),
+  }
+}
+
 export function DepartmentFormPanel({
-  department,
+  department: openedDepartment,
   onClose,
   onSaved,
 }: {
@@ -71,6 +83,7 @@ export function DepartmentFormPanel({
   onSaved: () => void
 }) {
   const panel = useSidePanel(onClose)
+  const [department, setDepartment] = useState(openedDepartment ?? null)
   const isEditing = Boolean(department)
   const [selectedPreset, setSelectedPreset] = useState<string>(
     department
@@ -94,8 +107,14 @@ export function DepartmentFormPanel({
   const heads = useAsyncResource<EligibleHead[]>(
     (signal) => listEligibleHeads(departmentId, signal),
     [departmentId],
+    { fallbackError: "Couldn't load the people who can head a department." },
   )
-  const eligibleHeads = heads.data ?? noHeads
+  // The current head stays selectable when the list fails to load.
+  const currentHead = department?.head
+  const eligibleHeads =
+    currentHead && !heads.data?.some(({ id }) => id === currentHead.id)
+      ? [currentHead, ...(heads.data ?? [])]
+      : (heads.data ?? [])
   const loadingHeads = heads.loading
   const [error, setError] = useState("")
   const [submitting, setSubmitting] = useState(false)
@@ -105,10 +124,11 @@ export function DepartmentFormPanel({
   const [submitted, setSubmitted] = useState(false)
   const formRef = useRef<HTMLFormElement>(null)
 
-  // When editing, a legacy description left as is does not block other edits.
+  // When editing, older values left as they are do not block other edits.
   const fieldErrors = validateDepartmentDraft(
     { name, code, description },
     department ? department.description : undefined,
+    department ?? undefined,
   )
 
   function visibleError(field: DepartmentField): string | undefined {
@@ -159,16 +179,35 @@ export function DepartmentFormPanel({
       return
     }
 
+    const draft = {
+      name: name.trim(),
+      code: code.trim(),
+      description: description.trim(),
+      headId,
+      color,
+    }
+    const changed = new Set(
+      department ? changedFields(draft, toDraft(department)) : [],
+    )
+    if (department && changed.size === 0) {
+      panel.close()
+      return
+    }
+
     try {
       setSubmitting(true)
       setError("")
-      if (isEditing && department) {
+      if (department) {
+        // Only what changed here, so other people's edits are never undone.
         await updateDepartment(department.id, {
-          name: name.trim(),
-          color,
-          code: code.trim() || null,
-          description: description.trim() || null,
-          headId: headId || null,
+          ...(changed.has("name") ? { name: draft.name } : {}),
+          ...(changed.has("color") ? { color } : {}),
+          ...(changed.has("code") ? { code: draft.code || null } : {}),
+          ...(changed.has("description")
+            ? { description: draft.description || null }
+            : {}),
+          ...(changed.has("headId") ? { headId: headId || null } : {}),
+          expectedUpdatedAt: department.updatedAt,
         })
       } else {
         await createDepartment({
@@ -181,9 +220,35 @@ export function DepartmentFormPanel({
       }
       panel.close(onSaved)
     } catch (err: unknown) {
-      setError(errorMessage(err, "Failed to save department"))
+      if (department && isStaleRecordError(err))
+        await loadLatest(department, draft, err)
+      else setError(errorMessage(err, "Failed to save department"))
     } finally {
       setSubmitting(false)
+    }
+  }
+
+  /** Someone else saved first: keep what was typed on top of their version. */
+  async function loadLatest(
+    opened: Department,
+    draft: ReturnType<typeof toDraft>,
+    reason: unknown,
+  ) {
+    try {
+      const latest = (await listDepartments()).find(
+        ({ id }) => id === opened.id,
+      )
+      if (!latest) throw reason
+      const next = rebaseDraft(draft, toDraft(opened), toDraft(latest))
+      setName(next.name)
+      setCode(next.code)
+      setDescription(next.description)
+      setHeadId(next.headId)
+      setColor(next.color)
+      setDepartment(latest)
+      setError(staleRecordMessage)
+    } catch {
+      setError(errorMessage(reason, "Failed to save department"))
     }
   }
 
@@ -367,6 +432,18 @@ export function DepartmentFormPanel({
                     ))}
                   </SelectContent>
                 </Select>
+              )}
+              {heads.error && (
+                <p className={fieldErrorClass} role="alert">
+                  {heads.error}{" "}
+                  <button
+                    type="button"
+                    className={`cursor-pointer rounded border-0 bg-transparent p-0 font-semibold text-[color:var(--portal-selected-text,#244993)] underline-offset-4 hover:underline ${focusRing}`}
+                    onClick={heads.retry}
+                  >
+                    Retry
+                  </button>
+                </p>
               )}
             </div>
 

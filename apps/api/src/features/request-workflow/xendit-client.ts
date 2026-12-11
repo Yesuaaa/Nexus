@@ -18,13 +18,16 @@ function isTestEnvironment() {
   )
 }
 
-export function xenditConfig() {
-  const isTest = isTestEnvironment()
+export function xenditConfig(
+  mode: "test" | "live" = isTestEnvironment() ? "test" : "live",
+) {
+  const isTest = mode === "test"
+  const production = process.env.NODE_ENV === "production"
   if (
     isTest
-      ? process.env.WORKFLOW_XENDIT_TEST_ENABLED !== "true"
-      : process.env.NODE_ENV !== "production" ||
-        process.env.WORKFLOW_XENDIT_LIVE_ENABLED !== "true"
+      ? (!production && !isTestEnvironment()) ||
+        process.env.WORKFLOW_XENDIT_TEST_ENABLED !== "true"
+      : !production || process.env.WORKFLOW_XENDIT_LIVE_ENABLED !== "true"
   )
     return null
   const apiKey = (
@@ -52,7 +55,8 @@ export function xenditConfig() {
     publicUrl.username ||
     publicUrl.password ||
     !webUrl ||
-    !(isTest ? ["http:", "https:"] : ["https:"]).includes(webUrl.protocol) ||
+    (webUrl.protocol !== "https:" &&
+      (production || webUrl.protocol !== "http:")) ||
     webUrl.username ||
     webUrl.password
   )
@@ -64,6 +68,18 @@ export function xenditConfig() {
     publicApiOrigin: publicUrl.origin,
     webOrigin: webUrl.origin,
   }
+}
+
+export function xenditCheckoutConfig(clientId: string) {
+  const demoClients = process.env.WORKFLOW_XENDIT_DEMO_CLIENT_IDS?.trim()
+  // Keep demo clients in test checkout even when its configuration is disabled.
+  if (
+    process.env.NODE_ENV === "production" &&
+    (demoClients === "*" ||
+      demoClients?.split(",").some((id) => id.trim() === clientId))
+  )
+    return xenditConfig("test")
+  return xenditConfig()
 }
 
 async function fetchXendit(

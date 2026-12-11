@@ -122,6 +122,8 @@ export function createApp(
     requireAuth,
     express.json({ limit: "128kb" }),
   )
+  // A 6,000-character brief can exceed 16kb in scripts such as Thai or Hindi.
+  app.use("/api/projects/:id/brief", express.json({ limit: "64kb" }))
   app.use((request, response, next) => {
     const path = request.originalUrl
     if (
@@ -142,6 +144,14 @@ export function createApp(
             .json({ error: "Billing management access is required" })
         return express.json({ limit: "7mb" })(request, response, next)
       })
+    // 30 items with full descriptions exceed the default 16kb body limit.
+    if (
+      /^\/api\/billing\/(?:invoices|recurring)(?:\/[^/?]+)?(?:\?.*)?$/.test(
+        path,
+      ) &&
+      ["POST", "PATCH"].includes(request.method)
+    )
+      return express.json({ limit: "64kb" })(request, response, next)
     const isDeliverableUpload =
       request.method === "POST" &&
       /^\/api\/project-workspace\/[^/]+\/projects\/[^/]+\/deliverables\/[^/]+\/attachment(?:\?.*)?$/.test(
@@ -199,6 +209,13 @@ export function createApp(
     "/api/inquiry-conversations",
     createInquiryConversationsRouter(options.conversationRealtime),
   )
+  app.use("/api", (_request, response) => {
+    response.setHeader(
+      "Content-Security-Policy",
+      "default-src 'none'; frame-ancestors 'none'; form-action 'none'",
+    )
+    response.status(404).json({ error: "Route not found" })
+  })
   app.use(handleError)
   return app
 }

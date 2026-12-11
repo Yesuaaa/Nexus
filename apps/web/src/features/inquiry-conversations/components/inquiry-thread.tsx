@@ -17,7 +17,12 @@ import {
 } from "@/features/request-conversations/hooks/use-conversation-thread"
 import { readConversationEvents } from "@/features/request-conversations/model/conversation-events"
 import { useMessageActions } from "@/features/request-conversations/hooks/use-message-actions"
+import { TypingBubble } from "@/features/request-conversations/hooks/use-typing-indicator"
 import { errorMessage } from "@/lib/error-message"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import {
   getInquiryHistory,
@@ -45,20 +50,17 @@ export function InquiryThread({
   const lastTypingSent = useRef(0)
   const typingExpiry = useRef<ReturnType<typeof setTimeout> | null>(null)
   const refreshRef = useRef<() => void>(() => {})
-  const [replyTargetId, setReplyTargetId] = useState<string>()
   const thread = useConversationThread<InquiryHistory>({
     loadOlderPage: (cursor, signal) =>
       getInquiryHistory(selection, cursor, signal),
-    replyToId: replyTargetId,
-    pendingStorageKey: `nexus.inquiry.pending:${account.id}:${"serviceId" in selection ? selection.serviceId : selection.id}`,
-    restoreReply: setReplyTargetId,
+    draftKey: `${account.id}:inquiry:${"serviceId" in selection ? selection.serviceId : selection.id}`,
+    keepPendingOnReload: true,
     send: async (body, key, _thread, replyToId) =>
       (await sendInquiryMessage(selection, body, key, replyToId)).message,
     readConversationId: (history) => history.id,
     markRead: markInquiryRead,
     onConversationRead: onChanged,
     onSent: () => {
-      setReplyTargetId(undefined)
       reload()
       onChanged()
     },
@@ -74,6 +76,7 @@ export function InquiryThread({
     setError,
     revision,
     reload,
+    discardDraft,
     logRef,
     followLatestRef,
     refreshLoadedHistory,
@@ -85,8 +88,6 @@ export function InquiryThread({
     ...thread,
     accountId: account.id,
     canSend: Boolean(streamId && history?.canSend),
-    replyTargetId,
-    setReplyTargetId,
     changeMessage: (id, body) =>
       inquiryMessageActions.changeMessage(streamId!, id, body),
     onChanged: (message) => {
@@ -125,6 +126,7 @@ export function InquiryThread({
         if (isLostConversationAccess(reason)) {
           setAccessLost(true)
           setHistory(null)
+          discardDraft()
           onChanged()
         }
         setError(errorMessage(reason, "Couldn't load this inquiry."))
@@ -150,6 +152,7 @@ export function InquiryThread({
     revision,
     selectedId,
     serviceId,
+    discardDraft,
     refreshLoadedHistory,
     setError,
     setHistory,
@@ -164,6 +167,7 @@ export function InquiryThread({
       controller.abort()
       setAccessLost(true)
       setHistory(null)
+      discardDraft()
       onChanged()
     }
     async function connect() {
@@ -204,7 +208,7 @@ export function InquiryThread({
       clearTimeout(retry)
       if (typingExpiry.current) clearTimeout(typingExpiry.current)
     }
-  }, [accessLost, onChanged, reload, setHistory, streamId])
+  }, [accessLost, discardDraft, onChanged, reload, setHistory, streamId])
 
   useEffect(() => {
     if (followLatestRef.current && logRef.current)
@@ -246,6 +250,8 @@ export function InquiryThread({
         <p role="status" className="p-4 text-sm text-muted-foreground">
           This inquiry is no longer available.
         </p>
+      ) : !history && error && isClient ? (
+        <DataTableErrorState message={error} onRetry={reload} />
       ) : !history ? (
         <p role="status" className="p-4 text-sm text-muted-foreground">
           {error ? (
@@ -278,10 +284,17 @@ export function InquiryThread({
             onScroll={thread.onLogScroll}
             className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
           >
-            {!history.messages.length && (
-              <p className="my-3 text-center text-xs text-muted-foreground">
-                Send a message to ask about this service.
-              </p>
+            {!history.messages.length && isClient ? (
+              <DataTableEmptyState
+                title="Send a message to ask about this service."
+                announce={false}
+              />
+            ) : (
+              !history.messages.length && (
+                <p className="my-3 text-center text-xs text-muted-foreground">
+                  Send a message to ask about this service.
+                </p>
+              )
             )}
             {history.messages.map((message, index, messages) => {
               const day = formatDate(message.createdAt)
@@ -317,15 +330,7 @@ export function InquiryThread({
                 </div>
               )
             })}
-            {someoneTyping && (
-              <div
-                role="status"
-                aria-label="Someone is typing"
-                className="mt-4 w-fit rounded-2xl rounded-bl-md bg-[#dfe4eb] px-4 py-2 text-sm text-[#52627a]"
-              >
-                <span aria-hidden="true">•••</span>
-              </div>
-            )}
+            {someoneTyping && <TypingBubble />}
           </div>
           {history.canSend ? (
             <Form

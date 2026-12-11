@@ -1,7 +1,12 @@
 import { useId, type ReactNode } from "react"
 import { ArrowRight, type LucideIcon } from "lucide-react"
 import Link from "next/link"
-import { focusRing } from "@/components/layout/styles"
+import {
+  dashboardCard,
+  dashboardCardHeader,
+  dashboardCardTitle,
+  focusRing,
+} from "@/components/layout/styles"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ProgressMeter } from "@/components/ui/stat-strip"
 import { KpiIcon } from "@/components/ui/kpi-cards"
@@ -30,21 +35,26 @@ export function OverviewPanel({
   inlineDescription?: boolean
   action?: ReactNode
   titleClassName?: string
-  variant?: "default" | "table" | "compact" | "highlight"
+  variant?: "default" | "table" | "compact" | "highlight" | "dashboard"
   className?: string
   children: ReactNode
 }) {
   const headingId = useId()
+  const dashboard = variant === "dashboard"
   return (
     <section
       aria-labelledby={accessibleLabel ? undefined : headingId}
       aria-label={accessibleLabel}
       className={cn(
-        "portal-content-card min-w-0 border",
-        variant === "table" ? "rounded-lg" : "rounded-xl",
-        variant === "table"
-          ? "overflow-hidden border-[color:var(--portal-border,#e8ebef)] bg-background"
-          : "border-[color:var(--portal-border,#eceef1)] p-5 max-[560px]:p-4",
+        "portal-content-card",
+        dashboard
+          ? dashboardCard
+          : cn(
+              "min-w-0 border",
+              variant === "table"
+                ? "overflow-hidden rounded-lg border-[color:var(--portal-border,#e8ebef)] bg-background"
+                : "rounded-xl border-[color:var(--portal-border,#eceef1)] p-5 max-[560px]:p-4",
+            ),
         variant === "compact" &&
           "bg-background p-4 shadow-[0_1px_3px_rgb(30_55_80_/_4%)]",
         variant === "highlight" &&
@@ -59,6 +69,7 @@ export function OverviewPanel({
           variant === "table"
             ? "min-h-[39px] items-center border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] px-4"
             : !inlineDescription && "items-start",
+          dashboard && cn(dashboardCardHeader, "items-center"),
         )}
       >
         <div
@@ -75,6 +86,7 @@ export function OverviewPanel({
               variant === "table"
                 ? "text-xs text-foreground"
                 : "text-sm text-[color:var(--portal-foreground,#101d35)]",
+              dashboard && dashboardCardTitle,
               titleClassName,
             )}
           >
@@ -94,9 +106,11 @@ export function OverviewPanel({
         {action}
       </div>
       <div
-        className={
-          variant === "table" ? "p-4" : variant === "default" ? "mt-4" : "mt-3"
-        }
+        className={cn(
+          variant === "table" && "p-4",
+          variant === "default" && "mt-4",
+          (variant === "compact" || variant === "highlight") && "mt-3",
+        )}
       >
         {children}
       </div>

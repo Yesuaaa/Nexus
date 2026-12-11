@@ -1,4 +1,7 @@
-import type { Prisma } from "../../generated/prisma/client.js"
+import type {
+  Prisma,
+  ServiceRequestStatus,
+} from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { insensitive, paginate } from "../../shared/query/pagination.js"
 import type { ClientRequestFilters } from "./client-services.schema.js"
@@ -24,8 +27,22 @@ export const clientRequestSelect = {
   updatedAt: true,
   service: { select: { id: true, name: true } },
   package: { select: { id: true, name: true } },
+  project: { select: { id: true } },
   preferredSpecialist: { select: { id: true, fullName: true, position: true } },
 } satisfies Prisma.ServiceRequestSelect
+
+/**
+ * A request the department declined is stored as CLOSED but shown as
+ * "Cancelled" everywhere, so the Cancelled filter covers both.
+ */
+export function requestStatusFilter(
+  status: ServiceRequestStatus | "",
+): Prisma.ServiceRequestWhereInput {
+  if (!status) return {}
+  return status === "CANCELLED"
+    ? { status: { in: ["CANCELLED", "CLOSED"] } }
+    : { status }
+}
 
 /**
  * Search shared by both client-facing lists of a client's service requests
@@ -46,7 +63,7 @@ export const clientServicesRepository = {
     const { page, search, status, sortOrder } = filters
     const where: Prisma.ServiceRequestWhereInput = {
       clientId,
-      ...(status ? { status } : {}),
+      ...requestStatusFilter(status),
       ...clientRequestSearch(search),
     }
     const { requests, total, pageSize, groups } =
@@ -80,6 +97,8 @@ export const clientServicesRepository = {
       total: 0,
       pending: 0,
       inProgress: 0,
+      underConsultation: 0,
+      activated: 0,
       completed: 0,
       cancelled: 0,
     }
@@ -89,15 +108,16 @@ export const clientServicesRepository = {
       if (group.status === "SUBMITTED") summary.pending += count
       if (
         group.status === "UNDER_REVIEW" ||
-        group.status === "ACTIVATED" ||
         group.status === "AWAITING_CLIENT_INFO" ||
         group.status === "READY_FOR_QUOTATION"
       )
-        summary.inProgress += count
+        summary.underConsultation += count
+      if (group.status === "ACTIVATED") summary.activated += count
       if (group.status === "CONCLUDED") summary.completed += count
       if (group.status === "CLOSED") summary.cancelled += count
       if (group.status === "CANCELLED") summary.cancelled += count
     }
+    summary.inProgress = summary.underConsultation + summary.activated
     return { requests, total, page, pageSize, summary }
   },
 }

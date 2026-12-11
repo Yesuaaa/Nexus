@@ -180,9 +180,7 @@ test("PG-025-F007-A001-T016 gates account settlement and clears revoked session"
   )
   try {
     await page.goto("/help")
-    await expect
-      .soft(page.locator('main[role="status"]'))
-      .toHaveText("Loading your account…")
+    await expect.soft(page.locator('main[role="status"]')).toHaveText("Loading")
     await expect.soft(search(page)).toHaveCount(0)
   } finally {
     release()
@@ -230,16 +228,13 @@ test("PG-025-F007-A001-T017 recovers Help after an initial account error", async
       : route.fallback(),
   )
   await page.goto("/help")
-  const alert = page
-    .locator("main")
-    .filter({ hasText: "Please refresh to try again." })
-  await expect(alert).toHaveAttribute("role", "alert")
-  await expect(alert).toContainText(
-    "We couldn’t load your account. Please refresh to try again.",
-  )
+  const alert = page.locator('main[role="alert"]')
+  await expect(
+    alert.getByRole("heading", { name: "We couldn’t load your account" }),
+  ).toBeVisible()
   await expect(search(page)).toHaveCount(0)
   failed = false
-  await page.reload()
+  await alert.getByRole("button", { name: "Refresh page" }).click()
   await expect(heading(page)).toBeVisible()
   await expect(alert).toHaveCount(0)
   await expect(search(page)).toHaveValue("")
@@ -284,7 +279,7 @@ test("PG-025-F008-A001-T018 keeps Help controls reachable across lg", async ({
         .soft(main(page).getByRole("link", { name: "Open messages" }))
         .toBeVisible()
       await expect
-        .soft(main(page).getByRole("link", { name: "support@exp.test" }))
+        .soft(main(page).getByRole("link", { name: "Contact us" }))
         .toBeVisible()
     })
   }

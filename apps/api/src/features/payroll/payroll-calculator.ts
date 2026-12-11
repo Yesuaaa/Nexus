@@ -1022,7 +1022,7 @@ export function calculatePayrollEmployee(
       blocks,
       issue(
         "EMPLOYEE_START_DATE_UNKNOWN",
-        "The employee start date is missing or invalid.",
+        "This employee has no start date. Add it in Employee Management, then recalculate.",
       ),
     )
   if (
@@ -1042,7 +1042,9 @@ export function calculatePayrollEmployee(
       blocks,
       issue(
         "EMPLOYEE_INACTIVE",
-        "The employee has no recorded end date to establish period eligibility.",
+        attendanceSnapshot.workdays.length
+          ? "This employee is inactive but has attendance in this period. Set them back to Active in Employee Management and recalculate to check their pay. Keep them Active until the run is approved."
+          : "This employee is inactive but has approved leave in this period, and paying leave is not set up. If they left before it, reverse it in Leave Requests and recalculate.",
       ),
     )
   if (!adjustment && employee.status === "ON_LEAVE")

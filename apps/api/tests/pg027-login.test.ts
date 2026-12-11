@@ -48,14 +48,23 @@ test(
     const before = await users()
     const baseline = await prisma.session.count()
     const refreshBaseline = await prisma.refreshToken.count()
-    const denials = []
-    for (const name of ["inactive", "archive", "unknown", "active"]) {
-      const response = await login(
-        base,
-        name + "@pg027.test",
-        name === "active" ? "Wrong synthetic password" : credentials,
-      )
-      denials.push({ status: response.status, body: await response.json() })
+    const inactive = await login(base, "inactive@pg027.test", credentials)
+    assert.equal(inactive.status, 403)
+    assert.deepEqual(await inactive.json(), {
+      error: "This account has been deactivated",
+      code: "ACCOUNT_DEACTIVATED",
+    })
+    for (const [name, password] of [
+      ["inactive", "Wrong synthetic password"],
+      ["archive", credentials],
+      ["unknown", credentials],
+      ["active", "Wrong synthetic password"],
+    ]) {
+      const denial = await login(base, name + "@pg027.test", password)
+      assert.equal(denial.status, 401)
+      assert.deepEqual(await denial.json(), {
+        error: "Invalid email or password",
+      })
     }
     const afterDenied = await prisma.session.count()
     const afterDeniedRefresh = await prisma.refreshToken.count()
@@ -71,11 +80,6 @@ test(
     })
     const afterValid = await users()
     const unrelatedAfter = await unrelatedFamily()
-    for (const denial of denials)
-      assert.deepEqual(denial, {
-        status: 401,
-        body: { error: "Invalid email or password" },
-      })
     assert.equal(afterDenied, baseline)
     assert.equal(afterDeniedRefresh, refreshBaseline)
     assert.ok(

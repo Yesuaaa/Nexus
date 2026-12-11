@@ -14,12 +14,14 @@ import {
   SidePanelSection,
   useSidePanel,
 } from "@/components/ui/side-panel"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { errorMessage } from "@/lib/error-message"
 import {
   assignProjectTeamLead,
   type ProjectWorkspaceDetail,
   type ProjectWorkspaceWorkstream,
 } from "../api/project-workspace-api"
+import { canChangeTeam } from "../model/project-editing"
 import { taskStatusLabels } from "../model/task-status"
 import { TaskRowActions } from "./task-row-actions"
 
@@ -28,8 +30,6 @@ export type TeamMember = {
   person: NonNullable<ProjectWorkspaceWorkstream["staff"]>[number]
   stream: ProjectWorkspaceWorkstream
 }
-
-const editableStatuses = ["PLANNED", "IN_PROGRESS"]
 
 /** Project team member details. Mount it while open; it animates out on close. */
 export function TeamMemberPanel({
@@ -45,12 +45,12 @@ export function TeamMemberPanel({
   onUpdated: (workspace: ProjectWorkspaceDetail) => void
   onClose: () => void
 }) {
+  const { formatDate } = useDatePreferences()
   const panel = useSidePanel(onClose)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const { person, stream } = member
-  const canEditTasks =
-    stream.canAssign && editableStatuses.includes(stream.status)
+  const canEditTasks = stream.canAssign && canChangeTeam(stream.status)
   const canAssignLead =
     !person.isTeamLead &&
     workspace.canManage &&
@@ -97,7 +97,7 @@ export function TeamMemberPanel({
           <DetailItem label="Position">{person.position || "Staff"}</DetailItem>
           <DetailItem label="Service">{stream.serviceName}</DetailItem>
           <DetailItem label="Assigned on">
-            {new Date(person.approvedAt).toLocaleDateString()}
+            {formatDate(person.approvedAt)}
           </DetailItem>
           <DetailItem label="Project role">
             {person.isTeamLead ? "Team lead" : "Team member"}

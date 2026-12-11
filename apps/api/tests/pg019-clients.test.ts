@@ -287,6 +287,38 @@ test(
         .passwordHash,
       oldHash,
     )
+    // An edit checks only what it changes, so an older saved value that would
+    // be refused today never blocks it.
+    await prisma.user.update({
+      where: { id: f.a.user.id },
+      data: { fullName: "X", contactNumber: "call me" },
+    })
+    const patch = (body: unknown) =>
+      request(origin, f.root.token, `/${f.a.user.id}`, "PATCH", body)
+    assert.equal((await patch({ email: "anne@company.net" })).status, 200)
+    const edited = await prisma.user.findUniqueOrThrow({
+      where: { id: f.a.user.id },
+    })
+    assert.equal(edited.email, "anne@company.net")
+    assert.equal(edited.fullName, "X")
+    assert.equal(edited.contactNumber, "call me")
+    assert.equal(
+      (
+        await patch({
+          fullName: "Anne-Marie D'Souza",
+          contactNumber: "+63 917 123 4567",
+        })
+      ).status,
+      200,
+    )
+    for (const body of [
+      { fullName: "X" },
+      { email: "bad" },
+      { contactNumber: "call me" },
+      { fullName: null },
+    ])
+      assert.equal((await patch(body)).status, 400, JSON.stringify(body))
+    assert.equal((await patch({ email: f.b.user.email })).status, 409)
   },
 )
 

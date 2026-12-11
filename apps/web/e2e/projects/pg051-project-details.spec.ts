@@ -342,11 +342,18 @@ test("PG-051-T018 renders scoped related records and destination links", async (
   const activity = page.getByRole("region", { name: "Project activity" })
   const briefPanel = page.getByRole("region", { name: "Project brief" })
   await expect(hero).toHaveCSS("background-color", "rgb(255, 255, 255)")
-  await expect(activity.locator("article > div").first()).toHaveCSS(
-    "background-color",
-    "rgb(37, 70, 141)",
+  const metric = activity.locator("article > div").first()
+  await expect(metric).toHaveCSS("background-color", "rgb(37, 70, 141)")
+  await expect(metric).toHaveCSS("border-radius", "12px")
+  await expect(activity).toHaveCSS("gap", "8px")
+  const briefHeading = briefPanel.getByRole("heading", {
+    name: "Project brief",
+  })
+  await expect(briefHeading).toHaveCSS("text-transform", "uppercase")
+  await expect(briefHeading.locator("../..")).toHaveCSS(
+    "border-bottom-width",
+    "1px",
   )
-  await expect(briefPanel).toHaveCSS("padding-top", "16px")
   await expect(hero.locator("..")).toHaveCSS("column-gap", "8px")
   await expect(
     page.getByRole("link", { name: "View deliverables" }),
@@ -386,7 +393,7 @@ test("PG-051-T018 renders scoped related records and destination links", async (
   )
   const lastTrack = steps.nth(2).locator(":scope > span").first()
   const completeMarker = steps.last().locator(":scope > span")
-  for (const width of [1440, 390]) {
+  for (const width of [1440, 390, 320]) {
     await page.setViewportSize({ width, height: 900 })
     const [track, marker] = await Promise.all([
       lastTrack.boundingBox(),
@@ -1329,12 +1336,8 @@ test("PG-051-T025 measures responsive detail and operates both actor dialogs by 
           .split(/\s+/).length,
       }))
     console.log("PG051 overview", JSON.stringify({ width, ...summary }))
-    const expectedPadding =
-      width < 768 ? 16 : Math.min(32, Math.max(20, width * 0.021))
-    expect
-      .soft(Number.parseFloat(summary.padding))
-      .toBeCloseTo(expectedPadding, 1)
-    expect.soft(summary.columns).toBe(width < 1280 ? 1 : 2)
+    expect.soft(summary.padding).toBe("0px")
+    expect.soft(summary.columns).toBe(width < 1024 ? 1 : 2)
     await tabTo(page, brief(page))
     await page.keyboard.press("Enter")
     const panel = page.getByRole("dialog", { name: "Edit project brief" })
@@ -1356,7 +1359,7 @@ test("PG-051-T025 measures responsive detail and operates both actor dialogs by 
     const dialog = page.getByRole("dialog")
     await expect(dialog).toBeVisible()
     const footerDirection = await dialog
-      .getByRole("button", { name: "Keep project", exact: true })
+      .getByRole("button", { name: "Cancel", exact: true })
       .evaluate((node) => getComputedStyle(node.parentElement!).flexDirection)
     console.log("PG051 request footer", width, footerDirection)
     expect.soft(footerDirection).toBe(width < 640 ? "column-reverse" : "row")

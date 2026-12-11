@@ -9,7 +9,8 @@ export type ServiceDraft = {
   submissionKey: string | null
 }
 
-const draftKey = (accountId: string) => `nexus.services.draft.${accountId}`
+const draftPrefix = "nexus.services.draft."
+const draftKey = (accountId: string) => `${draftPrefix}${accountId}`
 const record = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null
 const optionalId = (value: unknown) =>
@@ -77,4 +78,15 @@ export function clearServiceDraft(
   } catch {
     /* Storage may be unavailable in a private browsing session. */
   }
+}
+
+/** Removes every account's draft, so project details do not outlive a sign-out. */
+export function clearServiceDrafts(
+  storage: Pick<Storage, "key" | "length" | "removeItem">,
+) {
+  const keys = Array.from({ length: storage.length }, (_, index) =>
+    storage.key(index),
+  )
+  for (const key of keys)
+    if (key?.startsWith(draftPrefix)) storage.removeItem(key)
 }

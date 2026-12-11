@@ -19,6 +19,7 @@ import { refreshReadiness } from "./workflow.service.js"
 import { fail } from "./workflow.validation.js"
 import {
   capturedXenditPayment,
+  xenditCheckoutConfig,
   xenditHostedUrl,
   xenditSession,
   xenditConfig,
@@ -33,8 +34,7 @@ import {
   workflowPaymentSatisfied,
 } from "./workflow-payment.js"
 
-function requireCheckoutConfig() {
-  const config = xenditConfig()
+function requireCheckoutConfig(config: ReturnType<typeof xenditConfig>) {
   if (!config) fail("Xendit checkout is disabled.", 403)
   return config
 }
@@ -76,7 +76,9 @@ function requireMatchingSession(
 }
 
 export function xenditMessagesReturn(requestId: string, result: string) {
-  const { webOrigin } = requireCheckoutConfig()
+  const { webOrigin } = requireCheckoutConfig(
+    xenditConfig() ?? xenditConfig("test"),
+  )
   if (result !== "success" && result !== "cancelled")
     fail("Invalid checkout return status.")
   const url = new URL("/messages", webOrigin)
@@ -87,7 +89,9 @@ export function xenditMessagesReturn(requestId: string, result: string) {
 }
 
 export async function startXenditCheckout(userId: string, requestId: string) {
-  const { apiKey, publicApiOrigin, isTest } = requireCheckoutConfig()
+  const { apiKey, publicApiOrigin, isTest } = requireCheckoutConfig(
+    xenditCheckoutConfig(userId),
+  )
   // Session creation is serialized per booking. Only a saved session URL can be returned.
   return getPrisma()!.$transaction(
     async (tx) => {
@@ -256,7 +260,7 @@ async function confirmCheckout(
 }
 
 export async function checkXenditCheckout(userId: string, requestId: string) {
-  const { apiKey, isTest } = requireCheckoutConfig()
+  const { apiKey, isTest } = requireCheckoutConfig(xenditCheckoutConfig(userId))
   const { payment } = await clientPayment(getPrisma()!, userId, requestId)
   if (payment.status === "VERIFIED")
     return { verified: workflowPaymentSatisfied(payment) }
@@ -271,8 +275,12 @@ export async function checkXenditCheckout(userId: string, requestId: string) {
   }
 }
 
-export async function processXenditWebhook(body: unknown, token?: string) {
-  const config = requireCheckoutConfig()
+export async function processXenditWebhook(
+  body: unknown,
+  token: string | undefined,
+  mode?: "test",
+) {
+  const config = requireCheckoutConfig(xenditConfig(mode))
   const { apiKey, webhookToken, isTest } = config
   const notification = parseXenditWebhook(body, token, webhookToken)
   if (!notification) return

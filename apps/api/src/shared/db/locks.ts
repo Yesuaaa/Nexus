@@ -26,6 +26,8 @@
  * Department deletion retains its existing User -> Employee -> cascaded Team
  * write order after locking its Department. Team locks protect cascade snapshots;
  * this is not a new lock-order convention for standalone Team/Employee writes.
+ * Internal chat writers take the acting User's key lock before the chat lock,
+ * matching team and department deletion before they archive a chat.
  */
 import { Prisma } from "../../generated/prisma/client.js"
 
@@ -53,8 +55,8 @@ export type LockableTable =
   | "User"
   | "Employee"
 
-/** `update` = `FOR UPDATE` (writers); `share` = `FOR SHARE` (readers that must see a stable row). */
-export type LockMode = "update" | "share"
+/** `keyShare` acquires the lock PostgreSQL needs for a foreign-key reference. */
+export type LockMode = "update" | "share" | "keyShare"
 
 /** Lockable columns per table; only `Employee` may be locked by `userId`. */
 type LockColumn<T extends LockableTable> = T extends "Employee"
@@ -92,6 +94,7 @@ const lockableTables: ReadonlySet<string> = new Set<LockableTable>([
 const lockClause: Record<LockMode, Prisma.Sql> = {
   update: Prisma.raw("FOR UPDATE"),
   share: Prisma.raw("FOR SHARE"),
+  keyShare: Prisma.raw("FOR KEY SHARE"),
 }
 
 function sortedIds(ids: LockIds): string[] {

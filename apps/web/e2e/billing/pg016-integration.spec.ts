@@ -102,7 +102,7 @@ test("[PG-016-F001-A011-T002] real client billing and protected files remain iso
       0,
     )
     await expect(page.getByText("₱125.07", { exact: true })).toBeVisible()
-    await page.getByRole("button", { name: "View proof", exact: true }).click()
+    await page.getByRole("button", { name: /^View proof for / }).click()
     const dialog = page.getByRole("dialog", {
       name: "Payment proof",
       exact: true,

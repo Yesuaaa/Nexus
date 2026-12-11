@@ -116,7 +116,14 @@ export const authService = {
     }
 
     if (!authEmailEnabled()) {
-      throw new AuthError(503, "Account email is temporarily unavailable")
+      throw new AuthError(
+        503,
+        "Account email is temporarily unavailable",
+        undefined,
+        {
+          code: "REGISTRATION_UNAVAILABLE",
+        },
+      )
     }
     if (
       input.challengeId === undefined &&
@@ -176,18 +183,19 @@ export const authService = {
     }
     const user = await authRepository.findUserByEmail(cleanEmail)
     const passwordHash =
-      user && user.isActive && user.accountDeletedAt === null
+      user && user.accountDeletedAt === null
         ? user.passwordHash
         : DUMMY_PASSWORD_HASH
     const passwordMatches = await verifyPassword(password, passwordHash)
-    if (
-      !user ||
-      !user.isActive ||
-      user.accountDeletedAt !== null ||
-      !passwordMatches
-    ) {
+    if (!user || user.accountDeletedAt !== null || !passwordMatches) {
       recordFailure(attemptKey)
       throw new AuthError(401, "Invalid email or password")
+    }
+    if (!user.isActive) {
+      recordFailure(attemptKey)
+      throw new AuthError(403, "This account has been deactivated", undefined, {
+        code: "ACCOUNT_DEACTIVATED",
+      })
     }
     clearFailures(attemptKey)
     return await issueSession(user, input.userAgent, input.ip)

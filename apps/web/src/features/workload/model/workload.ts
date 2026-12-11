@@ -5,7 +5,13 @@ export type WorkloadAssignment = {
   weeklyHours: number | null
   allocationStart: string | null
   allocationEnd: string | null
-  project: { id: string; name: string; status: string }
+  project: {
+    id: string
+    name: string
+    status: string
+    /** Sent to the department head only, to tell same-named projects apart. */
+    request?: { referenceNumber: string | null } | null
+  }
 }
 
 export type WorkloadStaff = {

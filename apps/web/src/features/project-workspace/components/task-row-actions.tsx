@@ -27,12 +27,15 @@ import {
   RowActionsMenu,
 } from "@/components/ui/row-actions-menu"
 import {
+  reloadAfterConflict,
   saveProjectPlan,
   type ProjectTask,
   type ProjectWorkspaceDetail,
   type ProjectWorkspaceWorkstream,
 } from "../api/project-workspace-api"
 import { errorMessage } from "@/lib/error-message"
+import { sileo } from "@/lib/toast"
+import { mergeTaskEdits } from "../model/project-editing"
 
 export function TaskRowActions({
   workspaceId,
@@ -41,6 +44,7 @@ export function TaskRowActions({
   onUpdated,
   disabled,
   editOnly = false,
+  viewOnly = false,
   card = false,
   cardContent,
 }: {
@@ -50,11 +54,13 @@ export function TaskRowActions({
   onUpdated: (workspace: ProjectWorkspaceDetail) => void
   disabled: boolean
   editOnly?: boolean
+  viewOnly?: boolean
   card?: boolean
   cardContent?: ReactNode
 }) {
   const [mode, setMode] = useState<"view" | "edit" | null>(null)
   const [draft, setDraft] = useState(task)
+  const [opened, setOpened] = useState(task)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const inputClass =
@@ -69,23 +75,42 @@ export function TaskRowActions({
           ...phase,
           tasks: phase.tasks.map((item) =>
             item.id === task.id
-              ? { ...draft, title: draft.title.trim(), role: draft.role.trim() }
+              ? mergeTaskEdits(item, opened, {
+                  ...draft,
+                  title: draft.title.trim(),
+                  role: draft.role.trim(),
+                })
               : item,
           ),
         })),
       }
-      onUpdated(
-        await saveProjectPlan(workspaceId, stream.id, plan, stream.updatedAt),
-      )
+      onUpdated(await saveProjectPlan(workspaceId, stream.id, plan, stream))
       setMode(null)
     } catch (reason) {
-      setError(errorMessage(reason, "Couldn't update task"))
+      const latest = await reloadAfterConflict(reason, workspaceId)
+      const next = latest?.workstreams.find((item) => item.id === stream.id)
+      const planChanged = !!next && next.planVersion !== stream.planVersion
+      const removed =
+        planChanged &&
+        !next.plan?.phases.some((phase) =>
+          phase.tasks.some((item) => item.id === task.id),
+        )
+      setError(
+        planChanged
+          ? "Someone else changed this plan while you were editing. Your changes are still here. Save again to add them to the latest plan."
+          : errorMessage(reason, "Couldn't update task"),
+      )
+      // This row closes with its task, so the message has to outlive it.
+      if (removed)
+        sileo.error({ title: "Someone else removed this task from the plan." })
+      if (latest) onUpdated(latest)
     } finally {
       setBusy(false)
     }
   }
   function edit() {
     setDraft({ ...task })
+    setOpened(task)
     setError("")
     setMode("edit")
   }
@@ -123,10 +148,16 @@ export function TaskRowActions({
                 action: "view" as const,
                 label: <RowActionLabel icon={Eye}>View task</RowActionLabel>,
               },
-              {
-                action: "edit" as const,
-                label: <RowActionLabel icon={Pencil}>Edit task</RowActionLabel>,
-              },
+              ...(viewOnly
+                ? []
+                : [
+                    {
+                      action: "edit" as const,
+                      label: (
+                        <RowActionLabel icon={Pencil}>Edit task</RowActionLabel>
+                      ),
+                    },
+                  ]),
             ]}
             onAction={(action) => {
               if (action === "edit") return edit()
@@ -141,7 +172,7 @@ export function TaskRowActions({
           task={task}
           stream={stream}
           onClose={() => setMode(null)}
-          onEdit={edit}
+          onEdit={viewOnly ? undefined : edit}
           editDisabled={disabled}
         />
       )}

@@ -82,7 +82,7 @@ test("PG-054-T002 plan validation", async (t) => {
     [
       "V184",
       { phases: [{ ...phase, tasks: [{ ...task, dueDate: "2025-02-29" }] }] },
-      "Enter a valid due date",
+      "Enter a valid due date for “Review”",
     ],
     [
       "V185",

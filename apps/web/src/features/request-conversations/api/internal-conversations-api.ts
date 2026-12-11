@@ -1,6 +1,6 @@
 import { apiRequest } from "@/features/auth/api/auth-api"
 import type { InternalRole } from "@/features/auth/model/roles"
-import type { ManagedProjectDeliverable } from "@/features/project-management/model/project-contracts"
+import type { ProjectDeliverable } from "@/features/project-workspace/api/project-workspace-api"
 import type { RequestMessage } from "./request-conversations-api"
 import type { ProjectConversationDetails } from "../model/project-conversation"
 import { withUnreadCount } from "../model/unread-messages"
@@ -18,10 +18,17 @@ export type InternalParticipant = {
   department: { id: string; name: string } | null
 }
 
+type InternalConversationGroup = {
+  kind: "DEPARTMENT_TEAM" | "PROJECT_STAFF"
+  name: string
+  archived: boolean
+}
+
 export type InternalConversationSummary = {
   id: string
   updatedAt: string
-  participant: InternalParticipant
+  participant: InternalParticipant | null
+  group?: InternalConversationGroup
   lastMessage: RequestMessage | null
   unreadCount: number
 }
@@ -33,6 +40,7 @@ export type InternalConversationList = {
 }
 
 export type InternalConversationHistory = {
+  group?: InternalConversationGroup
   conversation: Pick<
     InternalParticipant,
     "fullName" | "imageUrl" | "position" | "department"
@@ -45,8 +53,13 @@ export type InternalConversationHistory = {
   project?: ProjectConversationDetails
   canSubmitDeliverables?: boolean
   deliverables?: Pick<
-    ManagedProjectDeliverable,
-    "id" | "title" | "description" | "expectedFileType" | "deliveryStatus"
+    ProjectDeliverable,
+    | "id"
+    | "title"
+    | "description"
+    | "expectedFileType"
+    | "deliveryStatus"
+    | "clientReview"
   >[]
   archived?: boolean
   canSend: boolean
@@ -71,8 +84,12 @@ export function listInternalContacts(signal?: AbortSignal) {
 export function listInternalConversations(
   before?: string,
   signal?: AbortSignal,
+  archived = false,
 ) {
-  const query = before ? `?before=${encodeURIComponent(before)}` : ""
+  const params = new URLSearchParams()
+  if (before) params.set("before", before)
+  if (archived) params.set("view", "archived")
+  const query = params.size ? `?${params}` : ""
   return withUnreadCount(
     "internal",
     () =>

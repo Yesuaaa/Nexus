@@ -197,6 +197,60 @@ test("role attention uses the current person's revision and review permissions",
   )
 })
 
+const attentionLabels = (data, actorId = "actor") =>
+  getProjectOverviewAttention(data, actorId, "STAFF").items.map(
+    ({ label }) => label,
+  )
+
+test("a Department Head without a Team Lead is told about unescalated reviews", () => {
+  const data = project({ isDepartmentHead: true, hasTeamLead: false })
+  data.workstreams[0].milestones[2].submissions[0].status = "IN_REVIEW"
+  const labels = attentionLabels(data)
+  assert.ok(labels.includes("1 note awaiting your review"))
+  assert.ok(labels.includes("1 deliverable awaiting your review"))
+
+  data.workstreams[0].hasTeamLead = true
+  assert.ok(
+    !attentionLabels(data).some((label) =>
+      label.endsWith("awaiting your review"),
+    ),
+  )
+})
+
+test("a client's revision request reaches the head and the submitter", () => {
+  const returned = {
+    ...baseDeliverable("sent", "SENT_TO_CLIENT", "SENT_TO_CLIENT", "actor"),
+    clientReview: { status: "REVISION_REQUESTED", note: "Darker blue" },
+  }
+  const data = project({ isDepartmentHead: true, milestones: [returned] })
+  assert.equal(summarizeProjectOverview(data).deliverables.revisionRequired, 1)
+  assert.ok(
+    attentionLabels(data, "head").includes(
+      "The client asked for a revision of 1 deliverable",
+    ),
+  )
+  data.workstreams[0].isDepartmentHead = false
+  assert.ok(attentionLabels(data).includes("Your deliverable needs changes"))
+})
+
+test("attention leaves out rejected notes and ended projects", () => {
+  const data = project({ isDepartmentHead: true })
+  data.workstreams[0].notes = [
+    note("final", [baseRevision("r1", 1, "REJECTED", "actor")]),
+  ]
+  assert.ok(
+    !attentionLabels(data).some((label) => label.includes("need revision")),
+  )
+  assert.ok(
+    attentionLabels(data).includes("1 client request needs your decision"),
+  )
+  for (const status of ["COMPLETED", "CANCELLED"])
+    assert.deepEqual(
+      attentionLabels(project({ isDepartmentHead: true, status })),
+      [],
+    )
+})
+
 test("Superadmin oversight is read-only and describes missing datasets", () => {
   const data = project()
   delete data.workstreams[0].notes

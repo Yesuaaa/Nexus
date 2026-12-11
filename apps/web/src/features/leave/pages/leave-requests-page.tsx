@@ -8,6 +8,7 @@ import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { SearchField } from "@/components/ui/search-field"
 import { DateInput } from "@/components/ui/date-input"
 import { Alert } from "@/components/ui/alert"
+import { Button } from "@/components/ui/button"
 import { ApiError } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
@@ -17,6 +18,7 @@ import {
 } from "@/features/auth/model/permissions"
 import { AttendanceShell } from "@/features/attendance/components/attendance-shell"
 import { AttendancePagination } from "@/features/attendance/components/attendance-shared"
+import { useLinkedRequest } from "@/features/attendance/hooks/use-linked-request"
 import { errorMessage } from "@/lib/error-message"
 import { sileo } from "@/lib/toast"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -31,8 +33,11 @@ import { LeaveRequestDialog } from "../components/leave-request-dialog"
 import { LeaveRequestTable } from "../components/leave-request-table"
 import { LeaveReviewPanel } from "../components/leave-review-panel"
 
-export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
-  const [linkedOpen, setLinkedOpen] = useState(true)
+export function LeaveRequestsPage({
+  linkedId: requestedId,
+}: { linkedId?: string } = {}) {
+  const { linkedId, linkedOpen, setLinkedOpen, clearLink } =
+    useLinkedRequest(requestedId)
   const account = usePortalAccount()
   const manager =
     canManageAttendance(account) && canUseAdminPage(account, "leave", "read")
@@ -178,6 +183,7 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
             onChange={(event) => {
               setFrom(event.target.value)
               setPage(1)
+              clearLink()
             }}
           />
           <DateInput
@@ -187,6 +193,7 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
             onChange={(event) => {
               setTo(event.target.value)
               setPage(1)
+              clearLink()
             }}
           />
           <SearchField
@@ -197,6 +204,7 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
             onChange={(event) => {
               setSearch(event.target.value)
               setPage(1)
+              clearLink()
             }}
           />
           <FilterSelect
@@ -215,6 +223,7 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
             onChange={(value) => {
               setType(value)
               setPage(1)
+              clearLink()
             }}
           />
           <FilterSelect
@@ -234,6 +243,7 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
             onChange={(value) => {
               setStatus(value)
               setPage(1)
+              clearLink()
             }}
           />
         </div>
@@ -255,6 +265,7 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
             onChange={(mine) => {
               setScope(mine ? "mine" : "team")
               setPage(1)
+              clearLink()
             }}
           />
         )}
@@ -263,6 +274,14 @@ export function LeaveRequestsPage({ linkedId }: { linkedId?: string } = {}) {
         Department Heads verify requests before HR approval. Approved whole-day
         leave reduces attendance requirements for the covered working dates.
       </p>
+      {linkedId && (
+        <p className="mb-4 flex flex-wrap items-center gap-3 text-xs">
+          Showing the request from your notification.
+          <Button variant="brandOutline" size="sm" onClick={clearLink}>
+            Show all requests
+          </Button>
+        </p>
+      )}
       {!selectedRequest && actionError && <Alert>{actionError}</Alert>}
       <LeaveRequestTable
         items={data?.requests ?? []}

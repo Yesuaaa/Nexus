@@ -3,7 +3,7 @@ import {
   defaultPreferences,
   type Settings,
 } from "../../src/features/settings/api/settings-api"
-import { accountFor, restoreSession } from "../regression-support"
+import { accountFor, mockApi, restoreSession } from "../regression-support"
 for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
   test(
     role + " settings persist and sessions can be revoked",
@@ -378,6 +378,57 @@ for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
     },
   )
 }
+
+test("a portal document applies cached appearance before hydration", async ({
+  page,
+}) => {
+  await page.route("**/_next/static/**/*.js", (route) => route.abort())
+  await page.addInitScript(() => {
+    sessionStorage.setItem("nexus.auth.token", "test-session")
+    sessionStorage.setItem("nexus.portal.appearance", "dark")
+  })
+
+  await page.goto("/dashboard")
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+})
+
+test("signing in renders the portal without the React script warning", async ({
+  page,
+}) => {
+  await mockApi(page, "USER")
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: {
+        preferences: { ...defaultPreferences, appearance: "dark" },
+        sessions: [],
+      },
+    }),
+  )
+  const scriptWarnings: string[] = []
+  page.on("console", (message) => {
+    if (message.text().includes("Encountered a script tag while rendering")) {
+      scriptWarnings.push(message.text())
+    }
+  })
+
+  await page.goto("/login")
+  await page
+    .getByLabel("Email address", { exact: true })
+    .fill(accountFor("USER").email)
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("RegressionPassword123!")
+  await page.getByRole("button", { name: "Sign In", exact: true }).click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  expect(scriptWarnings).toEqual([])
+})
 
 test("switching accounts loads the next account appearance", async ({
   page,

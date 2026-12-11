@@ -14,6 +14,7 @@ import {
   SidePanelSection,
   useSidePanel,
 } from "@/components/ui/side-panel"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import type {
   ProjectTask,
   ProjectWorkspaceWorkstream,
@@ -31,9 +32,11 @@ export function TaskDetailsPanel({
   task: ProjectTask
   stream: ProjectWorkspaceWorkstream
   onClose: () => void
-  onEdit: () => void
+  /** Leave out when the task can only be viewed. */
+  onEdit?: () => void
   editDisabled?: boolean
 }) {
+  const { formatDateOnly } = useDatePreferences()
   const panel = useSidePanel(onClose)
   const phase = stream.plan?.phases.find((item) =>
     item.tasks.some((item) => item.id === task.id),
@@ -75,9 +78,7 @@ export function TaskDetailsPanel({
             {assignee?.position || "Not set"}
           </DetailItem>
           <DetailItem label="Due date">
-            {task.dueDate
-              ? new Date(`${task.dueDate}T00:00:00`).toLocaleDateString()
-              : "Not set"}
+            {task.dueDate ? formatDateOnly(task.dueDate) : "Not set"}
           </DetailItem>
           <DetailItem label="Booking reference">
             {stream.referenceNumber || "Not set"}
@@ -102,14 +103,16 @@ export function TaskDetailsPanel({
         )}
       </SidePanelBody>
       <SidePanelFooter className="justify-between">
-        <SidePanelButton
-          variant="secondary"
-          disabled={editDisabled}
-          onClick={() => panel.close(onEdit)}
-        >
-          <Pencil size={14} aria-hidden="true" />
-          Edit task
-        </SidePanelButton>
+        {onEdit && (
+          <SidePanelButton
+            variant="secondary"
+            disabled={editDisabled}
+            onClick={() => panel.close(onEdit)}
+          >
+            <Pencil size={14} aria-hidden="true" />
+            Edit task
+          </SidePanelButton>
+        )}
         <SheetClose asChild>
           <SidePanelButton>Done</SidePanelButton>
         </SheetClose>

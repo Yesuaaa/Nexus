@@ -11,6 +11,7 @@ import {
   type ClientOutstandingAction,
 } from "@/features/request-workflow/api/workflow-api"
 import {
+  calendarEventPlace,
   calendarTimeZone,
   calendarTimeLabel,
   type CalendarEvent,
@@ -38,13 +39,24 @@ import {
 import { PageHeader } from "@/components/layout/page-header"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
 import {
+  dashboardCard,
+  dashboardCardHeader,
   dashboardCardSurface,
+  dashboardCardTitle,
+  dashboardHeroFrame,
   dashboardHeroSurface,
+  dashboardHeroTitle,
+  dashboardMetricGrid,
+  dashboardPageClass,
+  dashboardSummaryGrid,
   focusRing,
 } from "@/components/layout/styles"
 import { Avatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
-import { EmptyState } from "@/components/ui/empty-state"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { Pill } from "@/components/ui/pill"
 import { NumberedPagination } from "@/components/ui/numbered-pagination"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -70,6 +82,11 @@ import {
   requests as sampleRequests,
   type PreviewState,
 } from "../model/dashboard-preview"
+import {
+  actionLink,
+  nextActionExpiry,
+  validActionDestination,
+} from "../model/outstanding-actions"
 
 function deadlineTime(value?: string | null) {
   return value && Number.isFinite(Date.parse(value))
@@ -116,10 +133,6 @@ const textLink = cn(
   "inline-flex min-h-9 items-center gap-1.5 rounded-sm text-xs font-semibold text-[color:var(--portal-selected-text,#203f8c)] hover:underline focus-visible:underline",
   focusRing,
 )
-const dashboardCard =
-  "min-w-0 rounded-xl border border-[color:var(--portal-border,#e7e5e4)] bg-background p-5"
-const dashboardCardHeader =
-  "-mx-5 -mt-5 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-2.5 [&_a]:order-last [&_a]:ml-auto"
 const itemTitle =
   "min-w-0 [overflow-wrap:anywhere] text-[13px] leading-snug font-semibold"
 const metadata =
@@ -160,12 +173,17 @@ function validDashboardDate(value: unknown): value is string {
 }
 
 function resourceState(
-  resource: { loading: boolean; error: string | boolean; data?: unknown },
+  resource: {
+    loading: boolean
+    error: string | boolean
+    data?: unknown
+    stale?: boolean
+  },
   hasData: boolean,
 ): PreviewState {
   return resource.loading && resource.data === undefined
     ? "loading"
-    : resource.error
+    : resource.error && !resource.stale
       ? "error"
       : hasData
         ? "loaded"
@@ -185,28 +203,20 @@ function SectionContent({
   empty: string
   children: ReactNode
 }) {
-  if (state === "empty") return <EmptyState size="sm" title={empty} />
+  if (state === "empty")
+    return <DataTableEmptyState title={empty} headingLevel={3} />
   if (state === "error")
     return (
-      <EmptyState
-        size="sm"
-        role="alert"
-        title={retry ? "Could not load this section" : "Preview unavailable"}
-        action={
-          retry && (
-            <Button
-              variant="brandOutline"
-              size="sm"
-              onClick={() => {
+      <DataTableErrorState
+        message={retry ? "Could not load this section" : "Preview unavailable"}
+        onRetry={
+          retry
+            ? () => {
                 document.getElementById(headingId)?.focus()
                 retry()
-              }}
-            >
-              Try again
-            </Button>
-          )
+              }
+            : undefined
         }
-        description="This section could not be loaded."
       />
     )
   if (state === "loading") {
@@ -340,11 +350,7 @@ export function DashboardPage({
           typeof item.reason === "string" &&
           (item.reference == null || typeof item.reference === "string") &&
           (item.deadline == null || validDashboardDate(item.deadline)) &&
-          (item.destination == null ||
-            (typeof item.destination === "string" &&
-              /^\/projects\/[\w%.~-]+\/deliverables\/[\w%.~-]+$/.test(
-                item.destination,
-              ))),
+          validActionDestination(item.destination),
       )
       if (
         !Number.isSafeInteger(result.total) ||
@@ -360,13 +366,8 @@ export function DashboardPage({
     { enabled },
   )
   const { retry: retryActions } = actionData
-  const nextDeadline = actionData.data?.actions.reduce(
-    (earliest, action) =>
-      action.deadline
-        ? Math.min(earliest, Date.parse(action.deadline))
-        : earliest,
-    Infinity,
-  )
+  const nextDeadline =
+    actionData.data && nextActionExpiry(actionData.data.actions)
   useEffect(() => {
     if (!enabled || !nextDeadline || !Number.isFinite(nextDeadline)) return
     const delay = nextDeadline - Date.now()
@@ -649,11 +650,16 @@ export function DashboardPage({
         {
           loading: Boolean(conversations?.loading && !conversations.data),
           error: conversations?.error ?? "",
+          stale: conversations?.stale,
         },
         messageRows.length > 0,
       )
+  // A consultation stays "next up" until it ends, so it can still be joined.
   const event = calendarData.data?.find(
-    (item) => Date.parse(item.startsAt) > now,
+    (item) =>
+      Date.parse(
+        validDashboardDate(item.endsAt) ? item.endsAt : item.startsAt,
+      ) > now,
   )
   const appointment = preview
     ? sampleAppointment
@@ -667,13 +673,7 @@ export function DashboardPage({
               : typeof event.context === "string"
                 ? event.context
                 : null,
-          location:
-            typeof event.location !== "string" ||
-            event.location.trim().toLowerCase() === "hh"
-              ? null
-              : event.location.includes("://")
-                ? "Online"
-                : event.location.trim(),
+          location: calendarEventPlace(event.location),
         }
       : null
   const startsAt = preview?.startsAt ?? event?.startsAt
@@ -729,7 +729,7 @@ export function DashboardPage({
   }
   if (calendarState === "loaded" && consultationDays !== null) {
     welcomeSummary =
-      consultationDays === 0
+      consultationDays <= 0
         ? "Your next consultation is today."
         : consultationDays === 1
           ? "Your next consultation is tomorrow."
@@ -745,7 +745,9 @@ export function DashboardPage({
           ? "Your quotation"
           : urgent.id.startsWith("payment:")
             ? "Your payment request"
-            : "A response"
+            : urgent.id.startsWith("invoice:")
+              ? "Your invoice"
+              : "A response"
       welcomeSummary =
         deadlineDays < 0
           ? subject + " is overdue and needs attention."
@@ -753,25 +755,29 @@ export function DashboardPage({
             (subject === "A response" ? " is due " : " needs attention by ") +
             requestDate(earliestDeadline) +
             "."
-    } else if (pageActions.some((action) => action.id.startsWith("payment:"))) {
-      welcomeSummary += " One is a payment request."
+    } else if (actionPages === 1) {
+      const payments = pageActions.filter((action) =>
+        action.id.startsWith("payment:"),
+      ).length
+      if (payments === 1) welcomeSummary += " One is a payment request."
+      else if (payments > 1)
+        welcomeSummary += ` ${payments} are payment requests.`
     }
   }
   if (initialLoading) welcomeSummary = ""
   return (
-    <main
-      className="mt-2 min-w-0 max-[767px]:mt-1.5"
-      aria-label="Client dashboard"
-    >
-      <div className="grid min-w-0 gap-2 max-[767px]:gap-1.5 lg:grid-cols-[minmax(0,7fr)_minmax(0,3fr)]">
+    <main className={dashboardPageClass} aria-label="Client dashboard">
+      <div className={dashboardSummaryGrid}>
         <PageHeader
           tone="client"
           eyebrow="Dashboard"
           mobileActions="stack"
           titleSize="small"
           className={cn(
-            "relative mx-0 items-start overflow-hidden rounded-xl border border-[color:var(--portal-border,#e7e5e4)] p-[clamp(24px,4vw,40px)] max-[560px]:pb-32 sm:pr-48 [&>div:first-child]:relative [&>div:first-child]:z-10 [&_h1]:text-[clamp(30px,4vw,48px)] [&_h1]:leading-[1.02] [&_h1]:font-bold [&_h1]:uppercase",
+            "relative mx-0 items-start overflow-hidden max-[560px]:pb-32 sm:pr-48 [&>div:first-child]:relative [&>div:first-child]:z-10",
+            dashboardHeroFrame,
             dashboardHeroSurface,
+            dashboardHeroTitle,
           )}
           title={
             <>
@@ -805,7 +811,7 @@ export function DashboardPage({
         />
 
         <StatStrip
-          className="grid-cols-2 gap-2 self-start max-[767px]:gap-1.5 max-[560px]:grid-cols-2 [&_article]:aspect-square"
+          className={cn(dashboardMetricGrid, "[&_article]:aspect-square")}
           label="Dashboard summary"
           pending={initialLoading}
           unavailable={false}
@@ -1072,7 +1078,7 @@ export function DashboardPage({
                     <h2
                       id="booked-requests"
                       tabIndex={-1}
-                      className="text-xl font-bold tracking-tight uppercase"
+                      className={dashboardCardTitle}
                     >
                       Booked Requests
                     </h2>
@@ -1230,7 +1236,10 @@ export function DashboardPage({
                                 <div className="flex items-center justify-between gap-3">
                                   <Pill tone={status.tone}>{status.label}</Pill>
                                   <Link
-                                    href="/service-requests"
+                                    href={
+                                      "/service-requests?request=" +
+                                      encodeURIComponent(request.id)
+                                    }
                                     className={textLink}
                                     aria-describedby={
                                       "dashboard-request-" + request.id
@@ -1334,7 +1343,8 @@ export function DashboardPage({
                     >
                       <ul className="grid gap-2 py-2">
                         {actions.map((action) => {
-                          const payment = action.id.startsWith("payment:")
+                          const payment = /^(payment|invoice):/.test(action.id)
+                          const link = actionLink(action)
                           return (
                             <li
                               key={action.id}
@@ -1382,20 +1392,12 @@ export function DashboardPage({
                                 size="actionPill"
                               >
                                 <Link
-                                  href={
-                                    action.destination ?? "/service-requests"
-                                  }
+                                  href={link.href}
                                   aria-describedby={
                                     "dashboard-action-" + action.id
                                   }
                                 >
-                                  {action.destination
-                                    ? "Open deliverable"
-                                    : action.id.startsWith("payment:")
-                                      ? "View payment request"
-                                      : action.id.startsWith("quotation:")
-                                        ? "View quote request"
-                                        : "View request"}{" "}
+                                  {link.label}{" "}
                                   <ChevronRight
                                     size={14}
                                     className="inline"
@@ -1448,11 +1450,16 @@ export function DashboardPage({
                   aria-labelledby="from-your-team"
                   className={cn(dashboardCard, "p-6 pb-4")}
                 >
-                  <div className={dashboardCardHeader}>
+                  <div
+                    className={cn(
+                      dashboardCardHeader,
+                      "[&_a]:order-last [&_a]:ml-auto",
+                    )}
+                  >
                     <h2
                       id="from-your-team"
                       tabIndex={-1}
-                      className="text-xl font-bold tracking-tight uppercase"
+                      className={dashboardCardTitle}
                     >
                       From Your Team
                     </h2>
@@ -1613,15 +1620,24 @@ export function DashboardPage({
                         <Skeleton className="h-7 w-3/4" />
                         <Skeleton className="h-4 w-1/2" />
                       </div>
+                    ) : calendarState === "error" ? (
+                      <DataTableErrorState
+                        message="Could not load your schedule"
+                        className="min-h-0 px-0 text-blue-100 [&_button]:text-white"
+                        onRetry={
+                          preview
+                            ? undefined
+                            : () => {
+                                document.getElementById("next-up")?.focus()
+                                calendarData.retry()
+                              }
+                        }
+                      />
                     ) : (
-                      <p
-                        className="mt-2 text-lg font-bold uppercase"
-                        role={calendarState === "error" ? "alert" : undefined}
-                      >
-                        {calendarState === "empty"
-                          ? "No upcoming appointments"
-                          : "Could not load your schedule"}
-                      </p>
+                      <DataTableEmptyState
+                        title="No upcoming appointments"
+                        className="min-h-0 px-0 text-blue-100"
+                      />
                     )}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1653,19 +1669,6 @@ export function DashboardPage({
                         <ArrowRight size={15} aria-hidden="true" />
                       </Link>
                     </Button>
-                    {calendarState === "error" && !preview && (
-                      <Button
-                        variant="brandOutline"
-                        size="header"
-                        className="ml-2"
-                        onClick={() => {
-                          document.getElementById("next-up")?.focus()
-                          calendarData.retry()
-                        }}
-                      >
-                        Try again
-                      </Button>
-                    )}
                   </div>
                 </section>
               </div>

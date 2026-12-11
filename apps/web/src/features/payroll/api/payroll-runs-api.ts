@@ -1,5 +1,5 @@
 import { apiRequest } from "@/features/auth/api/auth-api"
-import type { PayrollFrequency } from "./payroll-api"
+import type { PayrollFrequency, PayrollPayType } from "./payroll-api"
 export type { PayrollFrequency } from "./payroll-api"
 
 export type PayrollPeriod = {
@@ -77,6 +77,15 @@ export type PayrollCalculationSummary = {
   paymentSchedule?: PayrollPaymentSchedule | null
   approvalEvents?: PayrollApprovalEvent[]
   createdBy?: { id: string; fullName: string | null; role: string }
+  /** Inactive employees with nothing recorded in the period. */
+  leftOutEmployees?: PayrollLeftOutEmployee[]
+}
+
+export type PayrollLeftOutEmployee = {
+  id: string
+  employeeNumber: string
+  fullName: string
+  payType: PayrollPayType | null
 }
 
 export type PayrollRun = {

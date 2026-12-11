@@ -31,6 +31,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { errorMessage } from "@/lib/error-message"
 import {
   addProjectTask,
@@ -58,6 +59,7 @@ export function WorkspaceBoard({
   workspace: ProjectWorkspaceDetail
   onUpdated: (workspace: ProjectWorkspaceDetail) => void
 }) {
+  const { formatDateOnly } = useDatePreferences()
   const [columnEdit, setColumnEdit] = useState<{
     id: string | null
     name: string
@@ -594,7 +596,7 @@ export function WorkspaceBoard({
                   )}
                 </h2>
                 {items.length === 0 && (
-                  <p className="rounded-lg border border-dashed border-[color:var(--portal-border,#d7dfea)] px-3 py-4 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+                  <p className="px-3 py-4 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
                     {filtering ? "No matching tasks" : "No tasks"}
                   </p>
                 )}
@@ -663,9 +665,7 @@ export function WorkspaceBoard({
                                         size={13}
                                         aria-hidden="true"
                                       />
-                                      {new Date(
-                                        `${task.dueDate}T00:00:00`,
-                                      ).toLocaleDateString()}
+                                      {formatDateOnly(task.dueDate)}
                                     </span>
                                   )}
                                   {assignee ? (

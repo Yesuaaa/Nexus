@@ -120,6 +120,13 @@ test(
     for (const path of [runPath, runPath.replace("/runs/", "/RUNS/")])
       assert.equal((await call(runsOnly, path)).status, 200, path)
 
+    for (const path of ["/payroll/approvals", "/payroll/APPROVALS"]) {
+      const response = await call(runsOnly, path)
+      assert.equal(response.status, 403, path)
+      assert.deepEqual(await response.json(), denied, path)
+      assert.equal((await call(reviewer, path)).status, 200, path)
+    }
+
     for (const path of runOperations[0].paths)
       assert.equal((await call(reviewer, runPath + path)).status, 200, path)
     for (const { paths } of runOperations.slice(2))
@@ -150,5 +157,26 @@ test(
     }
     for (const path of ["/billing/expenses", "/billing/Expenses"])
       assert.equal((await call(expensesReader, path, "POST")).status, 403, path)
+
+    // The invoice and schedule forms share the request list and the defaults.
+    for (const page of ["invoices", "recurring"]) {
+      const actor = await admin("lookup-" + page, [
+        `billing-${page}:read`,
+        `billing-${page}:create`,
+        `billing-${page}:edit`,
+      ])
+      for (const path of ["/billing/requests", "/billing/settings"])
+        assert.equal((await call(actor, path)).status, 200, page + " " + path)
+      assert.equal(
+        (await call(actor, "/billing/settings", "PATCH")).status,
+        403,
+      )
+      assert.equal(
+        (await call(actor, "/billing/payment-methods", "POST")).status,
+        403,
+      )
+    }
+    for (const path of ["/billing/requests", "/billing/settings"])
+      assert.equal((await call(expensesReader, path)).status, 403, path)
   },
 )

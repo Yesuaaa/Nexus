@@ -693,6 +693,11 @@ export async function mockApi(
       return
     }
 
+    if (pathname === "/api/employees/team-options" && method === "GET") {
+      await route.fulfill({ json: { teams: [] } })
+      return
+    }
+
     const employeeMatch = pathname.match(/^\/api\/employees\/([^/]+)$/)
     if (employeeMatch && method === "GET") {
       const employee = employees.find((item) => item.id === employeeMatch[1])
@@ -1031,7 +1036,9 @@ export async function mockApi(
         Object.assign(
           service!,
           body,
-          method === "PUT" ? pricingFields(body as ServiceInput) : {},
+          method === "PUT" && body.packages
+            ? pricingFields(body as ServiceInput)
+            : {},
           method === "PUT" && body.keyBenefits
             ? {
                 keyBenefits: body.keyBenefits.map((benefit, index) => ({

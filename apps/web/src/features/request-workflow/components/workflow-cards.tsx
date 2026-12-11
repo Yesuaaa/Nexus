@@ -32,11 +32,17 @@ import { RequirementResponseForm } from "./requirement-response-form"
 import { XenditCheckout } from "./xendit-checkout"
 import { BookingReference } from "./booking-reference"
 import { DateInput } from "@/components/ui/date-input"
+import {
+  meetingInputValue,
+  meetingIso,
+} from "@/features/request-conversations/model/meeting-time"
 
 export function getConsultationMeetingUrl(location: string) {
   try {
     const url = new URL(location)
-    return ["https:", "http:"].includes(url.protocol) ? url.href : null
+    return url.protocol === "https:" && !url.username && !url.password
+      ? url.href
+      : null
   } catch {
     return null
   }
@@ -100,7 +106,11 @@ import {
   workflowMoney,
 } from "./workflow-primitives"
 import { useCurrentTime } from "@/lib/use-current-time"
-import { canRespondToQuotation, paymentRefundLabel } from "../model/workflow"
+import {
+  canRespondToQuotation,
+  isReturnedByApprover,
+  paymentRefundLabel,
+} from "../model/workflow"
 import { errorMessage } from "@/lib/error-message"
 
 type CardProps = {
@@ -385,6 +395,11 @@ export function RequirementRequestCard({
     !["CANCELLED", "DECLINED", "ACTIVE_PROJECT", "ON_HOLD"].includes(
       workflow.state,
     )
+  // The response form already holds the returned text and files.
+  const responding =
+    writable &&
+    workflow.permissions.isClient &&
+    requirement.status === "REQUESTED"
   return (
     <section className="my-3 w-full max-w-[390px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
       <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
@@ -439,31 +454,30 @@ export function RequirementRequestCard({
               </span>
             </div>
           )}
-        {requirement.submission && (
+        {!responding && requirement.submission && (
           <p className="m-0 whitespace-pre-wrap rounded-lg border border-[color:var(--portal-border,#e0e6ef)] bg-[var(--portal-control-surface,#f5f7fa)] p-3">
             {requirement.submission}
           </p>
         )}
-        {(requirement.fileIds?.length
-          ? requirement.fileIds
-          : requirement.fileId
-            ? [requirement.fileId]
-            : []
-        ).map((fileId) => (
-          <AttachedFile key={fileId} fileId={fileId} workflow={workflow} />
-        ))}
+        {!responding &&
+          (requirement.fileIds?.length
+            ? requirement.fileIds
+            : requirement.fileId
+              ? [requirement.fileId]
+              : []
+          ).map((fileId) => (
+            <AttachedFile key={fileId} fileId={fileId} workflow={workflow} />
+          ))}
         {requirement.reviewNote && (
           <p className="m-0 text-[11px]">Review: {requirement.reviewNote}</p>
         )}
-        {workflow.permissions.isClient &&
-          requirement.status === "REQUESTED" &&
-          writable && (
-            <RequirementResponseForm
-              requirement={requirement}
-              workflowFiles={workflow.files}
-              controls={controls}
-            />
-          )}
+        {responding && (
+          <RequirementResponseForm
+            requirement={requirement}
+            workflowFiles={workflow.files}
+            controls={controls}
+          />
+        )}
         {workflow.permissions.manage &&
           requirement.status === "SUBMITTED" &&
           writable && (
@@ -484,7 +498,8 @@ export function RequirementRequestCard({
               }}
             >
               <WorkflowField label="Review note">
-                <FormInput name="note" maxLength={2000} />
+                {/* A textarea, so Enter cannot press "Mark complete". */}
+                <FormTextarea name="note" rows={2} maxLength={2000} />
               </WorkflowField>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -529,7 +544,7 @@ export function ConsultationSchedulingCard({
   controls,
   readOnly,
 }: CardProps & { consultation: Workflow["consultations"][number] }) {
-  const { formatDateTime, formatTime } = useDatePreferences()
+  const { formatDateTime, formatTime, timeZone } = useDatePreferences()
 
   const now = useCurrentTime()
   const [rescheduling, setRescheduling] = useState(false)
@@ -552,12 +567,6 @@ export function ConsultationSchedulingCard({
     pendingReschedule?.summary.match(
       /\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z/,
     )?.[0] || consultation.startsAt
-  function localDateTime(value: number) {
-    const date = new Date(value)
-    return new Date(value - date.getTimezoneOffset() * 60000)
-      .toISOString()
-      .slice(0, 16)
-  }
   return (
     <WorkflowCard
       title="Consultation"
@@ -618,7 +627,8 @@ export function ConsultationSchedulingCard({
               "REVISION_REQUESTED",
             ].includes(workflow.state) && (
               <Form
-                key={pendingReschedule.id}
+                // The typed times would mean other moments in another zone.
+                key={`${pendingReschedule.id}:${timeZone}`}
                 className="grid gap-5 border-t border-[color:var(--portal-border,#d8e1ef)] pt-5"
                 onSubmit={async (event) => {
                   event.preventDefault()
@@ -633,10 +643,10 @@ export function ConsultationSchedulingCard({
                     requestEventId: pendingReschedule.id,
                     approve,
                     startsAt: approve
-                      ? new Date(String(data.get("startsAt"))).toISOString()
+                      ? meetingIso(data.get("startsAt"), timeZone)
                       : "",
                     endsAt: approve
-                      ? new Date(String(data.get("endsAt"))).toISOString()
+                      ? meetingIso(data.get("endsAt"), timeZone)
                       : "",
                     location: String(data.get("location") || ""),
                     note: String(data.get("note") || ""),
@@ -649,9 +659,9 @@ export function ConsultationSchedulingCard({
                       type="datetime-local"
                       name="startsAt"
                       required
-                      defaultValue={localDateTime(
-                        new Date(preferredTime).getTime(),
-                      )}
+                      defaultValue={meetingInputValue(preferredTime, timeZone)}
+                      timeZone={timeZone}
+                      title={`Time zone: ${timeZone}`}
                       className={workflowInput}
                     />
                   </WorkflowField>
@@ -660,11 +670,16 @@ export function ConsultationSchedulingCard({
                       type="datetime-local"
                       name="endsAt"
                       required
-                      defaultValue={localDateTime(
-                        new Date(preferredTime).getTime() +
-                          new Date(consultation.endsAt).getTime() -
-                          new Date(consultation.startsAt).getTime(),
+                      defaultValue={meetingInputValue(
+                        new Date(
+                          new Date(preferredTime).getTime() +
+                            new Date(consultation.endsAt).getTime() -
+                            new Date(consultation.startsAt).getTime(),
+                        ),
+                        timeZone,
                       )}
+                      timeZone={timeZone}
+                      title={`Time zone: ${timeZone}`}
                       className={workflowInput}
                     />
                   </WorkflowField>
@@ -723,9 +738,7 @@ export function ConsultationSchedulingCard({
                 await controls.act({
                   type: "REQUEST_CONSULTATION_RESCHEDULE",
                   consultationId: consultation.id,
-                  startsAt: new Date(
-                    String(data.get("startsAt")),
-                  ).toISOString(),
+                  startsAt: meetingIso(data.get("startsAt"), timeZone),
                   note: String(data.get("note")),
                 })
               )
@@ -734,9 +747,12 @@ export function ConsultationSchedulingCard({
           >
             <WorkflowField label="Preferred date and time">
               <DateInput
+                key={timeZone}
                 type="datetime-local"
                 name="startsAt"
                 required
+                timeZone={timeZone}
+                title={`Time zone: ${timeZone}`}
                 className={workflowInput}
               />
             </WorkflowField>
@@ -832,6 +848,7 @@ export function QuotationProposalCard({
   const now = useCurrentTime()
   const [confirmed, setConfirmed] = useState(false)
   const [changingApprover, setChangingApprover] = useState(false)
+  const [returning, setReturning] = useState(false)
   const latest = quotation.id === workflow.quotations.at(-1)?.id
   const valid = new Date(quotation.validUntil).getTime() > now
   const respond = !readOnly && canRespondToQuotation(workflow, quotation, now)
@@ -856,6 +873,13 @@ export function QuotationProposalCard({
     latest &&
     valid &&
     internal?.approvers.length
+  const canReviewInternally =
+    !readOnly &&
+    workflow.permissions.approveQuotation &&
+    quotation.status === "PENDING_INTERNAL" &&
+    latest &&
+    workflow.state === "QUOTATION_PENDING"
+  const returnedByApprover = isReturnedByApprover(workflow, quotation)
   return (
     <section className="my-3 w-full max-w-[400px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
       <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
@@ -968,9 +992,15 @@ export function QuotationProposalCard({
         {!readOnly && latest && quotation.status === "REVISION_REQUESTED" && (
           <div className="!mt-4 flex flex-col gap-3 rounded-lg border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-selected,#edf2fb)] p-4">
             <p className="m-0 font-medium text-[color:var(--portal-selected-text,#294a9b)]">
-              {workflow.permissions.manage
-                ? "The client requested changes. Prepare a revised quotation for review."
-                : "Your revision request is awaiting a revised quotation from the department."}
+              {returnedByApprover
+                ? workflow.permissions.manage
+                  ? "The approver returned this quotation. Prepare a revised quotation."
+                  : "Returned to the department. You can review the revised quotation here."
+                : workflow.permissions.manage
+                  ? "The client requested changes. Prepare a revised quotation for review."
+                  : workflow.permissions.isClient
+                    ? "Your revision request is awaiting a revised quotation from the department."
+                    : "The client requested changes. The department is preparing a revised quotation."}
             </p>
             {workflow.permissions.manage && onPrepareQuotation && (
               <Button
@@ -1048,31 +1078,89 @@ export function QuotationProposalCard({
             </div>
           </Form>
         )}
-        {!readOnly &&
-          workflow.permissions.approveQuotation &&
-          quotation.status === "PENDING_INTERNAL" &&
-          latest &&
-          valid &&
-          workflow.state === "QUOTATION_PENDING" && (
-            <Button
-              variant="brand"
-              className={workflowButton}
-              disabled={controls.busy}
-              onClick={() =>
-                void controls.act({
-                  type: "APPROVE_QUOTATION",
+        {canReviewInternally &&
+          (returning ? (
+            <Form
+              className="space-y-2"
+              onSubmit={async (event) => {
+                event.preventDefault()
+                const note = String(
+                  new FormData(event.currentTarget).get("note") || "",
+                ).trim()
+                if (!note) {
+                  sileo.error({ title: "Say what needs to change" })
+                  return
+                }
+                await controls.act({
+                  type: "RETURN_QUOTATION",
                   quotationId: quotation.id,
+                  note,
                 })
-              }
+              }}
             >
-              Approve and send quotation
-            </Button>
-          )}
+              <WorkflowField label="What needs to change?">
+                <FormTextarea name="note" rows={3} maxLength={2000} required />
+              </WorkflowField>
+              <p className="m-0 text-[11px]">
+                Only the department sees this note. The client is not notified.
+              </p>
+              <div className="flex justify-end gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className={workflowButton}
+                  disabled={controls.busy}
+                  onClick={() => setReturning(false)}
+                >
+                  Cancel
+                </Button>
+                <Button
+                  type="submit"
+                  variant="brand"
+                  className={workflowButton}
+                  disabled={controls.busy}
+                >
+                  Return quotation
+                </Button>
+              </div>
+            </Form>
+          ) : (
+            <div className="grid gap-2">
+              {valid ? (
+                <Button
+                  variant="brand"
+                  className={workflowButton}
+                  disabled={controls.busy}
+                  onClick={() =>
+                    void controls.act({
+                      type: "APPROVE_QUOTATION",
+                      quotationId: quotation.id,
+                    })
+                  }
+                >
+                  Approve and send quotation
+                </Button>
+              ) : (
+                <p role="status" className="m-0">
+                  This quotation expired before it was approved. Return it so
+                  the department can set a new date.
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="outline"
+                className={workflowButton}
+                disabled={controls.busy}
+                onClick={() => setReturning(true)}
+              >
+                Return for changes
+              </Button>
+            </div>
+          ))}
         {!readOnly &&
           workflow.permissions.manage &&
           latest &&
           quotation.status === "SENT" &&
-          valid &&
           onPrepareQuotation && (
             <div className="-mx-4 !mt-5 border-t border-[color:var(--portal-border,#e1e6ee)] px-4 pt-3">
               <Button
@@ -1311,7 +1399,7 @@ export function AgreementCard({ workflow, controls, readOnly }: CardProps) {
             }}
           >
             <WorkflowField label="Agreement review note">
-              <FormInput name="note" maxLength={2000} />
+              <FormTextarea name="note" rows={2} maxLength={2000} />
             </WorkflowField>
             <div className="flex flex-wrap gap-2">
               <Button

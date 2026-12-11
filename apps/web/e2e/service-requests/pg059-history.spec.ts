@@ -88,7 +88,7 @@ test("PG-059-T022 measured layout and native keyboard controls", async ({
       expect.soft(geometry.root).toBeLessThanOrEqual(width)
       expect.soft(geometry.width).toBeGreaterThanOrEqual(760)
       expect.soft(geometry.overflow).toBe("auto")
-      expect.soft(columns).toBe(width < 900 ? 2 : 4)
+      expect.soft(columns).toBe(width < 640 ? 1 : 2)
       const opener = findRow(page, "long").getByRole("button", {
         name: /More actions/,
       })
@@ -296,7 +296,7 @@ test("PG-059-T024 search preview, transport, delivered stale response and accoun
     await expect(
       history(page)
         .getByLabel("Your request overview")
-        .getByText("5", { exact: true }),
+        .getByText("05", { exact: true }),
     ).toHaveCount(0)
     await expect(page.getByText("Showing 1–1 of 1")).toBeVisible()
     expect(calls).toContainEqual({ search: "old", page: 1 })

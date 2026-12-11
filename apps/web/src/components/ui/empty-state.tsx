@@ -13,10 +13,7 @@ const sizes = {
   lg: "min-h-64 px-6 py-14",
 } as const
 
-/**
- * Dashed placeholder box for an empty list, search, or section:
- * optional icon, title, description and action, centered.
- */
+/** Centered feedback for an empty list, search, or section. */
 export function EmptyState({
   icon: Icon,
   title,
@@ -47,7 +44,7 @@ export function EmptyState({
     <Element
       role={role}
       className={cn(
-        "grid place-content-center justify-items-center rounded-xl border border-dashed border-[color:var(--portal-border,#d8e0eb)] text-center",
+        "grid place-content-center justify-items-center rounded-xl text-center",
         sizes[size],
         className,
       )}

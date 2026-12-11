@@ -8,10 +8,11 @@ import {
   DetailList,
   SidePanelSection,
 } from "@/components/ui/side-panel"
-import { formatPayrollDate } from "../../model/period-format"
+import { formatPayrollTimestampDate } from "../../model/period-format"
 import type { PayrollRun } from "../../api/payroll-runs-api"
 import type { PayrollRunDetailsState } from "../../hooks/use-payroll-run-details"
 import { approvalTimestamp, formatMoney } from "../../model/payroll-run-view"
+import { LeftOutEmployees } from "./left-out-employees"
 
 const approvalEventTones: Readonly<Partial<Record<string, PillTone>>> = {
   PAYROLL_SUBMITTED: "info",
@@ -86,6 +87,7 @@ export function RunApprovalTab({
               </DetailList>
             </div>
           </SidePanelSection>
+          <LeftOutEmployees employees={selectedRevision.leftOutEmployees} />
         </>
       )}
       {selectedRevision && !approvals && (
@@ -172,7 +174,9 @@ export function RunApprovalTab({
                 >
                   <span>
                     {event.actorName ?? event.actorId} ·{" "}
-                    {formatPayrollDate(event.createdAt)}
+                    {approvals
+                      ? approvalTimestamp.format(new Date(event.createdAt))
+                      : formatPayrollTimestampDate(event.createdAt)}
                   </span>
                   {event.reason && (
                     <p className="m-0 mt-1 text-left text-[11px] font-normal text-[color:var(--portal-secondary-text,#52627a)]">

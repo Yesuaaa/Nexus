@@ -9,16 +9,22 @@ export type ClientInput = {
   password?: string
 }
 
-export async function saveClient(
-  id: string | null,
-  input: ClientInput,
+export async function createClient(input: ClientInput): Promise<Client> {
+  const result = await apiRequest<{ client: Client }>("/api/clients", {
+    method: "POST",
+    body: JSON.stringify(input),
+  })
+  return result.client
+}
+
+/** Fields left out keep their saved value. */
+export async function updateClient(
+  id: string,
+  input: Partial<Pick<ClientInput, "fullName" | "email" | "contactNumber">>,
 ): Promise<Client> {
   const result = await apiRequest<{ client: Client }>(
-    id ? `/api/clients/${encodeURIComponent(id)}` : "/api/clients",
-    {
-      method: id ? "PATCH" : "POST",
-      body: JSON.stringify(input),
-    },
+    `/api/clients/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: JSON.stringify(input) },
   )
   return result.client
 }

@@ -1,24 +1,54 @@
 import { isStrongPassword } from "../../shared/password-policy.js"
 import { parseQueryString } from "../../shared/query-helpers.js"
 import { parsePage } from "../../shared/query/pagination.js"
-import { isPlainObject, normalizedEmail } from "../../shared/validation.js"
-import { validRegistrationProfile } from "../auth/auth.schema.js"
+import {
+  isContactNumber,
+  isPlainObject,
+  normalizedEmail,
+} from "../../shared/validation.js"
 
-export function parseClientInput(value: unknown, creating: boolean) {
+function validClientName(value: unknown) {
+  if (typeof value !== "string") return false
+  const { length } = value.trim()
+  return length >= 2 && length <= 100
+}
+
+type ClientInput = {
+  email?: string
+  fullName?: string
+  contactNumber?: string
+  isActive?: boolean
+  password?: string
+}
+
+/** Creating needs every field; an edit keeps the saved value of omitted ones. */
+export function parseClientInput(
+  value: unknown,
+  creating: boolean,
+): ClientInput | null {
   if (!isPlainObject(value)) return null
   const input = value
+  const sent = (field: keyof ClientInput) =>
+    creating || input[field] !== undefined
   const email = normalizedEmail(input.email)
   if (
-    !email ||
-    !validRegistrationProfile(input.fullName, input.contactNumber) ||
+    (sent("email") && !email) ||
+    (sent("fullName") && !validClientName(input.fullName)) ||
+    (sent("contactNumber") &&
+      (typeof input.contactNumber !== "string" ||
+        !isContactNumber(input.contactNumber.trim()))) ||
     (input.isActive !== undefined && typeof input.isActive !== "boolean") ||
     (creating && !isStrongPassword(input.password))
   )
     return null
   return {
-    email,
-    fullName: (input.fullName as string).trim(),
-    contactNumber: (input.contactNumber as string).trim(),
+    ...(sent("email") ? { email } : {}),
+    ...(sent("fullName")
+      ? { fullName: (input.fullName as string).trim() }
+      : {}),
+    ...(sent("contactNumber")
+      ? { contactNumber: (input.contactNumber as string).trim() }
+      : {}),
     isActive: input.isActive ?? (creating ? true : undefined),
     ...(creating ? { password: input.password as string } : {}),
   }

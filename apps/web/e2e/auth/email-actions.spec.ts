@@ -89,6 +89,87 @@ test("registration waits for the verification code before signing in", async ({
   expect(await storedTokens(page)).toEqual(["test-session", "test-refresh"])
 })
 
+test("an emailed code still works after the tab reloads or the form is reopened", async ({
+  page,
+}) => {
+  await mockApi(page, "USER")
+  const challengeId = "211f65b9-bad3-41f8-8b46-17c5cb6859ce"
+  let codesSent = 0
+  await page.route("**/api/auth/register", async (route) => {
+    const body = route.request().postDataJSON() as {
+      challengeId?: string
+      verificationCode?: string
+    }
+    if (!body.challengeId) {
+      codesSent += 1
+      return codesSent === 1
+        ? route.fulfill({ status: 202, json: { challengeId } })
+        : route.fulfill({ status: 429, json: { error: "Wait a minute" } })
+    }
+    expect(body).toMatchObject({
+      challengeId,
+      fullName: "Anne-Marie O'Brien",
+      contactNumber: "+63 917 123 4567",
+      verificationCode: "007123",
+    })
+    return route.fulfill({
+      status: 201,
+      json: {
+        token: "test-session",
+        refreshToken: "test-refresh",
+        expiresIn: 900,
+        user: accountFor("USER"),
+      },
+    })
+  })
+  const create = page.getByRole("button", {
+    name: "Create Account",
+    exact: true,
+  })
+  const password = page.getByLabel("Password", { exact: true })
+  const confirmation = page.getByLabel("Confirm Password", { exact: true })
+  const codeStep = page.getByRole("heading", { name: "Verify your email" })
+
+  await page.goto("/register")
+  await page.getByLabel("First name", { exact: true }).fill("Anne-Marie")
+  await page.getByLabel("Last name", { exact: true }).fill("O'Brien")
+  await page
+    .getByLabel("Contact number", { exact: true })
+    .fill("+63 917 123 4567")
+  await page
+    .getByLabel("Email address", { exact: true })
+    .fill("client@example.com")
+  await password.fill("Original-password1!")
+  await confirmation.fill("Original-password1!")
+  await create.click()
+  await expect(codeStep).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: /Send a new code \(\d+s\)/ }),
+  ).toBeDisabled()
+
+  await page.getByRole("button", { name: "Change email address" }).click()
+  await expect(page.getByText("We already sent a code to")).toBeVisible()
+  await create.click()
+  await expect(codeStep).toBeVisible()
+
+  await page.reload()
+  await expect(page.getByLabel("Last name", { exact: true })).toHaveValue(
+    "O'Brien",
+  )
+  await expect(password).toHaveValue("")
+  expect(
+    await page.evaluate(() => JSON.stringify({ ...sessionStorage })),
+  ).not.toContain("Original-password1!")
+  await password.fill("Original-password1!")
+  await confirmation.fill("Original-password1!")
+  await create.click()
+  await expect(codeStep).toBeVisible()
+  await page.getByLabel("Verification code").fill("007123")
+  await create.click()
+  await expect(page).toHaveURL(/\/dashboard$/)
+  expect(codesSent).toBe(1)
+})
+
 test("password recovery centers the form and illustration as a group", async ({
   page,
 }) => {
@@ -144,6 +225,7 @@ test("client recovery gives each result one primary action", async ({
   page,
 }) => {
   let attempts = 0
+  await page.clock.install()
   await page.route("**/api/auth/forgot-password", async (route) => {
     attempts++
     expect(route.request().postDataJSON()).toEqual({
@@ -170,21 +252,29 @@ test("client recovery gives each result one primary action", async ({
   )
   const retry = page.getByRole("button", { name: "Request a new link" })
   await expect(retry).toHaveCSS("background-color", primaryColor)
-  await expect(
-    page.getByRole("link", { name: "Email support" }),
-  ).toHaveAttribute("href", /^mailto:/)
+  await expect(page.getByRole("link", { name: "Contact us" })).toHaveAttribute(
+    "href",
+    "/#contact",
+  )
   await expect(
     page.getByRole("link", { name: "Back to sign in" }),
   ).toHaveAttribute("href", "/login")
   await retry.click()
 
   await expect(email).toHaveValue("client@example.com")
+  // The API sends one email a minute to each address, so this one has to wait.
+  await expect(send).toBeDisabled()
+  await email.fill("corrected@example.com")
+  await expect(send).toBeEnabled()
+  await email.fill("client@example.com")
+  await expect(send).toBeDisabled()
+  await page.clock.runFor(66_000)
   await send.click()
   await page.mouse.move(0, 0)
   await expect(
     page.getByRole("heading", { name: "Password reset unavailable" }),
   ).toBeVisible()
-  await expect(page.getByRole("link", { name: "Email support" })).toHaveCSS(
+  await expect(page.getByRole("link", { name: "Contact us" })).toHaveCSS(
     "background-color",
     primaryColor,
   )

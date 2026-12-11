@@ -323,6 +323,7 @@ test(
         "update_service",
         {
           serviceId: brandServiceId,
+          currentName: null,
           name: "Atlas Brand Refresh",
           description:
             "A brand identity refresh for growing businesses: logo, palette and guidelines.",
@@ -731,6 +732,7 @@ test(
         "update_service",
         {
           serviceId: writingId,
+          currentName: null,
           name: writingName,
           description: writingDescription,
           departmentIds: [departmentId],
@@ -1174,7 +1176,11 @@ test(
     )
 
     await t.test("read workflow notifications", async () => {
-      const inbox = await ok("list_service_workflow_notifications", {}, "ADMIN")
+      const inbox = await ok(
+        "list_service_workflow_notifications",
+        { before: null },
+        "ADMIN",
+      )
       sees(
         inbox,
         `"requestId":"${requestId}"`,
@@ -1222,7 +1228,7 @@ test(
 
       const verifierInbox = await ok(
         "list_service_workflow_notifications",
-        {},
+        { before: null },
         "SUPERADMIN",
       )
       sees(
@@ -1247,7 +1253,7 @@ test(
       )
       const cleared = await ok(
         "list_service_workflow_notifications",
-        {},
+        { before: null },
         "SUPERADMIN",
       )
       sees(cleared, '"unreadCount":0')
@@ -1287,12 +1293,33 @@ test(
       })
       assert.ok(stored > 40, `Gabriel has ${stored} notifications`)
 
-      const inbox = await ok("list_service_workflow_notifications", {}, "ADMIN")
-      const seen = seenBody(inbox) as {
+      const inbox = await ok(
+        "list_service_workflow_notifications",
+        { before: null },
+        "ADMIN",
+      )
+      type Inbox = {
+        total: number
         unreadCount: number
+        nextCursor?: string
         notifications: { id: string; type: string }[]
       }
-      assert.equal(seen.notifications.length, 40) // the API's newest 40
+      const seen = seenBody(inbox) as Inbox
+      assert.equal(seen.notifications.length, 40) // the newest 40
+      assert.ok(seen.total > 40)
+      // Older ones follow page by page, each exactly once.
+      const reached = seen.notifications.map(({ id }) => id)
+      let before = seen.nextCursor
+      while (before) {
+        const older = seenBody(
+          await ok("list_service_workflow_notifications", { before }, "ADMIN"),
+        ) as Inbox
+        assert.ok(older.notifications.length > 0)
+        reached.push(...older.notifications.map(({ id }) => id))
+        before = older.nextCursor
+      }
+      assert.equal(reached.length, seen.total)
+      assert.equal(new Set(reached).size, seen.total)
       assert.equal(seen.unreadCount, stored - 1) // one was marked read above
       sees(
         inbox,

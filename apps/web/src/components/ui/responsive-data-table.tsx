@@ -107,6 +107,7 @@ type DataTableEmptyStateProps = {
   action?: React.ReactNode
   className?: string
   announce?: boolean
+  headingLevel?: 2 | 3
 }
 
 function DataTableEmptyState({
@@ -116,22 +117,66 @@ function DataTableEmptyState({
   action,
   className,
   announce = true,
+  headingLevel,
 }: DataTableEmptyStateProps) {
+  const Heading = headingLevel === 2 ? "h2" : headingLevel === 3 ? "h3" : "p"
   return (
     <div
       role={announce ? "status" : undefined}
+      aria-live={announce ? "polite" : undefined}
       className={cn(
         "grid min-h-[170px] place-content-center p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]",
         className,
       )}
     >
       <div>
-        {title && <p className="m-0">{title}</p>}
+        {title && <Heading className="m-0 font-normal">{title}</Heading>}
         {description && (
           <p className={cn("m-0", title && "mt-1")}>{description}</p>
         )}
         {children}
         {action && <div className="mt-4">{action}</div>}
+      </div>
+    </div>
+  )
+}
+
+/** The same load-error message for a full-width row or a card. */
+function DataTableErrorState({
+  message,
+  onRetry,
+  className,
+  announce = true,
+}: {
+  message: React.ReactNode
+  onRetry?: () => void
+  className?: string
+  announce?: boolean
+}) {
+  return (
+    <div
+      className={cn(
+        "grid min-h-[150px] place-content-center gap-3 p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]",
+        className,
+      )}
+    >
+      <div
+        role={announce ? "alert" : undefined}
+        className="grid justify-items-center gap-3"
+      >
+        <p className="m-0">{message}</p>
+        {onRetry && (
+          <button
+            type="button"
+            className={cn(
+              "cursor-pointer rounded border-0 bg-transparent p-0 font-bold text-[color:var(--portal-selected-text,#244993)]",
+              focusRing,
+            )}
+            onClick={onRetry}
+          >
+            Try again
+          </button>
+        )}
       </div>
     </div>
   )
@@ -168,26 +213,12 @@ function DataTableErrorRow({
 }) {
   return (
     <ResponsiveDataTableRow>
-      <ResponsiveDataTableCell
-        aria-colspan={colSpan}
-        className={cn(
-          "grid min-h-[150px] place-content-center gap-3 p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]",
-          className,
-        )}
-      >
-        <div role="alert" className="grid justify-items-center gap-3">
-          <p className="m-0">{message}</p>
-          <button
-            type="button"
-            className={cn(
-              "cursor-pointer rounded border-0 bg-transparent p-0 font-bold text-[color:var(--portal-selected-text,#244993)]",
-              focusRing,
-            )}
-            onClick={onRetry}
-          >
-            Try again
-          </button>
-        </div>
+      <ResponsiveDataTableCell aria-colspan={colSpan}>
+        <DataTableErrorState
+          message={message}
+          onRetry={onRetry}
+          className={className}
+        />
       </ResponsiveDataTableCell>
     </ResponsiveDataTableRow>
   )
@@ -197,6 +228,7 @@ export {
   DataTableEmptyRow,
   DataTableEmptyState,
   DataTableErrorRow,
+  DataTableErrorState,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
   ResponsiveDataTableCell,

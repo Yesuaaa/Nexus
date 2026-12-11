@@ -35,7 +35,10 @@ import {
 } from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { sileo } from "@/lib/toast"
-import { formatPayrollDate } from "../model/period-format"
+import {
+  formatPayrollDate,
+  formatPayrollTimestampDate,
+} from "../model/period-format"
 import { listPayrollRuns, type PayrollRun } from "../api/payroll-runs-api"
 import {
   type RunFilter,
@@ -369,7 +372,7 @@ export function PayrollRunsPage({
                       className={approvals ? approvalMobileHidden : undefined}
                     >
                       {approvals
-                        ? formatPayrollDate(submission?.createdAt)
+                        ? formatPayrollTimestampDate(submission?.createdAt)
                         : frequencyLabel(run.period.frequency)}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell>

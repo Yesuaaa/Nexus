@@ -1087,6 +1087,206 @@ test(
 )
 
 test(
+  "a client's revision request reopens the deliverable until a new version is sent",
+  { timeout: 120_000 },
+  async (t) => {
+    const { api, client, head, lead, milestone, prisma, project, staff } =
+      await createProjectFixture(t)
+    await prisma.project.update({
+      where: { id: project.id },
+      data: {
+        workPlan: {
+          phases: [
+            {
+              id: "phase",
+              title: "Delivery",
+              tasks: [
+                {
+                  id: "task",
+                  title: "Draft",
+                  role: "Designer",
+                  status: "DONE",
+                },
+              ],
+            },
+          ],
+        },
+      },
+    })
+    const workspace = `/project-workspace/${project.id}`
+    const path = `${workspace}/projects/${project.id}/deliverables/${milestone.id}`
+    const clientPath = `/projects/${project.id}/deliverables/${milestone.id}`
+    const upload = (text: string) =>
+      api(staff.id, `${path}/attachment`, "POST", {
+        uploadId: randomUUID(),
+        name: `${text}.txt`,
+        mimeType: "text/plain",
+        content: Buffer.from(text).toString("base64"),
+      })
+    const complete = () =>
+      api(head.id, `${workspace}/status`, "POST", { action: "COMPLETE" })
+    const clientDeliverable = async () => {
+      const response = await api(client.id, `/projects/${project.id}`)
+      assert.equal(response.status, 200)
+      const { deliverables } = (await response.json()) as {
+        deliverables: {
+          workflowFile: { name: string } | null
+          clientReviews: { status: string }[]
+        }[]
+      }
+      assert.equal(deliverables.length, 1)
+      const file = await api(client.id, `${clientPath}/file`)
+      assert.equal(file.status, 200)
+      return {
+        name: deliverables[0]!.workflowFile?.name,
+        content: await file.text(),
+        reviews: deliverables[0]!.clientReviews.map(({ status }) => status),
+      }
+    }
+    const staffDeliverable = async () => {
+      const response = await api(staff.id, workspace)
+      assert.equal(response.status, 200)
+      const body = (await response.json()) as {
+        workstreams: {
+          milestones: {
+            deliveryStatus: string
+            clientReview: { status: string; note: string | null } | null
+            submissions: {
+              version: number
+              clientReview: { status: string; note: string | null } | null
+            }[]
+          }[]
+        }[]
+      }
+      return body.workstreams[0]!.milestones[0]!
+    }
+    const headEvents = async () =>
+      (
+        await prisma.workflowNotification.findMany({
+          where: { userId: head.id, event: { actorId: client.id } },
+          orderBy: { createdAt: "asc" },
+          select: { event: { select: { type: true } } },
+        })
+      ).map(({ event }) => event?.type)
+
+    assert.equal((await upload("first")).status, 201)
+    assert.equal((await api(lead.id, `${path}/approve`, "POST")).status, 200)
+    assert.equal((await api(head.id, `${path}/send`, "POST")).status, 200)
+    // Nothing to replace until the client answers.
+    assert.equal((await upload("too-early")).status, 409)
+
+    const note = "Use the darker blue from our brand guide."
+    const requested = await api(client.id, `${clientPath}/review`, "POST", {
+      decision: "REVISION_REQUESTED",
+      note,
+    })
+    assert.equal(requested.status, 200, await requested.clone().text())
+    assert.deepEqual(await headEvents(), [
+      "PROJECT_DELIVERABLE_REVISION_REQUESTED",
+    ])
+    const returned = await staffDeliverable()
+    assert.equal(returned.clientReview?.status, "REVISION_REQUESTED")
+    assert.equal(returned.clientReview?.note, note)
+    const blocked = await complete()
+    assert.equal(blocked.status, 409)
+    assert.match(await blocked.text(), /revisions they asked for/)
+
+    const second = await upload("second")
+    assert.equal(second.status, 201, await second.clone().text())
+    const inReview = await staffDeliverable()
+    assert.equal(inReview.deliveryStatus, "IN_REVIEW")
+    assert.deepEqual(
+      inReview.submissions.map(({ version, clientReview }) => [
+        version,
+        clientReview?.note ?? null,
+      ]),
+      [
+        [2, null],
+        [1, note],
+      ],
+    )
+    // The client keeps the version they returned, and can't review it twice.
+    const reviewed = {
+      name: "first.txt",
+      content: "first",
+      reviews: ["REVISION_REQUESTED"],
+    }
+    assert.deepEqual(await clientDeliverable(), reviewed)
+    const early = await api(client.id, `${clientPath}/review`, "POST", {
+      decision: "APPROVED",
+    })
+    assert.ok([404, 409].includes(early.status))
+    assert.equal((await api(lead.id, `${path}/approve`, "POST")).status, 200)
+    assert.deepEqual(await clientDeliverable(), reviewed)
+
+    assert.equal((await api(head.id, `${path}/send`, "POST")).status, 200)
+    const resent = await clientDeliverable()
+    assert.equal(resent.name, "second.txt")
+    assert.equal(resent.content, "second")
+    const approved = await api(client.id, `${clientPath}/review`, "POST", {
+      decision: "APPROVED",
+    })
+    assert.equal(approved.status, 200, await approved.clone().text())
+    // The client sees their latest review; the earlier one stays on record.
+    assert.deepEqual((await clientDeliverable()).reviews, ["APPROVED"])
+    assert.deepEqual(
+      (
+        await prisma.projectDeliverableClientReview.findMany({
+          where: { milestoneId: milestone.id },
+          orderBy: { createdAt: "asc" },
+          select: {
+            status: true,
+            note: true,
+            workflowFile: { select: { name: true } },
+          },
+        })
+      ).map(({ status, note: reason, workflowFile }) => [
+        status,
+        reason,
+        workflowFile?.name,
+      ]),
+      [
+        ["REVISION_REQUESTED", note, "first.txt"],
+        ["APPROVED", null, "second.txt"],
+      ],
+    )
+    assert.deepEqual(await headEvents(), [
+      "PROJECT_DELIVERABLE_REVISION_REQUESTED",
+      "PROJECT_DELIVERABLE_CLIENT_APPROVED",
+    ])
+    assert.equal((await upload("third")).status, 409)
+
+    const change = await api(
+      client.id,
+      `/projects/${project.id}/change-requests`,
+      "POST",
+      { details: "Please also prepare a printable version." },
+    )
+    // The fixture already has one open change request.
+    assert.equal(change.status, 409)
+    await prisma.projectChangeRequest.updateMany({
+      where: { projectId: project.id },
+      data: { status: "NOT_APPROVED" },
+    })
+    assert.equal(
+      (
+        await api(
+          client.id,
+          `/projects/${project.id}/change-requests`,
+          "POST",
+          { details: "Please also prepare a printable version." },
+        )
+      ).status,
+      201,
+    )
+    assert.equal((await headEvents()).at(-1), "PROJECT_CHANGE_REQUESTED")
+
+    const completed = await complete()
+    assert.equal(completed.status, 200, await completed.clone().text())
+  },
+)
+
+test(
   "a published note can still be unpublished after the project closes",
   { timeout: 120_000 },
   async (t) => {

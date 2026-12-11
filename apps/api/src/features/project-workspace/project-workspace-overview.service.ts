@@ -209,6 +209,7 @@ export async function getProjectWorkspaceOverview(userId: string) {
             SELECT
               p."id",
               p."name",
+              p."status",
               p."workspaceGroupId",
               p."workPlan",
               g."name" AS group_name
@@ -223,6 +224,7 @@ export async function getProjectWorkspaceOverview(userId: string) {
             SELECT
               p."id" AS project_id,
               p."name" AS project_name,
+              p."status" AS project_status,
               p."workspaceGroupId" AS workspace_group_id,
               task.value->>'id' AS task_id,
               task.value->>'title' AS task_title,
@@ -267,6 +269,8 @@ export async function getProjectWorkspaceOverview(userId: string) {
                 WHERE task_status <> 'DONE' AND due_date < ${today}
               )::int AS overdue_count
             FROM tasks
+            -- Nobody can finish or edit the tasks of a cancelled project.
+            WHERE project_status <> 'CANCELLED'
           ),
           project_task_counts AS (
             SELECT
@@ -355,6 +359,7 @@ export async function getProjectWorkspaceOverview(userId: string) {
                   SELECT *
                   FROM tasks
                   WHERE task_status <> 'DONE'
+                    AND project_status <> 'CANCELLED'
                     AND due_date >= ${today}
                     AND due_date <= ${lastUpcomingDate}
                   ORDER BY due_date, task_title, project_name, task_id
@@ -379,7 +384,9 @@ export async function getProjectWorkspaceOverview(userId: string) {
                 FROM (
                   SELECT *
                   FROM tasks
-                  WHERE task_status <> 'DONE' AND due_date < ${today}
+                  WHERE task_status <> 'DONE'
+                    AND project_status <> 'CANCELLED'
+                    AND due_date < ${today}
                   ORDER BY due_date DESC, task_title, project_name, task_id
                   LIMIT 8
                 ) visible

@@ -132,6 +132,9 @@ assistantRouter.post("/chat", authRateLimit(20), async (request, response) => {
   response.flushHeaders()
   const send = (event: Record<string, unknown>) =>
     response.write(`${JSON.stringify(event)}\n`)
+  // The web app's proxy drops a response that stays silent for 30 seconds, and
+  // one model call may take longer. The chat skips blank lines.
+  const keepAlive = setInterval(() => response.write("\n"), 10_000)
   try {
     const result = await runAssistantChat({
       ...chat,
@@ -147,6 +150,7 @@ assistantRouter.post("/chat", authRateLimit(20), async (request, response) => {
       error: known ? error.message : "Something went wrong. Try again.",
     })
   } finally {
+    clearInterval(keepAlive)
     response.end()
   }
 })

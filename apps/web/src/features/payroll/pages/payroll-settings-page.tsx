@@ -61,6 +61,7 @@ import {
   TablePaginationFooter,
 } from "@/components/ui/table-pagination-footer"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { canAccessRoute } from "@/features/workspaces/model/route-policy"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { sileo } from "@/lib/toast"
@@ -74,6 +75,7 @@ import {
   type PayrollConfiguration,
   type PayrollFrequency,
 } from "../api/payroll-api"
+import { earliestEffectiveDate } from "../model/effective-dates"
 
 function todayInManila() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -115,11 +117,6 @@ export const payrollSettingsSections = {
 } as const
 export type PayrollSettingsSection = keyof typeof payrollSettingsSections
 const schedulePageSize = 10
-
-function dayAfter(value: string) {
-  const [year, month, day] = value.split("-").map(Number)
-  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
-}
 
 function formatDate(value: string | null | undefined) {
   if (!value) return "—"
@@ -449,18 +446,16 @@ function PayrollPreferenceTabs({ canManage }: { canManage: boolean }) {
           forceMount
           className="mt-5 min-w-0 data-[state=inactive]:hidden"
         >
-          {preferences.error ? (
-            <Alert role="alert">
+          {preferences.error && (
+            <Alert role="alert" className="mb-4">
               {preferences.error}{" "}
               <Button variant="outline" size="sm" onClick={preferences.retry}>
                 Retry
               </Button>
             </Alert>
-          ) : preferences.loading || !preferences.data ? (
-            <p role="status" className="text-sm">
-              Loading payroll preferences…
-            </p>
-          ) : (
+          )}
+          {/* A reload must not unmount the form and drop unsaved changes. */}
+          {preferences.data ? (
             <PayrollPreferenceForm
               section={section}
               canManage={canManage}
@@ -468,6 +463,12 @@ function PayrollPreferenceTabs({ canManage }: { canManage: boolean }) {
               onSaved={preferences.setData}
               onReload={preferences.retry}
             />
+          ) : (
+            !preferences.error && (
+              <p role="status" className="text-sm">
+                Loading payroll preferences…
+              </p>
+            )
           )}
         </TabsContent>
       ))}
@@ -659,12 +660,13 @@ function ScheduleEditor({
 }) {
   const [expectedLatestId] = useState(history[0]?.id ?? null)
   const latestStart = history[0]?.effectiveFrom
-  const nextAllowed = latestStart ? dayAfter(latestStart) : todayInManila()
-  const minimumDate =
-    nextAllowed > todayInManila() ? nextAllowed : todayInManila()
+  const earliestDate = earliestEffectiveDate({
+    latestStart,
+    today: todayInManila(),
+  })
   const [frequency, setFrequency] = useState<PayrollFrequency | "">("")
   const [firstCutoffDay, setFirstCutoffDay] = useState("")
-  const [effectiveFrom, setEffectiveFrom] = useState(minimumDate)
+  const [effectiveFrom, setEffectiveFrom] = useState(earliestDate)
   const [changeReason, setChangeReason] = useState("")
   const [error, setError] = useState("")
   const [pending, setPending] = useState(false)
@@ -798,11 +800,18 @@ function ScheduleEditor({
                 Schedule effective from
                 <DateInput
                   id="payroll-settings-effective-from"
-                  min={minimumDate}
+                  // A first schedule may start in the past, so payroll can
+                  // cover the month it is set up in.
+                  min={latestStart ? earliestDate : undefined}
                   value={effectiveFrom}
                   onChange={(event) => setEffectiveFrom(event.target.value)}
                   required
                 />
+                {!latestStart && (
+                  <span className="font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
+                    Choose the 1st of the first month to pay.
+                  </span>
+                )}
               </label>
               <label
                 className="grid gap-1.5 text-xs font-medium sm:col-span-2"
@@ -882,6 +891,7 @@ const readinessLabels = {
 } as const
 
 function PayrollReadiness({ onOpenSchedule }: { onOpenSchedule: () => void }) {
+  const account = usePortalAccount()
   const result = useAsyncResource(
     (signal) =>
       apiRequest<Readiness>("/api/payroll/settings/readiness", { signal }),
@@ -949,7 +959,8 @@ function PayrollReadiness({ onOpenSchedule }: { onOpenSchedule: () => void }) {
                     Open Schedule
                   </Button>
                 ) : (
-                  capability.target && (
+                  capability.target &&
+                  canAccessRoute(account, capability.target) && (
                     <Button asChild variant="outline" size="sm">
                       <Link
                         href={capability.target}

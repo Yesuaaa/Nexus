@@ -12,6 +12,7 @@ import {
 import { ApiError, clearToken } from "@/features/auth/api/auth-api"
 import { loginPathForRole } from "@/features/auth/model/auth-portal"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { forgetAccountSubmissions } from "@/features/billing/model/expense-submission"
 import { revokeAllSessions } from "../api/settings-api"
 import { errorMessage } from "@/lib/error-message"
 export function PasswordSessionChoice({ onClose }: { onClose: () => void }) {
@@ -26,6 +27,7 @@ export function PasswordSessionChoice({ onClose }: { onClose: () => void }) {
     setError("")
     try {
       await revokeAllSessions()
+      void forgetAccountSubmissions(account.id)
       clearToken()
       router.replace(loginPathForRole(account.role))
     } catch (reason) {

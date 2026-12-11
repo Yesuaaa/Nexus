@@ -7,6 +7,7 @@ import {
   Permission,
 } from "../auth/auth.permissions.js"
 import { getPrisma } from "../../lib/db.js"
+import { isRecordId } from "../../shared/validation.js"
 import {
   activeAccount,
   activeDepartmentHead,
@@ -14,6 +15,7 @@ import {
 } from "../../shared/query/accounts.js"
 import { fail } from "./workflow.validation.js"
 import { submittedLeaveFallbackScope } from "../leave/leave.repository.js"
+import { userImageUrl } from "../services/service-image-storage.js"
 
 import { hrAdjustmentScope } from "../attendance/attendance.overtime.js"
 
@@ -27,6 +29,144 @@ const inboxViewerSelect = {
 } satisfies Prisma.UserSelect
 
 type InboxViewer = Prisma.UserGetPayload<{ select: typeof inboxViewerSelect }>
+
+const notificationSender = {
+  select: {
+    fullName: true,
+    profileImagePath: true,
+    employee: { select: { profileImageUrl: true } },
+  },
+} satisfies Prisma.UserDefaultArgs
+
+type NotificationSender = Prisma.UserGetPayload<typeof notificationSender>
+
+function senderDetails(
+  sender: NotificationSender | null | undefined,
+  fallbackName: string | null = null,
+) {
+  return {
+    senderName: sender?.fullName ?? fallbackName,
+    senderImageUrl: sender ? userImageUrl(sender) : null,
+    senderIsPerson: Boolean(sender),
+  }
+}
+
+const notificationSelect = {
+  id: true,
+  requestId: true,
+  createdAt: true,
+  readAt: true,
+  attendanceAdjustmentId: true,
+  leaveRequestId: true,
+  leaveVersion: true,
+  summary: true,
+  type: true,
+  event: {
+    select: {
+      summary: true,
+      type: true,
+      entityId: true,
+      actor: notificationSender,
+    },
+  },
+  workflow: {
+    select: {
+      request: { select: { title: true, project: { select: { name: true } } } },
+    },
+  },
+  attendanceAdjustment: {
+    select: {
+      requestKey: true,
+      requestedBy: notificationSender,
+      reviewedBy: notificationSender,
+    },
+  },
+  leaveRequest: {
+    select: {
+      employee: { select: { fullName: true } },
+      requestedBy: notificationSender,
+      decisions: {
+        select: { action: true, version: true, actor: notificationSender },
+      },
+    },
+  },
+} satisfies Prisma.WorkflowNotificationSelect
+
+function serializeNotification({
+  event,
+  workflow,
+  attendanceAdjustment,
+  leaveRequest,
+  leaveVersion,
+  ...record
+}: Prisma.WorkflowNotificationGetPayload<{
+  select: typeof notificationSelect
+}>) {
+  const type = event?.type ?? record.type!
+  const notification = {
+    ...record,
+    summary: event?.summary ?? record.summary!,
+    type,
+    entityId:
+      event?.entityId ?? record.attendanceAdjustmentId ?? record.leaveRequestId,
+  }
+
+  if (attendanceAdjustment) {
+    const pending = type.endsWith("_PENDING")
+    const automatic =
+      pending &&
+      attendanceAdjustment.requestKey.startsWith("automatic-overtime:")
+    const sender = pending
+      ? automatic
+        ? null
+        : attendanceAdjustment.requestedBy
+      : type.endsWith("_APPROVED") || type.endsWith("_REJECTED")
+        ? attendanceAdjustment.reviewedBy
+        : null
+    // Verification can be reset and repeated after a transfer. Its current
+    // reviewer cannot be attributed to every historical verification notice.
+    return {
+      ...notification,
+      source: "Attendance",
+      ...senderDetails(sender, automatic ? "Converyn" : null),
+      subject: null,
+    }
+  }
+
+  if (leaveRequest) {
+    const decision = leaveRequest.decisions.find(
+      ({ action, version }) =>
+        type === `LEAVE_${action}` &&
+        (action !== "VERIFIED" || version === leaveVersion),
+    )
+    const automatic = type === "LEAVE_ATTENDANCE_CONFLICT"
+    const sender =
+      type === "LEAVE_SUBMITTED" ? leaveRequest.requestedBy : decision?.actor
+    const details = senderDetails(sender, automatic ? "Converyn" : null)
+    return {
+      ...notification,
+      source: "Leave",
+      ...details,
+      subject:
+        leaveRequest.employee.fullName === details.senderName
+          ? null
+          : leaveRequest.employee.fullName,
+    }
+  }
+
+  const project = type.startsWith("PROJECT_")
+  const workload = type === "STAFFING_ALLOCATED"
+  const request = workflow?.request
+  return {
+    ...notification,
+    source: project ? "Projects" : workload ? "Workload" : "Service requests",
+    ...senderDetails(event?.actor),
+    subject:
+      ((project || workload) && request?.project?.name) ||
+      request?.title ||
+      null,
+  }
+}
 
 async function notificationScope(
   tx: Prisma.TransactionClient,
@@ -62,6 +202,23 @@ async function notificationScope(
       { workflow: { request: { acceptedDepartment: department } } },
     )
   }
+
+  // Staff see the hours allocated to them while they can open that project
+  // (the same rule as the project page).
+  if (!viewer || viewer.role === activeStaff.role)
+    visibility.push({
+      event: { type: "STAFFING_ALLOCATED" },
+      workflow: {
+        request: {
+          project: { staff: { some: { employee: { userId } } } },
+          acceptedDepartment: {
+            employees: {
+              some: { userId, status: "ACTIVE", user: activeStaff },
+            },
+          },
+        },
+      },
+    })
 
   if (
     !viewer ||
@@ -152,7 +309,41 @@ async function notificationScope(
   return { userId, OR: visibility }
 }
 
-export async function listWorkflowNotifications(userId: string) {
+const notificationPageSize = 6
+/** `?size=40`: one bigger page with a total, used by Atlas. */
+const largeNotificationPageSize = 40
+
+function notificationSize(value: unknown) {
+  if (value === undefined) return notificationPageSize
+  if (value !== String(largeNotificationPageSize))
+    fail("Invalid notification page size", 400)
+  return largeNotificationPageSize
+}
+
+function notificationCursor(value: unknown) {
+  if (value === undefined) return null
+  if (typeof value !== "string" || value.length > 110)
+    fail("Invalid notification cursor", 400)
+  const [timestamp, id] = value.split("~", 2)
+  const createdAt = new Date(timestamp ?? "")
+  if (
+    !isRecordId(id) ||
+    !Number.isFinite(createdAt.getTime()) ||
+    `${createdAt.toISOString()}~${id}` !== value
+  )
+    fail("Invalid notification cursor", 400)
+  return { createdAt, id }
+}
+
+export async function listWorkflowNotifications(
+  userId: string,
+  unreadOnly = false,
+  cursorInput?: unknown,
+  sizeInput?: unknown,
+) {
+  const cursor = notificationCursor(cursorInput)
+  const pageSize = notificationSize(sizeInput)
+  const withTotal = pageSize !== notificationPageSize
   return getPrisma()!.$transaction(
     async (tx) => {
       const viewer = await tx.user.findUniqueOrThrow({
@@ -166,38 +357,47 @@ export async function listWorkflowNotifications(userId: string) {
         !Array.isArray(settings) &&
         settings.workflowNotifications === false
       )
-        return { notifications: [], unreadCount: 0 }
+        return {
+          notifications: [],
+          unreadCount: 0,
+          nextCursor: null,
+          ...(withTotal ? { total: 0 } : {}),
+        }
       const where = await notificationScope(tx, userId, viewer)
-      const [notifications, unreadCount] = await Promise.all([
+      const unreadWhere = { ...where, readAt: null }
+      const pageWhere = unreadOnly ? unreadWhere : where
+      const [notifications, unreadCount, total] = await Promise.all([
         tx.workflowNotification.findMany({
-          where,
-          select: {
-            id: true,
-            requestId: true,
-            createdAt: true,
-            readAt: true,
-            attendanceAdjustmentId: true,
-            leaveRequestId: true,
-            summary: true,
-            type: true,
-            event: { select: { summary: true, type: true, entityId: true } },
-          },
+          where: cursor
+            ? {
+                AND: [
+                  pageWhere,
+                  {
+                    OR: [
+                      { createdAt: { lt: cursor.createdAt } },
+                      { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+                    ],
+                  },
+                ],
+              }
+            : pageWhere,
+          select: notificationSelect,
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-          take: 40,
+          take: pageSize + 1,
         }),
-        tx.workflowNotification.count({ where: { ...where, readAt: null } }),
+        tx.workflowNotification.count({ where: unreadWhere }),
+        withTotal ? tx.workflowNotification.count({ where: pageWhere }) : null,
       ])
+      const page = notifications.slice(0, pageSize)
+      const last = page.at(-1)
       return {
-        notifications: notifications.map(({ event, ...record }) => ({
-          ...record,
-          summary: event?.summary ?? record.summary!,
-          type: event?.type ?? record.type!,
-          entityId:
-            event?.entityId ??
-            record.attendanceAdjustmentId ??
-            record.leaveRequestId,
-        })),
+        notifications: page.map(serializeNotification),
         unreadCount,
+        nextCursor:
+          last && notifications.length > pageSize
+            ? `${last.createdAt.toISOString()}~${last.id}`
+            : null,
+        ...(total === null ? {} : { total }),
       }
     },
     { isolationLevel: "RepeatableRead" },

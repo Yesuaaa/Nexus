@@ -6,6 +6,11 @@ import {
 } from "@/components/ui/settings-section"
 
 import { Form } from "@/components/ui/form"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { useEffect, useState, type FormEvent } from "react"
 import {
   Bell,
@@ -40,9 +45,25 @@ import {
   useDatePreferences,
 } from "../providers/preferences-provider"
 import { errorMessage } from "@/lib/error-message"
+import { ApiError } from "@/features/auth/api/auth-api"
+// Each tab saves and resets only its own settings.
+const tabFields = {
+  notifications: ["workflowNotifications"],
+  preferences: ["timeZone", "dateFormat", "timeFormat"],
+} as const satisfies Record<string, readonly (keyof Preferences)[]>
+type SettingsTab = keyof typeof tabFields
+
+function withTabFields(base: Preferences, from: Preferences, tab: SettingsTab) {
+  return {
+    ...base,
+    ...Object.fromEntries(tabFields[tab].map((field) => [field, from[field]])),
+  }
+}
+
 const inputClass =
   "min-h-11 w-full rounded-lg border border-[color:var(--portal-control-border,#d8e1ef)] bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#294a9b)]"
 export function SettingsPage() {
+  const isClient = usePortalAccount().role === "USER"
   const { preferences, update } = usePreferences()
   const { formatDateTime } = useDatePreferences()
   const [draft, setDraft] = useState<Preferences | null>(null)
@@ -101,14 +122,16 @@ export function SettingsPage() {
       })
     return () => controller.abort()
   }, [revision, update])
-  async function save(event: FormEvent) {
+  async function save(event: FormEvent, tab: SettingsTab) {
     event.preventDefault()
-    if (!draft) return
+    if (!draft || !original) return
     setSaving(true)
     setError("")
     try {
-      const result = await savePreferences(draft)
-      setDraft(result)
+      const result = await savePreferences(withTabFields(original, draft, tab))
+      setDraft((current) =>
+        current ? withTabFields(current, result, tab) : result,
+      )
       setOriginal(result)
       update(result)
       sileo.success({ title: "Settings saved" })
@@ -124,7 +147,12 @@ export function SettingsPage() {
     setSessionError("")
     try {
       if (target === "others") await revokeOtherSessions()
-      else await revokeSession(target.id)
+      else
+        await revokeSession(target.id).catch((reason: unknown) => {
+          // That session had already ended, which is what was asked for.
+          if (!(reason instanceof ApiError && reason.status === 404))
+            throw reason
+        })
       setSessions((current) =>
         current.filter((session) =>
           target === "others" ? session.current : session.id !== target.id,
@@ -138,7 +166,10 @@ export function SettingsPage() {
       setPending(false)
     }
   }
-  const dirty = JSON.stringify(draft) !== JSON.stringify(original)
+  const isDirty = (tab: SettingsTab) =>
+    tabFields[tab].some((field) => draft?.[field] !== original?.[field])
+  const dirty =
+    (tab === "notifications" || tab === "preferences") && isDirty(tab)
   return (
     <main className="mt-4 min-w-0 rounded-2xl border border-[color:var(--portal-border,#e1e6ee)] bg-background p-5 text-[color:var(--portal-foreground,#182235)] sm:p-8">
       <header className="mb-6">
@@ -175,24 +206,35 @@ export function SettingsPage() {
             </TabsTrigger>
           ))}
         </TabsList>
-        {error && (
-          <div
-            role="alert"
-            className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-[color:var(--portal-danger-border,#efc9cf)] p-4 text-sm text-[color:var(--portal-danger,#a42f40)]"
-          >
-            {error}
-            {!draft && (
-              <Button
-                variant="outline"
-                onClick={() => {
-                  setLoading(true)
-                  setRevision((value) => value + 1)
-                }}
-              >
-                Try again
-              </Button>
-            )}
-          </div>
+        {error && !draft && isClient ? (
+          <DataTableErrorState
+            message={error}
+            onRetry={() => {
+              setError("")
+              setLoading(true)
+              setRevision((value) => value + 1)
+            }}
+          />
+        ) : (
+          error && (
+            <div
+              role="alert"
+              className="mb-5 flex flex-wrap items-center gap-3 rounded-lg border border-[color:var(--portal-danger-border,#efc9cf)] p-4 text-sm text-[color:var(--portal-danger,#a42f40)]"
+            >
+              {error}
+              {!draft && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setLoading(true)
+                    setRevision((value) => value + 1)
+                  }}
+                >
+                  Try again
+                </Button>
+              )}
+            </div>
+          )
         )}
         <div className="grid min-w-0 items-start gap-5 lg:grid-cols-[minmax(0,2.3fr)_minmax(250px,1fr)]">
           <div className="min-w-0">
@@ -282,6 +324,8 @@ export function SettingsPage() {
                         </li>
                       ))}
                     </ul>
+                  ) : isClient ? (
+                    <DataTableEmptyState title="No active sessions to display." />
                   ) : (
                     <p className="text-sm text-[color:var(--portal-muted-foreground,#738096)]">
                       No active sessions to display.
@@ -309,7 +353,10 @@ export function SettingsPage() {
               </div>
             </TabsContent>
             <TabsContent value="notifications" className="m-0">
-              <Form onSubmit={save} className="grid gap-6">
+              <Form
+                onSubmit={(event) => save(event, "notifications")}
+                className="grid gap-6"
+              >
                 <SettingsSection
                   id="notification-settings"
                   tabIndex={-1}
@@ -350,7 +397,10 @@ export function SettingsPage() {
               </Form>
             </TabsContent>
             <TabsContent value="preferences" className="m-0 max-w-3xl">
-              <Form onSubmit={save} className="grid gap-6">
+              <Form
+                onSubmit={(event) => save(event, "preferences")}
+                className="grid gap-6"
+              >
                 <section className="grid gap-4">
                   <div>
                     <h2 className="m-0 text-base font-semibold">
@@ -446,7 +496,13 @@ export function SettingsPage() {
                     variant="outline"
                     className="min-h-11"
                     disabled={!dirty || saving}
-                    onClick={() => setDraft(original)}
+                    onClick={() =>
+                      setDraft((current) =>
+                        current && original
+                          ? withTabFields(current, original, "preferences")
+                          : current,
+                      )
+                    }
                   >
                     Cancel
                   </Button>

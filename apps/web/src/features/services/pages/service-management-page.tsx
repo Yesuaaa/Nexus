@@ -225,6 +225,13 @@ export function ServiceManagementPage() {
           departments={departments}
           onClose={() => setFormTarget(null)}
           onSaved={saveInList}
+          onReloaded={(latest) =>
+            setServices((current) =>
+              current.map((service) =>
+                service.id === latest.id ? latest : service,
+              ),
+            )
+          }
         />
       )}
       {detailsTarget && (

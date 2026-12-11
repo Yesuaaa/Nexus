@@ -173,3 +173,41 @@ body[data-portal-appearance="dark"] {
     background: var(--portal-scroll-thumb-hover);
   }
 }
+
+[data-notification-menu] [data-notification-scroll] {
+  --notification-scroll-track: var(--portal-elevated, var(--background));
+  --notification-scroll-thumb: transparent;
+
+  @supports not selector(::-webkit-scrollbar) {
+    scrollbar-color: var(--notification-scroll-thumb)
+      var(--notification-scroll-track);
+  }
+
+  &::-webkit-scrollbar-track {
+    background: var(--notification-scroll-track);
+  }
+
+  &::-webkit-scrollbar-thumb,
+  &::-webkit-scrollbar-thumb:hover {
+    background: var(--notification-scroll-thumb);
+    border-color: var(--notification-scroll-track);
+  }
+}
+
+@media (hover: hover) {
+  [data-notification-menu] [data-notification-scroll] {
+    scrollbar-width: auto;
+
+    @supports not selector(::-webkit-scrollbar) {
+      scrollbar-width: thin;
+    }
+
+    &::-webkit-scrollbar {
+      display: block;
+    }
+  }
+
+  [data-notification-menu]:hover [data-notification-scroll] {
+    --notification-scroll-thumb: var(--portal-scroll-thumb, #3f6fd9);
+  }
+}

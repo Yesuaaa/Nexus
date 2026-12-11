@@ -2,7 +2,7 @@ import { ClientRowTable } from "@/components/ui/client-row-table"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { useRouter } from "next/navigation"
 import { Copy, Eye, MessageSquare, XCircle } from "lucide-react"
-import { sileo } from "sileo"
+import { sileo } from "@/lib/toast"
 import { useState, type ReactNode } from "react"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { cancelClientServiceRequest } from "../api/client-services-api"
@@ -130,7 +130,24 @@ function RequestActions({
             ),
             disabled: !chatAvailable,
           },
-          ...(!["CLOSED", "CANCELLED", "CONCLUDED"].includes(request.status)
+          ...(request.status === "ACTIVATED" && request.project
+            ? [
+                {
+                  // An active project is cancelled through a request to the
+                  // department, made from its page.
+                  action: "project" as const,
+                  label: (
+                    <RowActionLabel icon={XCircle}>
+                      Go to project to cancel
+                    </RowActionLabel>
+                  ),
+                  separatorBefore: true,
+                },
+              ]
+            : []),
+          ...(!["ACTIVATED", "CLOSED", "CANCELLED", "CONCLUDED"].includes(
+            request.status,
+          )
             ? [
                 {
                   action: "cancel" as const,
@@ -151,6 +168,8 @@ function RequestActions({
           if (action === "copy") void copyReference()
           if (action === "chat")
             router.push(`/messages?request=${encodeURIComponent(request.id)}`)
+          if (action === "project" && request.project)
+            router.push(`/projects/${encodeURIComponent(request.project.id)}`)
           if (action === "cancel") {
             setError("")
             setConfirming(true)

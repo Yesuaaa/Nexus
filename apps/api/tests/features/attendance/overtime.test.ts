@@ -367,7 +367,13 @@ test(
       1,
     )
     const headInbox = await listWorkflowNotifications(head.user.id)
-    assert.ok(headInbox.notifications.some((item) => item.entityId === auto.id))
+    const autoNotice = headInbox.notifications.find(
+      (item) => item.entityId === auto.id,
+    )
+    assert.equal(autoNotice?.source, "Attendance")
+    assert.equal(autoNotice.senderName, "Converyn")
+    assert.equal(autoNotice.senderImageUrl, null)
+    assert.equal(autoNotice.senderIsPerson, false)
     assert.ok(
       !(await listWorkflowNotifications(hr.user.id)).notifications.some(
         (item) => item.entityId === auto.id,
@@ -545,6 +551,14 @@ test(
       0,
     )
     const requesterInbox = await listWorkflowNotifications(automatic.user.id)
+    assert.equal(
+      requesterInbox.notifications.find(
+        (item) =>
+          item.entityId === auto.id &&
+          item.type === "ATTENDANCE_OVERTIME_APPROVED",
+      )?.senderName,
+      hr.user.fullName,
+    )
     assert.deepEqual(
       requesterInbox.notifications
         .map(({ type, entityId, readAt }) => [type, entityId, readAt])

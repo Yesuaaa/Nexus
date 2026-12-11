@@ -56,6 +56,7 @@ export function usePaginatedList<R extends PageInfo, T>({
   fallbackError = "Couldn't load this list.",
   viewKeyFrom = "result",
   onLoaded,
+  showEmptyFooter = false,
 }: {
   /**
    * Every request input except the page, as JSON-serializable values.
@@ -90,6 +91,8 @@ export function usePaginatedList<R extends PageInfo, T>({
   viewKeyFrom?: "result" | "request"
   /** Runs after each accepted response (initial, retry, or refresh). */
   onLoaded?: (result: R) => void
+  /** Show the zero-row count after a successful empty response. */
+  showEmptyFooter?: boolean
 }) {
   const [localPage, setLocalPage] = useState(1)
   const page = controlledPage ?? localPage
@@ -154,6 +157,7 @@ export function usePaginatedList<R extends PageInfo, T>({
     const controller = new AbortController()
     let active = true
     let inFlight = false
+    let queued = false
     let hasLoaded = false
     const run = () => {
       if (inFlight) return
@@ -191,14 +195,22 @@ export function usePaginatedList<R extends PageInfo, T>({
         })
         .finally(() => {
           inFlight = false
+          if (queued && active) {
+            queued = false
+            run()
+          }
         })
     }
     run()
     const stopRefresh = refresh
       ? watchVisibleRefresh(run, { poll: refresh === "poll" })
       : undefined
-    // Changes made elsewhere (e.g. Atlas) reload the rows in place.
-    const stopDataChange = onDataChange(run)
+    // Changes made elsewhere (e.g. Atlas) reload the rows in place. A load that
+    // is already running may have missed the change, so load once more after it.
+    const stopDataChange = onDataChange(() => {
+      if (inFlight) queued = true
+      else run()
+    })
     return () => {
       active = false
       controller.abort()
@@ -225,11 +237,11 @@ export function usePaginatedList<R extends PageInfo, T>({
     hasCurrentData &&
     !previewing &&
     footerData &&
-    footerData.total > 0
+    (footerData.total > 0 || showEmptyFooter)
   ) {
     const start = (footerData.page - 1) * footerData.pageSize
     footer = {
-      from: start + 1,
+      from: footerData.total === 0 ? 0 : start + 1,
       to: start + getRows(footerData).length,
       total: footerData.total,
       page: footerData.page,

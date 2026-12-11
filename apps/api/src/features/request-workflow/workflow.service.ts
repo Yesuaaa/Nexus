@@ -10,7 +10,8 @@ import { createHash, randomUUID } from "node:crypto"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import type { RequestWorkflowState } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
-import { activeStaff } from "../../shared/query/accounts.js"
+import { lockRows } from "../../shared/db/locks.js"
+import { bookingTeams, requireBookingStaff } from "./workflow-staffing.js"
 import {
   appendEvent,
   lockRequest,
@@ -34,6 +35,7 @@ import { requireXenditCardAmount } from "./xendit-client.js"
 import { requireBookingCollectionCapacity } from "../billing/booking-collections.js"
 import { workflowPaymentSatisfied } from "./workflow-payment.js"
 import { requireCancellablePayments } from "./workflow-cancellation.js"
+import { bookedFixedPrice } from "./workflow-pricing.js"
 
 const consultationStates: readonly RequestWorkflowState[] = [
   "CONSULTATION",
@@ -449,14 +451,14 @@ async function runAction(
         requestId,
         workflow.consultationRequired,
       )
+      const fixedPrice = bookedFixedPrice(request)
       let input
       if (command.type === "FIXED_QUOTATION") {
-        if (request.pricingModel !== "FIXED" || request.agreedPrice === null)
+        if (!fixedPrice)
           fail(
             "Only a fixed-price booking with a captured price can use package pricing",
             409,
           )
-        const price = request.agreedPrice.toFixed(2)
         input = {
           scope:
             request.projectRequirements || request.description || request.title,
@@ -465,15 +467,15 @@ async function runAction(
             {
               description: request.packageName || request.title,
               quantity: 1,
-              unitPrice: price,
+              unitPrice: fixedPrice.amount,
             },
           ],
-          currency: request.currency || "PHP",
+          currency: fixedPrice.currency,
           timeline:
             request.expectedTimeline ||
             "To be coordinated after project activation",
           paymentTerms: "Full payment before project activation.",
-          paymentDue: workflow.paymentRequired ? price : "0.00",
+          paymentDue: workflow.paymentRequired ? fixedPrice.amount : "0.00",
           validUntil: new Date(Date.now() + 14 * 24 * 60 * 60 * 1000),
         }
       } else input = { ...command, validUntil: new Date(command.validUntil) }
@@ -488,6 +490,11 @@ async function runAction(
           0n,
         ),
       )
+      if (
+        fixedPrice &&
+        (total !== fixedPrice.amount || input.currency !== fixedPrice.currency)
+      )
+        fail("The quotation must match the booked fixed price and currency.")
       if (
         cents(input.paymentDue) > cents(total) ||
         (workflow.paymentRequired && cents(input.paymentDue) === 0n)
@@ -582,6 +589,37 @@ async function runAction(
       )
       break
     }
+    case "RETURN_QUOTATION": {
+      if (!permissions.approveQuotation)
+        fail(
+          "Only the explicitly assigned quotation approver can return this quotation",
+          403,
+        )
+      requireStage("QUOTATION_PENDING")
+      const latest = await tx.workflowQuotation.findFirst({
+        where: { requestId },
+        orderBy: { version: "desc" },
+      })
+      if (
+        !latest ||
+        latest.id !== command.quotationId ||
+        latest.status !== "PENDING_INTERNAL"
+      )
+        fail("Only the latest pending quotation can be returned", 409)
+      // The quotation was never published, so the client sees neither this
+      // version nor the note. The stage stays with the department head.
+      await tx.workflowQuotation.update({
+        where: { id: latest.id },
+        data: { status: "REVISION_REQUESTED", decisionNote: command.note },
+      })
+      await event(
+        "QUOTATION_RETURNED",
+        `Quotation v${latest.version} was returned by the approver. ${command.note}`,
+        latest.id,
+        true,
+      )
+      break
+    }
     case "RESPOND_QUOTATION": {
       requireClient()
       requireStage("CLIENT_APPROVAL")
@@ -616,7 +654,7 @@ async function runAction(
             409,
           )
         requireXenditCardAmount(quote.paymentDue.toNumber(), 409)
-        const checkout = await workflowCheckoutMode(tx)
+        const checkout = await workflowCheckoutMode(tx, request.clientId)
         if (!checkout)
           fail(
             "Payment checkout is unavailable. Try again before accepting.",
@@ -704,9 +742,9 @@ async function runAction(
       await tx.serviceRequest.update({
         where: { id: requestId },
         data: {
-          quotedPrice: quote.total,
           agreedPrice: quote.total,
-          currency: quote.currency,
+          // The currency belongs to the price shown at submission, if there was one.
+          ...(request.quotedPrice === null ? { currency: quote.currency } : {}),
         },
       })
       await setState("AGREEMENT_PAYMENT_PENDING")
@@ -921,26 +959,48 @@ async function runAction(
         "READY_FOR_ACTIVATION",
         "ACTIVE_PROJECT",
       )
+      const draft = await tx.project.findUnique({
+        where: { requestId },
+        select: { id: true },
+      })
+      await lockRows(tx, "Project", draft?.id)
       const project = await tx.project.findUnique({ where: { requestId } })
       if (!project || !["PLANNED", "IN_PROGRESS"].includes(project.status))
         fail("No planned or active project is available", 409)
-      const eligible = await tx.employee.findMany({
-        where: {
-          id: { in: command.employeeIds },
-          departmentId: request.acceptedDepartmentId,
-          status: "ACTIVE",
-          user: activeStaff,
-        },
-        select: { id: true, fullName: true },
-      })
-      if (eligible.length !== command.employeeIds.length)
-        fail("Select active staff from the responsible department", 409)
+      const teamIds = command.teamIds ?? []
+      const teams =
+        teamIds.length && request.acceptedDepartmentId
+          ? await bookingTeams(tx, request.acceptedDepartmentId, teamIds)
+          : []
+      if (
+        teams.length !== teamIds.length ||
+        teams.some((team) => !team.employees.length)
+      )
+        fail("Select nonempty teams from the responsible department", 409)
+      const selectedIds = new Set([
+        ...command.employeeIds,
+        ...teams.flatMap((team) => team.employees.map(({ id }) => id)),
+      ])
+      if (selectedIds.size > 30) fail("Select at most 30 department staff", 409)
+      if (
+        command.expectedEmployeeIds &&
+        (command.expectedEmployeeIds.length !== selectedIds.size ||
+          command.expectedEmployeeIds.some((id) => !selectedIds.has(id)))
+      )
+        fail(
+          "Team membership changed. Review the current staff and try again.",
+          409,
+        )
+      const eligible = await requireBookingStaff(
+        tx,
+        request.acceptedDepartmentId,
+        [...selectedIds],
+      )
       const previous = await tx.projectStaff.findMany({
         where: { projectId: project.id },
         select: { employeeId: true, employee: { select: { fullName: true } } },
       })
       const previousIds = new Set(previous.map(({ employeeId }) => employeeId))
-      const selectedIds = new Set(command.employeeIds)
       const added = eligible.filter(({ id }) => !previousIds.has(id))
       const removed = previous.filter(
         ({ employeeId }) => !selectedIds.has(employeeId),
@@ -984,14 +1044,17 @@ async function runAction(
         requestId,
         workflow.consultationRequired,
       )
+      const draft = await tx.project.findUnique({
+        where: { requestId },
+        select: { id: true },
+      })
+      await lockRows(tx, "Project", draft?.id)
       const [approval, payment, project] = await Promise.all([
         tx.workflowApproval.findUnique({ where: { requestId } }),
         tx.workflowPayment.findUnique({ where: { requestId } }),
         tx.project.findUnique({
           where: { requestId },
-          include: {
-            staff: { include: { employee: { include: { user: true } } } },
-          },
+          include: { staff: { select: { employeeId: true } } },
         }),
       ])
       if (!approval || !project || project.quotationId !== approval.quotationId)
@@ -1001,23 +1064,18 @@ async function runAction(
         )
       if (workflow.paymentRequired && !workflowPaymentSatisfied(payment))
         fail("The required commencement payment must be verified", 409)
-      if (
-        !project.staff.length ||
-        project.staff.some(
-          ({ employee }) =>
-            employee.status !== "ACTIVE" ||
-            employee.departmentId !== request.acceptedDepartmentId ||
-            employee.user?.role !== "STAFF" ||
-            !employee.user.isActive ||
-            employee.user.accountDeletedAt,
-        )
+      const now = new Date()
+      await requireBookingStaff(
+        tx,
+        request.acceptedDepartmentId,
+        project.staff.map(({ employeeId }) => employeeId),
+        now,
       )
-        fail("Approve eligible department staffing before activation", 409)
       const activated = await tx.project.updateMany({
         where: { id: project.id, status: "PLANNED" },
         data: {
           status: "IN_PROGRESS",
-          startDate: new Date(),
+          startDate: now,
           ...(command.projectName ? { name: command.projectName } : {}),
         },
       })
@@ -1059,7 +1117,7 @@ async function runAction(
       })
       await event(
         "WORKFLOW_RESUMED",
-        "The department head resumed this workflow.",
+        `The department head resumed this workflow.${command.note ? ` ${command.note}` : ""}`,
       )
       break
     case "CANCEL":
@@ -1099,7 +1157,7 @@ export async function actOnWorkflow(
       await lockRequest(tx, requestId)
       const { request } = await workflowAccess(tx, userId, requestId)
       if (command.type === "COMPLETE_SANDBOX_PAYMENT") {
-        const mode = await workflowCheckoutMode(tx)
+        const mode = await workflowCheckoutMode(tx, request.clientId)
         if (mode === "xendit-test" || mode === "xendit-live")
           fail("Use Xendit checkout for commencement payment.", 410)
         if (mode !== "local-simulator")

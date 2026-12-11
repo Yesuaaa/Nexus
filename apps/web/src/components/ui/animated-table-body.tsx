@@ -14,7 +14,7 @@ import {
   swapAnimatedRows,
   type AnimatedRowSlot,
 } from "./animated-data-row"
-import { TableErrorRow } from "./table"
+import { TableEmptyRow, TableErrorRow } from "./table"
 
 type RowLayout = {
   top: number
@@ -37,6 +37,7 @@ export function AnimatedTableBody<T extends { id: string }>({
   onRetry,
   columns,
   onRowsSettled,
+  stateClassName,
 }: {
   items: T[]
   viewKey: string
@@ -49,6 +50,7 @@ export function AnimatedTableBody<T extends { id: string }>({
   onRetry?: () => void
   columns: number
   onRowsSettled?: () => void
+  stateClassName?: string
 }) {
   const reduced = useReducedMotion() ?? false
   const [slots, setSlots] = useState(() => settledAnimatedRows(items))
@@ -158,35 +160,41 @@ export function AnimatedTableBody<T extends { id: string }>({
     timerRef.current = window.setTimeout(settle, animationDuration)
   }, [animateRows, items, viewKey, quickKey, reduced])
 
+  const emptyRow = error ? (
+    <TableErrorRow
+      message={error}
+      onRetry={onRetry}
+      colSpan={columns}
+      stateClassName={stateClassName}
+    />
+  ) : (
+    <TableEmptyRow
+      colSpan={columns}
+      className={stateClassName}
+      announce={false}
+    >
+      {emptyContent}
+    </TableEmptyRow>
+  )
+
   if (!animateRows) {
     return (
       <tbody className="relative" aria-live="polite" aria-busy={false}>
-        {error && onRetry ? (
-          <TableErrorRow message={error} onRetry={onRetry} colSpan={columns} />
-        ) : items.length === 0 ? (
-          <tr>
-            <td
-              colSpan={columns}
-              className="h-[170px] p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]"
-            >
-              {emptyContent}
-            </td>
-          </tr>
-        ) : (
-          items.map((item) => (
-            <tr
-              key={item.id}
-              data-slot-table-row
-              className={
-                typeof rowClassName === "function"
-                  ? rowClassName(item)
-                  : rowClassName
-              }
-            >
-              {renderRow(item)}
-            </tr>
-          ))
-        )}
+        {error || items.length === 0
+          ? emptyRow
+          : items.map((item) => (
+              <tr
+                key={item.id}
+                data-slot-table-row
+                className={
+                  typeof rowClassName === "function"
+                    ? rowClassName(item)
+                    : rowClassName
+                }
+              >
+                {renderRow(item)}
+              </tr>
+            ))}
       </tbody>
     )
   }
@@ -202,19 +210,7 @@ export function AnimatedTableBody<T extends { id: string }>({
         layout: { duration: reduced ? 0 : 0.14, ease: [0, 0, 0.2, 1] },
       }}
     >
-      {slots.length === 0 &&
-        (error && onRetry ? (
-          <TableErrorRow message={error} onRetry={onRetry} colSpan={columns} />
-        ) : (
-          <tr>
-            <td
-              colSpan={columns}
-              className="h-[170px] p-6 text-center text-xs text-[color:var(--portal-muted-foreground,#7183a2)]"
-            >
-              {emptyContent}
-            </td>
-          </tr>
-        ))}
+      {slots.length === 0 && emptyRow}
       {slots.flatMap((slot) =>
         [slot.exiting, slot.entering]
           .filter((row) => row !== null)

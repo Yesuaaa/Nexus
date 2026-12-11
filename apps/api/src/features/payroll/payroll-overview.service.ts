@@ -117,7 +117,10 @@ export async function readPayrollOverview(limit: number) {
       }[] = []
       const counts = new Map<string, number>()
       const countedExceptions = new Set<string>()
-      let pendingApprovals = 0
+      // An undecided run still waits after its period leaves the selected range.
+      const pendingApprovals = await tx.payrollRun.count({
+        where: { status: "PENDING_APPROVAL" },
+      })
       let approvedNet = new Prisma.Decimal(0)
       const byRun = new Map(
         revisions.map((revision) => [revision.runId, revision]),
@@ -126,18 +129,15 @@ export async function readPayrollOverview(limit: number) {
       for (const period of periods) {
         const run = period.run
         if (!run) continue
-        if (run.status === "PENDING_APPROVAL") {
-          pendingApprovals++
-          if (attention.length < 10)
-            attention.push({
-              id: run.id,
-              runId: run.id,
-              period: period.cutoffLabel,
-              category: "APPROVAL",
-              status: run.status,
-              item: "Payroll run awaiting approval",
-            })
-        }
+        if (run.status === "PENDING_APPROVAL" && attention.length < 10)
+          attention.push({
+            id: run.id,
+            runId: run.id,
+            period: period.cutoffLabel,
+            category: "APPROVAL",
+            status: run.status,
+            item: "Payroll run awaiting approval",
+          })
         const revision = byRun.get(run.id)
         if (!revision) continue
         approvedNet = approvedNet.plus(revision.netTotal)

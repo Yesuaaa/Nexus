@@ -61,8 +61,12 @@ import {
   apiRequest,
   downloadAuthenticatedFile,
 } from "@/features/auth/api/auth-api"
-import { canManagePayroll } from "@/features/auth/model/permissions"
+import {
+  canManagePayroll,
+  canUseAdminPage,
+} from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { canAccessRoute } from "@/features/workspaces/model/route-policy"
 import {
   ExpenditureTrend,
   PayrollComposition,
@@ -149,7 +153,10 @@ function display(column: string, value: string) {
 }
 
 export default function PayrollReportsPage() {
-  const manage = canManagePayroll(usePortalAccount())
+  const account = usePortalAccount()
+  const canExport =
+    canManagePayroll(account) &&
+    canUseAdminPage(account, "payroll-reports", "create")
   const [category, setCategory] = useState<Category>("summary")
   const [periods, setPeriods] = useState("6")
   const [through, setThrough] = useState("")
@@ -188,6 +195,12 @@ export default function PayrollReportsPage() {
       data?.metrics.find((metric) => metric.label === label)?.value ?? 0,
     ),
   }))
+  const sourcePath =
+    category === "reconciliation" || category === "remittances"
+      ? "/module/payroll/reconciliation"
+      : category === "disbursements"
+        ? "/module/payroll/disbursements"
+        : "/module/payroll/runs"
   const exportLock = useRef(false)
   async function exportReport(format: "csv" | "xlsx") {
     if (exportLock.current) return
@@ -222,7 +235,7 @@ export default function PayrollReportsPage() {
         title="Payroll Reports"
         description="Analyze payroll expenditure, compensation, disbursements, and reconciliation records."
         actions={
-          manage ? (
+          canExport ? (
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
@@ -594,26 +607,28 @@ export default function PayrollReportsPage() {
                 >
                   Close
                 </SidePanelButton>
-                <Button asChild variant="outline">
-                  <Link
-                    href={
-                      category === "reconciliation" ||
+                {canAccessRoute(account, sourcePath) && (
+                  <Button asChild variant="outline">
+                    <Link
+                      href={
+                        category === "reconciliation" ||
+                        category === "remittances"
+                          ? sourcePath +
+                            "?run=" +
+                            encodeURIComponent(selected.targetId)
+                          : sourcePath
+                      }
+                    >
+                      Open{" "}
+                      {category === "reconciliation" ||
                       category === "remittances"
-                        ? "/module/payroll/reconciliation?run=" +
-                          encodeURIComponent(selected.targetId)
+                        ? "Reconciliation"
                         : category === "disbursements"
-                          ? "/module/payroll/disbursements"
-                          : "/module/payroll/runs"
-                    }
-                  >
-                    Open{" "}
-                    {category === "reconciliation" || category === "remittances"
-                      ? "Reconciliation"
-                      : category === "disbursements"
-                        ? "Disbursements"
-                        : "Payroll Runs"}
-                  </Link>
-                </Button>
+                          ? "Disbursements"
+                          : "Payroll Runs"}
+                    </Link>
+                  </Button>
+                )}
               </SidePanelFooter>
             </SidePanel>
           )}

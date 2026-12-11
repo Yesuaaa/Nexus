@@ -1,3 +1,4 @@
+import type { Metadata } from "next"
 import { notFound } from "next/navigation"
 import Link from "next/link"
 import { ArrowUpRight } from "lucide-react"
@@ -8,6 +9,18 @@ import { ShowcaseImageGrid } from "@/features/projects/components/showcase-image
 import { showcaseImageLayouts } from "@/features/projects/model/showcase-images"
 import { buttonPrimaryClass } from "@/features/landing/components/public-button-styles"
 import { ProjectsRevealMotion } from "@/features/projects/components/projects-hero-motion"
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/explore/projects/[slug]">): Promise<Metadata> {
+  const project = await readPublicProject((await params).slug)
+  return project && project !== "missing"
+    ? {
+        title: `${project.name} | Converyn`,
+        description: project.description,
+      }
+    : { title: "Projects | Converyn" }
+}
 
 export default async function ProjectDetailPage({
   params,

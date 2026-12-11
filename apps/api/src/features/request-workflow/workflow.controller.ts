@@ -23,7 +23,7 @@ import {
   actOnXenditInvoice,
   invoiceXenditReturn,
 } from "../billing/invoice-xendit.js"
-import { xenditConfig } from "./xendit-client.js"
+import { xenditCheckoutConfig } from "./xendit-client.js"
 import { processSandboxPayrollWebhook } from "../payroll/payroll-xendit-payout.js"
 
 import {
@@ -46,6 +46,18 @@ xenditWebhookRouter.post(
     await processSandboxPayrollWebhook(
       request.body,
       request.get("x-callback-token"),
+    )
+    response.json({ received: true })
+  },
+)
+xenditWebhookRouter.post(
+  "/test",
+  json({ limit: "128kb", inflate: false }),
+  async (request, response) => {
+    await processXenditWebhook(
+      request.body,
+      request.get("x-callback-token"),
+      "test",
     )
     response.json({ received: true })
   },
@@ -121,7 +133,7 @@ requestWorkflowRouter.get(
         .send(Buffer.from(renderInvoicePdf(invoice)))
     }
     const invoice = await readIssuedInvoice(String(request.params.id), user.id)
-    const config = xenditConfig()
+    const config = xenditCheckoutConfig(user.id)
     const checkoutEnabled = Boolean(config) || invoiceSimulatorEnabled()
     return response.json({
       ...invoice,
@@ -147,7 +159,7 @@ requestWorkflowRouter.post(
     if (user.role !== "USER")
       return response.status(403).json({ error: "Client access required" })
     const { action, reference } = request.body ?? {}
-    const config = xenditConfig()
+    const config = xenditCheckoutConfig(user.id)
     response.set("Cache-Control", "private, no-store")
     if (config) {
       if (action !== "start" && action !== "check")
@@ -182,7 +194,14 @@ requestWorkflowRouter.post(
   },
 )
 requestWorkflowRouter.get("/notifications", async (request, response) => {
-  response.json(await listWorkflowNotifications(request.auth!.user.id))
+  response.json(
+    await listWorkflowNotifications(
+      request.auth!.user.id,
+      request.query.unread === "true",
+      request.query.cursor,
+      request.query.size,
+    ),
+  )
 })
 requestWorkflowRouter.patch(
   "/notifications/read-all",

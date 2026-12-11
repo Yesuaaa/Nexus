@@ -138,6 +138,14 @@ const runInclude = {
   },
 } satisfies Prisma.PayrollRunInclude
 
+const runDetailInclude = {
+  ...runInclude,
+  calculations: {
+    ...runInclude.calculations,
+    select: { ...runInclude.calculations.select, inputSnapshot: true },
+  },
+} satisfies Prisma.PayrollRunInclude
+
 const itemInclude = {
   components: {
     orderBy: [{ componentType: "asc" }, { name: "asc" }],
@@ -278,6 +286,23 @@ function periodView<
   }
 }
 
+type LeftOutEmployee = {
+  id: string
+  employeeNumber: string
+  fullName: string
+  payType: string | null
+}
+
+/** Calculations saved before employees could be left out have no list. */
+function leftOutEmployees(
+  snapshot: Prisma.JsonValue | undefined,
+): LeftOutEmployee[] {
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot))
+    return []
+  const saved = snapshot.leftOutEmployees
+  return Array.isArray(saved) ? (saved as LeftOutEmployee[]) : []
+}
+
 function runView<
   T extends {
     id: string
@@ -307,6 +332,7 @@ function runView<
       }
     }
     calculations: (Parameters<typeof calculationSummary>[0] & {
+      inputSnapshot?: Prisma.JsonValue
       approvalEvents?: Prisma.PayrollApprovalEventGetPayload<object>[]
       createdBy?: { id: string; fullName: string | null; role: string }
       paymentSchedule?: {
@@ -316,19 +342,23 @@ function runView<
     })[]
   },
 >(value: T) {
-  const history = value.calculations.map((item) => ({
-    ...calculationSummary(item),
-    ...(item.createdBy ? { createdBy: item.createdBy } : {}),
-    approvalEvents: item.approvalEvents ?? [],
-    paymentSchedule: item.paymentSchedule
-      ? {
-          expectedPaymentDate: item.paymentSchedule.expectedPaymentDate
-            ? dateKey(item.paymentSchedule.expectedPaymentDate)
-            : null,
-          version: item.paymentSchedule.version,
-        }
-      : null,
-  }))
+  const history = value.calculations.map(({ inputSnapshot, ...item }) => {
+    const leftOut = leftOutEmployees(inputSnapshot)
+    return {
+      ...calculationSummary(item),
+      ...(item.createdBy ? { createdBy: item.createdBy } : {}),
+      ...(leftOut.length ? { leftOutEmployees: leftOut } : {}),
+      approvalEvents: item.approvalEvents ?? [],
+      paymentSchedule: item.paymentSchedule
+        ? {
+            expectedPaymentDate: item.paymentSchedule.expectedPaymentDate
+              ? dateKey(item.paymentSchedule.expectedPaymentDate)
+              : null,
+            version: item.paymentSchedule.version,
+          }
+        : null,
+    }
+  })
   return {
     id: value.id,
     reference: value.reference,
@@ -1664,7 +1694,7 @@ export const payrollRunsService = {
   async getRun(runId: string) {
     const run = await getPrisma()!.payrollRun.findUnique({
       where: { id: runId },
-      include: runInclude,
+      include: runDetailInclude,
     })
     if (!run) fail(404, "Payroll run not found")
     const view = runView(run)
@@ -1927,7 +1957,7 @@ export const payrollRunsService = {
           const allowanceTo = adjustment
             ? run.period.endDate
             : dateFromKey(nominalMonth.endDate)
-          const employees = await tx.employee.findMany({
+          const candidates = await tx.employee.findMany({
             where: {
               ...(benefitRelease
                 ? {
@@ -2025,8 +2055,38 @@ export const payrollRunsService = {
                 },
                 select: { id: true, status: true, overtimeMinutes: true },
               },
+              leaveRequestDays: {
+                where: {
+                  workDate: {
+                    gte: run.period.startDate,
+                    lte: run.period.endDate,
+                  },
+                  leaveMinutes: { gt: 0 },
+                  request: { status: "APPROVED" },
+                },
+                take: 1,
+                select: { id: true },
+              },
             },
           })
+          // A deactivated person with nothing recorded in the period has no pay
+          // to settle, so they must not block everyone else. Overtime always
+          // belongs to a workday.
+          const isLeftOut = (employee: (typeof candidates)[number]) =>
+            !benefitRelease &&
+            !adjustment &&
+            employee.status === "INACTIVE" &&
+            employee.attendanceWorkdays.length === 0 &&
+            employee.leaveRequestDays.length === 0
+          const employees = candidates.filter(
+            (employee) => !isLeftOut(employee),
+          )
+          const leftOut = candidates.filter(isLeftOut).map((employee) => ({
+            id: employee.id,
+            employeeNumber: employee.employeeId,
+            fullName: employee.fullName,
+            payType: employee.compensations.at(-1)?.payType ?? null,
+          }))
           if (employees.length === 0)
             fail(409, "No employees are eligible for this payroll period")
           const period = {
@@ -2385,6 +2445,7 @@ export const payrollRunsService = {
                       transitionTargetRunId: run.transitionTargetRunId,
                     }
                   : {}),
+                ...(leftOut.length ? { leftOutEmployees: leftOut } : {}),
                 totalsIncludeOnly:
                   "CALCULATED items; review and blocked results are excluded",
               },

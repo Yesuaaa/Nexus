@@ -23,6 +23,7 @@ import {
   type ProjectWorkspaceNote,
   type ProjectWorkspaceWorkstream,
 } from "../api/project-workspace-api"
+import { isProjectEnded } from "../model/project-editing"
 
 type NoteDraft = Record<string, string>
 type ReviewDraft = Record<string, { feedback: string; clientVisible: boolean }>
@@ -58,6 +59,7 @@ function canReviewRevision(
   revision: ProjectNoteRevision,
   userId: string,
 ) {
+  if (isProjectEnded(stream.status)) return false
   if (revision.authorId === userId) {
     return (
       revision.status === "SUBMITTED" &&
@@ -210,6 +212,7 @@ export function WorkspaceNotes({
               {(stream.notes ?? []).map((note) => {
                 const latest = latestRevision(note)
                 const canRevise =
+                  !isProjectEnded(stream.status) &&
                   note.createdBy.id === account.id &&
                   (latest?.status === "REVISION_REQUIRED" ||
                     latest?.status === "APPROVED")
@@ -418,6 +421,7 @@ export function WorkspaceNotes({
                               </div>
                             )}
                             {stream.isTeamLead &&
+                              !isProjectEnded(stream.status) &&
                               revision.status === "SUBMITTED" && (
                                 <div className="mt-3 flex justify-end">
                                   <Button
@@ -489,7 +493,12 @@ export function WorkspaceNotes({
               size="sm"
             />
           )}
-          {stream.canUploadDeliverables && (
+          {stream.canUploadDeliverables && isProjectEnded(stream.status) && (
+            <p className="m-0 border-t border-[color:var(--portal-border,#e6eaf0)] pt-4 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+              This project has ended, so no new notes can be added.
+            </p>
+          )}
+          {stream.canUploadDeliverables && !isProjectEnded(stream.status) && (
             <div className="space-y-2 border-t border-[color:var(--portal-border,#e6eaf0)] pt-4">
               <label className="grid gap-1.5 text-xs font-medium">
                 Add a project note

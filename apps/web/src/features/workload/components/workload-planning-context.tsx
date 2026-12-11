@@ -5,7 +5,8 @@ import {
 } from "@/components/ui/side-panel"
 import { Pill } from "@/components/ui/pill"
 import { EmptyState } from "@/components/ui/empty-state"
-import { formatDateTime, humanizeEnum } from "@/lib/format"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
+import { humanizeEnum } from "@/lib/format"
 import type { WorkloadStaff } from "../model/workload"
 import { getWorkloadMetrics } from "../model/workload"
 
@@ -13,6 +14,7 @@ const hours = (value: number) =>
   value.toLocaleString("en-US", { maximumFractionDigits: 2 })
 
 export function WorkloadPlanningContext({ staff }: { staff: WorkloadStaff }) {
+  const { formatDateTime } = useDatePreferences()
   const planning = staff.planning
   const metrics = getWorkloadMetrics(staff)
   return (
@@ -82,14 +84,13 @@ export function WorkloadPlanningContext({ staff }: { staff: WorkloadStaff }) {
               </DetailItem>
             ))}
           </DetailList>
-          <h4 className="m-0 text-xs font-semibold">
-            Known timed commitments (UTC week)
-          </h4>
+          <h4 className="m-0 text-xs font-semibold">Known timed commitments</h4>
           <p className="m-0 text-[11px] leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
             Service meetings and consultations belong to the current department
             head in the shared calendar. Confirm other employees&apos;
             commitments separately. These times are not subtracted again from
-            weekly capacity.
+            weekly capacity. Weeks are counted in UTC, so an item close to the
+            start or end of the week can appear under the week next to it.
           </p>
           {planning.overlaps.length > 0 && (
             <Pill tone="danger">
@@ -100,8 +101,8 @@ export function WorkloadPlanningContext({ staff }: { staff: WorkloadStaff }) {
             <DetailList layout="stacked" aria-label="Known timed commitments">
               {planning.commitments.map((item) => (
                 <DetailItem key={item.id} label={item.title}>
-                  {formatDateTime(item.startsAt, "UTC")} –{" "}
-                  {formatDateTime(item.endsAt, "UTC")} UTC
+                  {formatDateTime(item.startsAt)} –{" "}
+                  {formatDateTime(item.endsAt)}
                   {item.overlapsLeave && (
                     <Pill tone="warning">Overlaps approved leave</Pill>
                   )}

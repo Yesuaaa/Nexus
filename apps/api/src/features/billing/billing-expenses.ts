@@ -74,12 +74,14 @@ export async function listExpenses(
   from: string,
   to: string,
   projectId = "",
+  id = "",
 ) {
   const start = from ? paymentDate(from, "start date") : undefined
   const end = to ? paymentDate(to, "end date") : undefined
   if (start && end && start > end) fail(400, "Invalid date range")
   const where: Prisma.ExpenseWhereInput = {
     AND: [recordedExpenseWhere],
+    ...(id ? { id } : {}),
     ...(projectId ? { projectId } : {}),
     ...(category
       ? { category: { equals: category, mode: "insensitive" } }

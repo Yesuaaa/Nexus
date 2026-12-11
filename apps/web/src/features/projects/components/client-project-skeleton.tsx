@@ -1,7 +1,10 @@
 import { Skeleton } from "@/components/ui/skeleton"
 import {
-  dashboardCardSurface,
+  dashboardGap,
+  dashboardHeroFrame,
   dashboardHeroSurface,
+  dashboardMetricGrid,
+  dashboardSummaryGrid,
 } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 
@@ -9,11 +12,12 @@ export function ClientProjectSkeleton() {
   return (
     <div role="status" aria-label="Loading project overview" aria-busy="true">
       <span className="sr-only">Loading project overview…</span>
-      <div aria-hidden="true" className="grid gap-2">
-        <div className="grid gap-2 xl:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]">
+      <div aria-hidden="true" className={cn("@container grid", dashboardGap)}>
+        <div className={dashboardSummaryGrid}>
           <div
             className={cn(
-              "min-w-0 space-y-4 rounded-xl border border-border p-4 md:p-6",
+              "space-y-4",
+              dashboardHeroFrame,
               dashboardHeroSurface,
             )}
           >
@@ -23,21 +27,24 @@ export function ClientProjectSkeleton() {
             <Skeleton className="h-8 w-32" />
             <Skeleton className="h-3 w-3/4" />
           </div>
-          <div
-            className={cn(
-              "grid grid-cols-2 gap-3 rounded-xl border border-border p-4",
-              dashboardCardSurface,
-            )}
-          >
+          <div className={dashboardMetricGrid}>
             {[0, 1, 2, 3].map((metric) => (
-              <Skeleton key={metric} className="h-16 w-full" />
+              <Skeleton
+                key={metric}
+                className="min-h-24 rounded-xl lg:aspect-square"
+              />
             ))}
           </div>
         </div>
-        <Skeleton className="h-16 w-full" />
-        <div className="grid gap-2 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-          <Skeleton className="h-36 w-full" />
-          <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-28 rounded-xl" />
+        <div
+          className={cn(
+            "grid items-start @2xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]",
+            dashboardGap,
+          )}
+        >
+          <Skeleton className="h-36 rounded-xl" />
+          <Skeleton className="h-28 rounded-xl" />
         </div>
       </div>
     </div>

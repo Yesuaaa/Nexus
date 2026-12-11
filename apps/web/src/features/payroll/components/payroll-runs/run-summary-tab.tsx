@@ -25,6 +25,7 @@ import {
   calculationStatusLabel,
   formatCalculatedTotal,
 } from "../../model/payroll-run-view"
+import { LeftOutEmployees } from "./left-out-employees"
 
 /** Calculated totals, recalculation and revision history. */
 export function RunSummaryTab({
@@ -96,21 +97,25 @@ export function RunSummaryTab({
               {actionError && <Alert className="w-full">{actionError}</Alert>}
             </div>
           )}
+          <LeftOutEmployees employees={summary.leftOutEmployees} />
         </>
       ) : (
-        <EmptyState
-          icon={CircleAlert}
-          size="sm"
-          title="This run has not been calculated"
-          description="Create a draft calculation to inspect employee results and warnings."
-          action={
-            canRecalculate ? (
-              <Button onClick={() => void recalculate()} disabled={pending}>
-                {pending ? "Calculating…" : "Calculate draft"}
-              </Button>
-            ) : undefined
-          }
-        />
+        <>
+          <EmptyState
+            icon={CircleAlert}
+            size="sm"
+            title="This run has not been calculated"
+            description="Create a draft calculation to inspect employee results and warnings."
+            action={
+              canRecalculate ? (
+                <Button onClick={() => void recalculate()} disabled={pending}>
+                  {pending ? "Calculating…" : "Calculate draft"}
+                </Button>
+              ) : undefined
+            }
+          />
+          {actionError && <Alert>{actionError}</Alert>}
+        </>
       )}
       {summary && (data.status === "APPROVED" || summary.paymentSchedule) && (
         <PaymentSchedule

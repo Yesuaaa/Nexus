@@ -88,6 +88,12 @@ import {
   deliverableStatusLabel,
   deliverableStatusTone,
 } from "./deliverable-status"
+import {
+  acceptsSubmissions,
+  awaitsSubmission,
+  currentClientFeedback,
+  isProjectEnded,
+} from "../model/project-editing"
 import { errorMessage } from "@/lib/error-message"
 
 type DeliverableRow = {
@@ -403,8 +409,11 @@ function DeliverableDetailsPanel({
   const currentSubmission = submissions.find(
     ({ workflowFile }) => workflowFile.id === row.deliverable.workflowFile?.id,
   )
+  const ended = isProjectEnded(row.stream.status)
+  const clientFeedback = currentClientFeedback(row.deliverable)
   const canReview =
     !administrativeReadOnly &&
+    !ended &&
     currentSubmission?.submittedById !== account.id &&
     ((row.stream.isTeamLead && currentSubmission?.status === "IN_REVIEW") ||
       (row.stream.isDepartmentHead &&
@@ -413,8 +422,22 @@ function DeliverableDetailsPanel({
             currentSubmission?.status === "IN_REVIEW"))))
   const canEscalate =
     !administrativeReadOnly &&
+    !ended &&
     row.stream.isTeamLead &&
     currentSubmission?.status === "IN_REVIEW"
+  // Department Heads review files; the API takes uploads from other staff only.
+  const managesFile =
+    row.stream.canUploadDeliverables && !row.stream.isDepartmentHead && !ended
+  const canUpload =
+    managesFile &&
+    acceptsSubmissions(row.stream.status) &&
+    awaitsSubmission(row.deliverable)
+  const canRemove =
+    managesFile &&
+    Boolean(row.deliverable.workflowFile) &&
+    ["NOT_SUBMITTED", "REJECTED", "IN_REVIEW"].includes(
+      row.deliverable.deliveryStatus,
+    )
 
   return (
     <SidePanel
@@ -457,10 +480,10 @@ function DeliverableDetailsPanel({
               "No description has been added yet."}
           </p>
         </SidePanelSection>
-        {row.deliverable.clientReview?.note && (
+        {clientFeedback && (
           <SidePanelSection title="Client feedback">
             <p className="m-0 whitespace-pre-wrap break-words text-xs leading-6">
-              {row.deliverable.clientReview.note}
+              {clientFeedback}
             </p>
           </SidePanelSection>
         )}
@@ -560,6 +583,19 @@ function DeliverableDetailsPanel({
                       {submission.feedback}
                     </p>
                   )}
+                  {submission.clientReview && (
+                    <p className="mt-2 mb-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
+                      <span className="font-medium">
+                        {submission.clientReview.status === "APPROVED"
+                          ? "Approved by the client"
+                          : "The client asked for a revision"}
+                        {" · "}
+                        {formatDate(submission.clientReview.createdAt)}
+                      </span>
+                      {submission.clientReview.note &&
+                        `\n${submission.clientReview.note}`}
+                    </p>
+                  )}
                   <Button
                     type="button"
                     variant="ghost"
@@ -609,6 +645,7 @@ function DeliverableDetailsPanel({
             </Button>
           </div>
         ) : row.stream.canAssign &&
+          !ended &&
           row.deliverable.deliveryStatus === "APPROVED" ? (
           <div className="flex w-full justify-end">
             <Button variant="brand" disabled={busy} onClick={onSend}>
@@ -616,20 +653,15 @@ function DeliverableDetailsPanel({
               Send to client
             </Button>
           </div>
-        ) : row.stream.canUploadDeliverables &&
-          ["NOT_SUBMITTED", "REJECTED", "IN_REVIEW"].includes(
-            row.deliverable.deliveryStatus,
-          ) ? (
+        ) : canUpload || canRemove ? (
           <div className="flex w-full justify-end gap-2">
-            {row.deliverable.workflowFile && (
+            {canRemove && (
               <Button variant="danger" disabled={busy} onClick={onRemove}>
                 <Trash2 size={14} aria-hidden="true" />
                 Remove attachment
               </Button>
             )}
-            {["NOT_SUBMITTED", "REJECTED"].includes(
-              row.deliverable.deliveryStatus,
-            ) && (
+            {canUpload && (
               <Button variant="brand" disabled={busy} onClick={onUpload}>
                 <Upload size={14} aria-hidden="true" />
                 {row.deliverable.workflowFile
@@ -640,9 +672,17 @@ function DeliverableDetailsPanel({
           </div>
         ) : (
           <span className="mr-auto text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
-            {row.deliverable.deliveryStatus === "SENT_TO_CLIENT"
-              ? "Shared with the client"
-              : "Review the details and attachment above."}
+            {ended
+              ? "This project has ended, so its deliverables can't be changed."
+              : row.deliverable.clientReview?.status === "REVISION_REQUESTED"
+                ? "Waiting for assigned staff to submit the version the client asked for."
+                : row.deliverable.deliveryStatus === "SENT_TO_CLIENT"
+                  ? "Shared with the client"
+                  : managesFile &&
+                      !acceptsSubmissions(row.stream.status) &&
+                      awaitsSubmission(row.deliverable)
+                    ? "Files can be submitted once the project starts."
+                    : "Review the details and attachment above."}
           </span>
         )}
       </SidePanelFooter>
@@ -993,8 +1033,10 @@ export function WorkspaceDeliverables({
                 ({ workflowFile }) =>
                   workflowFile.id === deliverable.workflowFile?.id,
               )
+              const ended = isProjectEnded(stream.status)
               const canReview =
                 !administrativeReadOnly &&
+                !ended &&
                 currentSubmission?.submittedById !== account.id &&
                 ((stream.isTeamLead &&
                   currentSubmission?.status === "IN_REVIEW") ||
@@ -1004,12 +1046,14 @@ export function WorkspaceDeliverables({
                         currentSubmission?.status === "IN_REVIEW"))))
               const canEscalate =
                 !administrativeReadOnly &&
+                !ended &&
                 stream.isTeamLead &&
                 currentSubmission?.status === "IN_REVIEW"
               const canUpload =
                 !administrativeReadOnly && stream.canUploadDeliverables
               const canEdit =
                 !administrativeReadOnly &&
+                !ended &&
                 stream.canAssign &&
                 deliverable.deliveryStatus !== "SENT_TO_CLIENT"
               const actions = (
@@ -1026,7 +1070,7 @@ export function WorkspaceDeliverables({
                   >
                     <Eye size={16} aria-hidden="true" />
                   </ActionIcon>
-                  {canReview && canEdit && (
+                  {canEdit && (
                     <ActionIcon
                       label={`Edit ${deliverable.title}`}
                       variant="brand"
@@ -1075,6 +1119,7 @@ export function WorkspaceDeliverables({
                     </ActionIcon>
                   )}
                   {stream.canAssign &&
+                    !ended &&
                     deliverable.deliveryStatus === "APPROVED" && (
                       <ActionIcon
                         label={`Send ${deliverable.title} to client`}

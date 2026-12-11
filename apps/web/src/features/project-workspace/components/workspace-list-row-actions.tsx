@@ -226,7 +226,7 @@ export function WorkspaceListRowActions({
         open={dialog === "cancel"}
         title="Cancel this project?"
         subject={workspace.name}
-        description="It will move to Archive. Its assignments will no longer count toward active workload."
+        description="Every unfinished service in it and its booking will be cancelled, and the project will move to Archive. Its assignments will no longer count toward active workload. This can't be undone."
         confirmLabel="Cancel project"
         pendingLabel="Cancelling…"
         cancelLabel="Keep project"

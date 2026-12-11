@@ -203,7 +203,12 @@ test("account status, deletion, and authentication enforce access", async (t) =>
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ email: target.email, password }),
       })
-    assert.equal((await login()).status, 401)
+    const deniedLogin = await login()
+    assert.equal(deniedLogin.status, 403)
+    assert.deepEqual(await deniedLogin.json(), {
+      error: "This account has been deactivated",
+      code: "ACCOUNT_DEACTIVATED",
+    })
     assert.equal(sessionCreate.mock.callCount(), 0)
     actor = { ...target }
     assert.equal((await fetch(`${base}/api/auth/me`, { headers })).status, 401)

@@ -12,6 +12,9 @@ export async function fixedPriceAndNotifications(
     client,
     accept,
     act,
+    read,
+    send,
+    quote,
     head,
     employee,
     base,
@@ -20,6 +23,99 @@ export async function fixedPriceAndNotifications(
     otherClient,
   }: WorkflowContext,
 ) {
+  await t.test(
+    "the selected package price carries into quotations with adjustable commencement payments",
+    async () => {
+      const service = await prisma!.service.create({
+        data: {
+          name: "Fixed website package",
+          description: "A one-page website",
+          requiresConsultation: false,
+          requiresPayment: true,
+          departments: { connect: { id: department.id } },
+        },
+      })
+      const selectedPackage = await prisma!.servicePackage.create({
+        data: {
+          serviceId: service.id,
+          name: "Starter website",
+          description: "Design and launch one page",
+          pricingModel: "FIXED",
+          amount: "1000.00",
+        },
+      })
+      const response = await fetch(`${base}/service-requests`, {
+        method: "POST",
+        headers: { ...client.headers, "content-type": "application/json" },
+        body: JSON.stringify({
+          serviceId: service.id,
+          packageId: selectedPackage.id,
+          preferredSpecialistId: null,
+          goals: "Launch a website",
+          requirements: "One accessible page",
+          expectedTimeline: "Two weeks",
+          submissionKey: randomUUID(),
+        }),
+      })
+      assert.equal(response.status, 201, await response.clone().text())
+      const { serviceRequest } = (await response.json()) as {
+        serviceRequest: { id: string }
+      }
+      const id = serviceRequest.id
+      await prisma!.servicePackage.update({
+        where: { id: selectedPackage.id },
+        data: { amount: "1200.00" },
+      })
+      assert.equal((await accept(id)).status, 200)
+      const booking = await read(head, id)
+      assert.deepEqual(booking.request.fixedPrice, {
+        amount: "1000.00",
+        currency: "PHP",
+      })
+      assert.equal((await read(client, id)).request.fixedPrice, null)
+
+      const item = {
+        description: selectedPackage.name,
+        unitPrice: "1000.00",
+        quantity: 1,
+      }
+      const input = { ...quote(), lineItems: [item], paymentDue: "250.00" }
+      for (const changes of [
+        { lineItems: [{ ...item, unitPrice: "1200.00" }] },
+        { currency: "USD" },
+        { paymentDue: "1000.01" },
+      ]) {
+        const rejected = await send(
+          head,
+          { ...input, ...changes },
+          booking.version,
+          randomUUID(),
+          id,
+        )
+        assert.equal(rejected.status, 400, await rejected.text())
+      }
+      assert.equal((await read(head, id)).quotations.length, 0)
+      const partial = await act(head, input, id)
+      const quotation = partial.quotations.at(-1)!
+      assert.equal(Number(quotation.total), 1000)
+      assert.equal(Number(quotation.paymentDue), 250)
+
+      await act(
+        client,
+        {
+          type: "RESPOND_QUOTATION",
+          quotationId: quotation.id,
+          decision: "REVISE",
+          note: "I can pay in full upfront.",
+        },
+        id,
+      )
+      const revised = await act(head, { ...input, paymentDue: "1000.00" }, id)
+      assert.equal(Number(revised.quotations.at(-1)!.total), 1000)
+      assert.equal(Number(revised.quotations.at(-1)!.paymentDue), 1000)
+    },
+  )
+
   await t.test(
     "fixed-price requests skip negotiation but retain formal approval and authorized activation",
     async () => {
@@ -204,12 +300,17 @@ export async function fixedPriceAndNotifications(
   await t.test(
     "mark all as read covers notifications beyond the list limit and preserves recipient access boundaries",
     async () => {
+      const profileImagePath = "avatars/workflow-head.webp"
+      await prisma!.user.update({
+        where: { id: head.id },
+        data: { profileImagePath },
+      })
       const eventIds = Array.from({ length: 47 }, () => randomUUID())
       await prisma!.workflowEvent.createMany({
         data: eventIds.map((id, index) => ({
           id,
           requestId: request.id,
-          actorId: head.id,
+          actorId: index === 45 ? null : head.id,
           type: "NOTIFICATION_TEST",
           summary: `Notification ${index + 1}`,
           internal: index === 46,
@@ -231,20 +332,34 @@ export async function fixedPriceAndNotifications(
             readAt: index === 45 ? earlierReadAt : null,
           })),
           {
+            id: "notice-order-39-other-user",
             eventId: eventIds[0]!,
             requestId: request.id,
             userId: otherClient.id,
+            createdAt: tiedCreatedAt,
             readAt: null,
           },
         ],
       })
       const endpoint = `${base}/request-workflows/notifications`
-      const list = async () => {
-        const response = await fetch(endpoint, { headers: client.headers })
+      const list = async (unreadOnly = false, cursor?: string) => {
+        const url = new URL(endpoint)
+        if (unreadOnly) url.searchParams.set("unread", "true")
+        if (cursor) url.searchParams.set("cursor", cursor)
+        const response = await fetch(url, { headers: client.headers })
         assert.equal(response.status, 200)
         return (await response.json()) as {
-          notifications: { id: string; readAt: string | null }[]
+          notifications: {
+            id: string
+            readAt: string | null
+            source: string
+            senderName: string | null
+            senderImageUrl: string | null
+            senderIsPerson: boolean
+            subject: string | null
+          }[]
           unreadCount: number
+          nextCursor: string | null
         }
       }
       const before = await list()
@@ -262,20 +377,71 @@ export async function fixedPriceAndNotifications(
             "summary",
             "type",
             "entityId",
+            "source",
+            "senderName",
+            "senderImageUrl",
+            "senderIsPerson",
+            "subject",
           ].sort(),
         )
+        assert.equal(item.source, "Service requests")
+        assert.equal(item.subject, request.title)
+        assert.equal(
+          item.senderName,
+          item.id === noticeIds[45] ? null : head.fullName,
+        )
+        assert.equal(
+          item.senderImageUrl,
+          item.id === noticeIds[45]
+            ? null
+            : `https://images.example.com/${profileImagePath}`,
+        )
+        assert.equal(item.senderIsPerson, item.id !== noticeIds[45])
       }
       assert.deepEqual(
         before.notifications.map(({ id }) => id),
-        noticeIds.slice(6, 46).reverse(),
+        noticeIds.slice(40, 46).reverse(),
       )
       assert.ok(before.unreadCount >= 45)
+      assert.ok(before.nextCursor)
+      const previous = await list(false, before.nextCursor)
+      assert.deepEqual(
+        previous.notifications.map(({ id }) => id),
+        noticeIds.slice(34, 40).reverse(),
+      )
+      assert.equal(previous.unreadCount, before.unreadCount)
+      const unread = await list(true)
+      assert.equal(unread.unreadCount, before.unreadCount)
+      assert.deepEqual(
+        unread.notifications.map(({ id }) => id),
+        noticeIds.slice(39, 45).reverse(),
+      )
+      assert.ok(unread.notifications.every((item) => item.readAt === null))
+      assert.ok(unread.nextCursor)
+      const previousUnread = await list(true, unread.nextCursor)
+      assert.deepEqual(
+        previousUnread.notifications.map(({ id }) => id),
+        noticeIds.slice(33, 39).reverse(),
+      )
+      assert.ok(
+        previousUnread.notifications.every((item) => item.readAt === null),
+      )
+      assert.equal(
+        (await fetch(`${endpoint}?cursor=invalid`, { headers: client.headers }))
+          .status,
+        400,
+      )
       await prisma!.user.update({
         where: { id: client.id },
         data: { settings: { workflowNotifications: false } },
       })
       const muted = await list()
-      assert.deepEqual(muted, { notifications: [], unreadCount: 0 })
+      assert.deepEqual(muted, {
+        notifications: [],
+        unreadCount: 0,
+        nextCursor: null,
+      })
+      assert.deepEqual(await list(true), muted)
       await prisma!.user.update({
         where: { id: client.id },
         data: { settings: {} },
@@ -309,6 +475,11 @@ export async function fixedPriceAndNotifications(
       const after = await list()
       assert.equal(after.unreadCount, 0)
       assert.ok(after.notifications.every((item) => item.readAt))
+      assert.deepEqual(await list(true), {
+        notifications: [],
+        unreadCount: 0,
+        nextCursor: null,
+      })
       const saved = await prisma!.workflowNotification.findMany({
         where: { eventId: { in: eventIds } },
         orderBy: { id: "asc" },

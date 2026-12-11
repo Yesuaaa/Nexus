@@ -47,20 +47,18 @@ test("service creation rejects whitespace-only names and recovers after correcti
   expect(serviceWrites).toEqual([])
 })
 
-test("service editing submits and retains a client requirement rejected by the API limit", async ({
+test("service editing explains and retains a client requirement over the limit", async ({
   page,
 }) => {
   await restoreSession(page, "ADMIN")
   const requirement = "R".repeat(201)
-  await page.route("**/api/services/service-1", (route) => {
-    if (route.request().method() !== "PUT") return route.fallback()
-    return route.fulfill({
-      status: 400,
-      json: {
-        error:
-          "Client requirements must contain up to 20 items of 200 characters each",
-      },
-    })
+  const updates: string[] = []
+  page.on("request", (request) => {
+    if (
+      request.method() === "PUT" &&
+      new URL(request.url()).pathname === "/api/services/service-1"
+    )
+      updates.push(request.url())
   })
 
   await page.goto("/services")
@@ -83,25 +81,14 @@ test("service editing submits and retains a client requirement rejected by the A
     name: /Client Requirements/,
   })
   await requirements.fill(requirement)
-  const update = page.waitForRequest(
-    (request) =>
-      request.method() === "PUT" &&
-      new URL(request.url()).pathname === "/api/services/service-1",
-  )
   await selectStep("Packages")
-  await dialog
-    .getByLabel("Included feature 1 for Standard service")
-    .fill("Consulting support")
   await dialog.getByRole("button", { name: "Save Changes" }).click()
-  expect((await update).postDataJSON()).toMatchObject({
-    clientRequirements: [requirement],
-  })
+  // The form goes back to the step with the problem instead of sending it.
   await expect(dialog.getByRole("alert")).toHaveText(
-    "Client requirements must contain up to 20 items of 200 characters each",
+    "Shorten client requirement 1 to 200 characters or fewer.",
   )
-
-  await selectStep("Requirements")
   await expect(requirements).toHaveValue(requirement)
+  expect(updates).toEqual([])
 })
 
 test("dark service drawer and nested department menu keep their theme", async ({

@@ -12,6 +12,7 @@ Implemented: account administration, JWT/session/refresh handling, fixed permiss
 
 - `SUPERADMIN` has account-management and global administrative grants. Current `ADMIN` permissions include people/departments/services and separate `clients:read` / `clients:create`, but no `accounts:*`. Feature-specific Employee/Client provisioning has separate authorization.
 - `STAFF` operations depend on current assignments/headship and feature conditions. Client maps to `USER`. Role changes, inactivity, and retirement are enforced on subsequent authenticated requests.
+- Sign-in returns `ACCOUNT_DEACTIVATED` after verifying the password for an inactive, unarchived account. Unknown accounts, incorrect passwords, and archived accounts return the generic credential error. The web portals localize the deactivation toast.
 - Administrative module access, organization read, management, and business-conversation inspection do not create assigned Staff, Head, Employee self-service, or owning Client identity. Explicit role/workflow checks still apply.
 - Preserve self-role/status restrictions, Superadmin-only password resets, session revocation, retirement/restoration/permanent-deletion rules, and history-linked deletion protections.
 
@@ -57,6 +58,7 @@ Start with `apps/api/src/app.ts` and mounted controllers in `services`, `client-
 - Chat replies reference an available message in the same conversation. Project replies shared with the client may only reference client-visible messages. Retry identity includes the reply target, and permanent deletion clears incoming reply references.
 - Client–department service threads move to Archived conversations when their last booking ends. Participants retain read access. Accepting another booking for the same client and department reopens the thread.
 - `apps/web/src/app/(portal)/billing-logs/page.tsx` calls `/api/request-workflows/billing`. Workflow payments, proof/verification, sandbox flags, and demo-specific presentation exist. This is partial billing functionality, not a complete finance/payroll system or proof of a production payment gateway.
+- Production Xendit test checkout supports configured demo client IDs or `*` for every client. Test callbacks use `/api/webhooks/xendit/test` and Xendit test captures stay outside invoice collections. See [Xendit test checkout on the production site](../../../../docs/features/conversation-workflow.md#xendit-test-checkout-on-the-production-site).
 
 Read records under `docs/features/`: `client-service-requests.md`, `department-request-inbox.md`, `conversation-workflow.md`, `request-messaging.md`, `staff-workload.md`, `messaging-privacy-validation.md`, and applicable `superadmin-project-*`, `superadmin-service-request-visibility.md`, `superadmin-workflow-oversight.md`, `superadmin-workload-oversight.md`, `superadmin-messaging-oversight.md`. Old phase limits describe those tasks, not future product boundaries.
 

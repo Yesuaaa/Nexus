@@ -674,7 +674,7 @@ test.describe("Client service requests", () => {
         page.getByText(/Once they accept your request, you can discuss/),
       ).toBeVisible()
       await expect(
-        page.getByText("Request not submitted", { exact: true }),
+        page.getByText("Request not confirmed", { exact: true }),
       ).toBeHidden()
       await expect(
         page.getByRole("button", {

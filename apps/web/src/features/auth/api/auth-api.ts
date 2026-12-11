@@ -1,4 +1,7 @@
 import { apiUrl } from "../../../lib/api-url.ts"
+import { clearServiceDrafts } from "../../services/model/service-draft.ts"
+import { syncServerClock } from "../../../lib/server-clock.ts"
+import { clearConversationDrafts } from "../../request-conversations/model/conversation-drafts.ts"
 import { clearCachedAppearance } from "../../settings/model/appearance-storage.ts"
 import { canSignInToPortal } from "../model/auth-portal.ts"
 import type { Account, AuthPortal, RegistrationData } from "../model/types"
@@ -13,10 +16,12 @@ let sessionVersion = 0
 
 export class ApiError extends Error {
   readonly status: number
+  readonly code?: string
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code?: string) {
     super(message)
     this.status = status
+    this.code = code
   }
 }
 
@@ -37,6 +42,11 @@ export function getToken(): string | null {
   }
 }
 
+function clearAccountData() {
+  clearCachedAppearance()
+  clearConversationDrafts()
+}
+
 export function clearToken() {
   sessionVersion += 1
   try {
@@ -45,7 +55,7 @@ export function clearToken() {
   } catch {
     // A blocked storage API cannot hold a session to clear.
   }
-  clearCachedAppearance()
+  clearAccountData()
 }
 
 function storeTokens(result: TokenResult) {
@@ -104,7 +114,7 @@ async function responseError(response: Response) {
       : "Something went wrong. Please try again."
   const code =
     "code" in body && typeof body.code === "string" ? body.code : undefined
-  return { error: new ApiError(message, response.status), code }
+  return new ApiError(message, response.status, code)
 }
 
 async function refreshSession(version: number) {
@@ -124,7 +134,7 @@ async function refreshSession(version: number) {
     if (sessionVersion !== version)
       throw new ApiError("Session changed. Please try again.", 409)
     if (!response.ok) {
-      const { error } = await responseError(response)
+      const error = await responseError(response)
       if (sessionVersion !== version)
         throw new ApiError("Session changed. Please try again.", 409)
       if (
@@ -189,13 +199,14 @@ async function request<T>(
     cache: "no-store",
     headers,
   })
+  syncServerClock(response.headers.get("Date"))
   assertCurrentSession()
 
   if (!response.ok) {
-    const { error, code } = await responseError(response)
+    const error = await responseError(response)
     assertCurrentSession()
     if (response.status === 401 && managedToken && token) {
-      if (!retried && code === "ACCESS_TOKEN_EXPIRED") {
+      if (!retried && error.code === "ACCESS_TOKEN_EXPIRED") {
         if (getToken() === token) await refreshSession(version)
         if (sessionVersion !== version)
           throw new ApiError("Session changed. Please try again.", 409)
@@ -244,7 +255,7 @@ export async function signIn(
   if (sessionVersion !== version)
     throw new ApiError("Session changed. Please try again.", 409)
   assertAuthResult(result)
-  clearCachedAppearance()
+  clearAccountData()
   storeTokens(result)
   return result.user
 }
@@ -258,13 +269,8 @@ export async function signInToPortal(
   if (canSignInToPortal(account.role, portal)) return account
 
   // The shared API authenticates credentials before the client knows the role.
-  // Revoke a session created through the wrong portal and always remove its
-  // local bearer tokens, even if the revocation request cannot reach the API.
-  try {
-    await signOut()
-  } catch {
-    clearToken()
-  }
+  // Revoke a session created through the wrong portal.
+  await signOut()
   throw new PortalAccessError(portal)
 }
 
@@ -296,7 +302,7 @@ export async function register(
     )
   }
   assertAuthResult(result)
-  clearCachedAppearance()
+  clearAccountData()
   storeTokens(result)
   return result.user
 }
@@ -322,15 +328,28 @@ export function getCurrentAccount(): Promise<{ user: Account }> {
   return request("/api/auth/me")
 }
 
-export async function signOut(): Promise<void> {
-  if (!getToken()) {
-    clearToken()
-    return
-  }
-  try {
-    await request<void>("/api/auth/logout", { method: "POST" })
-  } catch (error) {
-    if (!(error instanceof ApiError && error.status === 401)) throw error
+/**
+ * Always removes this tab's tokens, even when the API can't be reached.
+ * Returns false when the server session may still be active.
+ */
+export async function signOut(): Promise<boolean> {
+  let ended = true
+  if (getToken()) {
+    try {
+      await request<void>("/api/auth/logout", {
+        method: "POST",
+        signal: AbortSignal.timeout(10_000),
+      })
+    } catch (error) {
+      // Another request may see the ended session first and clear the tokens.
+      ended = (error instanceof ApiError && error.status === 401) || !getToken()
+    }
   }
   clearToken()
+  try {
+    clearServiceDrafts(sessionStorage)
+  } catch {
+    // A blocked storage API cannot hold a draft to clear.
+  }
+  return ended
 }

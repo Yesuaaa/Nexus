@@ -1,7 +1,9 @@
 import {
   isCalendarDateTime,
+  isMeetingLocation,
   isPlainObject,
   isUuidV4,
+  meetingLocationMessage,
 } from "../../shared/validation.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 
@@ -67,6 +69,7 @@ export type WorkflowCommand =
       validUntil: string
     }
   | { type: "APPROVE_QUOTATION"; quotationId: string }
+  | { type: "RETURN_QUOTATION"; quotationId: string; note: string }
   | {
       type: "RESPOND_QUOTATION"
       quotationId: string
@@ -86,7 +89,12 @@ export type WorkflowCommand =
       quotationApproverId: string | null
       paymentVerifierId?: string | null
     }
-  | { type: "STAFF_PROJECT"; employeeIds: string[] }
+  | {
+      type: "STAFF_PROJECT"
+      employeeIds: string[]
+      teamIds?: string[]
+      expectedEmployeeIds?: string[]
+    }
   | { type: "HOLD" | "RESUME" | "CANCEL" | "INTERNAL_NOTE"; note: string }
 
 export function fail(message: string, status = 400): never {
@@ -125,6 +133,12 @@ export function idField(value: unknown, name = "record ID"): string {
 export function uuid(value: unknown): string {
   const result = textField(value, "action ID", 36)
   if (!isUuidV4(result)) fail("A valid action ID is required")
+  return result
+}
+
+function location(value: unknown, optional = false): string {
+  const result = textField(value, "location", 1000, optional)
+  if (!isMeetingLocation(result)) fail(meetingLocationMessage)
   return result
 }
 
@@ -219,12 +233,7 @@ export function parseAction(input: unknown) {
         approve: bool(body.approve),
         startsAt: body.approve === true ? date(body.startsAt) : "",
         endsAt: body.approve === true ? date(body.endsAt) : "",
-        location: textField(
-          body.location,
-          "location",
-          1000,
-          body.approve !== true,
-        ),
+        location: location(body.location, body.approve !== true),
         note: note(),
       }
       break
@@ -233,7 +242,7 @@ export function parseAction(input: unknown) {
         type: body.type,
         startsAt: date(body.startsAt),
         endsAt: date(body.endsAt),
-        location: textField(body.location, "location", 1000),
+        location: location(body.location),
         notes: textField(body.notes, "notes", 2000, true),
       }
       break
@@ -310,6 +319,13 @@ export function parseAction(input: unknown) {
     case "APPROVE_QUOTATION":
       command = { type: body.type, quotationId: id("quotationId") }
       break
+    case "RETURN_QUOTATION":
+      command = {
+        type: body.type,
+        quotationId: id("quotationId"),
+        note: textField(body.note, "note", 2000),
+      }
+      break
     case "RESPOND_QUOTATION":
       if (!["ACCEPT", "DECLINE", "REVISE"].includes(String(body.decision)))
         fail("Invalid quotation decision")
@@ -346,20 +362,36 @@ export function parseAction(input: unknown) {
         }),
       }
       break
-    case "STAFF_PROJECT":
+    case "STAFF_PROJECT": {
+      const employeeIds = body.employeeIds === undefined ? [] : body.employeeIds
+      const teamIds = body.teamIds === undefined ? [] : body.teamIds
+      const expectedIds = body.expectedEmployeeIds
       if (
-        !Array.isArray(body.employeeIds) ||
-        !body.employeeIds.length ||
-        body.employeeIds.length > 30
+        !Array.isArray(employeeIds) ||
+        !Array.isArray(teamIds) ||
+        (!employeeIds.length && !teamIds.length) ||
+        employeeIds.length > 30 ||
+        teamIds.length > 30 ||
+        (expectedIds !== undefined &&
+          (!Array.isArray(expectedIds) ||
+            expectedIds.length < 1 ||
+            expectedIds.length > 30))
       )
-        fail("Select 1–30 employees")
+        fail("Select department teams or employees")
       command = {
         type: body.type,
-        employeeIds: [
-          ...new Set(body.employeeIds.map((item) => idField(item))),
-        ],
+        employeeIds: [...new Set(employeeIds.map((item) => idField(item)))],
+        ...(teamIds.length && {
+          teamIds: [...new Set(teamIds.map((item) => idField(item)))],
+        }),
+        ...(Array.isArray(expectedIds) && {
+          expectedEmployeeIds: [
+            ...new Set(expectedIds.map((item) => idField(item))),
+          ],
+        }),
       }
       break
+    }
     case "HOLD":
     case "RESUME":
     case "CANCEL":

@@ -75,6 +75,20 @@ export function PayslipReview({
     }
   }
 
+  async function download() {
+    if (!item.payslip) return
+    try {
+      await downloadAuthenticatedFile(
+        "/api/payroll/payslips/" +
+          encodeURIComponent(item.payslip.id) +
+          "/download",
+        item.payslip.reference + ".pdf",
+      )
+    } catch {
+      sileo.error({ title: "Couldn't download the payslip" })
+    }
+  }
+
   return (
     <div className="grid min-w-0 gap-5">
       <SidePanelSection
@@ -141,15 +155,7 @@ export function PayslipReview({
             size="sm"
             variant="outline"
             disabled={!item.payslip}
-            onClick={() =>
-              item.payslip &&
-              void downloadAuthenticatedFile(
-                "/api/payroll/payslips/" +
-                  encodeURIComponent(item.payslip.id) +
-                  "/download",
-                item.payslip.reference + ".pdf",
-              )
-            }
+            onClick={() => void download()}
           >
             <Download size={14} aria-hidden="true" />
             Download PDF

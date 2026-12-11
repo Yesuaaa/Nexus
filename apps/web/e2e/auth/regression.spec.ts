@@ -41,6 +41,7 @@ test.describe("Authentication and session regression", () => {
       .getByLabel("Password", { exact: true })
       .fill("RegressionPassword123!")
     await page.getByRole("button", { name: "Sign In", exact: true }).click()
+    await page.locator('[data-toast="error"]').hover()
     await expect(
       page.getByText("The server is having trouble. Please try again shortly."),
     ).toBeVisible()
@@ -319,7 +320,7 @@ test.describe("Authentication and session regression", () => {
     await page
       .getByRole("dialog")
       .getByRole("navigation", { name: "Service form progress" })
-      .getByRole("button", { name: "Pricing" })
+      .getByRole("button", { name: "Packages" })
       .click()
     await page
       .getByRole("dialog")
@@ -375,9 +376,7 @@ test.describe("Authentication and session regression", () => {
     })
   }
 
-  test("auth pages render server HTML and unknown routes return 404", async ({
-    request,
-  }) => {
+  test("auth pages render server HTML", async ({ request }) => {
     for (const [path, title] of [
       ["/login", "Welcome Back"],
       ["/register", "Create Account"],
@@ -387,9 +386,88 @@ test.describe("Authentication and session regression", () => {
       expect(response.status()).toBe(200)
       expect(await response.text()).toContain(title)
     }
-    const missing = await request.get("/missing-page")
-    expect(missing.status()).toBe(404)
-    expect(await missing.text()).toContain("Page not found")
+  })
+
+  test("unknown routes return 404 with animated digits", async ({ page }) => {
+    await page.emulateMedia({
+      colorScheme: "dark",
+      reducedMotion: "no-preference",
+    })
+    const missing = await page.goto("/missing-page")
+    expect(missing?.status()).toBe(404)
+    await expect(
+      page.getByRole("heading", { name: "Page not found" }),
+    ).toBeVisible()
+    const main = page.getByRole("main")
+    await expect(main).toHaveCSS("background-color", "rgb(16, 21, 33)")
+    await expect(page.getByRole("link", { name: "Go home" })).toHaveCSS(
+      "background-color",
+      "rgb(49, 89, 216)",
+    )
+    const digits = main.locator('[aria-hidden="true"] > span')
+    await expect(digits).toHaveText(["4", "0", "4"])
+    await expect(digits.first()).toHaveCSS(
+      "animation-name",
+      "error-code-bounce",
+    )
+    await expect(digits.nth(1)).toHaveCSS("animation-delay", "0.12s")
+    await expect(digits.last()).toHaveCSS("animation-delay", "0.24s")
+    await page.emulateMedia({ colorScheme: "light", reducedMotion: "reduce" })
+    await expect(digits.first()).toHaveCSS("animation-name", "none")
+    await expect(main).toHaveCSS("background-color", "rgb(235, 240, 246)")
+    await page.getByRole("link", { name: "Go home" }).click()
+    await expect(page).toHaveURL(/\/$/)
+  })
+
+  for (const [role, path, name] of [
+    ["USER", "/dashboard", "Client dashboard"],
+    ["STAFF", "/module", "Workspace selector"],
+  ] as const) {
+    test(`404 Go home opens the ${name} for ${role}`, async ({ page }) => {
+      await restoreSession(page, role)
+      await page.goto("/missing-page")
+      await page.getByRole("link", { name: "Go home" }).click()
+
+      await expect(page).toHaveURL(new RegExp(`${path}$`))
+      await expect(page.getByRole("main", { name, exact: true })).toBeVisible()
+    })
+  }
+
+  test("404 Go home opens the public homepage after a rejected session", async ({
+    page,
+  }) => {
+    await restoreSession(page, "USER")
+    await page.route("**/api/auth/me", (route) =>
+      route.fulfill({ status: 401, json: { error: "Unauthorized" } }),
+    )
+    await page.goto("/missing-page")
+    await page.getByRole("link", { name: "Go home" }).click()
+
+    await expect(page).toHaveURL(/\/$/)
+    await expect.poll(() => storedTokens(page)).toEqual([null, null])
+  })
+
+  test("404 uses the saved portal appearance before hydration", async ({
+    page,
+  }) => {
+    await page.emulateMedia({ colorScheme: "light" })
+    await page.addInitScript(() => {
+      sessionStorage.setItem("nexus.auth.token", "test-client")
+      sessionStorage.setItem("nexus.portal.appearance", "dark")
+    })
+    await page.route("**/_next/static/**/*.js", (route) => route.abort())
+    const missing = await page.goto("/missing-page", {
+      waitUntil: "domcontentloaded",
+    })
+    expect(missing?.status()).toBe(404)
+    await expect(page.getByRole("main")).toHaveCSS(
+      "background-color",
+      "rgb(16, 21, 33)",
+    )
+    await expect(page.locator("body")).not.toHaveAttribute(
+      "data-portal-appearance",
+      "dark",
+    )
   })
 
   test("anonymous landing stays public and protected deep links redirect to login", async ({
@@ -402,19 +480,18 @@ test.describe("Authentication and session regression", () => {
       page.getByRole("heading", { name: /find your next/i }),
     ).toBeVisible()
 
-    for (const path of [
-      "/dashboard",
-      "/accounts",
-      "/departments",
-      "/employees",
-      "/services",
-      "/clients",
-    ]) {
+    // Pages only staff can open ask for the team portal sign-in.
+    for (const [path, signIn, heading] of [
+      ["/dashboard", /[^l]\/login$/, "Welcome Back"],
+      ["/services", /[^l]\/login$/, "Welcome Back"],
+      ["/accounts", /\/internal\/login$/, "Staff sign in"],
+      ["/departments", /\/internal\/login$/, "Staff sign in"],
+      ["/employees", /\/internal\/login$/, "Staff sign in"],
+      ["/clients", /\/internal\/login$/, "Staff sign in"],
+    ] as const) {
       await page.goto(path)
-      await expect(page).toHaveURL(/\/login$/)
-      await expect(
-        page.getByRole("heading", { name: "Welcome Back" }),
-      ).toBeVisible()
+      await expect(page).toHaveURL(signIn)
+      await expect(page.getByRole("heading", { name: heading })).toBeVisible()
     }
   })
 
@@ -570,8 +647,8 @@ test.describe("Authentication and session regression", () => {
     await page.getByLabel("Password", { exact: true }).fill("WrongPassword123!")
     await page.getByRole("button", { name: "Sign In", exact: true }).click()
 
-    // Sileo toast appears with error message
     await expect(page.getByText("Sign-in failed")).toBeVisible()
+    await page.locator('[data-toast="error"]').hover()
     await expect(
       page.getByText("Email or password is incorrect. Please try again."),
     ).toBeVisible()
@@ -591,7 +668,7 @@ test.describe("Authentication and session regression", () => {
     await page.goto("/register")
 
     // Fill partial / invalid fields
-    await page.getByLabel("Full name", { exact: true }).fill("A")
+    await page.getByLabel("First name", { exact: true }).fill("A1")
     await page.getByLabel("Contact number", { exact: true }).fill("12345")
     await page.getByLabel("Email address", { exact: true }).fill("not-an-email")
     await page.getByLabel("Password", { exact: true }).fill("short")
@@ -603,7 +680,9 @@ test.describe("Authentication and session regression", () => {
 
     // Validation errors should be visible for invalid input
     await expect(
-      page.getByText("Name must be 2 to 100 characters."),
+      page.getByText(
+        "Use letters, spaces, periods, apostrophes or hyphens, starting with a letter.",
+      ),
     ).toBeVisible()
     await expect(page).toHaveURL(/\/register$/)
   })
@@ -614,7 +693,8 @@ test.describe("Authentication and session regression", () => {
     await mockApi(page, "USER")
     await page.goto("/register")
 
-    await page.getByLabel("Full name", { exact: true }).fill("Duplicate Person")
+    await page.getByLabel("First name", { exact: true }).fill("Duplicate")
+    await page.getByLabel("Last name", { exact: true }).fill("Person")
     await page.getByLabel("Contact number", { exact: true }).fill("09123456789")
     await page
       .getByLabel("Email address", { exact: true })
@@ -629,15 +709,16 @@ test.describe("Authentication and session regression", () => {
       .click()
 
     // Registration errors are reported through the shared notification UI.
-    await expect(
-      page.getByRole("button", { name: /Account unavailable/ }),
-    ).toBeVisible()
+    await page.getByRole("group", { name: "Account unavailable" }).hover()
     await expect(
       page.getByText("This email is already registered. Sign in instead."),
     ).toBeVisible()
     await expect(page).toHaveURL(/\/register$/)
-    await expect(page.getByLabel("Full name", { exact: true })).toHaveValue(
-      "Duplicate Person",
+    await expect(page.getByLabel("First name", { exact: true })).toHaveValue(
+      "Duplicate",
+    )
+    await expect(page.getByLabel("Last name", { exact: true })).toHaveValue(
+      "Person",
     )
     await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
       "duplicate@example.com",
@@ -664,7 +745,8 @@ test.describe("Authentication and session regression", () => {
             page.getByRole("link", { name: "Sign in", exact: true }),
           ).toHaveAttribute("href", "/login?service=service-1")
         }
-        await page.getByLabel("Full name", { exact: true }).fill("Test Person")
+        await page.getByLabel("First name", { exact: true }).fill("Test")
+        await page.getByLabel("Last name", { exact: true }).fill("Person")
         await page
           .getByLabel("Contact number", { exact: true })
           .fill("09123456789")

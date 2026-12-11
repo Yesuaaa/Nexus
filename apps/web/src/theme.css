@@ -14,4 +14,11 @@
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
   --color-ring: var(--ring);
+  --animate-error-code-bounce: error-code-bounce 1s ease-in-out infinite;
+
+  @keyframes error-code-bounce {
+    50% {
+      translate: 0 -3px;
+    }
+  }
 }

@@ -415,6 +415,15 @@ export async function getProjectWorkspace(userId: string, workspaceId: string) {
                 mimeType: true,
                 size: true,
                 createdAt: true,
+                clientDeliverableReviews: {
+                  select: {
+                    milestoneId: true,
+                    clientId: true,
+                    status: true,
+                    note: true,
+                    createdAt: true,
+                  },
+                },
               },
             },
           },
@@ -434,8 +443,36 @@ export async function getProjectWorkspace(userId: string, workspaceId: string) {
         projectRequests.push(changeRequest)
         requestsByProject.set(changeRequest.projectId, projectRequests)
       }
-      const submissionsByMilestone = new Map<string, typeof submissions>()
-      for (const submission of submissions) {
+      const clientIdByMilestone = new Map(
+        projects.flatMap(({ client, milestones }) =>
+          milestones.map((milestone) => [milestone.id, client.id] as const),
+        ),
+      )
+      // Each version keeps the client's answer to it, so a requested revision
+      // stays readable while its replacement is prepared and reviewed.
+      const submissionRows = submissions.map(
+        ({ workflowFile, ...submission }) => {
+          const { clientDeliverableReviews, ...file } = workflowFile
+          const review = clientDeliverableReviews.find(
+            ({ milestoneId, clientId }) =>
+              milestoneId === submission.milestoneId &&
+              clientId === clientIdByMilestone.get(submission.milestoneId),
+          )
+          return {
+            ...submission,
+            workflowFile: file,
+            clientReview: review
+              ? {
+                  status: review.status,
+                  note: review.note,
+                  createdAt: review.createdAt,
+                }
+              : null,
+          }
+        },
+      )
+      const submissionsByMilestone = new Map<string, typeof submissionRows>()
+      for (const submission of submissionRows) {
         const milestoneSubmissions =
           submissionsByMilestone.get(submission.milestoneId) ?? []
         milestoneSubmissions.push(submission)

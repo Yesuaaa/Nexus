@@ -28,7 +28,7 @@ export async function createEmployeeWithAttribution(
       team: { select: { departmentId: true } },
     },
   })
-  const employee = await createEmployee(tx, input)
+  const employee = await createEmployee(tx, input, operation)
   const after = await tx.user.findUniqueOrThrow({
     where: { id: input.userId },
     select: { role: true, isActive: true, departmentId: true, teamId: true },

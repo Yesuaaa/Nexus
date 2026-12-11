@@ -2,6 +2,110 @@ import { expect, test } from "@playwright/test"
 import { getAuthCopy } from "../../src/features/auth/content/auth-copy"
 import { mockApi, storedTokens } from "../regression-support"
 
+for (const [path, language, help] of [
+  ["/login", "en", "clientReactivationHelp"],
+  ["/internal/login", "fil", "workforceReactivationHelp"],
+] as const) {
+  test(`deactivated sign-in shows a localized toast on ${path}`, async ({
+    page,
+  }) => {
+    await page.addInitScript((language) => {
+      localStorage.setItem("exp-auth-language", language)
+    }, language)
+    await page.route("**/api/auth/login", (route) =>
+      route.fulfill({
+        status: 403,
+        json: {
+          error: "This account has been deactivated",
+          code: "ACCOUNT_DEACTIVATED",
+        },
+      }),
+    )
+    await page.goto(path)
+    await page.locator("#email").fill("deactivated@example.org")
+    await page.locator("#password").fill("SyntheticPassword123!")
+    const submit = page.locator('button[type="submit"]')
+    await submit.click()
+    const copy = getAuthCopy(language)
+    const toast = page.locator('[data-toast="error"]')
+    const description = toast.getByText(copy[help], { exact: true })
+    const ring = toast.locator(".toast-countdown")
+    await expect(toast.getByText(copy.accountDeactivated)).toBeVisible()
+    // The reason is readable without hovering, and stays long enough to read.
+    await expect(description).toBeVisible()
+    await expect(ring).toHaveCSS("animation-play-state", "running")
+    await expect(ring).toHaveCSS("animation-duration", "12s")
+    for (const width of [390, 850, 1099, 1912]) {
+      await page.setViewportSize({ width, height: 940 })
+      const card = await toast.boundingBox()
+      const field = await page.locator("#email").boundingBox()
+      const header = await page.locator("main header").boundingBox()
+      if (!card || !field || !header)
+        throw new Error("Missing toast, email field, or sign-in header")
+      expect(
+        Math.abs(card.x + card.width / 2 - field.x - field.width / 2),
+      ).toBeLessThan(2)
+      expect(card.x).toBeGreaterThanOrEqual(16)
+      expect(card.x + card.width).toBeLessThanOrEqual(width - 16)
+      expect(card.y).toBeGreaterThanOrEqual(header.y + header.height)
+    }
+    const measureHeader = () =>
+      toast.evaluate((card) => {
+        const icon = card.querySelector(".toast-icon")?.getBoundingClientRect()
+        const title = card
+          .querySelector(".toast-title")
+          ?.getBoundingClientRect()
+        const dismissIcon = card
+          .querySelector(".toast-dismiss > svg")
+          ?.getBoundingClientRect()
+        if (!icon || !title || !dismissIcon)
+          throw new Error("Missing toast content")
+        return {
+          iconWidth: icon.width,
+          titleWidth: title.width,
+          dismissIconWidth: dismissIcon.width,
+          leadingGap: title.left - icon.right,
+          trailingGap: dismissIcon.left - title.right,
+        }
+      })
+    const dismissGlyph = toast.locator(".toast-dismiss > svg")
+    const restingHeader = await measureHeader()
+    await toast.hover()
+    await expect(description).toBeVisible()
+    await expect(ring).toHaveCSS("animation-play-state", "paused")
+    await expect(dismissGlyph).toHaveCSS("scale", "0.92")
+    const hoveredHeader = await measureHeader()
+    expect(hoveredHeader.iconWidth).toBeLessThan(restingHeader.iconWidth)
+    expect(hoveredHeader.titleWidth).toBeLessThan(restingHeader.titleWidth)
+    expect(hoveredHeader.dismissIconWidth).toBeLessThan(
+      restingHeader.dismissIconWidth,
+    )
+    expect(hoveredHeader.leadingGap).toBeCloseTo(restingHeader.leadingGap)
+    expect(hoveredHeader.trailingGap).toBeCloseTo(restingHeader.trailingGap)
+    await page.mouse.move(0, 0)
+    await expect(description).toBeVisible()
+    await expect(dismissGlyph).toHaveCSS("scale", "1")
+    await expect(ring).toHaveCSS("animation-play-state", "running")
+    const reveal = toast.locator(".toast-description-reveal")
+    await toast.focus()
+    await expect(description).toBeVisible()
+    await expect(ring).toHaveCSS("animation-play-state", "paused")
+    const cap = await toast.locator(".toast-header").boundingBox()
+    const body = await reveal.boundingBox()
+    if (!cap || !body) throw new Error("Missing expanded toast shape")
+    expect(cap.width).toBeLessThan(body.width)
+    expect(
+      Math.abs(cap.x + cap.width / 2 - body.x - body.width / 2),
+    ).toBeLessThan(1)
+    expect(Math.abs(cap.y + cap.height - body.y)).toBeLessThan(1)
+    await toast.getByRole("button", { name: copy.dismissToast }).press("Enter")
+    await expect(toast).toHaveCount(0)
+    await expect(submit).toBeEnabled()
+    await expect(page).toHaveURL(new RegExp(`${path}$`))
+    expect(await storedTokens(page)).toEqual([null, null])
+  })
+}
+
 test("login validates both fields, preserves credentials, and prevents duplicate requests", async ({
   page,
 }) => {
@@ -64,10 +168,17 @@ test("login validates both fields, preserves credentials, and prevents duplicate
         new Event("submit", { bubbles: true, cancelable: true }),
       )
   })
-  await expect(submit).toBeDisabled()
-  await expect.poll(() => requests).toBe(1)
-  release()
+  try {
+    await expect(submit).toBeDisabled()
+    await expect.poll(() => requests).toBe(1)
+    await expect(page.locator('[data-toast="loading"]')).toContainText(
+      getAuthCopy("en").signingIn,
+    )
+  } finally {
+    release()
+  }
   await expect(submit).toBeEnabled()
+  await page.locator('[data-toast="error"]').hover()
   await expect(
     page.getByText("Email or password is incorrect. Please try again.", {
       exact: true,
@@ -103,6 +214,10 @@ test("login Enter submission preserves the password and ignores unsafe redirects
   page,
 }) => {
   await mockApi(page, "USER")
+  let release = () => {}
+  const held = new Promise<void>((resolve) => {
+    release = resolve
+  })
   let loginRequests = 0
   let requestMatches = false
   await page.route("**/api/auth/login", async (route) => {
@@ -114,6 +229,7 @@ test("login Enter submission preserves the password and ignores unsafe redirects
     requestMatches =
       body.email === "keyboard-login@example.org" &&
       body.password === "  SyntheticPassword123!  "
+    await held
     await route.fallback()
   })
 
@@ -125,7 +241,27 @@ test("login Enter submission preserves the password and ignores unsafe redirects
   await password.fill("  SyntheticPassword123!  ")
   await password.press("Enter")
 
+  const toast = page.locator("[data-toast]")
+  let loadingTitleId: string | null
+  try {
+    await expect(toast).toHaveAttribute("data-toast", "loading")
+    await expect(toast.locator(".toast-countdown")).toHaveCount(0)
+    loadingTitleId = await toast.getAttribute("aria-labelledby")
+  } finally {
+    release()
+  }
   await expect(page).toHaveURL(/\/dashboard$/)
+  await expect(toast).toHaveAttribute("data-toast", "success")
+  expect(await toast.getAttribute("aria-labelledby")).toBe(loadingTitleId)
+  await expect(toast).toContainText(getAuthCopy("en").welcomeBackToast)
+  const ring = toast.locator(".toast-countdown")
+  await expect(ring).toHaveCSS("animation-play-state", "running")
+  await expect(ring).toHaveCSS("animation-duration", "3s")
+  await ring.evaluate((element) => {
+    const [animation] = element.getAnimations()
+    animation.currentTime = 2900
+  })
+  await expect(toast).toHaveCount(0)
   expect(loginRequests).toBe(1)
   expect(requestMatches).toBe(true)
   expect(await storedTokens(page)).toEqual(["test-session", "test-refresh"])
@@ -153,6 +289,7 @@ test("a network failure retains credentials and permits a successful retry", asy
   await password.fill("SyntheticPassword123!")
   await submit.click()
 
+  await page.locator('[data-toast="error"]').hover()
   await expect(page.getByText(getAuthCopy("en").networkError)).toBeVisible()
   await expect(email).toHaveValue("network-retry@example.org")
   await expect(password).toHaveValue("SyntheticPassword123!")
@@ -191,6 +328,7 @@ test("a malformed successful login response cannot establish a session", async (
 
   await expect(page).toHaveURL(/\/login$/)
   expect(await storedTokens(page)).toEqual([null, null])
+  await page.locator('[data-toast="error"]').hover()
   await expect(
     page.getByText(getAuthCopy("en").serverError, { exact: true }),
   ).toBeVisible()

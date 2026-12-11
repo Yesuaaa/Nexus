@@ -228,7 +228,7 @@ export function LandingPage({
                     <div className="relative mt-16 grid grid-cols-3 divide-x divide-(--landing-line) max-[761px]:mt-10 max-[761px]:grid-cols-1 max-[761px]:divide-x-0">
                       {projects.map((project) => (
                         <article
-                          key={project.name}
+                          key={project.slug}
                           className="relative px-4 py-4 first:pl-0 last:pr-0 max-[761px]:px-0"
                         >
                           <div data-projects-reveal>
@@ -291,6 +291,41 @@ export function LandingPage({
                   </div>
                 </section>
               </div>
+              <section
+                id="contact"
+                className={faqClass}
+                aria-labelledby="contact-heading"
+              >
+                <div data-reveal>
+                  <h2
+                    id="contact-heading"
+                    className="!max-w-none !text-[#203f8c]"
+                  >
+                    Contact us
+                  </h2>
+                </div>
+                <div data-reveal>
+                  <p className="max-w-[560px] text-[16px] leading-[1.6] text-(color:--landing-muted)">
+                    Choose any service and send us an inquiry. Use it for
+                    questions about a project, your account, a bill, or your
+                    personal information. You don&apos;t need an account. If you
+                    already have a booking, sign in and message your team.
+                  </p>
+                  <div className="mt-6 flex flex-wrap gap-4">
+                    <Link
+                      href="/explore/services"
+                      className={buttonPrimaryClass}
+                    >
+                      Send an inquiry
+                      <ArrowUpRight size={18} aria-hidden="true" />
+                    </Link>
+                    <Link href="/login" className={buttonSecondaryClass}>
+                      Message your team
+                      <ArrowUpRight size={18} aria-hidden="true" />
+                    </Link>
+                  </div>
+                </div>
+              </section>
             </div>
           </div>
         </main>

@@ -18,28 +18,46 @@ import {
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import { ApiError, apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { listServices } from "@/features/services/api/services-api"
 import { showcaseImageLayouts } from "../model/showcase-images"
-import type {
-  ShowcaseEntry,
-  ShowcaseEntryInput,
+import {
+  mergeShowcaseEdits,
+  type ShowcaseEntry,
+  type ShowcaseEntryInput,
 } from "../model/showcase-projects"
 import { ShowcaseImagesFields } from "./showcase-images-fields"
 
+const entryLayout = (entry: ShowcaseEntry | null) =>
+  showcaseImageLayouts.find(({ id }) => id === entry?.galleryLayout) ??
+  showcaseImageLayouts[0]
+
+const entryImages = (entry: ShowcaseEntry | null) =>
+  Array.from(
+    { length: 5 },
+    (_, index) =>
+      (index === 0 ? entry?.image : entry?.additionalImages?.[index - 1]) ?? "",
+  )
+
 export function ShowcaseEntryPanel({
-  entry,
+  entry: openedEntry,
   nextPosition,
   onClose,
   onSaved,
+  reloadEntry,
 }: {
   entry: ShowcaseEntry | null
   nextPosition: number
   onClose: () => void
   onSaved: () => void
+  /** Loads the saved project again, or null when it is no longer listed. */
+  reloadEntry: (id: string) => Promise<ShowcaseEntry | null>
 }) {
+  // `saved` is the version these edits apply to; `entry` fills in the fields.
+  const [saved, setSaved] = useState(openedEntry)
+  const [entry, setEntry] = useState(openedEntry)
   const [saving, setSaving] = useState(false)
   const [processingImage, setProcessingImage] = useState(false)
   const [tab, setTab] = useState("details")
@@ -47,20 +65,27 @@ export function ShowcaseEntryPanel({
   const services = useAsyncResource((signal) => listServices(signal), [], {
     fallbackError: "Couldn't load services.",
   })
-  const [layout, setLayout] = useState(
-    () =>
-      showcaseImageLayouts.find(({ id }) => id === entry?.galleryLayout) ??
-      showcaseImageLayouts[0],
-  )
-  const [images, setImages] = useState(() =>
-    Array.from(
-      { length: 5 },
-      (_, index) =>
-        (index === 0 ? entry?.image : entry?.additionalImages?.[index - 1]) ??
-        "",
-    ),
-  )
+  const [layout, setLayout] = useState(() => entryLayout(entry))
+  const [images, setImages] = useState(() => entryImages(entry))
   const panel = useSidePanel(onClose)
+
+  /** Moves the edits onto a newer saved version, or says why it can't. */
+  async function refusedMessage(cause: unknown, input: ShowcaseEntryInput) {
+    const message = errorMessage(cause, "Couldn't save the showcase project.")
+    if (!saved || !(cause instanceof ApiError) || cause.status !== 409)
+      return message
+    const latest = await reloadEntry(saved.id).catch(() => saved)
+    if (!latest)
+      return "This project was archived or deleted, so your edits can't be saved."
+    if (latest.version === saved.version) return message
+    const merged = mergeShowcaseEdits(saved, input, latest)
+    setSaved(latest)
+    setEntry(merged)
+    setService(merged.type)
+    setLayout(entryLayout(merged))
+    setImages(entryImages(merged))
+    return "Someone else changed this project. Your edits are still here. Check them, then save again."
+  }
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -97,7 +122,7 @@ export function ShowcaseEntryPanel({
         .slice(1, layout.count)
         .map((image) => image.trim()),
       year: year ? Number(year) : null,
-      position: entry?.position ?? nextPosition,
+      position: saved?.position ?? nextPosition,
       published: form.has("published"),
       featured: form.has("featured"),
       fictional: form.has("fictional"),
@@ -105,22 +130,20 @@ export function ShowcaseEntryPanel({
     setSaving(true)
     try {
       await apiRequest(
-        entry
-          ? `/api/project-showcase/${encodeURIComponent(entry.id)}`
+        saved
+          ? `/api/project-showcase/${encodeURIComponent(saved.id)}`
           : "/api/project-showcase",
         {
-          method: entry ? "PATCH" : "POST",
+          method: saved ? "PATCH" : "POST",
           body: JSON.stringify(
-            entry ? { ...input, version: entry.version } : input,
+            saved ? { ...input, version: saved.version } : input,
           ),
         },
       )
       onSaved()
       panel.close()
     } catch (cause) {
-      sileo.error({
-        title: errorMessage(cause, "Couldn't save the showcase project."),
-      })
+      sileo.error({ title: await refusedMessage(cause, input) })
     } finally {
       setSaving(false)
     }
@@ -175,7 +198,11 @@ export function ShowcaseEntryPanel({
               data-showcase-tab="details"
               className="mt-0 min-w-0 data-[state=inactive]:hidden"
             >
-              <fieldset disabled={saving} className="grid min-w-0 gap-5">
+              <fieldset
+                key={entry?.version}
+                disabled={saving}
+                className="grid min-w-0 gap-5"
+              >
                 <SidePanelFieldset title="Project details" className="gap-y-4">
                   <label className={formFieldClass}>
                     Project title

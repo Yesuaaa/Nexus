@@ -136,6 +136,8 @@ export async function departmentTransfers(
       type: string
       leaveRequestId: string
       readAt: string | null
+      source: string
+      senderName: string | null
     }[]
   }
   const verifications = notifications.filter(
@@ -143,6 +145,15 @@ export async function departmentTransfers(
       leaveRequestId === transferred.request.id && type === "LEAVE_VERIFIED",
   )
   assert.equal(verifications.length, 2)
+  for (const notice of verifications) {
+    assert.equal(notice.source, "Leave")
+    assert.equal(
+      notice.senderName,
+      notice.id === originalNotice.id
+        ? head.user.fullName
+        : outsider.user.fullName,
+    )
+  }
   assert.equal(
     verifications.filter(
       ({ id, readAt }) => id !== originalNotice.id && readAt === null,

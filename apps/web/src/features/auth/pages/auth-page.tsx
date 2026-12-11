@@ -3,7 +3,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
 import { Button } from "@/components/ui/button"
-import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import {
   ApiError,
@@ -20,17 +19,23 @@ import {
   getStoredAuthLanguage,
   storeAuthLanguage,
 } from "../content/auth-copy"
-import type { AuthLanguage, AuthMode, AuthPortal } from "../model/types"
+import type {
+  Account,
+  AuthLanguage,
+  AuthMode,
+  AuthPortal,
+} from "../model/types"
 import { landingPathForRole } from "../model/auth-portal"
-import type { Role } from "../model/roles"
+import { takeReturnPath } from "../model/return-path"
 import { withInquiryService } from "@/features/public-services/model/service-inquiry-link"
 import { LegalFooter } from "@/features/legal/components/legal-footer"
 import { staffLoginCanvasClass } from "../styles/auth-styles"
 
-function authDestination(role: Role, inquiryService?: string) {
-  return role === "USER" && inquiryService
+function authDestination(account: Account, inquiryService?: string) {
+  const returnPath = takeReturnPath(account)
+  return account.role === "USER" && inquiryService
     ? withInquiryService("/services", inquiryService)
-    : landingPathForRole(role)
+    : (returnPath ?? landingPathForRole(account.role))
 }
 
 function subscribeLanguage(onChange: () => void) {
@@ -69,6 +74,12 @@ export function AuthPage({
   const [error, setError] = useState(false)
   const [revision, setRevision] = useState(0)
   const staffLogin = portal === "workforce" && mode === "login"
+  const language = useSyncExternalStore(
+    subscribeLanguage,
+    getStoredAuthLanguage,
+    getServerLanguage,
+  )
+  const copy = getAuthCopy(language)
 
   useEffect(() => {
     let active = true
@@ -83,7 +94,7 @@ export function AuthPage({
       })
       .then((session) => {
         if (active && session)
-          router.replace(authDestination(session.user.role, inquiryService))
+          router.replace(authDestination(session.user, inquiryService))
       })
       .catch((reason: unknown) => {
         if (!active) return
@@ -111,6 +122,7 @@ export function AuthPage({
     )
   return (
     <main
+      lang={language}
       className={cn(
         "grid min-h-dvh place-content-center px-6 text-center text-sm text-[#5a6f95]",
         staffLogin ? staffLoginCanvasClass : "bg-[var(--portal-canvas)]",
@@ -121,15 +133,15 @@ export function AuthPage({
       >
         <h1 className="m-0 text-xl font-semibold text-[#203f8c]">
           {mode === "register"
-            ? "Create Account"
+            ? copy.createAccountButton
             : portal === "workforce"
-              ? "Team Portal"
-              : "Welcome Back"}
+              ? copy.teamPortal
+              : copy.loginTitle}
         </h1>
         {error ? (
           <>
             <p role="alert" className="m-0">
-              We couldn't check your session. Please try again.
+              {copy.sessionCheckFailed}
             </p>
             <Button
               variant="outline"
@@ -138,11 +150,11 @@ export function AuthPage({
                 setRevision((value) => value + 1)
               }}
             >
-              Try again
+              {copy.tryAgain}
             </Button>
           </>
         ) : (
-          <p role="status">Checking your session…</p>
+          <p role="status">{copy.checkingSession}</p>
         )}
       </div>
     </main>
@@ -168,15 +180,8 @@ function AuthFormPage({
   const language = selectedLanguage ?? storedLanguage
   const copy = getAuthCopy(language)
 
-  function onLoggedIn(nextMode: AuthMode, role: Role) {
-    router.replace(authDestination(role, inquiryService))
-    sileo.success({
-      title:
-        nextMode === "register" ? copy.accountCreated : copy.welcomeBackToast,
-      description:
-        nextMode === "register" ? copy.welcomeToExp : copy.signedInToast,
-      position: "top-center",
-    })
+  function onLoggedIn(account: Account) {
+    router.replace(authDestination(account, inquiryService))
   }
 
   function changeLanguage(next: AuthLanguage) {
@@ -205,6 +210,7 @@ function AuthFormPage({
         <LegalFooter
           privacyLabel={copy.privacy}
           termsLabel={copy.terms}
+          rightsLabel={copy.rightsReserved}
           className={
             portal === "workforce"
               ? "px-6 pb-6 sm:px-10 [&>div]:gap-2 min-[1050px]:[&>div]:flex-row-reverse min-[1050px]:[&>div]:justify-between"

@@ -123,44 +123,73 @@ for (const role of ["SUPERADMIN", "ADMIN", "STAFF", "USER"] as const) {
   )
 }
 
-test("Dashboard keeps its account loading state until lookup completes", async ({
-  page,
-}) => {
-  await restoreSession(page, "USER")
-  let releaseLookup: () => void = () => {}
-  const lookupGate = new Promise<void>((resolve) => {
-    releaseLookup = resolve
-  })
-  await page.route("**/api/auth/me", async (route) => {
-    await lookupGate
-    await route.fulfill({ json: { user: accountFor("USER") } })
-  })
+for (const appearance of ["light", "dark"] as const) {
+  test(`Dashboard shows three loading dots in ${appearance} mode until account lookup completes`, async ({
+    page,
+  }) => {
+    await restoreSession(page, "USER")
+    await page.addInitScript((mode) => {
+      sessionStorage.setItem("nexus.portal.appearance", mode)
+    }, appearance)
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    let releaseLookup: () => void = () => {}
+    const lookupGate = new Promise<void>((resolve) => {
+      releaseLookup = resolve
+    })
+    await page.route("**/api/auth/me", async (route) => {
+      await lookupGate
+      await route.fulfill({ json: { user: accountFor("USER") } })
+    })
 
-  try {
-    await page.goto("/dashboard")
-    await expect(page.getByRole("status")).toHaveText("Loading your account…")
-  } finally {
-    releaseLookup()
-  }
+    try {
+      await page.goto("/dashboard")
+      const loader = page.locator('main[role="status"]')
+      const dots = loader.locator('[aria-hidden="true"] > span')
+      await expect(loader).toHaveText("Loading")
+      await expect(dots).toHaveCount(3)
+      await expect(dots.first()).toBeVisible()
+      await expect(dots.first()).toHaveCSS("animation-name", "bounce")
+      await expect(dots.nth(1)).toHaveCSS("animation-delay", "0.12s")
+      await expect(dots.last()).toHaveCSS("animation-delay", "0.24s")
+      await page.emulateMedia({ reducedMotion: "reduce" })
+      await expect(dots.first()).toHaveCSS("animation-name", "none")
+    } finally {
+      releaseLookup()
+    }
 
-  await expect(
-    page.getByRole("main", { name: "Client dashboard", exact: true }),
-  ).toBeVisible()
-})
+    await expect(
+      page.getByRole("main", { name: "Client dashboard", exact: true }),
+    ).toBeVisible()
+  })
+}
 
 test("Dashboard reports an account lookup failure without showing the portal", async ({
   page,
 }) => {
   await restoreSession(page, "USER")
+  await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.route("**/api/auth/me", (route) =>
     route.fulfill({ status: 503, json: { error: "Unavailable" } }),
   )
 
   await page.goto("/dashboard")
 
-  await expect(page.locator('main[role="alert"]')).toContainText(
-    "Please refresh to try again.",
-  )
+  const alert = page.locator('main[role="alert"]')
+  const errorCode = alert.locator('[aria-hidden="true"]')
+  const digits = errorCode.locator("span")
+  await expect(errorCode).toBeVisible()
+  await expect(digits).toHaveText(["5", "0", "3"])
+  await expect(digits.first()).toHaveCSS("animation-name", "error-code-bounce")
+  await expect(digits.nth(1)).toHaveCSS("animation-delay", "0.12s")
+  await expect(digits.last()).toHaveCSS("animation-delay", "0.24s")
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await expect(digits.first()).toHaveCSS("animation-name", "none")
+  await expect(
+    alert.getByRole("heading", { name: "We couldn’t load your account" }),
+  ).toBeVisible()
+  await expect(
+    alert.getByRole("button", { name: "Refresh page" }),
+  ).toBeVisible()
   await expect(
     page.getByRole("main", { name: "Client dashboard", exact: true }),
   ).toHaveCount(0)
@@ -187,8 +216,14 @@ test("Dashboard navigation works from the mobile drawer", async ({ page }) => {
   // PG-020-F001-A004-T001: retain link-close checks, then verify Escape.
   await page.getByRole("button", { name: "Open navigation menu" }).click()
   await expect(sidebar).toHaveAttribute("data-drawer-open", "true")
+  await expect(
+    sidebar.getByRole("button", { name: "Close navigation menu", exact: true }),
+  ).toBeFocused()
   await page.keyboard.press("Escape")
   await expect(sidebar).toHaveAttribute("data-drawer-open", "false")
+  await expect(
+    page.getByRole("button", { name: "Open navigation menu" }),
+  ).toBeFocused()
   await page.getByRole("button", { name: "Open navigation menu" }).click()
   await page
     .getByRole("button", { name: "Close navigation menu", exact: true })
@@ -301,11 +336,160 @@ test("[PG-020-F001-A006-T002] notification badge retains full accessible count",
   }
 })
 
-test("[PG-020-F001-A008-T002] request notification encodes its destination", async ({
+test("The notification and account menus share a right edge and fit the viewport", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER")
+  await page.route("**/api/request-workflows/notifications", (route) =>
+    route.fulfill({ json: { notifications: [], unreadCount: 0 } }),
+  )
+  await page.goto("/dashboard")
+
+  const account = page.getByRole("button", { name: "Account menu" })
+  const bell = page.locator('button[aria-label="Notifications"]')
+  const accountMenu = page.getByRole("menu", { name: "Account menu" })
+  const notificationMenu = page.getByRole("menu", { name: "Notifications" })
+  for (const width of [1280, 412, 320]) {
+    await page.setViewportSize({ width, height: 720 })
+    await account.click()
+    await expect(accountMenu).toBeVisible()
+    const accountBounds = await accountMenu.boundingBox()
+    if (!accountBounds) throw new Error("Account menu has no bounds")
+    const accountColor = await accountMenu.evaluate(
+      (menu) => getComputedStyle(menu).backgroundColor,
+    )
+    await page.keyboard.press("Escape")
+    await expect(accountMenu).toBeHidden()
+
+    const restingColor = await bell.evaluate(
+      (button) => getComputedStyle(button).backgroundColor,
+    )
+    await bell.hover()
+    const hoverColor = await bell.evaluate(
+      (button) => getComputedStyle(button).backgroundColor,
+    )
+    expect(hoverColor).not.toBe(restingColor)
+    await bell.click()
+    await expect(notificationMenu).toBeVisible()
+    await notificationMenu.getByText("Notifications", { exact: true }).hover()
+    await expect(bell).toHaveCSS("background-color", hoverColor)
+    await expect(notificationMenu).toHaveCSS("background-color", accountColor)
+    const accountRight = accountBounds.x + accountBounds.width
+    const notificationWidth = Math.min(384, accountRight - 12)
+    await expect
+      .poll(async () => {
+        const bounds = await notificationMenu.boundingBox()
+        return { x: bounds?.x, width: bounds?.width }
+      })
+      .toEqual({
+        x: accountRight - notificationWidth,
+        width: notificationWidth,
+      })
+    await page.keyboard.press("Escape")
+    await expect(notificationMenu).toBeHidden()
+    await expect(bell).toHaveCSS("background-color", restingColor)
+  }
+})
+
+test("The notification scrollbar blends into the menu and shows its thumb on hover", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER")
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: {
+        preferences: {
+          timeZone: "Asia/Manila",
+          dateFormat: "MM/DD/YYYY",
+          timeFormat: "12h",
+          workflowNotifications: true,
+          appearance: "dark",
+        },
+        sessions: [],
+      },
+    }),
+  )
+  await page.route("**/api/request-workflows/notifications", (route) =>
+    route.fulfill({
+      json: {
+        notifications: Array.from({ length: 16 }, (_, index) => ({
+          id: `notice-${index}`,
+          requestId: "request-1",
+          summary: `Service update ${index}`,
+          type: "REQUEST_ACCEPTED",
+          entityId: null,
+          createdAt: "2026-12-03T16:18:00.000Z",
+          readAt: "2026-12-04T00:00:00.000Z",
+        })),
+        unreadCount: 0,
+      },
+    }),
+  )
+  await page.setViewportSize({ width: 412, height: 720 })
+  await page.goto("/dashboard")
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  await page.getByRole("button", { name: "Notifications", exact: true }).click()
+  const menu = page.getByRole("menu", { name: "Notifications" })
+  const list = menu.locator("[data-notification-scroll]")
+  await expect(
+    menu.getByRole("menuitem", { name: /Service update 0$/ }),
+  ).toBeVisible()
+
+  const scrollbar = () =>
+    list.evaluate((element) => ({
+      width: element.clientWidth,
+      overflow: element.scrollHeight > element.clientHeight,
+      display: getComputedStyle(element, "::-webkit-scrollbar").display,
+      track: getComputedStyle(element, "::-webkit-scrollbar-track")
+        .backgroundColor,
+      thumb: getComputedStyle(element, "::-webkit-scrollbar-thumb")
+        .backgroundColor,
+    }))
+  const menuColor = await menu.evaluate(
+    (element) => getComputedStyle(element).backgroundColor,
+  )
+  const hidden = await scrollbar()
+  expect(hidden).toMatchObject({
+    overflow: true,
+    display: "block",
+    track: menuColor,
+    thumb: "rgba(0, 0, 0, 0)",
+  })
+
+  await menu.getByText("Notifications", { exact: true }).hover()
+  await expect
+    .poll(async () => (await scrollbar()).thumb)
+    .not.toBe(hidden.thumb)
+  expect(await scrollbar()).toMatchObject({
+    track: menuColor,
+    width: hidden.width,
+  })
+
+  await list.hover()
+  await page.mouse.wheel(0, 240)
+  await expect
+    .poll(() => list.evaluate((element) => element.scrollTop))
+    .toBeGreaterThan(0)
+  await page.mouse.move(0, 0)
+  await expect.poll(async () => (await scrollbar()).thumb).toBe(hidden.thumb)
+})
+
+test("[PG-020-F001-A008-T002] notifications show sender photos, source and request destination", async ({
   page,
 }) => {
   await restoreSession(page, "USER")
   const requestId = "request/with?reserved&characters=#"
+  const senderImageUrl =
+    "https://notification-fixture.supabase.co/storage/v1/object/public/service-images/avatars/jordan.svg"
+  await page.route(senderImageUrl, (route) =>
+    route.fulfill({
+      contentType: "image/svg+xml",
+      body: '<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="blue"/></svg>',
+    }),
+  )
   await page.route("**/api/request-workflows/notifications", (route) =>
     route.fulfill({
       json: {
@@ -316,8 +500,39 @@ test("[PG-020-F001-A008-T002] request notification encodes its destination", asy
             summary: "Public request update",
             type: "REQUEST_ACCEPTED",
             entityId: null,
+            source: "Service requests",
+            senderName: "Jordan Reyes",
+            senderImageUrl,
+            senderIsPerson: true,
+            subject: "Accessibility review",
             createdAt: "2026-11-11T00:00:00.000Z",
             readAt: "2026-11-11T00:00:00.000Z",
+          },
+          {
+            id: "quotation-notice",
+            requestId,
+            summary: "Quotation is ready for review",
+            type: "QUOTATION_PUBLISHED",
+            entityId: null,
+            source: "Service requests",
+            senderName: "Local Department Head",
+            senderImageUrl: null,
+            senderIsPerson: true,
+            createdAt: "2026-11-11T00:00:00.000Z",
+            readAt: "2026-11-11T00:00:00.000Z",
+          },
+          {
+            id: "leave-notice",
+            requestId: null,
+            summary: "A leave request was verified",
+            type: "LEAVE_VERIFIED",
+            entityId: "leave-1",
+            source: "Leave",
+            senderName: null,
+            senderIsPerson: false,
+            subject: null,
+            createdAt: "2026-11-10T00:00:00.000Z",
+            readAt: "2026-11-10T00:00:00.000Z",
           },
         ],
         unreadCount: 0,
@@ -326,12 +541,226 @@ test("[PG-020-F001-A008-T002] request notification encodes its destination", asy
   )
   await page.goto("/dashboard")
   await page.getByRole("button", { name: /^Notifications/ }).click()
-  await expect(
-    page.getByRole("menuitem", { name: /Public request update/ }),
-  ).toHaveAttribute(
+  const requestNotice = page.getByRole("menuitem", {
+    name: /Public request update/,
+  })
+  await expect(requestNotice).toHaveAttribute(
     "href",
     `/messages?request=${encodeURIComponent(requestId)}`,
   )
+  await expect(
+    requestNotice.getByText("From Jordan Reyes · Service requests", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(
+    requestNotice.getByText("Accessibility review", { exact: true }),
+  ).toBeVisible()
+  const photo = requestNotice.locator("img")
+  await expect(photo).toHaveAttribute("src", senderImageUrl)
+  await expect
+    .poll(() =>
+      photo.evaluate((element) => (element as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0)
+  await expect(requestNotice.locator("time")).toHaveAttribute(
+    "datetime",
+    "2026-11-11T00:00:00.000Z",
+  )
+  const quotationNotice = page.getByRole("menuitem", {
+    name: /Quotation is ready for review/,
+  })
+  await expect(quotationNotice.getByText("LH", { exact: true })).toBeVisible()
+  await expect(quotationNotice.locator("svg")).toHaveCount(0)
+  const leaveNotice = page.getByRole("menuitem", {
+    name: /A leave request was verified/,
+  })
+  await expect(leaveNotice.getByText("Leave", { exact: true })).toBeVisible()
+  await expect(leaveNotice.locator("img")).toHaveCount(0)
+  await expect(leaveNotice.locator("svg")).toBeVisible()
+})
+
+test("Notifications group by local day and filter unread updates with the keyboard", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER")
+  await page.route("**/api/auth/settings", (route) =>
+    route.fulfill({
+      json: {
+        preferences: {
+          timeZone: "Asia/Manila",
+          timeFormat: "12h",
+          dateFormat: "MM/DD/YYYY",
+          workflowNotifications: true,
+          appearance: "dark",
+        },
+        sessions: [],
+      },
+    }),
+  )
+  let readAll = false
+  const notices = [
+    {
+      id: "payment",
+      requestId: "request-1",
+      entityId: null,
+      type: "PAYMENT_VERIFIED",
+      source: "Service requests",
+      subject: "Website development",
+      summary: "Payment confirmed",
+      createdAt: "2026-12-03T16:18:00.000Z",
+      readAt: null,
+    },
+    {
+      id: "request",
+      requestId: "request-1",
+      entityId: null,
+      type: "COMMENCEMENT_READY",
+      source: "Service requests",
+      subject: "Website development",
+      summary: "Ready for commencement",
+      createdAt: "2026-12-03T15:42:00.000Z",
+      readAt: "2026-12-03T15:45:00.000Z",
+    },
+  ]
+  await page.route(
+    /\/api\/request-workflows\/notifications(?:\?unread=true)?$/,
+    (route) => {
+      const unreadOnly = new URL(route.request().url()).searchParams.has(
+        "unread",
+      )
+      const notifications = readAll
+        ? notices.map((item) => ({
+            ...item,
+            readAt: item.readAt ?? "2026-12-04T00:00:00.000Z",
+          }))
+        : notices
+      return route.fulfill({
+        json: {
+          notifications: unreadOnly
+            ? notifications.filter((item) => !item.readAt)
+            : notifications,
+          unreadCount: readAll ? 0 : 1,
+        },
+      })
+    },
+  )
+  await page.route(
+    "**/api/request-workflows/notifications/read-all",
+    (route) => {
+      readAll = true
+      return route.fulfill({ json: { ok: true } })
+    },
+  )
+
+  await page.goto("/dashboard")
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  await page.getByRole("button", { name: "Notifications, 1 unread" }).click()
+  await expect(page.getByText("1 new", { exact: true })).toBeVisible()
+  const all = page.getByRole("menuitemradio", { name: "All", exact: true })
+  const unread = page.getByRole("menuitemradio", { name: /^Unread/ })
+  const friday = page.getByRole("group", { name: "Fri, Dec 4" })
+  const thursday = page.getByRole("group", { name: "Thu, Dec 3" })
+  await expect(all).toHaveAttribute("aria-checked", "true")
+  await expect(
+    friday.getByRole("menuitem", { name: /Payment confirmed/ }).locator("time"),
+  ).toHaveText("12:18 AM")
+  await expect(
+    thursday.getByRole("menuitem", { name: /Ready for commencement/ }),
+  ).toBeVisible()
+
+  const unreadResponse = page.waitForResponse(
+    (response) => new URL(response.url()).searchParams.get("unread") === "true",
+  )
+  await unread.focus()
+  await page.keyboard.press("Enter")
+  await unreadResponse
+  await expect(unread).toHaveAttribute("aria-checked", "true")
+  await expect(friday).toBeVisible()
+  await expect(thursday).toHaveCount(0)
+
+  await page.getByRole("menuitem", { name: "Mark all as read" }).click()
+  await expect(page.getByText("No unread notifications.")).toBeVisible()
+  await expect(unread).toHaveText("Unread (0)")
+  await expect(page.getByText("1 new", { exact: true })).toHaveCount(0)
+  await all.click()
+  await expect(thursday).toBeVisible()
+})
+
+test("See previous adds older notifications and can retry a failed page", async ({
+  page,
+}) => {
+  await page.clock.install()
+  await restoreSession(page, "USER")
+  const recent = {
+    id: "recent",
+    requestId: "request-1",
+    summary: "Latest service update",
+    type: "REQUEST_ACCEPTED",
+    entityId: null,
+    createdAt: "2026-12-03T16:18:00.000Z",
+    readAt: null,
+  }
+  const older = {
+    ...recent,
+    id: "older",
+    summary: "Earlier service update",
+    createdAt: "2026-12-03T15:42:00.000Z",
+    readAt: "2026-12-03T15:45:00.000Z",
+  }
+  let attempts = 0
+  await page.route(
+    /\/api\/request-workflows\/notifications(?:\?.*)?$/,
+    (route) => {
+      const query = new URL(route.request().url()).searchParams
+      if (query.get("cursor") === "previous-page") {
+        if (++attempts === 1)
+          return route.fulfill({ status: 503, json: { error: "Unavailable" } })
+        return route.fulfill({
+          json: {
+            notifications: [recent, older],
+            unreadCount: 1,
+            nextCursor: null,
+          },
+        })
+      }
+      return route.fulfill({
+        json: {
+          notifications: [recent],
+          unreadCount: 1,
+          nextCursor: query.get("unread") === "true" ? null : "previous-page",
+        },
+      })
+    },
+  )
+
+  await page.goto("/dashboard")
+  await page.getByRole("button", { name: /^Notifications/ }).click()
+  const latest = page.getByRole("menuitem", { name: /Latest service update/ })
+  const earlier = page.getByRole("menuitem", { name: /Earlier service update/ })
+  const seePrevious = page.getByRole("menuitem", { name: "See previous" })
+  await expect(earlier).toHaveCount(0)
+  await seePrevious.click()
+  await expect(
+    page.getByText("Couldn't load previous notifications. Try again."),
+  ).toBeVisible()
+  await expect(latest).toBeVisible()
+  await seePrevious.click()
+  await expect(earlier).toBeVisible()
+  await expect(latest).toHaveCount(1)
+  await expect(seePrevious).toHaveCount(0)
+
+  await page.clock.fastForward(30_000)
+  await expect.poll(() => attempts).toBe(3)
+  await expect(earlier).toBeVisible()
+
+  await page.getByRole("menuitemradio", { name: "Unread (1)" }).click()
+  await expect(latest).toBeVisible()
+  await expect(earlier).toHaveCount(0)
+  await expect(seePrevious).toHaveCount(0)
 })
 
 test("[PG-020-F001-A010-T002] bulk read retries failures and disables pending work", async ({

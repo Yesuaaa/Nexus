@@ -4,7 +4,121 @@ import { checkMessageActions } from "./support/message-actions.js"
 import { test } from "node:test"
 import { issueSession } from "../src/features/auth/auth.service.js"
 import type { Role } from "../src/generated/prisma/client.js"
-import { applyMigrations, startPgliteApp } from "./support/pglite-app.js"
+import {
+  applyMigrations,
+  startPgliteApp,
+  startPgliteDatabase,
+} from "./support/pglite-app.js"
+import { manilaCalendarDay } from "../src/shared/calendar-date.js"
+import { reconcileProjectStaffChats } from "../src/features/internal-conversations/project-staff-chat-reconciliation.js"
+
+test("staff chat reconciliation provisions active bookings after staff regain eligibility", async (t) => {
+  const { prisma } = await startPgliteDatabase(t)
+  const department = await prisma.department.create({
+    data: { name: "Review Department" },
+  })
+  await prisma.user.createMany({
+    data: [
+      {
+        id: "client",
+        email: "client@example.com",
+        role: "USER",
+        passwordHash: "test-only",
+      },
+      {
+        id: "active",
+        email: "active@example.com",
+        role: "STAFF",
+        passwordHash: "test-only",
+      },
+      {
+        id: "returning",
+        email: "returning@example.com",
+        role: "STAFF",
+        passwordHash: "test-only",
+        isActive: false,
+      },
+    ],
+  })
+  await prisma.employee.createMany({
+    data: [
+      {
+        id: "staff-a",
+        employeeId: "EXP-REVIEW-A",
+        fullName: "Staff A",
+        userId: "active",
+        departmentId: department.id,
+      },
+      {
+        id: "staff-b",
+        employeeId: "EXP-REVIEW-B",
+        fullName: "Staff B",
+        userId: "returning",
+        departmentId: department.id,
+        status: "INACTIVE",
+      },
+    ],
+  })
+  const service = await prisma.service.create({
+    data: { name: "Test service", description: "Test service" },
+  })
+  for (const [id, projectStatus, requestStatus] of [
+    ["active-booking", "IN_PROGRESS", "ACTIVATED"],
+    ["completed-booking", "COMPLETED", "CONCLUDED"],
+  ] as const) {
+    await prisma.serviceRequest.create({
+      data: {
+        title: id,
+        clientId: "client",
+        serviceId: service.id,
+        acceptedDepartmentId: department.id,
+        status: requestStatus,
+        project: {
+          create: {
+            id,
+            name: id,
+            clientId: "client",
+            status: projectStatus,
+            startDate: new Date(),
+            staff: {
+              create: ["staff-a", "staff-b"].map((employeeId) => ({
+                employeeId,
+                approvedById: "active",
+              })),
+            },
+          },
+        },
+      },
+    })
+  }
+
+  await reconcileProjectStaffChats()
+  assert.equal(await prisma.internalConversation.count(), 0)
+
+  await prisma.$transaction(async (tx) => {
+    await tx.employee.update({
+      where: { id: "staff-b" },
+      data: { status: "ACTIVE" },
+    })
+    await tx.user.update({
+      where: { id: "returning" },
+      data: { isActive: true },
+    })
+  })
+  await reconcileProjectStaffChats()
+  const chat = await prisma.internalConversation.findUniqueOrThrow({
+    where: { projectId: "active-booking" },
+  })
+  assert.equal(chat.kind, "PROJECT_STAFF")
+
+  await reconcileProjectStaffChats()
+  assert.deepEqual(
+    await prisma.internalConversation.findMany({
+      select: { id: true, projectId: true },
+    }),
+    [{ id: chat.id, projectId: "active-booking" }],
+  )
+})
 
 test(
   "project chats enforce current membership, group delivery, unread state and completion archives",
@@ -312,13 +426,71 @@ test(
       ).status,
       201,
     )
-    await prisma.projectStaff.create({
-      data: {
+    assert.equal(
+      await prisma.internalConversation.count({
+        where: { projectId: project.id },
+      }),
+      0,
+    )
+    // The workload write inserts the incoming employee before removing the
+    // outgoing employee. No chat should be created for a one-for-one swap.
+    for (const [incoming, outgoing] of [
+      [teammateEmployee.id, employee.id],
+      [employee.id, teammateEmployee.id],
+    ]) {
+      await prisma.$transaction(async (tx) => {
+        await tx.projectStaff.create({
+          data: {
+            projectId: project.id,
+            employeeId: incoming,
+            approvedById: head.id,
+          },
+        })
+        await tx.projectStaff.delete({
+          where: {
+            projectId_employeeId: {
+              projectId: project.id,
+              employeeId: outgoing,
+            },
+          },
+        })
+      })
+      assert.equal(
+        await prisma.internalConversation.count({
+          where: { projectId: project.id },
+        }),
+        0,
+      )
+    }
+    const weekStart = manilaCalendarDay()
+    weekStart.setUTCDate(
+      weekStart.getUTCDate() - ((weekStart.getUTCDay() + 6) % 7),
+    )
+    const week = weekStart.toISOString().slice(0, 10)
+    const allocation = await fetch(`${base}/workload/assignment`, {
+      method: "PUT",
+      headers: {
+        authorization: `Bearer ${head.token}`,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
         projectId: project.id,
         employeeId: teammateEmployee.id,
-        approvedById: head.id,
-      },
+        weeklyHours: 5,
+        week,
+        endDate: week,
+      }),
     })
+    assert.equal(allocation.status, 200, await allocation.text())
+    const staffChat = await prisma.internalConversation.findUniqueOrThrow({
+      where: { projectId: project.id },
+    })
+    const staffChatUrl = `${base}/internal-conversations/${staffChat.id}`
+    const staffHeaders = { authorization: `Bearer ${staff.token}` }
+    assert.equal(
+      (await fetch(staffChatUrl, { headers: staffHeaders })).status,
+      200,
+    )
     const group = (await (await call(teammate, "")).json()) as ChatList
     assert.equal(group.conversations[0].isGroup, true)
     assert.deepEqual(
@@ -424,6 +596,14 @@ test(
       },
     )
     assert.equal(complete.status, 200, await complete.text())
+    const staffArchive = await fetch(staffChatUrl, { headers: staffHeaders })
+    assert.equal(staffArchive.status, 200)
+    const staffHistory = (await staffArchive.json()) as {
+      archived: boolean
+      canSend: boolean
+    }
+    assert.equal(staffHistory.archived, true)
+    assert.equal(staffHistory.canSend, false)
     const active = (await (await call(client, "")).json()) as ChatList
     assert.equal(active.conversations.length, 0)
     assert.equal(active.unreadCount, 0)

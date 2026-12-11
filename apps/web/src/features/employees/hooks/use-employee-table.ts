@@ -21,12 +21,15 @@ export type EmployeeSortKey = "name" | "type" | "startDate" | "status"
 const manilaDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Manila" })
 
 async function loadDirectory(archived: boolean, signal: AbortSignal) {
-  const first = await listEmployees({ archived, page: 1, signal })
+  // The table filters and sorts locally, so it needs every row: ask for the
+  // largest page the API allows.
+  const pageSize = 100
+  const first = await listEmployees({ archived, page: 1, pageSize, signal })
   const employees = [...first.employees]
   const totalPages = Math.ceil(first.total / first.pageSize)
   for (let page = 2; page <= totalPages; page += 1) {
     signal.throwIfAborted()
-    const result = await listEmployees({ archived, page, signal })
+    const result = await listEmployees({ archived, page, pageSize, signal })
     employees.push(...result.employees)
   }
   return [

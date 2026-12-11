@@ -8,6 +8,7 @@ import {
   getToastSnapshot,
   getServerToastSnapshot,
 } from "@/lib/toast"
+import "@/lib/style-nonce"
 
 const ToastViewport = dynamic(
   () =>
@@ -25,17 +26,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     getServerToastSnapshot,
   )
   return (
-    <div className="contents">
-      <div
-        className={
-          pathname === "/login" || pathname === "/register"
-            ? "auth-toast-region"
-            : undefined
-        }
-      >
-        {showToasts && <ToastViewport />}
-      </div>
+    <>
+      {showToasts && (
+        <ToastViewport
+          portal={
+            pathname === "/internal/login"
+              ? "workforce"
+              : pathname === "/login" || pathname === "/register"
+                ? "client"
+                : undefined
+          }
+        />
+      )}
       {children}
-    </div>
+    </>
   )
 }

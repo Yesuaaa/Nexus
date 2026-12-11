@@ -16,6 +16,7 @@ import {
   canAccessMessages,
   canAccessPayroll,
   canAccessBilling,
+  canReviewWorkflows,
   canUseAdminPage,
   canAccessMyPayroll,
   canInspectBusinessConversations,
@@ -121,6 +122,7 @@ export type RoutePolicyId =
   | "workforce-compliance-logs"
   | "request-inbox-overview"
   | "request-inbox"
+  | "workflow-approvals"
   | "profile"
   | "settings"
 
@@ -779,6 +781,12 @@ export const routePolicies: readonly RoutePolicy[] = [
       location: "main",
       order: 90,
     },
+  },
+  {
+    id: "workflow-approvals",
+    match: { kind: "exact", path: "/workflow-approvals" },
+    moduleId: null,
+    canAccess: canReviewWorkflows,
   },
   {
     id: "clients",

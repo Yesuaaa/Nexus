@@ -96,6 +96,7 @@ import {
 import { EmployeeLoans } from "../components/payroll-runs/employee-loans"
 import { PayrollBenefitInstallments } from "../components/payroll-runs/payroll-benefit-installments"
 import { PayrollBenefitForm } from "../components/payroll-runs/payroll-benefit-form"
+import { earliestEffectiveDate } from "../model/effective-dates"
 import { formatPayrollMoney } from "../model/money"
 
 const payTypes: { value: PayrollPayType | ""; label: string }[] = [
@@ -129,11 +130,6 @@ function todayInManila() {
     parts.map(({ type, value }) => [type, value]),
   )
   return `${values.year}-${values.month}-${values.day}`
-}
-
-function dayAfter(value: string) {
-  const [year, month, day] = value.split("-").map(Number)
-  return new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10)
 }
 
 function formatDate(value: string | null | undefined, long = false) {
@@ -695,15 +691,20 @@ function CompensationPanel({
     ) : undefined
 
   function beginEdit() {
+    // The new version follows the latest one, so a scheduled raise must carry
+    // over instead of the pay it replaces.
     const source = history[0] ?? current ?? future
-    const latestStart = panel.data?.history[0]?.effectiveFrom
-    const nextAllowed = latestStart ? dayAfter(latestStart) : todayInManila()
-    const nextDate =
-      nextAllowed > todayInManila() ? nextAllowed : todayInManila()
+    const today = todayInManila()
+    const earliest = earliestEffectiveDate({
+      latestStart: source?.effectiveFrom,
+      today,
+      firstFrom: employee?.startDate,
+    })
+    const nextDate = earliest > today ? earliest : today
     setPayType(source?.payType ?? "")
     setBaseRate(source?.baseRate ?? "")
-    setEffectiveFrom(nextDate)
-    setMinEffectiveDate(nextDate)
+    setEffectiveFrom(earliest > today ? earliest : today)
+    setMinEffectiveDate(earliest)
     setChangeReason("")
     const draftComponents =
       source?.components.map(
@@ -1106,6 +1107,7 @@ function CompensationPanel({
                     value={baseRate}
                     onValueChange={setBaseRate}
                     requirePositive
+                    errorLabel="Base rate"
                   />
                 </label>
                 <p className="m-0 self-center text-xs text-muted-foreground sm:col-span-2">
@@ -1134,6 +1136,12 @@ function CompensationPanel({
                       </span>
                     )}
                   </span>
+                  {payType === "MONTHLY" && !effectiveFrom.endsWith("-01") && (
+                    <span className="font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
+                      Monthly pay can&apos;t be split. Start on the 1st so that
+                      month can be paid.
+                    </span>
+                  )}
                 </label>
                 <label
                   className="grid gap-1.5 text-xs font-medium sm:col-span-2"

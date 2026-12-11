@@ -23,6 +23,39 @@ import {
   draftSecondaryButton,
 } from "./workflow-draft-footer"
 
+type StaffOption = NonNullable<Workflow["internal"]>["staff"][number]
+
+function canAssign(person: StaffOption) {
+  return (
+    person.status === "ACTIVE" &&
+    person.eligible !== false &&
+    !person.availability?.onFullDayLeave
+  )
+}
+
+function workloadText(person: StaffOption) {
+  const availability = person.availability
+  if (!availability) return null
+  if (availability.onFullDayLeave) return "On approved leave today"
+  if (availability.capacityHours === null) return "Weekly capacity unknown"
+  const { assignedHours, capacityHours, hasUnestimatedAssignments } =
+    availability
+  const load = `${assignedHours} of ${capacityHours} hours allocated this week`
+  const status =
+    assignedHours > capacityHours
+      ? "Over capacity"
+      : assignedHours === capacityHours
+        ? "At capacity"
+        : null
+  return [
+    load,
+    status,
+    hasUnestimatedAssignments ? "Some assignments lack hours" : null,
+  ]
+    .filter(Boolean)
+    .join(" · ")
+}
+
 export function ProjectStaffingDialog({
   workflow,
   controls,
@@ -42,27 +75,49 @@ export function ProjectStaffingDialog({
   sheet?: boolean
 }) {
   const staff = workflow.internal?.staff ?? []
+  const teams = workflow.internal?.teams ?? []
   const [selection, setSelection] = useState(() =>
     staff
-      .filter((person) => person.assigned && person.status === "ACTIVE")
+      .filter((person) => person.assigned && canAssign(person))
       .map((person) => person.id),
   )
+  const [selectedTeams, setSelectedTeams] = useState<string[]>([])
   const [search, setSearch] = useState("")
   const [projectName, setProjectName] = useState(
     workflow.project?.name || workflow.request.title,
   )
   const [actionError, setActionError] = useState("")
-  const selected = staff.filter(
-    (person) => person.status === "ACTIVE" && selection.includes(person.id),
+  const eligible = new Set(staff.filter(canAssign).map(({ id }) => id))
+  const teamMembers = new Set(
+    teams
+      .filter((team) => selectedTeams.includes(team.id))
+      .flatMap((team) => team.employeeIds),
   )
+  const selected = staff.filter(
+    (person) =>
+      canAssign(person) &&
+      (selection.includes(person.id) || teamMembers.has(person.id)),
+  )
+  const teamSelectionInvalid = selectedTeams.some((id) => {
+    const team = teams.find((item) => item.id === id)
+    return (
+      !team?.employeeIds.length ||
+      team.employeeIds.some((employeeId) => !eligible.has(employeeId))
+    )
+  })
   const assigned = staff.filter((person) => person.assigned)
+  const unavailable = assigned.filter((person) => !canAssign(person))
   const approved =
     selected.length > 0 &&
     selected.length === assigned.length &&
     assigned.every(
-      (person) => person.status === "ACTIVE" && selection.includes(person.id),
+      (person) =>
+        canAssign(person) &&
+        (selection.includes(person.id) || teamMembers.has(person.id)),
     )
   const activation = mode === "activation"
+  const selectionInvalid =
+    teamSelectionInvalid || (!(activation && approved) && selected.length > 30)
   const mutable =
     workflow.permissions.manage &&
     !!workflow.internal &&
@@ -85,7 +140,8 @@ export function ProjectStaffingDialog({
   }
 
   async function submit() {
-    if (controls.busy || !mutable || !selected.length) return
+    if (controls.busy || !mutable || !selected.length || selectionInvalid)
+      return
     setActionError("")
     if (activation && approved) {
       const name = projectName.trim()
@@ -100,10 +156,17 @@ export function ProjectStaffingDialog({
       if (
         await controls.act({
           type: "STAFF_PROJECT",
-          employeeIds: selected.map((person) => person.id),
+          employeeIds: selection.filter((id) => eligible.has(id)),
+          ...(selectedTeams.length && {
+            teamIds: selectedTeams,
+            expectedEmployeeIds: selected.map(({ id }) => id),
+          }),
         })
       ) {
-        if (!activation) {
+        if (activation) {
+          setSelection(selected.map(({ id }) => id))
+          setSelectedTeams([])
+        } else {
           onMutationSuccess?.()
           close()
         }
@@ -144,8 +207,8 @@ export function ProjectStaffingDialog({
                 className={cn(
                   "flex items-center justify-center gap-1.5 text-[10px] font-semibold",
                   index <= (approved ? 1 : 0)
-                    ? "text-[#203f8c]"
-                    : "text-[#52627a]",
+                    ? "text-[color:var(--portal-selected-text,#203f8c)]"
+                    : "text-[color:var(--portal-secondary-text,#52627a)]",
                 )}
               >
                 <span
@@ -153,10 +216,10 @@ export function ProjectStaffingDialog({
                   className={cn(
                     "grid size-5 shrink-0 place-items-center rounded-full text-[10px]",
                     index === (approved ? 1 : 0)
-                      ? "bg-[#203f8c] text-white"
+                      ? "bg-[var(--portal-brand,#203f8c)] text-white"
                       : approved
-                        ? "bg-[#edf2fb] text-[#203f8c]"
-                        : "bg-[#f5f7fa] text-[#8791a2]",
+                        ? "bg-[var(--portal-selected,#edf2fb)] text-[color:var(--portal-selected-text,#203f8c)]"
+                        : "bg-[var(--portal-canvas,#f5f7fa)] text-[color:var(--portal-muted-foreground,#8791a2)]",
                   )}
                 >
                   {approved && index === 0 ? <Check size={12} /> : index + 1}
@@ -171,10 +234,10 @@ export function ProjectStaffingDialog({
             aria-valuemin={0}
             aria-valuemax={2}
             aria-valuenow={approved ? 2 : 1}
-            className="h-[3px] overflow-hidden rounded-full bg-[#e8edf5]"
+            className="h-[3px] overflow-hidden rounded-full bg-[var(--portal-skeleton,#e8edf5)]"
           >
             <div
-              className="h-full rounded-full bg-[#203f8c] transition-[width] duration-200 ease-out motion-reduce:transition-none"
+              className="h-full rounded-full bg-[var(--portal-brand,#203f8c)] transition-[width] duration-200 ease-out motion-reduce:transition-none"
               style={{ width: approved ? "100%" : "50%" }}
             />
           </div>
@@ -219,7 +282,7 @@ export function ProjectStaffingDialog({
               Select your project team
             </h3>
             <p className="mt-1 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#738096)]">
-              Review job titles. Choose at least one active employee.
+              Choose teams, individual staff, or both.
             </p>
           </div>
           <span
@@ -229,6 +292,56 @@ export function ProjectStaffingDialog({
             {selected.length} selected
           </span>
         </div>
+        {teams.length > 0 && (
+          <fieldset
+            className="mb-4 grid gap-2"
+            disabled={controls.busy || !mutable}
+          >
+            <legend className="mb-2 text-xs font-semibold">
+              Department teams
+            </legend>
+            {teams.map((team) => {
+              const checked = selectedTeams.includes(team.id)
+              const available =
+                team.employeeIds.length > 0 &&
+                team.employeeIds.every((id) => eligible.has(id))
+              const description =
+                team.employeeIds.length === 0
+                  ? "No members"
+                  : `${team.employeeIds.length} staff${available ? "" : " · Some members are unavailable"}`
+              return (
+                <label
+                  key={team.id}
+                  className="flex items-center gap-3 rounded-lg border p-2.5 text-xs"
+                >
+                  <Checkbox
+                    checked={checked}
+                    disabled={!available && !checked}
+                    onChange={(event) => {
+                      setSelectedTeams((current) =>
+                        event.target.checked
+                          ? [...current, team.id]
+                          : current.filter((id) => id !== team.id),
+                      )
+                      setActionError("")
+                    }}
+                  />
+                  <span>
+                    <span className="block font-semibold">{team.name}</span>
+                    <span className="text-muted-foreground">{description}</span>
+                  </span>
+                </label>
+              )
+            })}
+          </fieldset>
+        )}
+        {selectionInvalid && (
+          <Alert className="mb-3">
+            {teamSelectionInvalid
+              ? "Review the selected teams and their current members."
+              : "Select at most 30 staff."}
+          </Alert>
+        )}
         {!!staff.length && (
           <SearchField
             label="Search department staff"
@@ -251,8 +364,10 @@ export function ProjectStaffingDialog({
             aria-label="Department employees"
           >
             {visible.map((person) => {
-              const active = person.status === "ACTIVE"
-              const checked = active && selection.includes(person.id)
+              const active = canAssign(person)
+              const fromTeam = teamMembers.has(person.id)
+              const checked =
+                active && (fromTeam || selection.includes(person.id))
               return (
                 <li
                   key={person.id}
@@ -269,7 +384,7 @@ export function ProjectStaffingDialog({
                     name="employeeIds"
                     value={person.id}
                     aria-label={person.fullName}
-                    disabled={!active}
+                    disabled={!active || fromTeam}
                     checked={checked}
                     onChange={(event) => {
                       setSelection((current) =>
@@ -290,11 +405,15 @@ export function ProjectStaffingDialog({
                       secondaryText={
                         [
                           person.position?.trim() || null,
-                          !active
+                          fromTeam ? "Included through a team" : null,
+                          person.status !== "ACTIVE"
                             ? humanizeEnum(person.status, {
                                 capitalize: false,
                               })
-                            : null,
+                            : person.eligible === false
+                              ? "no longer available"
+                              : null,
+                          workloadText(person),
                         ]
                           .filter(Boolean)
                           .join(" · ") || null
@@ -317,6 +436,13 @@ export function ProjectStaffingDialog({
                 : "No employees are assigned to this department."
             }
           />
+        )}
+        {!!unavailable.length && (
+          <Alert variant="text" className="mt-3">
+            Unavailable staff:{" "}
+            {unavailable.map((person) => person.fullName).join(", ")}. Update
+            staffing to continue.
+          </Alert>
         )}
         <p
           className={cn(
@@ -362,6 +488,7 @@ export function ProjectStaffingDialog({
               controls.busy ||
               !mutable ||
               !selected.length ||
+              selectionInvalid ||
               (!activation && approved)
             }
             variant="brand"
@@ -396,6 +523,7 @@ export function ProjectStaffingDialog({
               controls.busy ||
               !mutable ||
               !selected.length ||
+              selectionInvalid ||
               (!activation && approved)
             }
             variant="brand"

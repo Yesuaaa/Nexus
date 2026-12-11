@@ -38,6 +38,7 @@ import {
   optOneOf,
   optStr,
   page,
+  personName,
   pick,
   rowsOf,
   search,
@@ -51,6 +52,7 @@ import {
   type AssistantTool,
   type ReadAsAdmin,
   type Row,
+  type ShowName,
 } from "./kit.js"
 
 /*
@@ -268,6 +270,7 @@ const servicePath = (input: Args) =>
 async function currentServiceProblem(
   value: unknown,
   read: ReadAsAdmin,
+  show?: ShowName,
 ): Promise<string | null> {
   const input = args(value)
   const sent = currentServiceBody(input)
@@ -288,6 +291,12 @@ async function currentServiceProblem(
     get(service, "isActive") === sent.isActive &&
     JSON.stringify(departments) ===
       JSON.stringify([...new Set(sent.departmentIds)].sort())
+  show?.(
+    "departmentIds",
+    rowsOf(service, "departments")
+      .map((department) => String(department.name))
+      .join(", "),
+  )
   return unchanged
     ? null
     : "The service name, description, departmentIds or isActive you passed differ from its current values. Read get_service_details and resend them exactly; this tool must not change them."
@@ -343,6 +352,27 @@ function expectedVersion(input: Args): number {
   const version = int(input, "expectedVersion")
   if (version < 1) throw new Error("expectedVersion must be 1 or more")
   return version
+}
+
+/** The problem when the client's id and name on the card don't match. */
+async function clientProblem(
+  value: unknown,
+  read: ReadAsAdmin,
+): Promise<string | null> {
+  const input = args(value)
+  const result = await read(`/api/clients/${segment(id(input, "clientId"))}`)
+  if (result.status === 404)
+    return "That client account no longer exists (or is already deleted). Look it up again with list_clients."
+  const client = get(result.body, "client")
+  if (result.status !== 200 || !client)
+    return "Couldn't re-check the client account. Look it up again with list_clients."
+  // Clients without a name are shown by their email.
+  return nameMismatch(
+    "client account",
+    personName(client),
+    str(input, "clientName"),
+    "list_clients",
+  )
 }
 
 /** The approver's workflow snapshot, or a problem to report. */
@@ -920,16 +950,22 @@ const reads: Tool[] = [
     kind: "read",
     roles: bothRoles,
     description:
-      "Your latest 40 workflow notifications and unread count: service request events (quotations, payments, approver assignments) plus leave and attendance updates. Ids feed mark_workflow_notification_read.",
-    parameters: object({}),
-    build: () => ({
+      "Your workflow notifications, newest first, 40 per page, with how many there are in total and unread: service request events (quotations, payments, approver assignments) plus leave and attendance updates. Pass nextCursor as before for older ones. Ids feed mark_workflow_notification_read.",
+    parameters: object({
+      before: nullable(text("nextCursor from the previous page, or null.")),
+    }),
+    build: (value) => ({
       method: "GET",
-      path: "/api/request-workflows/notifications",
+      // The page the bell uses holds only a few; size 40 also returns a total.
+      path: withQuery("/api/request-workflows/notifications", {
+        size: 40,
+        cursor: optStr(args(value), "before"),
+      }),
     }),
     title: () => "List my workflow notifications",
     activity: "Checking your workflow notifications",
     summarize: (body) => ({
-      unreadCount: get(body, "unreadCount"),
+      ...pick(body, ["total", "unreadCount", "nextCursor"]),
       notifications: rowsOf(body, "notifications").map((notification) =>
         compact(
           pick(notification, [
@@ -1077,8 +1113,8 @@ const writes: Tool[] = [
         ].filter(Boolean)
         return `Update service "${label(input, "serviceName")}": ${parts.join(", ")}`
       }),
-    verify: async (value, read) => {
-      const problem = await currentServiceProblem(value, read)
+    verify: async (value, read, show) => {
+      const problem = await currentServiceProblem(value, read, show)
       const input = args(value)
       if (problem || optStr(input, "consultationNotes") === undefined)
         return problem
@@ -1135,6 +1171,7 @@ const writes: Tool[] = [
         (input) =>
           `Update client account "${label(input, "clientName")}"${input.isActive === false ? " and deactivate it (signs the client out)" : ""}`,
       ),
+    verify: clientProblem,
     sample: {
       clientId: "showcase-2026-user-022",
       clientName: "Avelora Retail",
@@ -1159,27 +1196,11 @@ const writes: Tool[] = [
       path: `/api/clients/${segment(id(args(value), "clientId"))}`,
     }),
     title: (value) => `Archive client account "${label(value, "clientName")}"`,
-    verify: async (value, read) => {
-      const input = args(value)
-      const result = await read(
-        `/api/clients/${segment(id(input, "clientId"))}`,
-      )
-      if (result.status === 404)
-        return "That client account no longer exists (or is already deleted). Look it up again with list_clients."
-      const client = get(result.body, "client")
-      if (result.status !== 200 || !client)
-        return "Couldn't re-check the client account. Look it up again with list_clients."
-      // Clients without a name are shown by their email.
-      const fullName = get(client, "fullName")
-      return nameMismatch(
-        "client account",
-        typeof fullName === "string" && fullName.trim()
-          ? fullName
-          : get(client, "email"),
-        str(input, "clientName"),
-        "list_clients",
-      )
+    card: {
+      button: "Archive",
+      note: "The client can no longer sign in. Their records stay.",
     },
+    verify: clientProblem,
   },
   {
     name: "approve_service_quotation",
@@ -1217,17 +1238,38 @@ const writes: Tool[] = [
         (input) =>
           `Approve quotation v${optInt(input, "quotationVersion") ?? "?"} (${pesoText(input, "quotationTotal")}) for "${label(input, "requestLabel")}" and send it to the client`,
       ),
-    verify: async (value, read) => {
+    card: {
+      button: "Approve and send",
+      note: "The client will see this quotation. This can't be undone.",
+    },
+    verify: async (value, read, show) => {
       const input = args(value)
       const result = await readWorkflow(input, read, "approveQuotation")
       if ("problem" in result) return result.problem
       if (get(result.workflow, "state") !== "QUOTATION_PENDING")
         return `The workflow is at ${workflowStateLabel(result.workflow)}, not awaiting quotation approval.`
       const latest = rowsOf(result.workflow, "quotations").at(-1)
-      return latest?.id === id(input, "quotationId") &&
-        latest.status === "PENDING_INTERNAL"
-        ? null
-        : "Only the latest quotation awaiting internal approval (PENDING_INTERNAL) can be approved. Read get_service_request_workflow again."
+      if (
+        latest?.id !== id(input, "quotationId") ||
+        latest.status !== "PENDING_INTERNAL"
+      )
+        return "Only the latest quotation awaiting internal approval (PENDING_INTERNAL) can be approved. Read get_service_request_workflow again."
+      const request = get(result.workflow, "request")
+      const given = str(input, "requestLabel")
+      const lookup = "get_service_request_workflow"
+      if (nameMismatch("request", get(request, "title"), given, lookup)) {
+        // The card may name the request by its reference instead.
+        const reference = get(request, "referenceNumber")
+        const problem = nameMismatch("request", reference, given, lookup)
+        if (problem) return problem
+      }
+      if (
+        latest.version !== int(input, "quotationVersion") ||
+        Number(latest.total) !== Number(str(input, "quotationTotal"))
+      )
+        return `That quotation is version ${String(latest.version)} with a total of ${String(latest.total)}. Use the version and total of the same quotation.`
+      show?.("quotationId", `Version ${String(latest.version)}`)
+      return null
     },
   },
   {
@@ -1310,6 +1352,38 @@ const writes: Tool[] = [
     }),
     title: (value) =>
       `Mark notification "${label(value, "notificationSummary")}" as read`,
+    verify: async (value, read) => {
+      const input = args(value)
+      const notificationId = id(input, "notificationId")
+      const lookup = "list_service_workflow_notifications"
+      let cursor: string | undefined
+      // Only unread ones need marking.
+      for (let page = 1; page <= 5; page++) {
+        const result = await read(
+          withQuery("/api/request-workflows/notifications", {
+            size: 40,
+            unread: true,
+            cursor,
+          }),
+        )
+        if (result.status !== 200)
+          return `Couldn't re-check the notification. Look it up again with ${lookup}.`
+        const notification = rowsOf(result.body, "notifications").find(
+          (row) => row.id === notificationId,
+        )
+        if (notification)
+          return nameMismatch(
+            "notification",
+            notification.summary,
+            str(input, "notificationSummary"),
+            lookup,
+          )
+        const next = get(result.body, "nextCursor")
+        if (typeof next !== "string") break
+        cursor = next
+      }
+      return `That notification is not among your unread ones. Look it up again with ${lookup}.`
+    },
   },
   {
     name: "mark_all_workflow_notifications_read",

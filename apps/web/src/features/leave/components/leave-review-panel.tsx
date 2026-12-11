@@ -17,6 +17,7 @@ import {
   SidePanelSection,
   useSidePanel,
 } from "@/components/ui/side-panel"
+import { minutesAsHours } from "@/features/attendance/model/attendance"
 import type { LeaveAction, LeaveRequest } from "../api/leave-api"
 import { leaveStatusLabel } from "../model/leave-status"
 
@@ -110,7 +111,9 @@ export function LeaveReviewPanel({
               <DetailItem label="Leave type">
                 {request.type.charAt(0) + request.type.slice(1).toLowerCase()}
               </DetailItem>
-              <DetailItem label="Working time">{total / 60} hours</DetailItem>
+              <DetailItem label="Working time">
+                {minutesAsHours(total)} hours
+              </DetailItem>
               <DetailItem label="Private reason">
                 <span className="whitespace-pre-wrap">{request.reason}</span>
               </DetailItem>
@@ -125,7 +128,7 @@ export function LeaveReviewPanel({
                 >
                   <span>{day(item.workDate)}</span>
                   <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
-                    {item.leaveMinutes / 60}h · {item.policyName}
+                    {minutesAsHours(item.leaveMinutes)}h · {item.policyName}
                   </span>
                 </div>
               ))}

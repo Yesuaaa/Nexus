@@ -50,9 +50,10 @@ import {
 import { SpecialistProfileDialog } from "@/features/services/components/specialist-profile-dialog"
 import { ClientProfileDialog } from "./client-profile-dialog"
 import { humanizeEnum } from "@/lib/format"
-import type {
-  Workflow,
-  WorkflowEvent,
+import {
+  isReturnedByApprover,
+  type Workflow,
+  type WorkflowEvent,
 } from "@/features/request-workflow/model/workflow"
 import { Avatar } from "@/components/ui/avatar"
 import {
@@ -89,6 +90,10 @@ import {
 import { useMessageActions } from "../hooks/use-message-actions"
 import { useConversationThread } from "../hooks/use-conversation-thread"
 import { errorMessage } from "@/lib/error-message"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import { TypingBubble, useTypingIndicator } from "../hooks/use-typing-indicator"
 
@@ -187,7 +192,6 @@ function ConversationPanel({
   const { formatDate } = useDatePreferences()
   const account = usePortalAccount()
   const inputId = useId()
-  const [replyTargetId, setReplyTargetId] = useState<string>()
   const [contextPanelOpen, setContextPanelOpen] = useState(false)
   const [informationTab, setInformationTab] = useState("conversation")
   const [activeWorkflowDraft, setActiveWorkflowDraft] =
@@ -232,6 +236,9 @@ function ConversationPanel({
     reload,
     draft,
     setDraft,
+    discardDraft,
+    replyTargetId,
+    setReplyTargetId,
     sending,
     sendError,
     olderLoading,
@@ -243,7 +250,7 @@ function ConversationPanel({
   } = useConversationThread<ConversationHistory>({
     loadOlderPage: (cursor, signal) =>
       getConversation(requestId, cursor, signal),
-    replyToId: replyTargetId,
+    draftKey: `${account.id}:request:${requestId}`,
     send: (body, idempotencyKey, thread, replyToId) =>
       sendMessage(
         thread.conversation?.id ?? requestId,
@@ -255,10 +262,8 @@ function ConversationPanel({
       isParticipant && thread.conversation ? thread.conversation.id : null,
     markRead: markConversationRead,
     onConversationRead,
-    onSent: (message, thread) => {
-      setReplyTargetId(undefined)
-      onLatestMessage?.(thread.conversation?.id ?? requestId, message)
-    },
+    onSent: (message, thread) =>
+      onLatestMessage?.(thread.conversation?.id ?? requestId, message),
     onAccessLost: (message) => revokeWorkflow(message),
   })
   const messageActions = useMessageActions({
@@ -294,6 +299,7 @@ function ConversationPanel({
     requestId,
     Boolean(history?.canSend && history.conversation),
   )
+  const { showTyping } = typingIndicator
   const allBookings = history?.conversation?.bookings ?? []
   const showInformation = contextPanelOpen && Boolean(history?.conversation)
   const conversationBookings = visibleConversationBookings(allBookings)
@@ -369,12 +375,14 @@ function ConversationPanel({
     specialistProfileResolution?.key !== specialistProfileKey,
   )
 
+  const historyLoaded = history !== null
   useLayoutEffect(() => {
     const input = messageInputRef.current
     if (!input) return
     input.style.height = "auto"
     input.style.height = `${Math.min(input.scrollHeight, 128)}px`
-  }, [draft, messageInputRef])
+    // A kept draft is already filled in when the composer first appears.
+  }, [draft, historyLoaded, messageInputRef])
 
   useEffect(() => {
     if (
@@ -449,6 +457,7 @@ function ConversationPanel({
     function revoke(message: string) {
       accessRevoked.current = true
       setHistory(null)
+      discardDraft()
       setError(message)
       revokeWorkflow(message)
       controller.abort()
@@ -568,6 +577,7 @@ function ConversationPanel({
               void refreshWorkflowRef.current(controller.signal)
               setWorkflowRevision((value) => value + 1)
             }
+            if (event === "typing") showTyping()
             if (event === "access-revoked")
               revoke("You no longer have access to this conversation.")
           })
@@ -606,10 +616,12 @@ function ConversationPanel({
   }, [
     requestId,
     revision,
+    discardDraft,
     onLatestMessage,
     revokeWorkflow,
     setHistory,
     setError,
+    showTyping,
   ])
 
   useEffect(() => {
@@ -691,14 +703,20 @@ function ConversationPanel({
       const bookingWorkflow = bookingControl.workflow
       if (!bookingWorkflow) return []
       const latestQuotation = bookingWorkflow.quotations.at(-1)
+      // A quotation the approver is reviewing or returned has no client event.
       const pendingReview =
         bookingWorkflow.permissions.manage &&
-        latestQuotation?.status === "PENDING_INTERNAL"
-          ? bookingWorkflow.internal?.events.find(
-              (event) =>
-                event.type === "QUOTATION_INTERNAL_REVIEW" &&
-                event.entityId === latestQuotation.id,
-            )
+        latestQuotation &&
+        (latestQuotation.status === "PENDING_INTERNAL" ||
+          isReturnedByApprover(bookingWorkflow, latestQuotation))
+          ? bookingWorkflow.internal?.events
+              .filter(
+                (event) =>
+                  ["QUOTATION_INTERNAL_REVIEW", "QUOTATION_RETURNED"].includes(
+                    event.type,
+                  ) && event.entityId === latestQuotation.id,
+              )
+              .at(-1)
           : undefined
       const cardWorkflow = pendingReview
         ? {
@@ -917,12 +935,19 @@ function ConversationPanel({
             }
           />
           <div className="flex min-h-0 flex-1 flex-col">
-            {!history ? (
+            {!history && error && isClient ? (
+              <DataTableErrorState message={error} onRetry={reload} />
+            ) : !history ? (
               <p className="p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                 {error
                   ? "Refresh to try loading this conversation again."
                   : "Loading messages…"}
               </p>
+            ) : !history.conversation && isClient ? (
+              <DataTableEmptyState
+                title="Messaging opens when a department head accepts your request."
+                description="You can return to this page to read and send messages."
+              />
             ) : !history.conversation ? (
               <p className="p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
                 Messaging opens when a department head accepts your request. You
@@ -950,10 +975,17 @@ function ConversationPanel({
                   onScroll={onLogScroll}
                   className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
                 >
-                  {!timeline.length && (
-                    <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                      No messages yet. Start the conversation below.
-                    </p>
+                  {!timeline.length && isClient ? (
+                    <DataTableEmptyState
+                      title="No messages yet. Start the conversation below."
+                      announce={false}
+                    />
+                  ) : (
+                    !timeline.length && (
+                      <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
+                        No messages yet. Start the conversation below.
+                      </p>
+                    )
                   )}
                   {timeline.map((entry, index) => {
                     const date = new Date(entry.createdAt)

@@ -20,7 +20,11 @@ import { Button } from "@/components/ui/button"
 import { Calendar, calendarDate } from "@/components/ui/calendar"
 import { KpiCards, type KpiMetric } from "@/components/ui/kpi-cards"
 import { pillToneClass, type PillTone } from "@/components/ui/pill"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
+import { ApiError, apiRequest } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
   ClearFiltersButton,
@@ -33,6 +37,7 @@ import {
   calendarTimeLabel,
   calendarTimeZone,
   calendarEventDate,
+  calendarEventPlace,
   calendarEventStatus,
   type CalendarEvent,
   type CalendarResponse,
@@ -213,7 +218,13 @@ export function CalendarPage() {
         })
         .catch((reason: unknown) => {
           if (!controller.signal.aborted) {
-            setEvents([])
+            // Clients keep what is on screen when only the connection or the
+            // server failed. Staff plan around each other, so theirs is cleared.
+            if (
+              !isClient ||
+              (reason instanceof ApiError && reason.status < 500)
+            )
+              setEvents([])
             setError(errorMessage(reason, "Could not load your calendar."))
           }
         })
@@ -311,7 +322,7 @@ export function CalendarPage() {
   )
   const nextJoin = events.find(
     (event) =>
-      event.type === "meeting" &&
+      (event.type === "meeting" || event.type === "consultation") &&
       !event.completed &&
       Date.parse(event.startsAt) <= now + 15 * 60_000 &&
       Date.parse(event.endsAt ?? event.startsAt) > now &&
@@ -322,12 +333,16 @@ export function CalendarPage() {
     .slice(0, 3)
   const emptyMessage = loading
     ? "Loading calendar…"
-    : error
+    : error && !allEvents.length
       ? "Calendar unavailable."
       : null
   const hasFilters = [eventType, projectId, departmentId, staffId].some(
     (value) => value !== "all",
   )
+  function retry() {
+    setLoading(true)
+    setRevision((value) => value + 1)
+  }
 
   return (
     <main
@@ -357,22 +372,22 @@ export function CalendarPage() {
           ) : undefined
         }
       />
-      {error && (
-        <Alert variant="text" className="mt-4 text-sm">
-          {error}
-          <Button
-            variant="outline"
-            size="sm"
-            className="ml-3"
-            onClick={() => {
-              setLoading(true)
-              setRevision((value) => value + 1)
-            }}
-          >
-            Try again
-          </Button>
-        </Alert>
-      )}
+      {error &&
+        (isClient ? (
+          <DataTableErrorState message={error} onRetry={retry} />
+        ) : (
+          <Alert variant="text" className="mt-4 text-sm">
+            {error}
+            <Button
+              variant="outline"
+              size="sm"
+              className="ml-3"
+              onClick={retry}
+            >
+              Try again
+            </Button>
+          </Alert>
+        ))}
       {!isClient && (
         <section className="mt-6 space-y-4" aria-label="Calendar filters">
           <div className={filterGridClass}>
@@ -481,7 +496,9 @@ export function CalendarPage() {
           />
           <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-2">
             {Object.entries(eventTypes)
-              .filter(([key]) => !isClient || key !== "task")
+              .filter(
+                ([key]) => !isClient || (key !== "task" && key !== "leave"),
+              )
               .map(([, { color, label }]) => (
                 <span
                   key={label}
@@ -530,7 +547,8 @@ export function CalendarPage() {
                       : "All day"
                   const details = [
                     staff && `with ${staff}`,
-                    !isClient && event.context,
+                    event.context,
+                    calendarEventPlace(event.location),
                   ].filter(Boolean)
                   return (
                     <li key={event.id} className={eventRowClass}>
@@ -578,10 +596,21 @@ export function CalendarPage() {
                   )
                 })}
               </ul>
+            ) : isClient && error && !loading && !allEvents.length ? (
+              <DataTableErrorState
+                message="Calendar unavailable."
+                announce={false}
+              />
             ) : emptyMessage ? (
               <p className={cn(mutedText, "mt-4 mb-0")}>{emptyMessage}</p>
+            ) : isClient ? (
+              <DataTableEmptyState
+                title="No events on this day"
+                description="Select a date in the calendar to see its schedule."
+                headingLevel={3}
+              />
             ) : (
-              <div className="mt-4 rounded-xl border border-dashed border-[color:var(--portal-border,#e3e7ed)] px-4 py-7 text-center">
+              <div className="mt-4 px-4 py-7 text-center">
                 <h3 className="m-0 text-sm font-medium text-[color:var(--portal-secondary-text,#3b4658)]">
                   No events on this day
                 </h3>
@@ -651,6 +680,13 @@ export function CalendarPage() {
                   )
                 })}
               </ul>
+            ) : isClient && error && !loading && !allEvents.length ? (
+              <DataTableErrorState
+                message="Calendar unavailable."
+                announce={false}
+              />
+            ) : isClient && !emptyMessage ? (
+              <DataTableEmptyState title="No other upcoming events." />
             ) : (
               <p className={cn(mutedText, "mt-3 mb-0")}>
                 {emptyMessage ?? "No other upcoming events."}

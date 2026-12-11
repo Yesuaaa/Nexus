@@ -161,7 +161,9 @@ export function WorkloadPage({
     staff: Staff
     action: "reassign" | "unassign"
   } | null>(null)
-  const [confirmation, setConfirmation] = useState<Assignment | null>(null)
+  const [confirmation, setConfirmation] = useState<
+    (Assignment & { employeeName: string }) | null
+  >(null)
   async function mutate(path: string, method: string, body?: unknown) {
     if (administrative) return
     setBusy(true)
@@ -217,6 +219,30 @@ export function WorkloadPage({
   const selectedProject = data?.projects.find(
     (project) => project.id === allocation?.projectId,
   )
+  const editedStaff = staff.find(
+    (person) => person.id === allocation?.previousEmployeeId,
+  )
+  // An assignment whose project takes no new staff (on hold, or not ready yet)
+  // can only have its hours and end date changed.
+  const heldAssignment = selectedProject
+    ? undefined
+    : editedStaff?.assignments.find(
+        (assignment) => assignment.projectId === allocation?.projectId,
+      )
+  const allocationProject = selectedProject
+    ? {
+        name: selectedProject.request?.service.name ?? selectedProject.name,
+        reference:
+          selectedProject.request?.referenceNumber ??
+          selectedProject.requestId ??
+          selectedProject.id,
+      }
+    : heldAssignment && {
+        name: heldAssignment.project.name,
+        reference:
+          heldAssignment.project.request?.referenceNumber ??
+          heldAssignment.projectId,
+      }
   const staffingAttention = (data?.projects ?? []).filter(
     (project) =>
       project.staff.length === 0 ||
@@ -250,6 +276,7 @@ export function WorkloadPage({
       id: assignment.id,
       projectId: project.id,
       employeeId: assignment.employeeId,
+      employeeName: assignment.employeeName,
       weeklyHours: assignment.weeklyHours,
       allocationStart: assignment.allocationStart,
       allocationEnd: assignment.allocationEnd,
@@ -257,6 +284,7 @@ export function WorkloadPage({
         id: project.id,
         name: project.request?.service.name ?? project.name,
         status: project.status,
+        request: project.request,
       },
     })
   }
@@ -275,7 +303,7 @@ export function WorkloadPage({
     setActionError("")
     if (action === "reassign")
       openAssignment(assignment.projectId, person.id, person.id)
-    else setConfirmation(assignment)
+    else setConfirmation({ ...assignment, employeeName: person.fullName })
   }
   const table = useLocalTable(filtered, {
     view: [search, team, availability, week, department, employee],
@@ -597,7 +625,7 @@ export function WorkloadPage({
           }
           onUnassign={(assignment) => {
             setActionError("")
-            setConfirmation(assignment)
+            setConfirmation({ ...assignment, employeeName: current.fullName })
           }}
         />
       )}
@@ -671,7 +699,7 @@ export function WorkloadPage({
                                 assignment.allocationEnd &&
                                 assignment.allocationEnd.slice(0, 10) >= week
                                   ? assignment.allocationEnd.slice(0, 10)
-                                  : week,
+                                  : null,
                             },
                           )
                         }}
@@ -776,7 +804,13 @@ export function WorkloadPage({
               ? "Reassign / edit allocation"
               : "Assign staff"
           }
-          description={`Allocate weekly hours to an authorized project, starting the week of ${week}.`}
+          description={
+            heldAssignment
+              ? "Change the weekly hours or end date for this assignment."
+              : allocation?.previousEmployeeId
+                ? `Change the weekly hours or end date, or move the work to someone else from the week of ${week}.`
+                : `Allocate weekly hours to an authorized project, starting the week of ${week}.`
+          }
           closeLabel="Close form"
           closeDisabled={busy}
         />
@@ -851,16 +885,13 @@ export function WorkloadPage({
                     )}
                   >
                     <SelectValue placeholder="Select project">
-                      {selectedProject ? (
+                      {allocationProject ? (
                         <span className="block min-w-0">
                           <span className="block break-words font-medium">
-                            {selectedProject.request?.service.name ??
-                              selectedProject.name}
+                            {allocationProject.name}
                           </span>
                           <span className="mt-0.5 block break-all text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
-                            {selectedProject.request?.referenceNumber ??
-                              selectedProject.requestId ??
-                              selectedProject.id}
+                            {allocationProject.reference}
                           </span>
                         </span>
                       ) : undefined}
@@ -906,13 +937,15 @@ export function WorkloadPage({
                   onValueChange={(employeeId) =>
                     setAllocation({ ...allocation, employeeId })
                   }
-                  disabled={busy}
+                  disabled={busy || !!heldAssignment}
                 >
                   <SelectTrigger
                     aria-label="Staff"
                     className={panelSelectTrigger}
                   >
-                    <SelectValue placeholder="Select staff" />
+                    <SelectValue placeholder="Select staff">
+                      {heldAssignment ? editedStaff?.fullName : undefined}
+                    </SelectValue>
                   </SelectTrigger>
                   <SelectContent>
                     {staff
@@ -924,7 +957,23 @@ export function WorkloadPage({
                       ))}
                   </SelectContent>
                 </Select>
+                {heldAssignment && (
+                  <input
+                    type="hidden"
+                    name="employeeId"
+                    value={heldAssignment.employeeId}
+                  />
+                )}
               </div>
+              {heldAssignment && (
+                <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)] sm:col-span-2">
+                  {editedStaff?.status !== "ACTIVE"
+                    ? "This employee isn't active, so this assignment can't be changed. You can still unassign them."
+                    : heldAssignment.project.status === "ON_HOLD"
+                      ? "This project is on hold, so it can't be moved to someone else until work resumes."
+                      : "This project isn't ready for staffing changes yet, so it can't be moved to someone else."}
+                </p>
+              )}
               <label className={panelField}>
                 Hours per week
                 <FormInput
@@ -960,7 +1009,7 @@ export function WorkloadPage({
                       )
                       ?.allocationEnd?.slice(0, 10) ??
                     allocation.allocationEnd?.slice(0, 10) ??
-                    week
+                    ""
                   }
                 />
               </label>
@@ -987,7 +1036,9 @@ export function WorkloadPage({
               <Button
                 className={panelAssignButton}
                 type="submit"
-                disabled={busy}
+                disabled={
+                  busy || (!!heldAssignment && editedStaff?.status !== "ACTIVE")
+                }
               >
                 {busy ? "Saving…" : "Confirm assignment"}
               </Button>
@@ -1029,7 +1080,16 @@ export function WorkloadPage({
                 )
               }
             >
-              <span>{assignment.project.name}</span>
+              <span className="min-w-0 whitespace-normal">
+                <span className="block break-words">
+                  {assignment.project.name}
+                </span>
+                {assignment.project.request?.referenceNumber && (
+                  <span className="mt-0.5 block break-all text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
+                    {assignment.project.request.referenceNumber}
+                  </span>
+                )}
+              </span>
               <span className="text-[color:var(--portal-muted-foreground,#738096)]">
                 {assignment.weeklyHours ?? "Unrecorded"} hrs/week
               </span>
@@ -1040,8 +1100,13 @@ export function WorkloadPage({
       {!administrative && confirmation && (
         <ConfirmationDialog
           title="Unassign staff?"
-          subject={confirmation.project.name}
-          description="Remove this employee from the project. This also removes their project access."
+          subject={[
+            confirmation.project.name,
+            confirmation.project.request?.referenceNumber,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+          description={`Remove ${confirmation.employeeName} from this project. This also removes their project access.`}
           confirmLabel="Unassign staff"
           pendingLabel="Unassigning…"
           pending={busy}

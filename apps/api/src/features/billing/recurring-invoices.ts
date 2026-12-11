@@ -1,10 +1,11 @@
+import { isDeepStrictEqual } from "node:util"
 import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
 import { fail, HttpError } from "../../shared/http-error.js"
 import { paginate } from "../../shared/query/pagination.js"
-import { isRecordId } from "../../shared/validation.js"
+import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { billingSimulatorEnabled } from "./billing-simulator.js"
 import { createInvoice, paymentDate } from "./billing-writes.js"
@@ -58,9 +59,11 @@ export async function listRecurringSchedules(
   search: string,
   status: string,
   sort: string,
+  id = "",
 ) {
   const match = { contains: search, mode: "insensitive" } as const
   const where: Prisma.RecurringInvoiceScheduleWhereInput = {
+    ...(id ? { id } : {}),
     ...(status ? { status: status as "ACTIVE" | "PAUSED" | "ENDED" } : {}),
     ...(search
       ? {
@@ -177,6 +180,11 @@ export async function saveRecurringSchedule(
   now = new Date(),
 ) {
   const data = parseSchedule(input)
+  // The form's submission key becomes the new schedule's ID, so a retry after
+  // a lost response finds the schedule instead of creating a second one.
+  const key = id ? undefined : input.idempotencyKey
+  if (key !== undefined && !isUuidV4(key))
+    fail(400, "Invalid schedule submission key")
   return getPrisma()!.$transaction(async (tx) => {
     if (id) await lockRows(tx, "RecurringInvoiceSchedule", id)
     const current = id
@@ -189,6 +197,20 @@ export async function saveRecurringSchedule(
     )
       fail(409, "Schedule changed or ended. Refresh and retry.")
     const clientId = await requestClient(tx, data.requestId)
+    const created = key
+      ? await tx.recurringInvoiceSchedule.findUnique({ where: { id: key } })
+      : null
+    if (created) {
+      const same = (Object.keys(data) as (keyof typeof data)[]).every((field) =>
+        isDeepStrictEqual(created[field], data[field]),
+      )
+      if (!same || created.createdById !== actorId)
+        fail(
+          409,
+          "An earlier attempt already created this schedule. Close this form and edit it from the list.",
+        )
+      return created
+    }
     if (
       current &&
       (current.requestId !== data.requestId || current.clientId !== clientId)
@@ -233,6 +255,22 @@ export async function saveRecurringSchedule(
       )
       if (billingDate.getTime() < earliest) billingDate = new Date(earliest)
     }
+    // Before anything is billed, a new start date or billing day can also
+    // bring the first bill into an earlier month than the pending one.
+    if (
+      current &&
+      !latest &&
+      (current.billingDay !== data.billingDay ||
+        current.startDate.getTime() !== data.startDate.getTime())
+    ) {
+      const first = monthlyBillingDate(
+        new Date(
+          Math.max(data.startDate.getTime(), manilaCalendarDay(now).getTime()),
+        ),
+        data.billingDay,
+      )
+      if (first < billingDate) billingDate = first
+    }
     const next = boundDate(billingDate, data.endDate)
     const nextDate = current?.status === "PAUSED" ? null : next
     const schedule = current
@@ -246,7 +284,7 @@ export async function saveRecurringSchedule(
           },
         })
       : await tx.recurringInvoiceSchedule.create({
-          data: { ...data, clientId, createdById: actorId, nextDate },
+          data: { ...data, id: key, clientId, createdById: actorId, nextDate },
         })
     await logSchedule(tx, schedule, actorId)
     return schedule

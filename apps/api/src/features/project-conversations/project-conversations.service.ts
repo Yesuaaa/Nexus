@@ -323,7 +323,7 @@ export async function getProjectConversation(
       ["IN_PROGRESS", "ON_HOLD"].includes(project.status) &&
       Boolean(project.request?.workflow) &&
       project.request?.acceptedDepartment?.headId !== userId
-    const deliverables = isClient
+    const milestones = isClient
       ? []
       : await tx.projectMilestone.findMany({
           where: { projectId },
@@ -333,9 +333,24 @@ export async function getProjectConversation(
             description: true,
             expectedFileType: true,
             deliveryStatus: true,
+            workflowFile: {
+              select: {
+                clientDeliverableReviews: {
+                  where: { clientId: project.client.id },
+                  select: { status: true, note: true, createdAt: true },
+                },
+              },
+            },
           },
           orderBy: { displayOrder: "asc" },
         })
+    const deliverables = milestones.map(({ workflowFile, ...milestone }) => ({
+      ...milestone,
+      clientReview:
+        (milestone.deliveryStatus === "SENT_TO_CLIENT" &&
+          workflowFile?.clientDeliverableReviews[0]) ||
+        null,
+    }))
     return {
       conversation: {
         fullName: chat.name,

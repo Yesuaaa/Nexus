@@ -824,13 +824,25 @@ model ServiceRequestMessage {
   @@index([replyToId])
 }
 
+enum InternalConversationKind {
+  DIRECT
+  DEPARTMENT_TEAM
+  PROJECT_STAFF
+}
+
 model InternalConversation {
   id               String                            @id @default(cuid())
-  participantKey   String                            @unique
-  participantOneId String
-  participantOne   User                              @relation("InternalConversationFirstParticipant", fields: [participantOneId], references: [id], onDelete: Cascade)
-  participantTwoId String
-  participantTwo   User                              @relation("InternalConversationSecondParticipant", fields: [participantTwoId], references: [id], onDelete: Cascade)
+  kind             InternalConversationKind          @default(DIRECT)
+  participantKey   String?                           @unique
+  participantOneId String?
+  participantOne   User?                             @relation("InternalConversationFirstParticipant", fields: [participantOneId], references: [id], onDelete: Cascade)
+  participantTwoId String?
+  participantTwo   User?                             @relation("InternalConversationSecondParticipant", fields: [participantTwoId], references: [id], onDelete: Cascade)
+  teamId           String?                           @unique
+  team             Team?                             @relation(fields: [teamId], references: [id], onDelete: SetNull)
+  projectId        String?                           @unique
+  project          Project?                          @relation(fields: [projectId], references: [id], onDelete: Restrict)
+  archivedName     String?
   participants     InternalConversationParticipant[]
   messages         InternalMessage[]
   createdAt        DateTime                          @default(now())
@@ -902,6 +914,7 @@ model Project {
   notes             ProjectNote[]
   messages          ProjectMessage[]
   conversationReads ProjectConversationRead[]
+  internalChat      InternalConversation?
   invoices          Invoice[]
 
   @@index([clientId, createdAt, id])
@@ -969,6 +982,7 @@ model Team {
   lead         User?      @relation("TeamLead", fields: [leadId], references: [id], onDelete: SetNull)
   members      User[]     @relation("TeamMembers")
   employees    Employee[]
+  internalChat InternalConversation?
   createdAt    DateTime   @default(now())
   updatedAt    DateTime   @updatedAt
 

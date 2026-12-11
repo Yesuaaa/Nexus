@@ -2,7 +2,10 @@ import assert from "node:assert/strict"
 import { test } from "node:test"
 import { getAuthCopy } from "../src/features/auth/content/auth-copy.ts"
 import { validateAuth } from "../src/features/auth/model/schema.ts"
+import { changedFields } from "../src/lib/form-changes.ts"
 import {
+  employeeIdPrefix,
+  toEmployeeDraft,
   validateEmployeeDraft,
   visibleEmployeeError,
 } from "../src/features/employees/model/validation.ts"
@@ -53,7 +56,7 @@ test("employee validation returns field-specific identity and employment errors"
     ...validDraft,
     employeeId: "bad id",
     fullName: "Jane123",
-    email: "jane..doe@example.com",
+    email: "jane doe@example.com",
     contactNumber: "07123456789",
     position: "x".repeat(101),
     startDate: "2026-02-30",
@@ -187,6 +190,37 @@ test("employee positions accept realistic job titles", () => {
       .position,
     "Position must be 100 characters or fewer.",
   )
+})
+
+test("an older EMP- ID is neither changed nor renumbered by other edits", () => {
+  const stored = {
+    employeeId: "EMP-000012",
+    fullName: "Jordan Reyes",
+    email: "jordan@example.com",
+    contactNumber: "09123456789",
+    position: "Designer",
+    employmentType: "FULL_TIME",
+    startDate: "2026-01-15T00:00:00.000Z",
+    departmentId: "department-1",
+    teamId: null,
+  }
+  assert.equal(employeeIdPrefix(stored), "EMP-")
+  assert.equal(employeeIdPrefix({ employeeId: "EXP-0042" }), "EXP-")
+  assert.equal(employeeIdPrefix(null), "EXP-")
+
+  const opened = toEmployeeDraft(stored)
+  assert.equal(opened.startDate, "2026-01-15")
+  assert.equal(opened.teamId, "none")
+  // The save sends only what changed, so the ID stays out of it.
+  assert.deepEqual(
+    changedFields({ ...opened, contactNumber: "09987654321" }, opened),
+    ["contactNumber"],
+  )
+})
+
+test("employee emails follow the API rule on the part before the @", () => {
+  const email = `${"a".repeat(70)}@example.com`
+  assert.equal(validateEmployeeDraft({ ...validDraft, email }).email, undefined)
 })
 
 test("employee errors become visible after input, blur, or submit", () => {

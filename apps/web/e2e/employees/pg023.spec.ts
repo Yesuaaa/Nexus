@@ -304,30 +304,18 @@ test("PG-023-F006-A002-T008 retries unavailable department and team options", as
       json: { error: "Departments unavailable" },
     })
   })
-  await page.route("**/api/departments/dept-1", async (route) => {
+  await page.route("**/api/employees/team-options?*", async (route) => {
+    const url = new URL(route.request().url())
+    if (url.searchParams.get("departmentId") === operations.id)
+      return route.fulfill({
+        json: { teams: [{ id: "operations-team", name: "Operations Team" }] },
+      })
     if (teamsAvailable)
       return route.fulfill({
-        json: {
-          department: {
-            ...engineering,
-            members: [],
-            teams: [{ id: "engineering-team", name: "Engineering Team" }],
-          },
-        },
+        json: { teams: [{ id: "engineering-team", name: "Engineering Team" }] },
       })
     await route.fulfill({ status: 500, json: { error: "Teams unavailable" } })
   })
-  await page.route("**/api/departments/dept-2", (route) =>
-    route.fulfill({
-      json: {
-        department: {
-          ...operations,
-          members: [],
-          teams: [{ id: "operations-team", name: "Operations Team" }],
-        },
-      },
-    }),
-  )
   await page.goto("/employees")
   await expect(
     page.getByRole("combobox", { name: "Filter by department" }),
@@ -564,21 +552,17 @@ test("PG-023-F014-A002-T021 retains an edited employee draft through a conflict"
   await page.route("**/api/departments", (route) =>
     route.fulfill({ json: { departments: [first, second] } }),
   )
-  for (const department of [first, second]) {
-    await page.route("**/api/departments/" + department.id, (route) =>
-      route.fulfill({
-        json: {
-          department: {
-            ...department,
-            members: [],
-            teams: [
-              { id: department.id + "-team", name: department.name + " Team" },
-            ],
-          },
-        },
-      }),
-    )
-  }
+  await page.route("**/api/employees/team-options?*", (route) => {
+    const id = new URL(route.request().url()).searchParams.get("departmentId")
+    const department = id === second.id ? second : first
+    return route.fulfill({
+      json: {
+        teams: [
+          { id: department.id + "-team", name: department.name + " Team" },
+        ],
+      },
+    })
+  })
   const bodies: Record<string, unknown>[] = []
   let saved = false
   await page.route(listPattern, (route) =>
