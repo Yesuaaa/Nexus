@@ -120,7 +120,7 @@ All active portal roles may open `/calendar`. Clients receive only their own cal
 
 ### Project Workspace
 
-- The current Department Head can view active and archived projects for their department. Other active STAFF accounts can view and update work-plan tasks only in project workspaces where they are assigned through the project team.
+- The current Department Head can view active and archived projects for their department. Other active STAFF accounts can view and update task progress in project workspaces where they are assigned through the project team. Only the project's Department Head or active assigned Team Lead can edit the project plan or add tasks. Changes to task assignments require the Department Head.
 - Only the current Department Head for a project's department can set up or rename its workspace, cancel active projects, and approve staff assignments. Cancelled and completed projects appear in the Archive view and are excluded from active workload totals. Assignment continues through the existing STAFF_PROJECT workflow action.
 - Clients retain their existing project view; the internal workspace is unavailable to USER, ADMIN, and SUPERADMIN accounts.
 - Every active staff member assigned to a workstream can upload or remove its deliverable attachment. The sole assignee can send a deliverable directly to the client. When multiple staff are assigned, only the assigned Team Lead can send deliverables. The Team Lead can review a teammate's attachment or escalate it to the Department Head for review. The Department Head can also edit deliverable requirements. A rejection requires a reason.

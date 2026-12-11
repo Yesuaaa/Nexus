@@ -53,7 +53,7 @@ export const buttonVariants = cva(
         default: "h-9 px-4 text-sm",
         boardAction: "h-8 w-8 p-0 text-xs",
         boardCard:
-          "min-h-11 w-full flex-col items-start justify-start gap-1 whitespace-normal px-3 py-2 pr-10 text-left text-xs",
+          "min-h-11 w-full flex-col items-start justify-start gap-1 whitespace-normal px-3 py-2 text-left text-xs",
         inboxRow:
           "min-h-20 w-full items-start justify-start gap-3 whitespace-normal px-4 py-3 text-left text-xs",
         shortcutTile:

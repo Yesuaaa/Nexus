@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test"
+import { dropBoardTask } from "./board-test-support"
 import { configureRegressionTest, restoreSession } from "../regression-support"
 
 configureRegressionTest()
@@ -34,6 +35,7 @@ test("workspace board groups tasks and updates the existing plan", async ({
         updatedAt: "2026-01-01T00:00:00Z",
         milestones: [],
         staff: [],
+        isDepartmentHead: true,
         plan: { phases: [{ id: "phase-1", title: "Planning", tasks: [task] }] },
       },
     ],
@@ -59,6 +61,14 @@ test("workspace board groups tasks and updates the existing plan", async ({
   ).toBeVisible()
   const initialGets = gets
   await page.getByRole("tab", { name: "Board", exact: true }).click()
+  const summary = page.getByRole("region", { name: "Work plan summary" })
+  await expect(summary).toContainText("Tasks complete")
+  await expect(summary).toContainText("Phases complete")
+  await expect(summary).toContainText("Next deliverable")
+  await expect(summary).toContainText("0 / 1")
+  await expect(
+    page.getByRole("button", { name: /Change status for/ }),
+  ).toHaveCount(0)
   await page.getByRole("button", { name: "Add task", exact: true }).click()
   await page.getByLabel("Task name").fill("New board task")
   await page
@@ -113,16 +123,47 @@ test("workspace board groups tasks and updates the existing plan", async ({
   await cardBody.click({ position: { x: box.width - 5, y: box.height - 5 } })
   await expect(page.getByText("Task details", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Done", exact: true }).click()
-  await page
-    .getByRole("button", { name: "Change status for Prepare assets" })
-    .click()
-  await page.getByRole("menuitem", { name: "In progress" }).click()
+  await dropBoardTask(
+    cardBody,
+    page.getByRole("region", { name: "In progress" }),
+  )
   await expect(page.getByRole("region", { name: "In progress" })).toContainText(
     "Prepare assets",
   )
   expect(gets).toBe(initialGets)
   await page.getByRole("tab", { name: "List", exact: true }).click()
-  await expect(page.getByText("In progress", { exact: true })).toBeVisible()
+  await expect(
+    page
+      .getByRole("table", { name: "Planning tasks" })
+      .getByText("In progress"),
+  ).toBeVisible()
+
+  workspace.canManage = false
+  workspace.workstreams[0]!.isDepartmentHead = false
+  await page.reload()
+  await expect(page.getByText("Prepare assets", { exact: true })).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Edit project plan" }),
+  ).toHaveCount(0)
+  await page
+    .getByRole("button", { name: "More actions for Prepare assets" })
+    .click()
+  await page.getByRole("menuitem", { name: "Update task status" }).click()
+  const statusDialog = page.getByRole("dialog", { name: "Update task status" })
+  await expect(statusDialog.getByLabel("Task name")).toHaveCount(0)
+  await statusDialog.getByRole("combobox", { name: "Task status" }).click()
+  await page.getByRole("option", { name: "Complete", exact: true }).click()
+  await statusDialog.getByRole("button", { name: "Save changes" }).click()
+  await expect(
+    page.getByRole("row").filter({ hasText: "Prepare assets" }),
+  ).toContainText("Complete")
+  await page.getByRole("tab", { name: "Board", exact: true }).click()
+  await expect(
+    page.getByRole("button", { name: "View Prepare assets" }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Add task", exact: true }),
+  ).toHaveCount(0)
 })
 
 test("board recovers from errors and scopes grouped tasks with terminal controls", async ({
@@ -186,22 +227,17 @@ test("board recovers from errors and scopes grouped tasks with terminal controls
     await route.fulfill({ json: workspace })
   })
   await page.setViewportSize({ width: 390, height: 844 })
-  await page.goto("/project-workspace/group%3Aboard")
-  await page.getByRole("link", { name: "Work", exact: true }).click()
+  await page.goto("/project-workspace/group%3Aboard?tab=work")
   await page.getByRole("tab", { name: "Board", exact: true }).click()
   await expect(page.getByRole("region", { name: "Not started" })).toContainText(
     "Not started",
   )
   await expect(
-    page.getByRole("button", {
-      name: "Change status for Completed project task",
-    }),
-  ).toBeDisabled()
+    page.getByRole("article").filter({ hasText: "Completed project task" }),
+  ).toHaveAttribute("draggable", "false")
   await expect(
-    page.getByRole("button", {
-      name: "Change status for Cancelled project task",
-    }),
-  ).toBeDisabled()
+    page.getByRole("article").filter({ hasText: "Cancelled project task" }),
+  ).toHaveAttribute("draggable", "false")
   const card = page.getByRole("button", { name: "View Active task" })
   await expect(card.getByText("Planning", { exact: true })).toBeVisible()
   await expect(card.getByText("active", { exact: true })).toBeVisible()
@@ -213,15 +249,8 @@ test("board recovers from errors and scopes grouped tasks with terminal controls
   await page.keyboard.press("Space")
   await expect(page.getByText("Task details", { exact: true })).toBeVisible()
   await page.getByRole("button", { name: "Done", exact: true }).click()
-  const select = page.getByRole("button", {
-    name: "Change status for Active task",
-  })
-  await select.focus()
-  await page.keyboard.press("Enter")
-  await expect(
-    page.getByText("Task details", { exact: true }),
-  ).not.toBeVisible()
-  await page.getByRole("menuitem", { name: "In progress" }).click()
+  const inProgress = page.getByRole("region", { name: "In progress" })
+  await dropBoardTask(card, inProgress)
   await expect(
     page.getByRole("alert").filter({ hasText: "Save failed" }),
   ).toBeVisible()
@@ -229,8 +258,7 @@ test("board recovers from errors and scopes grouped tasks with terminal controls
     "Active task",
   )
   fail = false
-  await select.click()
-  await page.getByRole("menuitem", { name: "In progress" }).click()
+  await dropBoardTask(card, inProgress)
   await expect(page.getByRole("region", { name: "In progress" })).toContainText(
     "Active task",
   )
@@ -343,16 +371,15 @@ test("custom board columns persist and return tasks on deletion", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true)
-  await page
-    .getByRole("button", { name: "Change status for Review assets" })
-    .click()
-  await page.getByRole("menuitem", { name: "Review", exact: true }).click()
+  await dropBoardTask(
+    page.getByRole("button", { name: "View Review assets" }),
+    page.getByRole("region", { name: "Review", exact: true }),
+  )
   await expect(page.getByRole("region", { name: "Review" })).toContainText(
     "Review assets",
   )
   expect(task.status).toBe("IN_PROGRESS")
   await page.reload()
-  await page.getByRole("link", { name: "Work", exact: true }).click()
   await page.getByRole("tab", { name: "Board", exact: true }).click()
   await expect(page.getByRole("region", { name: "Review" })).toContainText(
     "Review assets",

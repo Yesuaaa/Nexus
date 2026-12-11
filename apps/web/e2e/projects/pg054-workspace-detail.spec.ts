@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import type { ProjectWorkspaceDetail } from "../../src/features/project-workspace/api/project-workspace-api"
+import { dropBoardTask } from "./board-test-support"
 import {
   accountFor,
   configureRegressionTest,
@@ -57,6 +58,7 @@ function workspace(
         staff: [],
         canUploadDeliverables: eligible,
         canAssign: eligible,
+        isDepartmentHead: eligible,
       },
     ],
   }
@@ -668,32 +670,21 @@ test("PG-054-T026 scoped Board and task recovery", async ({ page }, info) => {
     })
   })
   const move = main.getByRole("button", {
-    name: "Change status for Synthetic active task",
+    name: "View Synthetic active task",
   })
   await test.step("V151 terminal controls", async () => {
     await expect(
-      main.getByRole("button", {
-        name: "Change status for Synthetic terminal task",
-      }),
-    ).toBeDisabled()
+      main.getByRole("article").filter({ hasText: "Synthetic terminal task" }),
+    ).toHaveAttribute("draggable", "false")
   })
-  await test.step("V148 V149 keyboard movement attempt and recovery", async () => {
-    await move.focus()
-    await page.keyboard.press("Enter")
-    const item = page.getByRole("menuitem", {
-      name: "In progress",
-      exact: true,
-    })
-    await expect(item).toBeVisible()
-    await item.press("Enter")
+  await test.step("V148 V149 task movement and recovery", async () => {
+    await dropBoardTask(move, lastColumn)
     await expect(main.getByRole("alert")).toContainText(
       "Synthetic task save failed",
     )
     await expect(firstColumn).toContainText("Synthetic active task")
-    await expect(move).toBeEnabled()
     failure = false
-    await move.click()
-    await item.click()
+    await dropBoardTask(move, lastColumn)
     await expect(lastColumn).toContainText("Synthetic active task")
     expect(writes.filter(({ method }) => method === "PATCH")).toEqual([
       {
@@ -912,13 +903,18 @@ test("PG-054-T025 measured responsive layout and keyboard", async ({
       },
     )
     const trigger = main.getByRole("button", {
-      name: "Change status for Synthetic active task",
+      name: "View Synthetic active task",
     })
+    const card = main.getByRole("article").filter({
+      has: page.getByRole("button", { name: "View Synthetic active task" }),
+    })
+    const inProgress = main.getByRole("region", {
+      name: "In progress",
+      exact: true,
+    })
+    const taskBoard = main.getByRole("region", { name: "Task board" })
     try {
-      await trigger.click()
-      await page
-        .getByRole("menuitem", { name: "In progress", exact: true })
-        .click()
+      await dropBoardTask(trigger, inProgress)
       await Promise.race([
         entered.waiting,
         new Promise<void>((_, reject) =>
@@ -928,13 +924,16 @@ test("PG-054-T025 measured responsive layout and keyboard", async ({
           ),
         ),
       ])
-      await expect(trigger).toBeDisabled()
-      await trigger.press("Enter")
+      await expect(card).toHaveAttribute("draggable", "false")
+      await expect(taskBoard).toHaveAttribute("aria-busy", "true")
+      await expect(main.getByText(/Saving task status/)).toHaveCount(0)
+      await dropBoardTask(trigger, inProgress)
       expect(writes).toBe(1)
     } finally {
       released.release()
     }
-    await expect(trigger).toBeEnabled()
+    await expect(card).toHaveAttribute("draggable", "true")
+    await expect(taskBoard).toHaveAttribute("aria-busy", "false")
     await info.attach("V146", {
       body: JSON.stringify({ writes, disabledDuringResponse: true }),
       contentType: "application/json",

@@ -9,6 +9,10 @@ import type {
 export const isProjectEnded = (status: ProjectStatus) =>
   status === "COMPLETED" || status === "CANCELLED"
 
+export const canEditProjectPlan = (stream: ProjectWorkspaceWorkstream) =>
+  !isProjectEnded(stream.status) &&
+  Boolean(stream.isDepartmentHead || stream.isTeamLead)
+
 /** Files can be submitted only while a project is running. */
 export const acceptsSubmissions = (status: ProjectStatus) =>
   status === "IN_PROGRESS" || status === "ON_HOLD"
