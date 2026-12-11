@@ -137,6 +137,7 @@ export function PayrollActionPanel({
 
   return (
     <SidePanel
+      readable
       layout="responsive"
       open={mode !== null}
       onOpenChange={(open) => !open && onClose()}

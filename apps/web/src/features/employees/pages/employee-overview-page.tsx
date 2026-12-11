@@ -1,5 +1,8 @@
 ﻿"use client"
 
+import Link from "next/link"
+import { Button } from "@/components/ui/button"
+import { Pill } from "@/components/ui/pill"
 import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { PageHeader } from "@/components/layout/page-header"
 import { PageHeaderLink } from "@/components/layout/page-header-link"
@@ -12,7 +15,7 @@ import {
   headCellClass,
   InlineBar,
   RowsSkeleton,
-  Section,
+  OverviewPanel,
   paddedTableClass as tableClass,
 } from "@/components/ui/overview-panel"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -105,7 +108,7 @@ export function EmployeeOverviewPage() {
   )
   // Without Department Management access the API lists names but no headcounts.
   const countsHidden = departments.some((d) => d.memberCount === undefined)
-  const placed = departments.reduce((sum, d) => sum + d.memberCount, 0)
+  const placed = departments.reduce((sum, d) => sum + (d.memberCount ?? 0), 0)
   const total = data?.total ?? 0
 
   return (
@@ -132,7 +135,59 @@ export function EmployeeOverviewPage() {
           </button>
         </Alert>
       )}
+      <div className="my-4 grid gap-3 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <OverviewPanel title="Workforce availability" variant="compact">
+          {loading ? (
+            <Skeleton className="h-2 w-full rounded-full" />
+          ) : data ? (
+            <div className="grid gap-3">
+              <p className="m-0 text-lg font-semibold">{total} employee records</p>
+              <CompositionBar
+              label="Employee availability"
+              segments={[
+                {
+                  id: "active",
+                  label: "Active",
+                  value: data?.active ?? 0,
+                  color: "var(--portal-chart-success, #29906b)",
+                },
+                {
+                  id: "leave",
+                  label: "On leave",
+                  value: data?.onLeave ?? 0,
+                  color: "var(--portal-chart-warning, #d69a24)",
+                },
+                {
+                  id: "inactive",
+                  label: "Inactive",
+                  value: data?.inactive ?? 0,
+                  color: "var(--portal-chart-danger, #c94a6a)",
+                },
+              ]}
+              />
+              <div><Button asChild variant="brand" size="sm"><Link href="/employees">Open employee directory</Link></Button></div>
+            </div>
+          ) : <p className="m-0 text-xs text-muted-foreground">Employee counts are unavailable.</p>}
+        </OverviewPanel>
+        <OverviewPanel title="Employee status breakdown" variant="compact">
+          {loading ? <RowsSkeleton rows={3} /> : data ? (
+            <ul className="m-0 list-none divide-y divide-border p-0">
+              {([
+                ["On leave", data.onLeave, "warning"],
+                ["Inactive", data.inactive, "neutral"],
+                ["Archived", data.archived, "neutral"],
+              ] as const).map(([label, value, tone]) => (
+                <li key={label} className="flex items-center justify-between gap-3 py-2 text-xs">
+                  <Pill tone={tone}>{label}</Pill>
+                  <span className="font-medium tabular-nums">{value}</span>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="m-0 text-xs text-muted-foreground">Employee counts are unavailable.</p>}
+        </OverviewPanel>
+      </div>
       <FiguresRow
+        variant="tiles"
         label="Employee figures"
         loading={loading}
         items={[
@@ -151,38 +206,8 @@ export function EmployeeOverviewPage() {
         ]}
       />
 
-      <Section title="Availability" className="mt-7">
-        {loading ? (
-          <Skeleton className="h-2 w-full rounded-full" />
-        ) : (
-          <CompositionBar
-            label="Employee availability"
-            segments={[
-              {
-                id: "active",
-                label: "Active",
-                value: data?.active ?? 0,
-                color: "var(--portal-chart-success, #29906b)",
-              },
-              {
-                id: "leave",
-                label: "On leave",
-                value: data?.onLeave ?? 0,
-                color: "var(--portal-chart-warning, #d69a24)",
-              },
-              {
-                id: "inactive",
-                label: "Inactive",
-                value: data?.inactive ?? 0,
-                color: "var(--portal-chart-danger, #c94a6a)",
-              },
-            ]}
-          />
-        )}
-      </Section>
-
-      <div className="mt-9 grid gap-x-12 gap-y-9 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <Section title="Employment type">
+      <div className="mt-4 grid gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <OverviewPanel title="Employment type" variant="compact">
           {loading ? (
             <RowsSkeleton />
           ) : (
@@ -225,11 +250,12 @@ export function EmployeeOverviewPage() {
               </tbody>
             </table>
           )}
-        </Section>
+        </OverviewPanel>
 
-        <Section
-          title="By department"
-          aside={countsHidden ? undefined : `${placed} placed`}
+        <OverviewPanel
+          title="Headcount by department"
+          variant="compact"
+          action={countsHidden || departmentList.error ? undefined : <span className="text-xs text-muted-foreground">{placed} placed</span>}
         >
           {loading ? (
             <RowsSkeleton rows={5} />
@@ -299,7 +325,7 @@ export function EmployeeOverviewPage() {
           ) : (
             <DataTableEmptyState>No departments yet.</DataTableEmptyState>
           )}
-        </Section>
+        </OverviewPanel>
       </div>
     </main>
   )

@@ -39,7 +39,7 @@ export function PayrollBenefitForm({
   formId?: string
   onOpenChange?: (open: boolean) => void
   onSavingChange?: (saving: boolean) => void
-  onSaved?: () => void
+  onSaved?: (recorded: { id: string; reference: string }) => void
   kindOverride?: "THIRTEENTH_MONTH" | "FIXED_BONUS" | "OTHER_EARNINGS"
 }) {
   const [open, setOpen] = useState(initiallyOpen)
@@ -76,7 +76,7 @@ export function PayrollBenefitForm({
     onSavingChange?.(true)
     setError("")
     try {
-      const recorded = await apiRequest<{ reference: string }>(
+      const recorded = await apiRequest<{ id: string; reference: string }>(
         `/api/payroll/runs/${encodeURIComponent(runId)}/benefits/${encodeURIComponent(employeeId)}`,
         {
           method: "POST",
@@ -123,7 +123,7 @@ export function PayrollBenefitForm({
       setOpen(false)
       onOpenChange?.(false)
       setNotice(recorded.reference)
-      onSaved?.()
+      onSaved?.(recorded)
     } catch (reason) {
       setError(
         reason instanceof Error

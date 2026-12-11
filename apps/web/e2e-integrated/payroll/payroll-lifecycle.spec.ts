@@ -33,12 +33,16 @@ function emailFor(
   return `payroll-c-${suffix}-${role}@example.test`
 }
 
-async function signIn(page: Page, role: Parameters<typeof emailFor>[0]) {
+async function signIn(
+  page: Page,
+  role: Parameters<typeof emailFor>[0],
+  destination = role === "user" ? /\/dashboard$/ : /\/module$/,
+) {
   await page.goto(role === "user" ? "/login" : "/internal/login")
   await page.locator("#email").fill(emailFor(role))
   await page.locator("#password").fill(password!)
   await page.locator('form button[type="submit"]').click()
-  await expect(page).toHaveURL(role === "user" ? /\/dashboard$/ : /\/module$/)
+  await expect(page).toHaveURL(destination)
 }
 
 async function signOut(page: Page) {
@@ -55,7 +59,13 @@ async function openPayrollSection(page: Page, section: string) {
   const sidebar = page.getByRole("complementary", {
     name: "Primary navigation",
   })
-  await sidebar.getByRole("button", { name: "Payroll", exact: true }).click()
+  const payrollMenu = sidebar.getByRole("button", {
+    name: "Payroll",
+    exact: true,
+  })
+  if ((await payrollMenu.getAttribute("aria-expanded")) === "false") {
+    await payrollMenu.click()
+  }
   await sidebar.getByRole("link", { name: section, exact: true }).click()
   return sidebar
 }
@@ -569,7 +579,7 @@ test("[PAY-E2E-002] role routes and backend authorization agree", async ({
   await page.goto("/module/payroll/runs")
   await expect(page).toHaveURL(/\/login$/)
 
-  await signIn(page, "superadmin")
+  await signIn(page, "superadmin", /\/module\/payroll\/runs$/)
   const superadminAuth = captureBearer(page)
   await openPayrollSection(page, "Payroll Runs")
   await expect(

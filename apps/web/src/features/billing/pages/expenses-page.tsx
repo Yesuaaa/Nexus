@@ -304,9 +304,6 @@ function ExpenseReceiptPanel({
         )}
       </SidePanelBody>
       <SidePanelFooter>
-        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
-          Close
-        </SidePanelButton>
         <SidePanelButton
           type="button"
           disabled={downloading}

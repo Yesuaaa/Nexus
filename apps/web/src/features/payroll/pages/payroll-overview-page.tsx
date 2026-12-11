@@ -82,7 +82,7 @@ const composition = [
   { key: "net", label: "Net Pay", color: colors[1] },
 ] as const
 
-function AnalyticsPanel({
+export function AnalyticsPanel({
   title,
   loading,
   children,

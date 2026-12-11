@@ -3,9 +3,15 @@
 import { RequiredMark } from "@/components/ui/required-mark"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-import { useRef, useState, type FormEvent } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react"
 import Link from "next/link"
-import { Banknote, ChevronDown, Eye, Plus, X } from "lucide-react"
+import { Banknote, Eye, Plus, X } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
@@ -71,6 +77,7 @@ import {
   canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { decimalMoneyValue } from "@/lib/money-input"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -94,6 +101,7 @@ import {
   getCurrentPayrollPeriod,
   listPayrollRuns,
   listPayrollRunItems,
+  type PayrollPage,
   type PayrollRun,
 } from "../api/payroll-runs-api"
 import { PayrollBenefitForm } from "../components/payroll-runs/payroll-benefit-form"
@@ -498,6 +506,44 @@ type ComponentDraft = {
   carriedForward?: boolean
 }
 
+type RevisionEarning = {
+  runId: string
+  runLabel: string
+  reference: string
+}
+
+type SavedRevisionEarning = {
+  id: string
+  reference: string
+  details: { kind: string; earningName?: string; amount?: string }
+}
+
+type CompensationPreview = {
+  status: "CALCULATED" | "REVIEW_REQUIRED" | "BLOCKED"
+  grossAmount: string | null
+  deductionsAmount: string | null
+  netAmount: string | null
+  blocks: { code: string; message: string }[]
+  warnings: { code: string; message: string }[]
+  components: {
+    name: string
+    amount: string | null
+    status: string
+    metadata: Record<string, unknown>
+  }[]
+}
+
+type EarningHistoryRow = {
+  id: string
+  reference: string
+  revision: number
+  recordedAt: string
+  kind: string
+  earningName: string | null
+  amount: string | null
+  run: { reference: string; period: { cutoffLabel: string } }
+}
+
 const allowanceOptions = {
   allowanceBasis: [
     ["MONTHLY", "Monthly amount"],
@@ -637,13 +683,19 @@ function missingDeductionRequirements(rule: Partial<RecurringDeductionRule>) {
   return missing
 }
 
-function CompensationPanel({
+function focusAllowanceInput(input: HTMLInputElement | null) {
+  input?.focus()
+}
+
+export function CompensationPanel({
   employeeId,
+  focusAllowanceLineage,
   canManage,
   onClose,
   onSaved,
 }: {
   employeeId: string
+  focusAllowanceLineage?: string
   canManage: boolean
   onClose: () => void
   onSaved: () => void
@@ -677,23 +729,35 @@ function CompensationPanel({
   )
   const [earningSaved, setEarningSaved] = useState(false)
   const [earningSaving, setEarningSaving] = useState(false)
-  const [earningSearch, setEarningSearch] = useState("")
-  const [earningPage, setEarningPage] = useState(1)
+  const reviewAfterEarning = useRef(false)
+  const revisionForm = useRef<HTMLFormElement>(null)
   const [earningRun, setEarningRun] = useState<PayrollRun | null>(null)
+  const [previewRunId, setPreviewRunId] = useState("")
+  const [revisionEarnings, setRevisionEarnings] = useState<RevisionEarning[]>(
+    [],
+  )
   const earningRuns = useAsyncResource(
-    (signal) =>
-      listPayrollRuns({
-        page: earningPage,
-        search: earningSearch.trim(),
-        signal,
-      }),
-    [earningPage, earningSearch],
-    { enabled: earningMode, fallbackError: "Couldn't load payroll runs." },
+    async (signal) => {
+      const first = await listPayrollRuns({ page: 1, signal })
+      const rows = [...first.rows]
+      const pages = Math.ceil(first.total / first.pageSize)
+      for (let page = 2; page <= pages; page++) {
+        const next = await listPayrollRuns({ page, signal })
+        rows.push(...next.rows)
+      }
+      return { ...first, rows }
+    },
+    [],
+    {
+      enabled: earningMode || editing,
+      fallbackError: "Couldn't load payroll runs.",
+    },
   )
   const [discard, setDiscard] = useState(false)
   const [closeAfterDiscard, setCloseAfterDiscard] = useState(false)
   const originalDraft = useRef("")
   const [tab, setTab] = useState("overview")
+  const [earningHistoryPage, setEarningHistoryPage] = useState(1)
   const [payType, setPayType] = useState<PayrollPayType | "">("")
   const [baseRate, setBaseRate] = useState("")
   const [effectiveFrom, setEffectiveFrom] = useState(todayInManila())
@@ -710,7 +774,111 @@ function CompensationPanel({
   const [revision, setRevision] = useState<
     Parameters<typeof createPayrollCompensationVersion>[1] | null
   >(null)
+  useEffect(() => {
+    if (
+      reviewAfterEarning.current &&
+      editing &&
+      !earningMode &&
+      !earningSaving &&
+      revisionForm.current
+    ) {
+      reviewAfterEarning.current = false
+      revisionForm.current.requestSubmit()
+    }
+  }, [editing, earningMode, earningSaving, panel.loading])
   const employee = panel.data?.details.employee
+  const earningHistory = useAsyncResource(
+    (signal) =>
+      apiRequest<PayrollPage<EarningHistoryRow>>(
+        `/api/payroll/compensation/${encodeURIComponent(employeeId)}/additional-earnings?page=${earningHistoryPage}`,
+        { signal },
+      ),
+    [employeeId, earningHistoryPage],
+    {
+      enabled:
+        tab === "revisions" &&
+        !editing &&
+        canUseAdminPage(account, "payroll-runs", "read"),
+      fallbackError: "Couldn't load additional earnings.",
+    },
+  )
+  const calculationPreview = useAsyncResource(
+    (signal) =>
+      apiRequest<{ preview: CompensationPreview }>(
+        `/api/payroll/compensation/${encodeURIComponent(employeeId)}/preview`,
+        {
+          method: "POST",
+          body: JSON.stringify({ runId: previewRunId, proposed: revision }),
+          signal,
+        },
+      ),
+    [employeeId, previewRunId, JSON.stringify(revision)],
+    {
+      enabled: Boolean(
+        revision &&
+        previewRunId &&
+        canManage &&
+        canUseAdminPage(account, "payroll-runs", "read"),
+      ),
+      fallbackError: "Couldn't calculate the revision preview.",
+    },
+  )
+  const selectedPreviewRun =
+    earningRun?.id === previewRunId
+      ? earningRun
+      : earningRuns.data?.rows.find((run) => run.id === previewRunId)
+  const revisionAfterPeriod =
+    calculationPreview.error ===
+    "This revision takes effect after the selected payroll period. Choose a later run."
+  const earningReview = useAsyncResource(
+    async (signal) =>
+      Promise.all(
+        revisionEarnings.map(async (entry) => {
+          const inputs = await apiRequest<{ rows: SavedRevisionEarning[] }>(
+            `/api/payroll/runs/${encodeURIComponent(entry.runId)}/benefits/${encodeURIComponent(employeeId)}`,
+            { signal },
+          )
+          // The endpoint returns the latest revision first for each reference.
+          const input = inputs.rows.find(
+            (row) => row.reference === entry.reference,
+          )
+          let page = 1
+          let item = null
+          if (employee) {
+            for (;;) {
+              const result = await listPayrollRunItems(entry.runId, {
+                page,
+                search: employee.employeeId,
+                signal,
+              })
+              item =
+                result.rows.find((row) => row.employeeId === employeeId) ?? null
+              if (item || page * result.pageSize >= result.total) break
+              page++
+            }
+          }
+          const line =
+            input && item?.status === "CALCULATED" && item.grossAmount !== null
+              ? item.components.find(
+                  (component) =>
+                    component.status === "CALCULATED" &&
+                    component.metadata?.benefitInputId === input.id,
+                )
+              : undefined
+          return { ...entry, input, line }
+        }),
+      ),
+    [
+      employeeId,
+      employee?.employeeId,
+      JSON.stringify(revisionEarnings),
+      Boolean(revision),
+    ],
+    {
+      enabled: Boolean(revision && revisionEarnings.length),
+      fallbackError: "Couldn't load the saved earning or payroll calculation.",
+    },
+  )
   const premiumItem = useAsyncResource(
     async (signal) => {
       if (!earningRun || !employee) return null
@@ -755,7 +923,27 @@ function CompensationPanel({
       </Button>
     ) : undefined
 
+  const [focusedAllowanceKey, setFocusedAllowanceKey] = useState<number>()
+  const openAllowanceEditor = useEffectEvent(() => {
+    const source = history[0] ?? current ?? future
+    if (
+      source?.components.some(
+        (component) =>
+          component.type === "ALLOWANCE" &&
+          component.allowanceLineageId === focusAllowanceLineage,
+      )
+    )
+      beginEdit()
+  })
+  const canOpenAllowanceEditor = Boolean(
+    focusAllowanceLineage && revisionAction && panel.data,
+  )
+  useEffect(() => {
+    if (canOpenAllowanceEditor) openAllowanceEditor()
+  }, [canOpenAllowanceEditor])
+
   function beginEdit() {
+    setRevisionEarnings([])
     // The new version follows the latest one, so a scheduled raise must carry
     // over instead of the pay it replaces.
     const source = history[0] ?? current ?? future
@@ -798,7 +986,14 @@ function CompensationPanel({
         }),
       ) ?? []
     setComponents(draftComponents)
-    setAdvancedComponents(new Set())
+    const allowance = focusAllowanceLineage
+      ? draftComponents.find(
+          ({ allowanceLineageId }) =>
+            allowanceLineageId === focusAllowanceLineage,
+        )
+      : undefined
+    setFocusedAllowanceKey(allowance?.key)
+    setAdvancedComponents(new Set(allowance ? [allowance.key] : []))
     originalDraft.current = JSON.stringify([
       source?.payType ?? "",
       source?.baseRate ?? "",
@@ -906,6 +1101,7 @@ function CompensationPanel({
     if (pending) return
     if (!payType) {
       setFormError("Choose a rate basis before continuing.")
+      document.getElementById("payroll-pay-type")?.focus()
       return
     }
     const reason = event.currentTarget.querySelector<HTMLTextAreaElement>(
@@ -959,6 +1155,7 @@ function CompensationPanel({
       return
     }
     setFormError("")
+    setPreviewRunId(earningRun?.id ?? "")
     setRevision({
       payType,
       baseRate: decimalMoneyValue(baseRate),
@@ -998,6 +1195,7 @@ function CompensationPanel({
   return (
     <>
       <SidePanel
+        readable
         layout="responsive"
         open
         onOpenChange={(open) => {
@@ -1075,76 +1273,30 @@ function CompensationPanel({
                   <span className="text-xs font-medium">
                     Payroll run <RequiredMark />
                   </span>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        aria-label="Applicable payroll run"
-                        disabled={earningSaving}
-                        className="min-w-0 justify-between"
-                      >
-                        <span className="min-w-0 truncate">
-                          {earningRun
-                            ? [
-                                earningRun.reference ?? earningRun.id,
-                                earningRun.period.cutoffLabel,
-                              ].join(" · ")
-                            : "Select a payroll run"}
-                        </span>
-                        <ChevronDown size={14} aria-hidden="true" />
-                      </Button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="start">
-                      <div
-                        className="p-2"
-                        onKeyDown={(event) => event.stopPropagation()}
-                      >
-                        <SearchField
-                          label="Search payroll runs"
-                          placeholder="Search payroll period or reference…"
-                          value={earningSearch}
-                          onChange={(event) => {
-                            setEarningSearch(event.target.value)
-                            setEarningPage(1)
-                          }}
-                          fullWidth
-                        />
-                      </div>
-                      {earningRuns.loading ? (
-                        <p
-                          role="status"
-                          className="px-2 py-2 text-xs text-muted-foreground"
-                        >
-                          Searching payroll runs…
-                        </p>
-                      ) : (
-                        (earningRuns.data?.rows ?? [])
-                          .filter(
-                            (run) =>
-                              (premiumReview ||
-                                ["DRAFT", "CALCULATED", "REJECTED"].includes(
-                                  run.status,
-                                )) &&
-                              !run.transitionTargetRunId &&
-                              !run.period.isBenefitRelease,
-                          )
-                          .map((run) => (
-                            <DropdownMenuItem
-                              key={run.id}
-                              onSelect={() => {
-                                setEarningRun(run)
-                                setEarningSaved(false)
-                              }}
-                            >
-                              {run.reference ?? run.id} ·{" "}
-                              {run.period.cutoffLabel}
-                            </DropdownMenuItem>
-                          ))
-                      )}
-                      {!earningRuns.loading &&
-                        earningRuns.data &&
-                        !earningRuns.data.rows.some(
+                  <FilterSelect
+                    label="Applicable payroll run"
+                    value={earningRun?.id ?? ""}
+                    onChange={(id) => {
+                      const run = earningRuns.data?.rows.find(
+                        (item) => item.id === id,
+                      )
+                      if (run) {
+                        setEarningRun(run)
+                        setEarningSaved(false)
+                      }
+                    }}
+                    disabled={earningSaving || earningRuns.loading}
+                    fullWidth
+                    fitOptions
+                    options={[
+                      {
+                        value: "",
+                        label: earningRuns.loading
+                          ? "Loading payroll runs…"
+                          : "Select a payroll run",
+                      },
+                      ...(earningRuns.data?.rows ?? [])
+                        .filter(
                           (run) =>
                             (premiumReview ||
                               ["DRAFT", "CALCULATED", "REJECTED"].includes(
@@ -1152,31 +1304,13 @@ function CompensationPanel({
                               )) &&
                             !run.transitionTargetRunId &&
                             !run.period.isBenefitRelease,
-                        ) && (
-                          <p className="px-2 py-2 text-xs text-muted-foreground">
-                            No eligible payroll runs on this page.
-                          </p>
-                        )}
-                      {earningRuns.data &&
-                        earningRuns.data.total > earningRuns.data.pageSize && (
-                          <TablePaginationFooter
-                            {...pageRange(
-                              earningRuns.data.page,
-                              earningRuns.data.pageSize,
-                              earningRuns.data.total,
-                            )}
-                            page={earningRuns.data.page}
-                            total={earningRuns.data.total}
-                            totalPages={Math.ceil(
-                              earningRuns.data.total /
-                                earningRuns.data.pageSize,
-                            )}
-                            label="Payroll run pages"
-                            onPageChange={setEarningPage}
-                          />
-                        )}
-                    </DropdownMenuContent>
-                  </DropdownMenu>
+                        )
+                        .map((run) => ({
+                          value: run.id,
+                          label: `${run.reference ?? run.id} · ${run.period.cutoffLabel}${run.period.startDate && run.period.endDate ? ` (${formatDate(run.period.startDate, true)} – ${formatDate(run.period.endDate, true)})` : ""}`,
+                        })),
+                    ]}
+                  />
                 </div>
               )}
               {!earningSaved && (
@@ -1284,7 +1418,30 @@ function CompensationPanel({
                       initiallyOpen
                       kindOverride={earningType}
                       formId="compensation-one-time-earning"
-                      onSaved={() => setEarningSaved(true)}
+                      onSaved={(recorded) => {
+                        setRevisionEarnings((entries) => [
+                          ...entries.filter(
+                            (entry) =>
+                              entry.runId !== earningRun.id ||
+                              entry.reference !== recorded.reference,
+                          ),
+                          {
+                            runId: earningRun.id,
+                            runLabel: `${earningRun.reference ?? earningRun.id} · ${earningRun.period.cutoffLabel}`,
+                            reference: recorded.reference,
+                          },
+                        ])
+                        setEarningSaved(true)
+                        if (editing) {
+                          reviewAfterEarning.current = true
+                          setEarningMode(false)
+                          sileo.success({
+                            title: "Earning saved",
+                            description:
+                              "Complete any required revision fields to continue to review.",
+                          })
+                        }
+                      }}
                       onSavingChange={setEarningSaving}
                     />
                   </>
@@ -1319,7 +1476,11 @@ function CompensationPanel({
             )}
           </>
         ) : editing && employee ? (
-          <Form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
+          <Form
+            ref={revisionForm}
+            className="flex min-h-0 flex-1 flex-col"
+            onSubmit={submit}
+          >
             <SidePanelBody>
               <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 This adds a new effective-dated version. Existing compensation
@@ -1333,7 +1494,9 @@ function CompensationPanel({
                   className="grid gap-1.5 text-xs font-medium"
                   htmlFor="payroll-pay-type"
                 >
-                  Rate basis
+                  <span>
+                    Rate basis <RequiredMark />
+                  </span>
                   <Select
                     value={payType}
                     onValueChange={(value) =>
@@ -1343,6 +1506,7 @@ function CompensationPanel({
                     <SelectTrigger
                       id="payroll-pay-type"
                       aria-label="Rate basis"
+                      aria-required="true"
                       className="h-10"
                     >
                       <SelectValue placeholder="Choose a rate basis" />
@@ -1358,10 +1522,12 @@ function CompensationPanel({
                   className="grid gap-1.5 text-xs font-medium"
                   htmlFor="payroll-base-rate"
                 >
-                  Base rate (PHP
-                  {payType === "MONTHLY" && " per month"}
-                  {payType === "DAILY" && " per day"}
-                  {payType === "HOURLY" && " per hour"})
+                  <span>
+                    Base rate (PHP
+                    {payType === "MONTHLY" && " per month"}
+                    {payType === "DAILY" && " per day"}
+                    {payType === "HOURLY" && " per hour"}) <RequiredMark />
+                  </span>
                   <MoneyInput
                     id="payroll-base-rate"
                     value={baseRate}
@@ -1377,7 +1543,9 @@ function CompensationPanel({
                   className="grid gap-1.5 text-xs font-medium"
                   htmlFor="payroll-effective-from"
                 >
-                  Effective from
+                  <span>
+                    Effective from <RequiredMark />
+                  </span>
                   <span className="relative block min-w-0">
                     <DateInput
                       id="payroll-effective-from"
@@ -1407,7 +1575,9 @@ function CompensationPanel({
                   className="grid gap-1.5 text-xs font-medium sm:col-span-2"
                   htmlFor="payroll-change-reason"
                 >
-                  Reason for change
+                  <span>
+                    Reason for change <RequiredMark />
+                  </span>
                   <FormTextarea
                     id="payroll-change-reason"
                     value={changeReason}
@@ -1492,6 +1662,11 @@ function CompensationPanel({
                                 : "Deduction name"}
                               <FormInput
                                 id={`component-name-${component.key}`}
+                                ref={
+                                  component.key === focusedAllowanceKey
+                                    ? focusAllowanceInput
+                                    : undefined
+                                }
                                 value={component.name}
                                 onChange={(event) =>
                                   updateComponent(index, {
@@ -2027,6 +2202,87 @@ function CompensationPanel({
                       </ol>
                     )}
                   </SidePanelSection>
+                  {canUseAdminPage(account, "payroll-runs", "read") && (
+                    <SidePanelSection
+                      title="Additional earnings history"
+                      className="mt-5"
+                    >
+                      <p className="m-0 text-xs text-muted-foreground">
+                        These are earning records for payroll runs, separate
+                        from compensation revisions. Open Payroll Runs to review
+                        their financial status.
+                      </p>
+                      {earningHistory.loading ? (
+                        <p
+                          role="status"
+                          className="m-0 text-xs text-muted-foreground"
+                        >
+                          Loading additional earnings…
+                        </p>
+                      ) : earningHistory.error ? (
+                        <SidePanelError
+                          message={earningHistory.error}
+                          onRetry={earningHistory.retry}
+                        />
+                      ) : earningHistory.data?.rows.length ? (
+                        <ol className="m-0 grid list-none gap-3 p-0">
+                          {earningHistory.data.rows.map((record) => (
+                            <li
+                              key={record.id}
+                              className="rounded-lg border border-border p-3 text-xs"
+                            >
+                              <p className="m-0 font-semibold">
+                                {record.earningName ||
+                                  (record.kind === "THIRTEENTH_MONTH"
+                                    ? "13th month pay"
+                                    : record.kind === "FIXED_BONUS"
+                                      ? "Fixed one-time bonus"
+                                      : "Additional earning")}
+                              </p>
+                              <p className="m-0 mt-1 text-muted-foreground">
+                                {record.run.reference} ·{" "}
+                                {record.run.period.cutoffLabel} · Record
+                                revision {record.revision}
+                              </p>
+                              {record.kind !== "THIRTEENTH_MONTH" &&
+                                record.amount && (
+                                  <p className="m-0 mt-1 tabular-nums">
+                                    {formatPayrollMoney(record.amount)}
+                                  </p>
+                                )}
+                              <p className="m-0 mt-1 break-all text-muted-foreground">
+                                {record.reference} ·{" "}
+                                {formatDate(record.recordedAt)}
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="m-0 text-xs text-muted-foreground">
+                          No additional earnings recorded.
+                        </p>
+                      )}
+                      {earningHistory.data &&
+                        earningHistory.data.total >
+                          earningHistory.data.pageSize && (
+                          <TablePaginationFooter
+                            {...pageRange(
+                              earningHistory.data.page,
+                              earningHistory.data.pageSize,
+                              earningHistory.data.total,
+                            )}
+                            page={earningHistory.data.page}
+                            total={earningHistory.data.total}
+                            totalPages={Math.ceil(
+                              earningHistory.data.total /
+                                earningHistory.data.pageSize,
+                            )}
+                            label="Additional earning history pages"
+                            onPageChange={setEarningHistoryPage}
+                          />
+                        )}
+                    </SidePanelSection>
+                  )}
                 </TabsContent>
               </SidePanelBody>
             </Tabs>
@@ -2051,6 +2307,7 @@ function CompensationPanel({
       {revision && (
         <ConfirmationDialog
           presentation="panel"
+          readable
           title="Create this compensation revision?"
           subject={
             employee
@@ -2058,9 +2315,9 @@ function CompensationPanel({
               : undefined
           }
           description="The new rate and recurring components will take effect on the selected date. Previous compensation values remain in history."
-          confirmLabel="Create revision"
+          confirmLabel="Apply revision"
           cancelLabel="Back to edit"
-          pendingLabel="Creating…"
+          pendingLabel="Applying…"
           pending={pending}
           destructive={false}
           error={formError}
@@ -2072,33 +2329,242 @@ function CompensationPanel({
             role="region"
             aria-label="Proposed compensation details"
           >
-            <DetailList>
-              {current && (
-                <DetailItem label="Current base rate">
-                  {formatPayrollMoney(current.baseRate)} ·{" "}
-                  {payTypeLabel(current.payType)}
+            <SidePanelSection title="Compensation and effective date">
+              <DetailList>
+                {current && (
+                  <DetailItem label="Current base rate">
+                    {formatPayrollMoney(current.baseRate)} ·{" "}
+                    {payTypeLabel(current.payType)}
+                  </DetailItem>
+                )}
+                <DetailItem label="Proposed rate basis">
+                  {payTypeLabel(revision.payType)}
                 </DetailItem>
-              )}
-              <DetailItem label="Proposed rate basis">
-                {payTypeLabel(revision.payType)}
-              </DetailItem>
-              <DetailItem label="Base rate">
-                {formatPayrollMoney(revision.baseRate)}
-              </DetailItem>
-              <DetailItem label="Effective from">
-                {formatDate(revision.effectiveFrom, true)}
-              </DetailItem>
-              <DetailItem label="Reason for change">
-                {revision.changeReason}
-              </DetailItem>
-              <DetailItem label="Current payroll schedule">
-                {scheduleLabel}
-              </DetailItem>
-            </DetailList>
+                <DetailItem label="Base rate">
+                  {formatPayrollMoney(revision.baseRate)}
+                </DetailItem>
+                <DetailItem label="Effective from">
+                  {formatDate(revision.effectiveFrom, true)}
+                </DetailItem>
+                <DetailItem label="Reason for change">
+                  {revision.changeReason}
+                </DetailItem>
+                <DetailItem label="Current payroll schedule">
+                  {scheduleLabel}
+                </DetailItem>
+              </DetailList>
+            </SidePanelSection>
             <ComponentSummary
               components={revision.components}
               previous={current?.components ?? []}
             />
+            <SidePanelSection title="Payroll calculation preview">
+              <p className="m-0 text-xs text-muted-foreground">
+                Preview the proposed revision for a selected open payroll run.
+                This does not save a calculation or change the run.
+              </p>
+              {!canUseAdminPage(account, "payroll-runs", "read") ? (
+                <p className="m-0 text-xs text-muted-foreground">
+                  Payroll Runs access is required to calculate a preview.
+                </p>
+              ) : (
+                <>
+                  <FilterSelect
+                    label="Payroll run for calculation preview"
+                    value={previewRunId}
+                    onChange={setPreviewRunId}
+                    fullWidth
+                    options={[
+                      { value: "", label: "Select a payroll run" },
+                      ...[
+                        ...(earningRun ? [earningRun] : []),
+                        ...(earningRuns.data?.rows ?? []),
+                      ]
+                        .filter(
+                          (run, index, runs) =>
+                            ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                              run.status,
+                            ) &&
+                            !run.transitionTargetRunId &&
+                            !run.period.isBenefitRelease &&
+                            runs.findIndex(
+                              (candidate) => candidate.id === run.id,
+                            ) === index,
+                        )
+                        .map((run) => ({
+                          value: run.id,
+                          label: `${run.reference ?? run.id} · ${run.period.cutoffLabel}`,
+                        })),
+                    ]}
+                  />
+                  {selectedPreviewRun?.period.startDate &&
+                    selectedPreviewRun.period.endDate && (
+                      <p className="m-0 text-xs text-muted-foreground">
+                        Selected payroll period:{" "}
+                        {formatDate(selectedPreviewRun.period.startDate, true)}{" "}
+                        – {formatDate(selectedPreviewRun.period.endDate, true)}
+                      </p>
+                    )}
+                  {earningRuns.error && (
+                    <SidePanelError
+                      message={earningRuns.error}
+                      onRetry={earningRuns.retry}
+                    />
+                  )}
+                  {previewRunId && calculationPreview.loading && (
+                    <p
+                      role="status"
+                      className="m-0 text-xs text-muted-foreground"
+                    >
+                      Calculating preview…
+                    </p>
+                  )}
+                  {previewRunId &&
+                    calculationPreview.error &&
+                    (revisionAfterPeriod ? (
+                      <Alert variant="info" as="div">
+                        {calculationPreview.error}
+                      </Alert>
+                    ) : (
+                      <SidePanelError
+                        message={calculationPreview.error}
+                        onRetry={calculationPreview.retry}
+                      />
+                    ))}
+                  {previewRunId &&
+                    !calculationPreview.loading &&
+                    !calculationPreview.error &&
+                    calculationPreview.data &&
+                    (calculationPreview.data.preview.status === "CALCULATED" ? (
+                      <>
+                        <Pill tone="success">Calculated preview</Pill>
+                        <DetailList>
+                          <DetailItem label="Gross pay">
+                            {formatPayrollMoney(
+                              calculationPreview.data.preview.grossAmount,
+                            )}
+                          </DetailItem>
+                          <DetailItem label="Deductions">
+                            {formatPayrollMoney(
+                              calculationPreview.data.preview.deductionsAmount,
+                            )}
+                          </DetailItem>
+                          <DetailItem label="Net pay">
+                            {formatPayrollMoney(
+                              calculationPreview.data.preview.netAmount,
+                            )}
+                          </DetailItem>
+                          {calculationPreview.data.preview.components
+                            .filter(
+                              (component) =>
+                                component.status === "CALCULATED" &&
+                                typeof component.metadata.benefitInputId ===
+                                  "string",
+                            )
+                            .map((component) => (
+                              <DetailItem
+                                key={String(component.metadata.benefitInputId)}
+                                label={component.name}
+                              >
+                                {formatPayrollMoney(component.amount)}
+                              </DetailItem>
+                            ))}
+                        </DetailList>
+                      </>
+                    ) : (
+                      <Alert
+                        variant="info"
+                        as="div"
+                        className="rounded-lg border border-border p-3 text-sm leading-relaxed"
+                      >
+                        <p className="m-0 font-semibold text-foreground">
+                          Review required — payable totals unavailable
+                        </p>
+                        <p className="mt-1 mb-0">
+                          The preview cannot show payable totals until these
+                          items are resolved:
+                        </p>
+                        <ul className="mt-2 mb-0 list-disc space-y-2 ps-5">
+                          {[
+                            ...calculationPreview.data.preview.blocks,
+                            ...calculationPreview.data.preview.warnings,
+                          ].map((issue, index) => (
+                            <li key={`${issue.code}:${index}`}>
+                              {issue.code ===
+                              "MONTHLY_PARTIAL_PERIOD_UNSUPPORTED"
+                                ? "This run covers only part of a month. Choose a full-month run that includes or follows the revision’s effective date."
+                                : issue.code ===
+                                    "ALLOWANCE_EMPLOYMENT_UNVERIFIED"
+                                  ? "The employee’s employment dates must be verified before allowances can be calculated."
+                                  : issue.message}
+                            </li>
+                          ))}
+                        </ul>
+                      </Alert>
+                    ))}
+                </>
+              )}
+            </SidePanelSection>
+            {revisionEarnings.length > 0 && (
+              <SidePanelSection title="One-time earnings saved for payroll runs">
+                <p className="m-0 text-sm text-muted-foreground">
+                  These earnings were saved to payroll runs, separately from
+                  this revision. Their status below refers to the last saved
+                  payroll calculation, not this preview.
+                </p>
+                {earningReview.loading ? (
+                  <p role="status">Loading saved earnings…</p>
+                ) : earningReview.error ? (
+                  <SidePanelError
+                    message={earningReview.error}
+                    onRetry={earningReview.retry}
+                  />
+                ) : (
+                  earningReview.data?.map((entry) => (
+                    <div
+                      key={`${entry.runId}:${entry.reference}`}
+                      className="grid gap-2 rounded-lg border border-border p-3 text-sm"
+                    >
+                      <p className="m-0 break-words font-semibold">
+                        {entry.input?.details.earningName ||
+                          (entry.input?.details.kind === "THIRTEENTH_MONTH"
+                            ? "13th month pay"
+                            : "One-time earning")}
+                      </p>
+                      <p className="m-0 text-muted-foreground">
+                        Payroll run: {entry.runLabel}
+                      </p>
+                      <p className="m-0 break-all text-xs text-muted-foreground">
+                        Reference: {entry.reference}
+                      </p>
+                      {entry.input?.details.kind !== "THIRTEENTH_MONTH" &&
+                        entry.input?.details.amount && (
+                          <p className="m-0">
+                            Recorded amount:{" "}
+                            {formatPayrollMoney(entry.input.details.amount)}
+                          </p>
+                        )}
+                      {!entry.input ? (
+                        <p className="m-0 text-muted-foreground">
+                          The saved earning could not be found. Refresh the run
+                          before relying on this review.
+                        </p>
+                      ) : entry.line ? (
+                        <p className="m-0">
+                          Included in the last saved payroll calculation:{" "}
+                          {formatPayrollMoney(entry.line.amount)}
+                        </p>
+                      ) : (
+                        <p className="m-0 text-muted-foreground">
+                          Not included in the last saved calculation. Financial
+                          review or recalculation may be required.
+                        </p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </SidePanelSection>
+            )}
           </div>
         </ConfirmationDialog>
       )}
@@ -2216,26 +2682,30 @@ function ComponentSummary({
                     key={component.id ?? index}
                     className="grid gap-1 py-2 text-xs"
                   >
-                    <div className="flex flex-wrap justify-between gap-2 font-medium">
-                      <span>{component.name}</span>
-                      {component.type === "RECURRING_DEDUCTION" &&
-                        !component.deductionRule && (
-                          <Pill tone="warning">Unclassified</Pill>
+                    <div className="flex items-start justify-between gap-3 font-medium">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="min-w-0 break-words">
+                          {component.name}
+                        </span>
+                        {component.type === "RECURRING_DEDUCTION" &&
+                          !component.deductionRule && (
+                            <Pill tone="warning">Unclassified</Pill>
+                          )}
+                        {status && (
+                          <Pill
+                            tone={
+                              status === "Added"
+                                ? "success"
+                                : status === "Modified"
+                                  ? "info"
+                                  : "neutral"
+                            }
+                          >
+                            {status}
+                          </Pill>
                         )}
-                      {status && (
-                        <Pill
-                          tone={
-                            status === "Added"
-                              ? "success"
-                              : status === "Modified"
-                                ? "info"
-                                : "neutral"
-                          }
-                        >
-                          {status}
-                        </Pill>
-                      )}
-                      <span className="tabular-nums">
+                      </div>
+                      <span className="shrink-0 tabular-nums">
                         {formatPayrollMoney(component.amount)}
                       </span>
                     </div>

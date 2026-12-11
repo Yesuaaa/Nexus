@@ -672,9 +672,6 @@ function SandboxDetails({
             View invoice
           </SidePanelButton>
         )}
-        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
-          Close
-        </SidePanelButton>
       </SidePanelFooter>
     </SidePanel>
   )

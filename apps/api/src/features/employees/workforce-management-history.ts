@@ -45,6 +45,9 @@ type PayrollDocumentActivity =
   | "DISBURSEMENT_TEST_DESTINATION"
   | "DISBURSEMENT_SIMULATED"
   | "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED"
+  | "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
+  | "DISBURSEMENT_BATCH_SUBMITTED"
+  | "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED"
   | "RECONCILIATION_OBSERVED"
   | "RECONCILIATION_DECIDED"
   | "GENERATED"
@@ -474,6 +477,9 @@ export async function writeWorkforceManagementChange(
                 v === "DISBURSEMENT_TEST_DESTINATION" ||
                 v === "DISBURSEMENT_SIMULATED" ||
                 v === "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED" ||
+                v === "DISBURSEMENT_XENDIT_RETRY_SCHEDULED" ||
+                v === "DISBURSEMENT_BATCH_SUBMITTED" ||
+                v === "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED" ||
                 v === "RECONCILIATION_OBSERVED" ||
                 v === "RECONCILIATION_DECIDED")
             : (operation.actorRoleAtTime === "STAFF" ||
@@ -487,6 +493,17 @@ export async function writeWorkforceManagementChange(
         ...(run
           ? {
               calculationId: isRecordId,
+              ...(input.changes?.activity === "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED"
+                ? {
+                    eventId: (value: unknown) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value),
+                    previousState: (value: unknown) => value === "INVESTIGATE_REVERSAL_ORDER",
+                    requestedState: (value: unknown) => value === "PENDING",
+                    reason: (value: unknown) => value === "VERIFIED_SUCCESS_NOW_AVAILABLE",
+                  }
+                : {}),
+              ...(input.changes?.activity === "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
+                ? { previousAttemptId: isRecordId, retryAttemptId: isRecordId }
+                : {}),
               ...(input.changes?.activity === "RECONCILIATION_DECIDED"
                 ? { decisionId: isRecordId }
                 : {}),

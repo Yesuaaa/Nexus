@@ -52,6 +52,7 @@ export async function verifyEmploymentPeriod(
   body: unknown,
 ) {
   const input = bodyObject(body)
+  const useProfileStart = input.useProfileStart === true
   const startDate = paymentDate(input.startDate, "employment start date")
   const lastEmployedDate =
     input.lastEmployedDate === null
@@ -69,16 +70,35 @@ export async function verifyEmploymentPeriod(
     await lockPayrollPremiumSources(tx, "source")
     await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848231, hashtext(${employeeId}))`
-    if (
-      !(await tx.employee.findUnique({
-        where: { id: employeeId },
-        select: { id: true },
-      }))
-    )
-      fail(404, "Employee not found")
+    const employee = await tx.employee.findUnique({
+      where: { id: employeeId },
+      select: { status: true, startDate: true },
+    })
+    if (!employee) fail(404, "Employee not found")
+    if (useProfileStart) {
+      if (
+        (!lastEmployedDate && employee.status === "INACTIVE") ||
+        (lastEmployedDate ?? startDate) > manilaToday()
+      )
+        fail(
+          409,
+          "Use dates through today and enter an end date for inactive employment",
+        )
+      const profileStart =
+        input.profileStartDate === undefined
+          ? startDate
+          : paymentDate(input.profileStartDate, "profile start date")
+      if (employee.startDate?.getTime() !== profileStart.getTime())
+        fail(
+          409,
+          "The profile start date changed. Reopen verification and review the latest date.",
+        )
+    }
     const current = await tx.payrollEmploymentPeriod.findUnique({
       where: { employeeId_startDate: { employeeId, startDate } },
     })
+    if (useProfileStart && current?.lastEmployedDate)
+      fail(409, "This start date belongs to a closed employment period")
     const overlap = await tx.payrollEmploymentPeriod.findFirst({
       where: {
         employeeId,
@@ -91,6 +111,8 @@ export async function verifyEmploymentPeriod(
       },
     })
     if (overlap) fail(409, "Employment periods cannot overlap")
+    if (useProfileStart && current?.verifiedAt && current.verifiedById)
+      return current
     if (current?.lastEmployedDate && current.verifiedAt)
       fail(409, "This verified closed employment period already exists")
     const data = {

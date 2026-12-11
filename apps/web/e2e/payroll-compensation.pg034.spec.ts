@@ -83,6 +83,10 @@ async function mock(page: Page, rows: Row[], handler?: Handler) {
       body: request.postDataJSON(),
     })
     if (await handler?.(route, pathname, searchParams)) return
+    if (pathname.endsWith("/additional-earnings"))
+      return route.fulfill({
+        json: { rows: [], total: 0, page: 1, pageSize: 10 },
+      })
     if (pathname === api) {
       const search = searchParams.get("search")?.toLowerCase() || ""
       const page = Number(searchParams.get("page") || "1")
@@ -149,7 +153,7 @@ const confirmation = (page: Page) =>
   page.getByRole("dialog", { name: "Create this compensation revision?" })
 const confirm = (page: Page) =>
   confirmation(page).getByRole("button", {
-    name: "Create revision",
+    name: "Apply revision",
     exact: true,
   })
 const search = (page: Page) =>
@@ -202,7 +206,7 @@ function barrier() {
   return { waiting, release }
 }
 
-test("saved one-time earning returns to the unfinished revision", async ({
+test("saved earning returns to incomplete revision fields without applying it", async ({
   page,
 }) => {
   await restoreSession(page, "ADMIN")
@@ -229,61 +233,276 @@ test("saved one-time earning returns to the unfinished revision", async ({
       },
     }),
   )
-  let writes = 0
-  let payload: unknown
   await page.route(
     "**/api/payroll/runs/draft-run/benefits/pg034-employee-1",
-    (route) => {
-      writes++
-      payload = route.request().postDataJSON()
-      return route.fulfill({ json: { reference: "TEST-BONUS-1" } })
-    },
+    (route) =>
+      route.fulfill({
+        json: { id: "benefit-input", reference: "TEST-BONUS-1" },
+      }),
   )
   await page.goto(routePath)
   await startEdit(page, item)
-  await typeDraft(page, "Preserve this draft")
   await page.getByRole("button", { name: "Add item" }).click()
   await page.getByRole("menuitem", { name: "Additional earning" }).click()
-  await page.getByRole("button", { name: "Applicable payroll run" }).click()
-  await page
-    .getByRole("menuitem", { name: "PR-1 · December 1–15, 2026" })
-    .click()
+  await page.getByRole("combobox", { name: "Applicable payroll run" }).click()
+  await page.getByRole("option", { name: "PR-1 · December 1–15, 2026" }).click()
   await choose(page, "Earning classification", "Fixed one-time bonus")
   await page.getByLabel("Bonus amount (PHP)").fill("1000")
   await page.getByRole("button", { name: "Save earning" }).click()
-  await expect(page.getByText("Earning saved", { exact: true })).toBeVisible()
   await expect(
-    page.getByText("Pending financial review", { exact: true }),
+    panel(page).getByRole("heading", { name: "New compensation revision" }),
   ).toBeVisible()
-  await expect(page.getByRole("button", { name: "Save earning" })).toHaveCount(
-    0,
-  )
-  expect(writes).toBe(1)
-  expect(payload).toMatchObject({ kind: "FIXED_BONUS", amount: "1000.00" })
-  await page.getByRole("button", { name: "Back to revision" }).click()
-  await expect(page.getByLabel("Reason for change")).toHaveValue(
-    "Preserve this draft",
-  )
-  await expect(page.getByLabel("Base rate (PHP per month)")).toHaveValue(
-    "42,000.10",
-  )
   await expect(review(page)).toBeVisible()
-  await review(page).click()
-  await expect(confirmation(page)).toBeVisible()
-  expect(writes).toBe(1)
+  await expect(confirmation(page)).toHaveCount(0)
   expect(hits.filter(({ method }) => method === "POST")).toHaveLength(0)
 })
+
+for (const outcome of ["pending", "calculated", "stale"] as const) {
+  test(`saved one-time earning returns to the unfinished revision: ${outcome}`, async ({
+    page,
+  }) => {
+    await restoreSession(page, "ADMIN")
+    const item = row(1, "Synthetic employee", false)
+    let writes = 0
+    const hits = await mock(page, [item], async (route, path) => {
+      if (path.endsWith("/additional-earnings")) {
+        await route.fulfill({
+          json: {
+            rows: writes
+              ? [
+                  {
+                    id: "benefit-input",
+                    reference: "TEST-BONUS-1",
+                    revision: 1,
+                    recordedAt: "2026-12-01T00:00:00.000Z",
+                    kind: "FIXED_BONUS",
+                    amount: "1000.00",
+                    earningName: null,
+                    run: {
+                      reference: "PR-1",
+                      period: { cutoffLabel: "December 1–15, 2026" },
+                    },
+                  },
+                ]
+              : [],
+            total: writes ? 1 : 0,
+            page: 1,
+            pageSize: 10,
+          },
+        })
+        return true
+      }
+      if (path.endsWith("/versions") && route.request().method() === "POST") {
+        await route.fulfill({ status: 201, json: {} })
+        return true
+      }
+      return false
+    })
+    await page.route(
+      "**/api/payroll/compensation/pg034-employee-1/preview",
+      (route) =>
+        route.fulfill({
+          json: {
+            preview:
+              outcome === "calculated"
+                ? {
+                    status: "CALCULATED",
+                    grossAmount: "43000.00",
+                    deductionsAmount: "0.00",
+                    netAmount: "43000.00",
+                    blocks: [],
+                    warnings: [],
+                    components: [
+                      {
+                        name: "Fixed one-time bonus",
+                        amount: "1000.00",
+                        status: "CALCULATED",
+                        metadata: { benefitInputId: "benefit-input" },
+                      },
+                    ],
+                  }
+                : {
+                    status: "BLOCKED",
+                    grossAmount: null,
+                    deductionsAmount: null,
+                    netAmount: null,
+                    blocks: [
+                      {
+                        code: "BENEFIT_REVIEW_REQUIRED",
+                        message: "Earning requires financial review.",
+                      },
+                    ],
+                    warnings: [],
+                    components: [],
+                  },
+          },
+        }),
+    )
+    await page.route("**/api/payroll/runs?**", (route) =>
+      route.fulfill({
+        json: {
+          rows: [
+            {
+              id: "draft-run",
+              reference: "PR-1",
+              status: "DRAFT",
+              period: {
+                cutoffLabel: "December 1–15, 2026",
+                startDate: "2026-12-01",
+                isBenefitRelease: false,
+              },
+            },
+          ],
+          page: 1,
+          pageSize: 10,
+          total: 1,
+        },
+      }),
+    )
+    let payload: unknown
+    await page.route(
+      "**/api/payroll/runs/draft-run/benefits/pg034-employee-1",
+      (route) => {
+        if (route.request().method() === "GET") {
+          return route.fulfill({
+            json: {
+              rows: [
+                {
+                  id: "benefit-input",
+                  reference: "TEST-BONUS-1",
+                  details: { kind: "FIXED_BONUS", amount: "1000.00" },
+                },
+              ],
+            },
+          })
+        }
+        writes++
+        payload = route.request().postDataJSON()
+        return route.fulfill({
+          json: { id: "benefit-input", reference: "TEST-BONUS-1" },
+        })
+      },
+    )
+    await page.route("**/api/payroll/runs/draft-run/items?**", (route) =>
+      route.fulfill({
+        json: {
+          rows:
+            outcome === "pending"
+              ? []
+              : [
+                  {
+                    employeeId: item.employee.id,
+                    status: "CALCULATED",
+                    grossAmount: "2000.00",
+                    components: [
+                      {
+                        status: "CALCULATED",
+                        amount: "1000.00",
+                        metadata: {
+                          benefitInputId:
+                            outcome === "stale" ? "old-input" : "benefit-input",
+                        },
+                      },
+                    ],
+                  },
+                ],
+          page: 1,
+          pageSize: 10,
+          total: outcome === "pending" ? 0 : 1,
+          calculationId: outcome === "pending" ? null : "calculation-1",
+        },
+      }),
+    )
+    await page.goto(routePath)
+    await startEdit(page, item)
+    await typeDraft(page, "Preserve this draft")
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Additional earning" }).click()
+    await page.getByRole("combobox", { name: "Applicable payroll run" }).click()
+    await page
+      .getByRole("option", { name: "PR-1 · December 1–15, 2026" })
+      .click()
+    await choose(page, "Earning classification", "Fixed one-time bonus")
+    await page.getByLabel("Bonus amount (PHP)").fill("1000")
+    await page.getByRole("button", { name: "Save earning" }).click()
+    await expect(confirmation(page)).toBeVisible()
+    await expect(
+      page.getByRole("button", { name: "Save earning" }),
+    ).toHaveCount(0)
+    expect(writes).toBe(1)
+    expect(payload).toMatchObject({ kind: "FIXED_BONUS", amount: "1000.00" })
+    await confirmation(page)
+      .getByRole("button", { name: "Back to edit" })
+      .click()
+    await expect(page.getByLabel("Reason for change")).toHaveValue(
+      "Preserve this draft",
+    )
+    await expect(page.getByLabel("Base rate (PHP per month)")).toHaveValue(
+      "42,000.10",
+    )
+    await expect(review(page)).toBeVisible()
+    await review(page).click()
+    await expect(confirmation(page)).toBeVisible()
+    await expect(
+      confirmation(page).getByText("Recorded amount: ₱1,000.00"),
+    ).toBeVisible()
+    if (outcome === "calculated") {
+      await expect(
+        confirmation(page).getByText("Calculated preview"),
+      ).toBeVisible()
+      await expect(
+        confirmation(page).getByText(
+          "Included in the last saved payroll calculation: ₱1,000.00",
+        ),
+      ).toBeVisible()
+    } else {
+      await expect(
+        confirmation(page).getByText(
+          "Review required — payable totals unavailable",
+        ),
+      ).toBeVisible()
+      await expect(
+        confirmation(page).getByText(
+          /Not included in the last saved calculation/,
+        ),
+      ).toBeVisible()
+      await expect(
+        confirmation(page).getByText(
+          /Included in the last saved payroll calculation/,
+        ),
+      ).toHaveCount(0)
+    }
+    await expect(
+      confirmation(page).getByRole("button", { name: "Apply revision" }),
+    ).toBeVisible()
+    expect(writes).toBe(1)
+    await confirmation(page)
+      .getByRole("button", { name: "Apply revision" })
+      .click()
+    await expect(page.getByText("Compensation revision created")).toBeVisible()
+    await expect(
+      panel(page).getByText("Additional earnings history"),
+    ).toBeVisible()
+    await expect(
+      panel(page).getByText(/PR-1 · December 1–15, 2026 · Record revision 1/),
+    ).toBeVisible()
+    expect(hits.filter(({ method }) => method === "POST")).toHaveLength(1)
+  })
+}
 
 for (const appearance of ["light", "dark"] as const) {
   test(`deduction configuration returns to revision review in ${appearance} mode`, async ({
     page,
-  }) => {
+  }, info) => {
     await restoreSession(page, "ADMIN")
     await page.route("**/api/auth/settings", (route) =>
       route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
     )
     const item = row(1, "Synthetic employee", false)
     const hits = await mock(page, [item])
+    await page.route("**/api/payroll/runs?**", (route) =>
+      route.fulfill({ json: { rows: [], total: 0, page: 1, pageSize: 10 } }),
+    )
     await page.goto(routePath)
     await startEdit(page, item)
     await typeDraft(page)
@@ -320,12 +539,23 @@ for (const appearance of ["light", "dark"] as const) {
       .getByLabel("Employee authorization reference")
       .fill("SYN-001")
     await deductions.getByLabel("Authorization starts").fill("2026-01-01")
+    await page
+      .getByRole("dialog")
+      .last()
+      .screenshot({
+        path: info.outputPath("employee-deduction-correction.png"),
+        animations: "disabled",
+      })
     await deductions
       .getByRole("button", { name: "Done editing configuration" })
       .click()
     await expect(review(page)).toBeVisible()
     await review(page).click()
     await expect(confirmation(page)).toBeVisible()
+    await confirmation(page).screenshot({
+      path: info.outputPath("employee-revision-review.png"),
+      animations: "disabled",
+    })
     await confirmation(page)
       .getByRole("button", { name: "Back to edit" })
       .click()
@@ -1134,7 +1364,7 @@ for (const kind of ["cancel", "pending", "pre-commit error"] as const) {
       await confirm(page).click()
       if (kind === "pending") {
         await expect(
-          confirmation(page).getByRole("button", { name: "Creating…" }),
+          confirmation(page).getByRole("button", { name: "Applying…" }),
         ).toBeDisabled()
         await page.keyboard.press("Enter")
         expect(calls).toBe(1)

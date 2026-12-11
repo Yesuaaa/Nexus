@@ -24,6 +24,7 @@ const buttonClass = `inline-flex min-h-[38px] cursor-pointer items-center justif
 export function ConfirmationDialog({
   open = true,
   presentation = "modal",
+  readable = false,
   title,
   subject,
   description,
@@ -32,6 +33,7 @@ export function ConfirmationDialog({
   pendingLabel,
   cancelLabel = "Cancel",
   pending,
+  confirmDisabled = false,
   destructive = true,
   error = "",
   onClose,
@@ -39,6 +41,7 @@ export function ConfirmationDialog({
 }: {
   open?: boolean
   presentation?: "modal" | "panel"
+  readable?: boolean
   title: string
   /** Name of the thing being acted on, shown in bold under the title. */
   subject?: ReactNode
@@ -48,6 +51,7 @@ export function ConfirmationDialog({
   pendingLabel: string
   cancelLabel?: string
   pending: boolean
+  confirmDisabled?: boolean
   destructive?: boolean
   error?: string
   onClose: () => void
@@ -57,6 +61,7 @@ export function ConfirmationDialog({
   if (presentation === "panel") {
     return (
       <SidePanel
+        readable={readable}
         open={open && panel.open}
         onOpenChange={panel.onOpenChange}
         busy={pending}
@@ -72,7 +77,7 @@ export function ConfirmationDialog({
           className="flex min-h-0 flex-1 flex-col"
           onSubmit={(event) => {
             event.preventDefault()
-            if (!pending) onConfirm()
+            if (!pending && !confirmDisabled) onConfirm()
           }}
         >
           <SidePanelBody>
@@ -93,7 +98,7 @@ export function ConfirmationDialog({
             <SidePanelButton
               type="submit"
               variant={destructive ? "danger" : "primary"}
-              disabled={pending}
+              disabled={pending || confirmDisabled}
             >
               {pending ? pendingLabel : confirmLabel}
             </SidePanelButton>
@@ -114,7 +119,7 @@ export function ConfirmationDialog({
       <Form
         onSubmit={(event) => {
           event.preventDefault()
-          if (!pending) onConfirm()
+          if (!pending && !confirmDisabled) onConfirm()
         }}
       >
         <div className="p-5">
@@ -152,7 +157,7 @@ export function ConfirmationDialog({
               buttonClass,
               destructive ? buttonTones.danger : buttonTones.brand,
             )}
-            disabled={pending}
+            disabled={pending || confirmDisabled}
           >
             {pending ? pendingLabel : confirmLabel}
           </button>

@@ -1,4 +1,8 @@
 import { optionalText, paymentDate } from "../billing/billing-writes.js"
+import {
+  hasTwoStageOvertimeApproval,
+  payrollApprovedOvertimeWhere,
+} from "./payroll-overtime-approval.js"
 import { reserveAgencyObligations } from "./payroll-agency-obligations.js"
 import {
   applyPayrollBenefits,
@@ -49,6 +53,7 @@ import {
 } from "./payroll-premium-claims.js"
 import {
   allowanceClaimSlots,
+  allowanceOwningPeriods,
   readAllowanceTransitionCoverage,
   revalidateAllowanceApproval,
 } from "./payroll-allowance-claims.js"
@@ -72,6 +77,7 @@ import {
   type PayrollApprovalAuditAction,
 } from "../employees/workforce-management-history.js"
 import type { AuthContext } from "../auth/auth.middleware.js"
+import type { CompensationVersionInput } from "./payroll.schema.js"
 import { attendanceWorkdayInclude } from "../attendance/attendance.repository.js"
 import { manilaToday } from "./payroll.service.js"
 import {
@@ -774,6 +780,11 @@ function inputForEmployee(
       id: string
       status: PayrollEmployeeCalculationInput["attendance"]["overtimeAdjustments"][number]["status"]
       overtimeMinutes: number
+      requestedById: string
+      verifiedById: string | null
+      verifiedAt: Date | null
+      reviewedById: string | null
+      reviewedAt: Date | null
     }[]
   },
 ): PayrollEmployeeCalculationInput {
@@ -885,11 +896,13 @@ function inputForEmployee(
       policyMissing: expected.policyMissing,
       expectedWorkdays: expected.expectedWorkdays,
       workdays,
-      overtimeAdjustments: employee.attendanceAdjustments.map((adjustment) => ({
-        id: adjustment.id,
-        status: adjustment.status,
-        overtimeMinutes: adjustment.overtimeMinutes,
-      })),
+      overtimeAdjustments: employee.attendanceAdjustments
+        .filter(hasTwoStageOvertimeApproval)
+        .map((adjustment) => ({
+          id: adjustment.id,
+          status: adjustment.status,
+          overtimeMinutes: adjustment.overtimeMinutes,
+        })),
     },
   }
 }
@@ -942,6 +955,12 @@ async function recordApprovalEvent(
     changes: { calculationId, ...(reason ? { reason } : {}) },
   })
 }
+class CompensationPreviewComplete extends Error {
+  constructor(readonly result: ReturnType<typeof calculatePayrollEmployee>) {
+    super("Compensation preview complete")
+  }
+}
+
 export const payrollRunsService = {
   async updatePaymentSchedule(
     auth: AuthContext,
@@ -1872,7 +1891,11 @@ export const payrollRunsService = {
     return { ...itemView(item), premiumEvidence }
   },
 
-  async calculateRun(auth: AuthContext, runId: string) {
+  async calculateRun(
+    auth: AuthContext,
+    runId: string,
+    preview?: { employeeId: string; proposed: CompensationVersionInput },
+  ) {
     const prisma = getPrisma()!
     const operation = payrollOperation(auth)
     const existing = await prisma.payrollRun.findUnique({
@@ -1890,18 +1913,29 @@ export const payrollRunsService = {
     try {
       const calculated = await prisma.$transaction(
         async (tx) => {
+          if (preview) await tx.$executeRaw`SET TRANSACTION READ ONLY`
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
-          const claim = await tx.payrollRun.updateMany({
-            where: {
-              id: runId,
-              calculationCount: existing.calculationCount,
-              status: existing.status,
-            },
-            data: {
-              calculationCount: revision,
-              status: PayrollRunStatus.CALCULATED,
-            },
-          })
+          const claim = preview
+            ? {
+                count: await tx.payrollRun.count({
+                  where: {
+                    id: runId,
+                    calculationCount: existing.calculationCount,
+                    status: existing.status,
+                  },
+                }),
+              }
+            : await tx.payrollRun.updateMany({
+                where: {
+                  id: runId,
+                  calculationCount: existing.calculationCount,
+                  status: existing.status,
+                },
+                data: {
+                  calculationCount: revision,
+                  status: PayrollRunStatus.CALCULATED,
+                },
+              })
           if (claim.count !== 1)
             fail(409, "This payroll run changed; refresh and calculate again")
           const run = await tx.payrollRun.findUnique({
@@ -2064,7 +2098,7 @@ export const payrollRunsService = {
               },
               attendanceAdjustments: {
                 where: {
-                  type: "OVERTIME",
+                  ...payrollApprovedOvertimeWhere,
                   session: {
                     workday: {
                       workDate: {
@@ -2074,7 +2108,16 @@ export const payrollRunsService = {
                     },
                   },
                 },
-                select: { id: true, status: true, overtimeMinutes: true },
+                select: {
+                  id: true,
+                  status: true,
+                  overtimeMinutes: true,
+                  requestedById: true,
+                  verifiedById: true,
+                  verifiedAt: true,
+                  reviewedById: true,
+                  reviewedAt: true,
+                },
               },
               leaveRequestDays: {
                 where: {
@@ -2101,7 +2144,8 @@ export const payrollRunsService = {
             !benefitRelease &&
             !adjustment &&
             !finalByEmployee.has(employee.id) &&
-            employee.status === "INACTIVE" &&
+            (employee.status === "INACTIVE" ||
+              isDecemberDemoLoginFixture(run.reference, employee.employeeId)) &&
             employee.attendanceWorkdays.length === 0 &&
             employee.leaveRequestDays.length === 0
           const employees = candidates.filter(
@@ -2123,6 +2167,119 @@ export const payrollRunsService = {
           const allInputs = employees.map((employee) =>
             inputForEmployee(period, employee),
           )
+          if (preview) {
+            if (benefitRelease || adjustment)
+              fail(
+                409,
+                "This payroll run cannot preview a compensation revision.",
+              )
+            if (preview.proposed.effectiveFrom > run.period.endDate)
+              fail(
+                409,
+                "This revision takes effect after the selected payroll period. Choose a later run.",
+              )
+            const target = allInputs.find(
+              (input) => input.employee.id === preview.employeeId,
+            )
+            if (!target || target.employee.status === "INACTIVE")
+              fail(409, "The employee is not eligible for this payroll run.")
+            const previous = await tx.employeeCompensation.findFirst({
+              where: { employeeId: preview.employeeId },
+              orderBy: { effectiveFrom: "desc" },
+              select: {
+                effectiveFrom: true,
+                components: {
+                  select: {
+                    type: true,
+                    allowanceLineageId: true,
+                    deductionLineageId: true,
+                  },
+                },
+              },
+            })
+            if (
+              previous &&
+              preview.proposed.effectiveFrom <= previous.effectiveFrom
+            )
+              fail(
+                409,
+                "A compensation version already exists on or after this date",
+              )
+            const allowanceIds = preview.proposed.components.flatMap(
+              (component) =>
+                component.allowanceLineageId
+                  ? [component.allowanceLineageId]
+                  : [],
+            )
+            const deductionIds = preview.proposed.components.flatMap(
+              (component) =>
+                component.deductionLineageId
+                  ? [component.deductionLineageId]
+                  : [],
+            )
+            if (
+              new Set(allowanceIds).size !== allowanceIds.length ||
+              new Set(deductionIds).size !== deductionIds.length ||
+              allowanceIds.some(
+                (id) =>
+                  !previous?.components.some(
+                    (component) =>
+                      component.type === "ALLOWANCE" &&
+                      component.allowanceLineageId === id,
+                  ),
+              ) ||
+              deductionIds.some(
+                (id) =>
+                  !previous?.components.some(
+                    (component) =>
+                      component.type === "RECURRING_DEDUCTION" &&
+                      component.deductionLineageId === id,
+                  ),
+              )
+            )
+              fail(
+                409,
+                "Reload the latest compensation version before carrying forward components",
+              )
+            const effectiveFrom = dateKey(preview.proposed.effectiveFrom)
+            const end = new Date(preview.proposed.effectiveFrom)
+            end.setUTCDate(end.getUTCDate() - 1)
+            const previousEnd = dateKey(end)
+            const versions = (
+              target.allowanceVersions ?? target.compensationVersions
+            ).map((version) =>
+              version.effectiveFrom < effectiveFrom &&
+              (!version.effectiveTo || version.effectiveTo >= effectiveFrom)
+                ? { ...version, effectiveTo: previousEnd }
+                : version,
+            )
+            versions.push({
+              id: "preview-unsaved-compensation",
+              payType: preview.proposed.payType,
+              baseRate: preview.proposed.baseRate,
+              currency: preview.proposed.currency,
+              effectiveFrom,
+              effectiveTo: null,
+              components: preview.proposed.components.map((component) => ({
+                ...component,
+                id: randomUUID(),
+                calculationType: "FIXED" as const,
+                ...(component.allowanceBasis && !component.allowanceLineageId
+                  ? { allowanceLineageId: randomUUID() }
+                  : {}),
+                ...(component.deductionRule && !component.deductionLineageId
+                  ? { deductionLineageId: randomUUID() }
+                  : {}),
+              })),
+            })
+            target.allowanceVersions = versions
+            target.compensationVersions = versions.filter(
+              (version) =>
+                version.effectiveFrom <= dateKey(period.endDate) &&
+                (!version.effectiveTo ||
+                  version.effectiveTo >= dateKey(period.startDate)),
+            )
+          }
           const allowanceTransition = !adjustment
             ? await readAllowanceTransitionCoverage(
                 tx,
@@ -2216,8 +2373,7 @@ export const payrollRunsService = {
             ? (
                 await tx.payrollPeriod.findMany({
                   where: {
-                    isTransitionAdjustment: false,
-                    run: { isNot: null },
+                    ...allowanceOwningPeriods,
                     startDate: { lte: allowanceTo },
                     endDate: { gte: allowanceFrom },
                   },
@@ -2753,6 +2909,14 @@ export const payrollRunsService = {
               })
             }
           }
+          if (preview) {
+            const result = results.find(
+              (item) => item.employee.id === preview.employeeId,
+            )
+            if (!result)
+              fail(409, "The employee is not eligible for this payroll run.")
+            throw new CompensationPreviewComplete(result)
+          }
           const calculatedCount = results.filter(
             (item) => item.status === "CALCULATED",
           ).length
@@ -2925,6 +3089,46 @@ export const payrollRunsService = {
       )
       return runView(calculated)
     } catch (error) {
+      if (error instanceof CompensationPreviewComplete) {
+        const {
+          status,
+          grossAmount,
+          deductionsAmount,
+          netAmount,
+          components,
+          blocks,
+          warnings,
+        } = error.result
+        return {
+          preview: {
+            status,
+            grossAmount,
+            deductionsAmount,
+            netAmount,
+            blocks,
+            warnings,
+            components: components.map(
+              ({
+                componentType,
+                name,
+                status: componentStatus,
+                amount,
+                metadata,
+              }) => ({
+                componentType,
+                name,
+                status: componentStatus,
+                amount,
+                metadata:
+                  typeof metadata.benefitInputId === "string"
+                    ? { benefitInputId: metadata.benefitInputId }
+                    : {},
+              }),
+            ),
+          },
+        }
+      }
+      if (preview) throw error
       const failureCode =
         error instanceof HttpError && error.status < 500
           ? "CALCULATION_INPUT_INVALID"
@@ -2947,3 +3151,4 @@ export const payrollRunsService = {
     }
   },
 }
+import { isDecemberDemoLoginFixture } from "./payroll-simulator.js"

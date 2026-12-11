@@ -202,9 +202,27 @@ export function usePayrollRunDetails({
     setPending(true)
     setActionError("")
     try {
-      await calculatePayrollRun(runId)
+      const updated = await calculatePayrollRun(runId)
+      const revisionId = updated.latestCalculation?.id
+      let refreshedItem: PayrollRunItem | null = null
+      if (revisionId && selectedItem) {
+        try {
+          const result = await listPayrollRunItems(runId, {
+            page: 1,
+            search: selectedItem.employeeNumber,
+            calculationId: revisionId,
+          })
+          refreshedItem =
+            result.rows.find(
+              ({ employeeId }) => employeeId === selectedItem.employeeId,
+            ) ?? null
+        } catch {
+          // The revision was saved. Leave the refreshed list available if
+          // the follow-up lookup of this employee fails.
+        }
+      }
       setSelectedCalculationId("")
-      setSelectedItem(null)
+      setSelectedItem(refreshedItem)
       setConfirmRecalculate(false)
       run.retry()
       items.retry()

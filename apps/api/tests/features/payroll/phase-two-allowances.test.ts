@@ -205,11 +205,15 @@ test("non-proratable Monthly allowance belongs to the generated period containin
   )
 })
 
-for (const stale of [false, true])
+for (const scenario of ["approval", "stale", "benefit release"] as const) {
+  const stale = scenario === "stale"
+  const overlapsBenefitRelease = scenario === "benefit release"
   test(
-    stale
-      ? "approval rejects changed employment when the revision omitted the allowance"
-      : "approval records the allowance entitlement once and PostgreSQL rejects duplicate claims",
+    overlapsBenefitRelease
+      ? "a regular monthly allowance calculates, submits and approves alongside a December benefit release"
+      : stale
+        ? "approval rejects changed employment when the revision omitted the allowance"
+        : "approval records the allowance entitlement once and PostgreSQL rejects duplicate claims",
     { timeout: 120_000 },
     async (t) => {
       const { prisma, base: origin } = await startPgliteApp(t)
@@ -279,8 +283,8 @@ for (const stale of [false, true])
       assert.equal(carried.status, 201, JSON.stringify(carried.json))
       const configuration = await prisma.payrollConfiguration.create({
         data: {
-          frequency: "SEMI_MONTHLY",
-          firstCutoffDay: 10,
+          frequency: overlapsBenefitRelease ? "MONTHLY" : "SEMI_MONTHLY",
+          firstCutoffDay: overlapsBenefitRelease ? null : 10,
           effectiveFrom: new Date("2026-12-01"),
           createdById: preparer.user.id,
           changeReason: "Calculator fixture",
@@ -290,7 +294,9 @@ for (const stale of [false, true])
         data: {
           configurationId: configuration.id,
           startDate: new Date("2026-12-01"),
-          endDate: new Date("2026-12-10"),
+          endDate: new Date(
+            overlapsBenefitRelease ? "2026-12-31" : "2026-12-10",
+          ),
           cutoffLabel: "December first",
           createdById: preparer.user.id,
         },
@@ -298,6 +304,21 @@ for (const stale of [false, true])
       const run = await prisma.payrollRun.create({
         data: { periodId: period.id, createdById: preparer.user.id },
       })
+      if (overlapsBenefitRelease) {
+        // A benefit-only release overlaps the regular allowance entitlement
+        // date, but cannot own a recurring allowance.
+        await prisma.payrollPeriod.create({
+          data: {
+            configurationId: configuration.id,
+            startDate: new Date("2026-12-01"),
+            endDate: new Date("2026-12-09"),
+            cutoffLabel: "December benefit release",
+            isBenefitRelease: true,
+            createdById: preparer.user.id,
+            run: { create: { createdById: preparer.user.id } },
+          },
+        })
+      }
       const calculated = await request(`/runs/${run.id}/calculate`, {})
       assert.equal(calculated.status, 200, JSON.stringify(calculated.json))
       const calculation = await prisma.payrollRunCalculation.findFirstOrThrow({
@@ -307,13 +328,13 @@ for (const stale of [false, true])
       assert.equal(calculation.status, "COMPLETE")
       assert.equal(
         calculation.grossTotal.toFixed(2),
-        stale ? "4110.00" : "14575.00",
+        stale ? "4110.00" : overlapsBenefitRelease ? "29150.00" : "14575.00",
       )
       assert.deepEqual(
         calculation.items[0]?.components
           .filter(({ componentType }) => componentType === "ALLOWANCE")
           .map(({ amount }) => amount?.toFixed(2)),
-        stale ? [] : ["875.00"],
+        stale ? [] : [overlapsBenefitRelease ? "1750.00" : "875.00"],
       )
       assert.equal(
         (
@@ -362,12 +383,17 @@ for (const stale of [false, true])
         ),
       )
       assert.deepEqual(approvals.map(({ status }) => status).sort(), [200, 409])
-      const claim = await prisma.payrollAllowanceClaim.findFirstOrThrow({
+      const claims = await prisma.payrollAllowanceClaim.findMany({
         where: { calculationId: calculation.id },
+        orderBy: { slot: "asc" },
       })
-      assert.equal(await prisma.payrollAllowanceClaim.count(), 1)
+      assert.deepEqual(
+        claims.map(({ slot }) => slot),
+        overlapsBenefitRelease ? [1, 2] : [1],
+      )
+      assert.equal(await prisma.payrollAllowanceClaim.count(), claims.length)
       await assert.rejects(
-        prisma.payrollAllowanceClaim.create({ data: claim }),
+        prisma.payrollAllowanceClaim.create({ data: claims[0]! }),
         {
           code: "P2002",
         },
@@ -377,6 +403,7 @@ for (const stale of [false, true])
           where: { calculationId: calculation.id },
         }),
       )
-      assert.equal(await prisma.payrollAllowanceClaim.count(), 1)
+      assert.equal(await prisma.payrollAllowanceClaim.count(), claims.length)
     },
   )
+}

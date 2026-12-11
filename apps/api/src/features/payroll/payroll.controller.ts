@@ -1,5 +1,6 @@
 import {
   listPayrollBenefits,
+  listEmployeePayrollBenefits,
   recordPayrollBenefit,
 } from "./payroll-benefits.js"
 import { listBenefitInstallments } from "./payroll-benefit-installments.js"
@@ -38,6 +39,7 @@ import { parsePage } from "../../shared/query/pagination.js"
 import { parseQueryString } from "../../shared/query-helpers.js"
 import { isRecordId, recordIdParam } from "../../shared/validation.js"
 import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
+import { requireAdminPage } from "../auth/admin-page.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
 import {
   validateCompensationVersion,
@@ -1019,6 +1021,23 @@ payrollRouter.get(
     ),
 )
 payrollRouter.get(
+  "/compensation/:employeeId/additional-earnings",
+  requirePermission(Permission.PAYROLL_READ),
+  requireAdminPage("payroll-runs", "read"),
+  async (request, response) => {
+    const page = parsePage(request.query.page)
+    if (page === null)
+      return response.status(400).json({ error: "Invalid page" })
+    response.set("Cache-Control", "private, no-store")
+    return response.json(
+      await listEmployeePayrollBenefits(
+        String(request.params.employeeId),
+        page,
+      ),
+    )
+  },
+)
+payrollRouter.get(
   "/compensation/:employeeId",
   requirePermission(Permission.PAYROLL_READ),
   async (request, response) =>
@@ -1027,6 +1046,31 @@ payrollRouter.get(
         String(request.params.employeeId),
       ),
     ),
+)
+payrollRouter.post(
+  "/compensation/:employeeId/preview",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  requireAdminPage("payroll-runs", "read"),
+  async (request, response) => {
+    const body = request.body
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body) ||
+      !isRecordId(body.runId)
+    )
+      return response.status(400).json({ error: "Choose a valid payroll run." })
+    const parsed = validateCompensationVersion(body.proposed)
+    if ("error" in parsed)
+      return response.status(400).json({ error: parsed.error })
+    response.set("Cache-Control", "private, no-store")
+    return response.json(
+      await payrollRunsService.calculateRun(request.auth!, body.runId, {
+        employeeId: String(request.params.employeeId),
+        proposed: parsed.value,
+      }),
+    )
+  },
 )
 payrollRouter.post(
   "/compensation/:employeeId/versions",

@@ -133,7 +133,7 @@ export async function startPgliteDatabase(
 
   await db.waitReady
   await (options.migrate ?? applyMigrations)(db)
-  const socket = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1" })
+  const socket = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1", maxConnections: 8 })
   cleanup.socket = socket
   await socket.start()
   process.env.DATABASE_URL = `postgresql://postgres:postgres@${socket.getServerConn()}/postgres?sslmode=disable`

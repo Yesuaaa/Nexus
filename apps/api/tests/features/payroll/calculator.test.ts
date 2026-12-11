@@ -387,6 +387,90 @@ test("monthly compensation revisions inside a period are blocked and snapshotted
   )
 })
 
+test("unchanged monthly base is counted once across allowance and deduction revisions", () => {
+  const input = baseInput()
+  const base = input.compensationVersions[0]!
+  const common = { ...base, baseRate: "27400.00", components: [] }
+  const versions = [
+    {
+      ...common,
+      id: "first",
+      effectiveFrom: "2026-11-01",
+      effectiveTo: "2026-11-09",
+    },
+    {
+      ...common,
+      id: "allowance-change",
+      effectiveFrom: "2026-11-10",
+      effectiveTo: "2026-11-19",
+      components: [
+        {
+          id: "allowance",
+          type: "ALLOWANCE" as const,
+          name: "Transport",
+          calculationType: "FIXED" as const,
+          amount: "1500.00",
+        },
+      ],
+    },
+    {
+      ...common,
+      id: "deduction-change",
+      effectiveFrom: "2026-11-20",
+      effectiveTo: null,
+      components: [
+        {
+          id: "deduction",
+          type: "RECURRING_DEDUCTION" as const,
+          name: "Equipment",
+          calculationType: "FIXED" as const,
+          amount: "300.00",
+        },
+      ],
+    },
+  ]
+  const result = calculatePayrollEmployee({
+    ...input,
+    compensationVersions: versions,
+  })
+  const baseLines = result.components.filter(
+    ({ componentType }) => componentType === "BASE_EARNING",
+  )
+  assert.deepEqual(
+    baseLines.map(({ amount }) => amount),
+    ["27400.00"],
+  )
+  assert.equal(
+    baseLines[0]?.metadata.compensationVersionIds,
+    JSON.stringify(versions.map(({ id }) => id)),
+  )
+  assert.equal(result.compensationSnapshot.length, 3)
+  assert.equal(
+    result.components.filter(({ status }) => status === "UNRESOLVED").length,
+    2,
+  )
+  for (const effectiveFrom of ["2026-11-19", "2026-11-21"]) {
+    const invalid = calculatePayrollEmployee({
+      ...input,
+      compensationVersions: [
+        versions[0]!,
+        versions[1]!,
+        { ...versions[2]!, effectiveFrom },
+      ],
+    })
+    assert.ok(
+      invalid.blocks.some(
+        ({ code }) => code === "MONTHLY_RATE_REVISION_UNSUPPORTED",
+      ),
+    )
+    assert.ok(
+      !invalid.components.some(
+        ({ componentType }) => componentType === "BASE_EARNING",
+      ),
+    )
+  }
+})
+
 test("semi-monthly monthly salary uses nominal cutoff days and effective rates", () => {
   const input = baseInput()
   const employment = {

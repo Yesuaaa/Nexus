@@ -7,8 +7,6 @@ import {
   DetailList,
   DetailItem,
   SidePanelSection,
-  SidePanelFooter,
-  SidePanelButton,
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { Pill } from "@/components/ui/pill"
@@ -667,15 +665,6 @@ export function InvoicePanel({
             details
           )}
         </SidePanelBody>
-        <SidePanelFooter>
-          <SidePanelButton
-            variant="secondary"
-            disabled={pending}
-            onClick={() => panel.close()}
-          >
-            Close
-          </SidePanelButton>
-        </SidePanelFooter>
       </SidePanel>
       {confirmation && (
         <ConfirmationDialog

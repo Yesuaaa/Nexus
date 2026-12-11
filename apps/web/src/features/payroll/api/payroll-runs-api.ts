@@ -195,6 +195,9 @@ export type PayrollRunItem = {
       name: string
       amount: string
       calculationType: "FIXED"
+      allowanceLineageId?: string
+      allowanceBasis?: string
+      allowanceAllocation?: string
     }[]
   }[]
   attendanceSnapshot: {

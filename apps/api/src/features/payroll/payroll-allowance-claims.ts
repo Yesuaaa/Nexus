@@ -3,6 +3,12 @@ import { fail } from "../../shared/http-error.js"
 import { isUuidV4 } from "../../shared/validation.js"
 import { nominalMonthlyPeriod } from "./payroll-periods.js"
 
+export const allowanceOwningPeriods = {
+  isTransitionAdjustment: false,
+  isBenefitRelease: false,
+  run: { isNot: null },
+} satisfies Prisma.PayrollPeriodWhereInput
+
 const key = (date: Date) => date.toISOString().slice(0, 10)
 const date = (day: string) => new Date(`${day}T00:00:00.000Z`)
 const dayKey = (value: unknown): value is string =>
@@ -123,8 +129,7 @@ export async function revalidateAllowanceApproval(
   for (const claim of claims) {
     const owners = await tx.payrollPeriod.findMany({
       where: {
-        isTransitionAdjustment: false,
-        run: { isNot: null },
+        ...allowanceOwningPeriods,
         startDate: { lte: claim.entitlementDate },
         endDate: { gte: claim.entitlementDate },
       },

@@ -1,5 +1,7 @@
 "use client"
 
+import { useRef, type ReactNode } from "react"
+import { Button } from "@/components/ui/button"
 import { AccordionSection } from "@/components/ui/simple-accordion"
 import { Alert } from "@/components/ui/alert"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -21,16 +23,106 @@ import {
   groupCalculationIssues,
 } from "../../model/payroll-run-view"
 
+function calculationIssueAction(code: string): {
+  title: string
+  message?: string
+  destination?: "compensation" | "additional" | "employment"
+} {
+  if (code === "MONTHLY_RATE_REVISION_UNSUPPORTED")
+    return {
+      title: "Monthly base pay coverage",
+      message:
+        "Check the effective dates and rates. A genuine mid-month rate change requires an approved proration rule.",
+      destination: "compensation",
+    }
+  if (code === "MONTHLY_PARTIAL_PERIOD_UNSUPPORTED")
+    return {
+      title: "Partial monthly period",
+      message:
+        "This run does not cover a full calendar month. A supported payroll period or approved proration rule is required.",
+    }
+  if (
+    [
+      "ALLOWANCE_EMPLOYMENT_UNVERIFIED",
+      "DEDUCTION_EMPLOYMENT_UNVERIFIED",
+      "EMPLOYMENT_HISTORY_UNVERIFIED",
+    ].includes(code)
+  )
+    return {
+      title: "Verified employment dates",
+      message:
+        "Payroll needs a verified employment period. Updating the employee profile’s start date does not record that verification.",
+      destination: "employment",
+    }
+  if (code === "DEDUCTION_AUTHORIZATION_REQUIRED")
+    return { title: "Deduction authorization", destination: "compensation" }
+  if (code.startsWith("DEDUCTION_"))
+    return { title: "Recurring deduction", destination: "compensation" }
+  if (code.startsWith("ALLOWANCE_"))
+    return { title: "Recurring allowance", destination: "compensation" }
+  if (code === "FIXED_COMPONENT_ALLOCATION_UNSUPPORTED")
+    return {
+      title: "Recurring component allocation",
+      destination: "compensation",
+    }
+  if (code.startsWith("COMPENSATION_"))
+    return {
+      title: "Compensation coverage and configuration",
+      destination: "compensation",
+    }
+  if (code.includes("ATTENDANCE")) return { title: "Attendance evidence" }
+  if (code.startsWith("PREMIUM_")) return { title: "Work premium review" }
+  if (code.startsWith("STATUTORY_"))
+    return { title: "Statutory contribution review" }
+  if (code.startsWith("WITHHOLDING_")) return { title: "Withholding review" }
+  if (code.startsWith("BENEFIT_") || code.startsWith("FINAL_PAY_"))
+    return { title: "Additional payroll evidence", destination: "additional" }
+  return { title: "Calculation review" }
+}
+
+function calculationLineCategory(line: PayrollRunItem["components"][number]) {
+  if (line.metadata?.benefitInputId) return "Bonuses and additional earnings"
+  if (line.metadata?.employeeLoanId) return "Loan deductions"
+  if (line.metadata?.withholdingTable) return "Withholding"
+  switch (line.componentType) {
+    case "BASE_EARNING":
+      return "Base pay"
+    case "ALLOWANCE":
+      return "Recurring allowances"
+    case "PREMIUM_EARNING":
+      return "Work premiums"
+    case "DEDUCTION":
+      if (line.metadata?.statutoryAgency) return "Statutory deductions"
+      return line.metadata?.deductionLineageId
+        ? "Recurring deductions"
+        : "Other deductions"
+    default:
+      return "Additional earnings and other lines"
+  }
+}
+
 export function PayrollItemBreakdown({
   item,
   runId,
   premiumCategory,
   runStatus,
+  onReviewCompensation,
+  additionalEvidence,
+  revision,
+  onRecalculate,
+  onVerifyEmployment,
+  employmentVerified,
 }: {
   item: PayrollRunItem
   runId?: string | null
   premiumCategory?: "OVERTIME" | "HOLIDAY" | "REST_DAY" | "NIGHT"
   runStatus?: string
+  onReviewCompensation?: (allowance?: string) => void
+  additionalEvidence?: ReactNode
+  revision?: number
+  onRecalculate?: () => void
+  onVerifyEmployment?: () => void
+  employmentVerified?: boolean
 }) {
   const details = useAsyncResource(
     (signal) => getPayrollRunItem(runId!, item.id, signal),
@@ -88,6 +180,13 @@ export function PayrollItemBreakdown({
     ...component,
     metadata: component.metadata ?? {},
   }))
+  const linesByCategory = new Map<string, typeof components>()
+  for (const line of components) {
+    const category = calculationLineCategory(line)
+    const lines = linesByCategory.get(category) ?? []
+    lines.push(line)
+    linesByCategory.set(category, lines)
+  }
   const benefitAllocations = components.find(
     ({ metadata }) => typeof metadata.benefitAllocations === "string",
   )?.metadata.benefitAllocations
@@ -97,75 +196,367 @@ export function PayrollItemBreakdown({
   const overtimeAdjustments = item.attendanceSnapshot?.overtimeAdjustments ?? []
   const expectedCount = item.attendanceSnapshot?.expectedWorkdays?.length ?? 0
   const recordedCount = workdays.length
+  const evidenceRef = useRef<HTMLDivElement>(null)
   const blocks = groupCalculationIssues(item.blocks)
   const warnings = groupCalculationIssues(item.warnings)
+  const firstVersion = item.compensationSnapshot[0]
+  const sameMonthlyBase =
+    item.compensationSnapshot.length > 1 &&
+    item.compensationSnapshot.every(
+      (version) =>
+        version.payType === "MONTHLY" &&
+        version.baseRate === firstVersion?.baseRate &&
+        version.currency === firstVersion?.currency,
+    )
   const hasDeductionPreview = components.some(
     ({ metadata, deduction }) =>
       typeof metadata.deductionLineageId === "string" && !deduction,
   )
   return (
-    <SidePanelSection title={`${item.employeeName} · calculation breakdown`}>
+    <SidePanelSection title={item.employeeName}>
       <div className="flex flex-wrap items-center gap-2">
         <Pill tone={itemStatusTone(item.status)}>
           {itemStatusLabel(item.status)}
         </Pill>
-        <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
-          {item.employeeNumber} · {item.employmentType.replaceAll("_", " ")}
+        <span className="text-xs text-muted-foreground">
+          {item.employeeNumber} ·{" "}
+          {item.employmentType.replaceAll("_", " ").toLowerCase()}
         </span>
       </div>
-      {blocks.length > 0 && (
-        <Alert as="div" className="grid gap-2">
-          <h4 className="m-0 text-xs font-semibold">Calculation blocked</h4>
-          <ul className="m-0 grid gap-2 ps-4">
-            {blocks.map(({ key, message, references }) => (
-              <li key={key}>
-                {message}
-                {references.length > 0 && (
-                  <span className="mt-0.5 block text-[11px] [overflow-wrap:anywhere]">
-                    Source: {references.join(", ")}
-                  </span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </Alert>
-      )}
       {!premiumCategory && (
-        <DetailList layout="summary">
-          <DetailItem label="Known gross">
-            {formatMoney(item.grossAmount)}
-          </DetailItem>
-          <DetailItem
-            label={
-              hasDeductionPreview ? "Proposed deductions" : "Known deductions"
+        <>
+          <Alert
+            variant={item.status === "BLOCKED" ? "banner" : "info"}
+            as="div"
+          >
+            <p className="m-0 font-semibold">
+              {item.status === "BLOCKED"
+                ? "Calculation blocked"
+                : item.status === "REVIEW_REQUIRED"
+                  ? "Calculation requires attention"
+                  : "Calculation complete"}
+              {revision !== undefined && (
+                <span className="ms-2 font-normal">Revision {revision}</span>
+              )}
+            </p>
+            {item.status !== "CALCULATED" && (
+              <p className="mb-0 mt-1">
+                Resolve the outstanding requirements and recalculate the payroll
+                run to see updated results.
+              </p>
+            )}
+          </Alert>
+          {(blocks.length > 0 || warnings.length > 0) && (
+            <SidePanelSection
+              title={
+                blocks.length
+                  ? "Required actions and warnings"
+                  : "Review warnings"
+              }
+            >
+              <ul className="m-0 grid list-none gap-2 p-0">
+                {[
+                  ...blocks.map((issue) => ({ ...issue, blocking: true })),
+                  ...warnings.map((issue) => ({ ...issue, blocking: false })),
+                ].map((issue) => {
+                  const allowanceVersions =
+                    issue.code === "ALLOWANCE_MONTHLY_INCOMPATIBLE"
+                      ? item.compensationSnapshot.flatMap((version) =>
+                          version.components
+                            .filter(
+                              (line) =>
+                                line.allowanceLineageId &&
+                                issue.references.includes(
+                                  line.allowanceLineageId,
+                                ),
+                            )
+                            .map((line) => ({ version, line })),
+                        )
+                      : []
+                  const incompatible = allowanceVersions.filter(
+                    ({ line }) =>
+                      line.allowanceBasis !== "MONTHLY" ||
+                      line.allowanceAllocation !== "BOTH_CUTOFFS",
+                  )
+                  const historicalOnly =
+                    incompatible.length > 0 &&
+                    incompatible.every(({ version, line }) =>
+                      allowanceVersions.some(
+                        (later) =>
+                          later.line.allowanceLineageId ===
+                            line.allowanceLineageId &&
+                          later.version.effectiveFrom > version.effectiveFrom &&
+                          later.line.allowanceBasis === "MONTHLY" &&
+                          later.line.allowanceAllocation === "BOTH_CUTOFFS" &&
+                          !incompatible.some(
+                            (entry) =>
+                              entry.line.allowanceLineageId ===
+                                line.allowanceLineageId &&
+                              entry.version.effectiveFrom >
+                                later.version.effectiveFrom,
+                          ),
+                      ),
+                    )
+                  const recalculateFirst =
+                    sameMonthlyBase &&
+                    issue.code === "MONTHLY_RATE_REVISION_UNSUPPORTED"
+                  const action = recalculateFirst
+                    ? {
+                        title: "Monthly base pay coverage",
+                        message: onRecalculate
+                          ? "The saved revisions show the same monthly rate. Recalculate the run first. Review the effective dates if the new calculation still flags a coverage gap or overlap."
+                          : "The saved revisions show the same monthly rate. This result reflects the coverage check on the saved calculation.",
+                      }
+                    : calculationIssueAction(issue.code)
+                  const affected = components.filter(
+                    ({ id, sourceId }) =>
+                      issue.references.includes(id) ||
+                      (sourceId && issue.references.includes(sourceId)),
+                  )
+                  return (
+                    <li
+                      key={`${issue.blocking}:${issue.key}`}
+                      className="grid gap-2 rounded-lg border border-border p-3 text-sm leading-relaxed"
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <strong>{action.title}</strong>
+                        <Pill tone={issue.blocking ? "danger" : "warning"}>
+                          {issue.blocking ? "Blocking" : "Warning"}
+                        </Pill>
+                      </div>
+                      <p className="m-0">{action.message ?? issue.message}</p>
+                      {incompatible.length > 0 && (
+                        <ul className="m-0 list-disc ps-4">
+                          {incompatible.map(({ version, line }) => (
+                            <li key={`${version.id}:${line.id}`}>
+                              {line.name} ·{" "}
+                              {formatPayrollDate(version.effectiveFrom)}
+                              {version.effectiveTo &&
+                              version.effectiveTo !== version.effectiveFrom
+                                ? ` – ${formatPayrollDate(version.effectiveTo)}`
+                                : !version.effectiveTo
+                                  ? " onward"
+                                  : ""}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {historicalOnly && (
+                        <p className="m-0 text-muted-foreground">
+                          A later revision already has the monthly settings.
+                          This run still includes earlier incompatible dates.
+                          Fixing those dates requires a historical correction.
+                        </p>
+                      )}
+                      {action.destination === "employment" &&
+                        (employmentVerified ? (
+                          <>
+                            <p className="m-0 text-muted-foreground">
+                              Employment verification saved. Recalculate to use
+                              this evidence in a new calculation.
+                            </p>
+                            {onRecalculate && (
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                className="justify-self-start"
+                                onClick={onRecalculate}
+                              >
+                                Recalculate with verified dates
+                              </Button>
+                            )}
+                          </>
+                        ) : (
+                          onVerifyEmployment && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              className="justify-self-start"
+                              onClick={onVerifyEmployment}
+                            >
+                              Verify employment dates
+                            </Button>
+                          )
+                        ))}
+                      {recalculateFirst && onRecalculate && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="justify-self-start"
+                          onClick={onRecalculate}
+                        >
+                          Recalculate payroll run
+                        </Button>
+                      )}
+                      {affected.length > 0 && (
+                        <ul className="m-0 list-disc ps-4">
+                          {affected.map((line) => (
+                            <li key={line.id}>{line.name}</li>
+                          ))}
+                        </ul>
+                      )}
+                      {action.destination === "compensation" &&
+                        !historicalOnly &&
+                        onReviewCompensation && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="justify-self-start"
+                            onClick={() =>
+                              onReviewCompensation(
+                                issue.code ===
+                                  "ALLOWANCE_MONTHLY_INCOMPATIBLE" &&
+                                  issue.references.length === 1
+                                  ? issue.references[0]
+                                  : undefined,
+                              )
+                            }
+                          >
+                            {issue.code === "ALLOWANCE_MONTHLY_INCOMPATIBLE" &&
+                            issue.references.length === 1
+                              ? "Review allowance settings"
+                              : "Review compensation"}
+                          </Button>
+                        )}
+                      {action.destination === "additional" &&
+                        additionalEvidence && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="justify-self-start"
+                            onClick={() => {
+                              const disclosure =
+                                evidenceRef.current?.querySelector("details")
+                              if (disclosure) {
+                                disclosure.open = true
+                                disclosure.querySelector("summary")?.focus()
+                              }
+                            }}
+                          >
+                            Review additional evidence
+                          </Button>
+                        )}
+                    </li>
+                  )
+                })}
+              </ul>
+            </SidePanelSection>
+          )}
+          <SidePanelSection title="Calculation summary">
+            {item.status !== "CALCULATED" && (
+              <p className="m-0 text-xs text-muted-foreground">
+                Amounts shown are preliminary. A dash indicates an unavailable
+                amount.
+              </p>
+            )}
+            <DetailList layout="summary">
+              <DetailItem label="Gross pay">
+                {formatMoney(item.grossAmount)}
+              </DetailItem>
+              <DetailItem
+                label={
+                  hasDeductionPreview
+                    ? "Proposed deductions"
+                    : "Total deductions"
+                }
+              >
+                {formatMoney(item.deductionsAmount)}
+              </DetailItem>
+              <DetailItem
+                label={hasDeductionPreview ? "Projected net pay" : "Net pay"}
+              >
+                {formatMoney(item.netAmount)}
+              </DetailItem>
+            </DetailList>
+          </SidePanelSection>
+          <SidePanelSection title="Earnings and deductions">
+            {!components.length && (
+              <p className="m-0 text-xs text-muted-foreground">
+                No calculation lines were produced.
+              </p>
+            )}
+            {[...linesByCategory].map(([category, lines]) => (
+              <div key={category}>
+                <h4 className="mb-1 mt-0 text-xs font-semibold">{category}</h4>
+                <DetailList>
+                  {lines.map((line) => (
+                    <DetailItem key={line.id} label={line.name}>
+                      {line.status === "UNRESOLVED" || line.amount === null ? (
+                        <Pill tone="warning">Unresolved</Pill>
+                      ) : (
+                        formatMoney(line.amount)
+                      )}
+                    </DetailItem>
+                  ))}
+                </DetailList>
+              </div>
+            ))}
+          </SidePanelSection>
+          <SidePanelSection
+            title="Compensation history"
+            action={
+              onReviewCompensation && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onReviewCompensation()}
+                >
+                  View compensation
+                </Button>
+              )
             }
           >
-            {formatMoney(item.deductionsAmount)}
-          </DetailItem>
-          <DetailItem
-            label={hasDeductionPreview ? "Projected net" : "Known net"}
-          >
-            {formatMoney(item.netAmount)}
-          </DetailItem>
-          <DetailItem label="Compensation versions">
-            {item.compensationSnapshot.length}
-          </DetailItem>
-          <DetailItem label="Scheduled workdays">{expectedCount}</DetailItem>
-          <DetailItem label="Recorded workdays">{recordedCount}</DetailItem>
-        </DetailList>
+            <DetailList>
+              {item.compensationSnapshot.map((version) => (
+                <DetailItem
+                  key={version.id}
+                  label={`${formatPayrollDate(version.effectiveFrom)} – ${version.effectiveTo ? formatPayrollDate(version.effectiveTo) : "Present"}`}
+                >
+                  {formatMoney(version.baseRate)} ·{" "}
+                  {version.payType.toLowerCase()}
+                </DetailItem>
+              ))}
+            </DetailList>
+            {!item.compensationSnapshot.length && (
+              <p className="m-0 text-xs text-muted-foreground">
+                No compensation was recorded for this calculation.
+              </p>
+            )}
+          </SidePanelSection>
+          {(expectedCount > 0 ||
+            recordedCount > 0 ||
+            overtimeAdjustments.length > 0 ||
+            item.compensationSnapshot.some(
+              ({ payType }) => payType !== "MONTHLY",
+            )) && (
+            <SidePanelSection title="Attendance and work premiums">
+              <p className="m-0 text-xs text-muted-foreground">
+                {recordedCount} recorded of {expectedCount} scheduled workdays
+                in this snapshot.
+              </p>
+            </SidePanelSection>
+          )}
+        </>
       )}
       {details.error && (
         <p role="status" className="m-0 text-xs text-muted-foreground">
           {details.error}
         </p>
       )}
-      {runId && !details.loading && !details.error && !premium && (
-        <p className="m-0 text-xs text-muted-foreground">
-          Premium evidence is unavailable for this saved calculation.
-          Recalculate the run to review current evidence.
-        </p>
-      )}
-      {premium?.status === "NOT_APPLICABLE" && (
+      {premiumCategory &&
+        runId &&
+        !details.loading &&
+        !details.error &&
+        !premium && (
+          <p className="m-0 text-xs text-muted-foreground">
+            Premium evidence is unavailable for this saved calculation.
+            Recalculate the run to review current evidence.
+          </p>
+        )}
+      {premiumCategory && premium?.status === "NOT_APPLICABLE" && (
         <p className="m-0 text-xs text-muted-foreground">
           Work premium evidence is not applicable in this saved calculation.
         </p>
@@ -304,40 +695,29 @@ export function PayrollItemBreakdown({
           )}
         </SidePanelSection>
       )}
-      {!premiumCategory && warnings.length > 0 && (
-        <div className="grid gap-2">
-          <h4 className="m-0 text-xs font-semibold">Review warnings</h4>
-          <ul className="m-0 list-none divide-y divide-border rounded-lg border border-border bg-muted/40 px-3">
-            {warnings.map(({ key, message, references }) => (
-              <li key={key} className="py-2.5 text-xs">
-                <p className="m-0">{message}</p>
-                {references.length > 0 && (
-                  <ul
-                    aria-label="Warning sources"
-                    className="mt-1 list-disc space-y-0.5 ps-4 text-[11px] text-muted-foreground [overflow-wrap:anywhere]"
-                  >
-                    {references.map((reference) => {
-                      const component = components.find(
-                        (line) =>
-                          line.id === reference || line.sourceId === reference,
-                      )
-                      return (
-                        <li key={reference}>
-                          {component
-                            ? `${component.name} · ${reference}`
-                            : reference}
-                        </li>
-                      )
-                    })}
-                  </ul>
-                )}
-              </li>
-            ))}
-          </ul>
+      {!premiumCategory && additionalEvidence && (
+        <div ref={evidenceRef}>
+          <AccordionSection title="Additional evidence">
+            {additionalEvidence}
+          </AccordionSection>
         </div>
       )}
       {!premiumCategory && (
-        <div className="grid gap-3">
+        <AccordionSection title="Technical calculation details">
+          {(blocks.length > 0 || warnings.length > 0) && (
+            <DetailList>
+              {[...blocks, ...warnings].map(
+                ({ key, code, message, references }, index) => (
+                  <DetailItem key={`${key}:${index}`} label={code}>
+                    {message}
+                    {references.length
+                      ? ` · Sources: ${references.join(", ")}`
+                      : ""}
+                  </DetailItem>
+                ),
+              )}
+            </DetailList>
+          )}
           <div>
             <h4 className="mb-2 mt-0 text-xs font-semibold">
               Compensation snapshots
@@ -685,7 +1065,7 @@ export function PayrollItemBreakdown({
               </p>
             )}
           </div>
-        </div>
+        </AccordionSection>
       )}
     </SidePanelSection>
   )

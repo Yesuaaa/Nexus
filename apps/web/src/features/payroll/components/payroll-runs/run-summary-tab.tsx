@@ -73,7 +73,7 @@ export function RunSummaryTab({
                 and blocked results are excluded.
               </Alert>
             )}
-            <DetailList>
+            <DetailList layout="summary">
               <DetailItem label={finalized ? "Gross pay" : "Known gross"}>
                 {formatCalculatedTotal(summary, "grossTotal")}
               </DetailItem>
@@ -83,6 +83,8 @@ export function RunSummaryTab({
               <DetailItem label={finalized ? "Net pay" : "Known net"}>
                 {formatCalculatedTotal(summary, "netTotal")}
               </DetailItem>
+            </DetailList>
+            <DetailList>
               <DetailItem label="Fully calculated">
                 {summary.calculatedItemCount}
               </DetailItem>
@@ -102,7 +104,8 @@ export function RunSummaryTab({
                 className="gap-1.5"
                 onClick={() => setConfirmRecalculate(true)}
               >
-                <RefreshCw size={14} aria-hidden="true" /> Recalculate
+                <RefreshCw size={14} aria-hidden="true" /> Recalculate payroll
+                run
               </Button>
               {actionError && <Alert className="w-full">{actionError}</Alert>}
             </div>
@@ -144,18 +147,26 @@ export function RunSummaryTab({
       )}
       {data.calculationHistory.length > 1 && (
         <SidePanelSection title="Calculation history">
-          <div className="flex flex-wrap gap-2">
+          <p className="m-0 text-xs leading-relaxed text-muted-foreground">
+            Select a saved revision to see its totals and employee results.
+          </p>
+          <div className="grid gap-2">
             {data.calculationHistory.map((calculation) => (
               <Button
                 key={calculation.id}
                 variant={calculation.id === summary?.id ? "brand" : "outline"}
                 size="sm"
+                aria-pressed={calculation.id === summary?.id}
+                className="h-auto min-h-9 justify-start whitespace-normal text-left"
                 onClick={() => {
                   setSelectedCalculationId(calculation.id)
                   items.setPage(1)
                 }}
               >
                 Revision {calculation.revision}
+                {calculation.id === data.latestCalculation?.id && " · Latest"}
+                {" · "}
+                {calculationStatusLabel(calculation.status)}
               </Button>
             ))}
           </div>

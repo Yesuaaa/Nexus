@@ -1,7 +1,10 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { actor, startDisbursements } from "../../support/pg035-disbursements.js"
-import { calculateEmployeePremiumEvidence } from "../../../src/features/payroll/payroll-premium-evidence.js"
+import {
+  calculateEmployeePremiumEvidence,
+  loadEmployeePremiumInput,
+} from "../../../src/features/payroll/payroll-premium-evidence.js"
 
 test(
   "loads actual synthetic evidence and requires explicit base coverage",
@@ -10,6 +13,7 @@ test(
     const { prisma } = await startDisbursements(t)
     const admin = await actor(prisma, "premium-evidence")
     const reviewer = await actor(prisma, "premium-evidence-reviewer")
+    const head = await actor(prisma, "premium-evidence-head", "STAFF")
     const employee = await prisma.employee.create({
       data: { employeeId: "SYNTH-PREMIUM", fullName: "Synthetic Employee" },
     })
@@ -136,6 +140,8 @@ test(
         reason: "Synthetic",
         status: "APPROVED",
         requestedById: admin.user.id,
+        verifiedById: head.user.id,
+        verifiedAt: new Date("2026-01-01T00:00:00Z"),
         reviewedById: reviewer.user.id,
         reviewedAt: new Date(),
       },
@@ -146,6 +152,35 @@ test(
       periodEnd: new Date("2099-01-02T00:00:00Z"),
       baseCoverageEvidence: [],
     }
+    for (const status of ["PENDING", "VERIFIED", "APPROVED"] as const) {
+      await prisma.attendanceAdjustment.create({
+        data: {
+          requestKey: `incomplete-${status}`,
+          employeeId: employee.id,
+          sessionId: session.id,
+          type: "OVERTIME",
+          overtimeMinutes: 60,
+          proposedStartedAt: new Date("2099-01-01T02:00:00Z"),
+          proposedEndedAt: new Date("2099-01-01T03:00:00Z"),
+          reason: "Incomplete synthetic review",
+          status,
+          requestedById: admin.user.id,
+          ...(status === "VERIFIED"
+            ? { verifiedById: head.user.id, verifiedAt: new Date("2026-01-01") }
+            : {}),
+          ...(status === "APPROVED"
+            ? { reviewedById: reviewer.user.id, reviewedAt: new Date() }
+            : {}),
+        },
+      })
+    }
+    const loaded = await loadEmployeePremiumInput(input)
+    assert.equal(loaded.status, "LOADED")
+    if (loaded.status !== "LOADED") throw new Error("Expected premium input")
+    assert.deepEqual(
+      loaded.evidence.overtime.map((row) => row.status),
+      ["APPROVED"],
+    )
     const unresolved = await calculateEmployeePremiumEvidence(input)
     assert.equal(unresolved.status, "REVIEW_REQUIRED")
     assert.equal(unresolved.warnings[0].code, "BASE_PAY_COVERAGE_UNCONFIRMED")

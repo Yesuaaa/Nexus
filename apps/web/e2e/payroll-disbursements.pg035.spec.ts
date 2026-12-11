@@ -183,7 +183,7 @@ async function menu(page: Page, name: string) {
 const simDialog = (page: Page) =>
   page.getByRole("dialog", { name: "Record sandbox simulation?" })
 const destDialog = (page: Page) =>
-  page.getByRole("dialog", { name: "Configure test destination" })
+  page.getByRole("dialog", { name: "Configure local simulator destination" })
 const confirm = (dialog: Locator, name: string) =>
   dialog.getByRole("button", { name, exact: true })
 
@@ -840,7 +840,8 @@ test("PG-035-F005-A003-T021 configure destination by keyboard and retry", async 
       dialog.getByRole("combobox", { name: "Test destination type" }),
     ).toHaveText("Test bank")
     await choose(dialog, "Test destination type", "Test e-wallet")
-    await expect(dialog.getByRole("textbox")).toHaveCount(0)
+    await dialog.getByLabel("Fictional holder name (begin with Test)").fill("Test Employee")
+    await dialog.getByLabel("Four fictional display digits").fill("1234")
     await confirm(dialog, "Save destination").click()
     await expect(confirm(dialog, "Saving…")).toBeDisabled()
     hold.release()
@@ -858,12 +859,44 @@ test("PG-035-F005-A003-T021 configure destination by keyboard and retry", async 
     expect(writes(hits).map(({ path, body }) => [path, body])).toEqual(
       Array.from({ length: 2 }, () => [
         api + "/" + first.id + "/items/" + item.id + "/destination",
-        { kind: "TEST_EWALLET" },
+        { kind: "TEST_EWALLET", institutionName: "GCash", holderName: "Test Employee", testReference: "1234", currency: "PHP" },
       ]),
     )
   } finally {
     hold.release()
   }
+})
+
+test("explicit Xendit test batch submission shows worker progress", async ({ page }) => {
+  await restoreSession(page, "ADMIN")
+  const batch = { ...first, status: "BLOCKED" as const }
+  let submitted = false
+  const hits = await mocks(page, [batch], async (route, hit) => {
+    if (hit.path === api + "/" + batch.id + "/submit") {
+      submitted = true
+      await route.fulfill({ status: 202, json: { id: batch.id, submittedAt: "2026-12-12T00:00:00Z" } })
+      return true
+    }
+    if (hit.path === api + "/" + batch.id) {
+      await route.fulfill({ json: {
+        ...detail(batch), xenditSandboxEnabled: true,
+        ...(submitted && { submittedAt: "2026-12-12T00:00:00Z", processing: { status: "PROCESSING", succeeded: 0, failed: 0, pending: 1 } }),
+      } })
+      return true
+    }
+    return false
+  })
+  await page.goto(path)
+  await payouts(page, batch)
+  await expect(panel(page).getByRole("button", { name: "Close", exact: true })).toHaveCount(0)
+  await expect(panel(page).getByRole("button", { name: "Close panel", exact: true })).toBeVisible()
+  await panel(page).getByRole("button", { name: "Submit test payouts" }).click()
+  const confirmation = page.getByRole("dialog", { name: "Submit batch to Xendit Test Mode?" })
+  await expect(confirmation).toBeVisible()
+  expect(writes(hits)).toEqual([])
+  await confirmation.getByRole("button", { name: "Submit test payouts" }).click()
+  await expect(panel(page).getByText("Xendit Test Mode · 0 successful · 0 failed or reversed · 1 pending")).toBeVisible()
+  expect(writes(hits).filter((hit) => hit.path.endsWith("/submit"))).toHaveLength(1)
 })
 
 for (const [pref, label, outcome] of [
@@ -873,7 +906,7 @@ for (const [pref, label, outcome] of [
 ] as const) {
   test(
     "PG-035-F006-A001-T023 simulation preference " + pref,
-    async ({ page }) => {
+    async ({ page, browser }) => {
       await restoreSession(page, "ADMIN")
       let shown = {
         ...item,
@@ -887,6 +920,14 @@ for (const [pref, label, outcome] of [
         async (route, hit) => {
           if (hit.path === api + "/" + first.id) {
             await route.fulfill({ json: detail(first, shown) })
+            return true
+          }
+          if (hit.path === api + "/" + first.id + "/items/" + item.id) {
+            await route.fulfill({ json: { batch: first, item: {
+              ...shown,
+              amount: shown.approvedNet,
+              attempt: shown.attempt && { ...shown.attempt, id: "saved-simulation", createdAt: "2026-12-12T00:00:00Z" },
+            } } })
             return true
           }
           if (!hit.path.endsWith("/simulate")) return false
@@ -929,17 +970,47 @@ for (const [pref, label, outcome] of [
             await expect(dialog.getByRole("alert")).toContainText(
               "Synthetic precommit simulation failure",
             )
+            await expect(page).toHaveURL(path)
             await confirm(dialog, "Record simulation").click()
           }
         }
-        await expect(
-          page.getByText("Simulation recorded", { exact: true }),
-        ).toBeVisible()
+        const detailsPath = path + "/" + first.id + "/items/" + item.id
+        const payoutPanel = page.getByRole("dialog", { name: "Payout Details" })
+        await expect(payoutPanel).toBeVisible()
+        await expect(page).toHaveURL(path)
+        await expect(page.getByRole("heading", { name: "Payout Details" })).toBeVisible()
+        await expect(page.getByText("Simulated " + label, { exact: true })).toBeVisible()
+        if (pref === true) {
+          const fresh = await browser.newContext({ baseURL: new URL(page.url()).origin })
+          try {
+            const direct = await fresh.newPage()
+            await restoreSession(direct, "ADMIN")
+            const directHits = await mocks(direct, [first], async (route, hit) => {
+              if (hit.path !== api + "/" + first.id + "/items/" + item.id) return false
+              await route.fulfill({ json: { batch: first, item: {
+                ...shown,
+                attempt: { outcome, id: "saved-simulation", createdAt: "2026-12-12T00:00:00Z" },
+              } } })
+              return true
+            })
+            await direct.goto(detailsPath)
+            await expect(direct).toHaveURL(`${path}?batch=${first.id}&payout=${item.id}`)
+            await expect(direct.getByRole("dialog", { name: "Payout Details" }).getByText("saved-simulation", { exact: true })).toBeVisible()
+            expect(writes(directHits)).toEqual([])
+          } finally {
+            await fresh.close()
+          }
+        }
+        await expect(page.getByText("saved-simulation", { exact: true })).toBeVisible()
         await expect(dialog).toBeHidden()
-        await action(page).click()
-        await expect(
-          page.getByRole("menuitem", { name: "Simulation recorded" }),
-        ).toBeDisabled()
+        await payoutPanel.getByRole("button", { name: "Close panel" }).click()
+        await expect(payoutPanel).toBeHidden()
+        await expect(tab(page, "Employee payouts")).toHaveAttribute("aria-selected", "true")
+        const batchUrl = page.url()
+        await menu(page, "View payout details")
+        await expect(payoutPanel).toBeVisible()
+        await expect(page).toHaveURL(batchUrl)
+        await expect(payoutPanel.getByText("Simulated " + label, { exact: true })).toBeVisible()
         expect(writes(hits)).toHaveLength(pref === true ? 2 : 1)
         const body = writes(hits)[0]?.body as {
           outcome: string

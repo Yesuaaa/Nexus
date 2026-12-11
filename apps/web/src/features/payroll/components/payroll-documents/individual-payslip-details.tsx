@@ -142,6 +142,7 @@ export function IndividualPayslipDetails({
 
   return (
     <SidePanel
+      readable
       layout="responsive"
       open={panel.open}
       onOpenChange={panel.onOpenChange}
@@ -213,9 +214,6 @@ export function IndividualPayslipDetails({
         </Tabs>
       )}
       <SidePanelFooter>
-        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
-          Close
-        </SidePanelButton>
         <div className="flex flex-wrap gap-2">
           {onRaiseConcern ? (
             <SidePanelButton

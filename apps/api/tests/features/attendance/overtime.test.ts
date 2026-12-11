@@ -131,6 +131,43 @@ function manualOvertimeBody(startedAt: string, endedAt: string) {
 }
 
 test(
+  "overtime cannot be approved without department verification even when no head is assigned",
+  { timeout: 120000 },
+  async (t) => {
+    const world = await overtimeWorld(t)
+    const staff = await world.account("no-head-staff", "STAFF")
+    const admin = await world.account("no-head-admin", "ADMIN")
+    const root = await world.account("no-head-root", "SUPERADMIN")
+    await world.session(staff.employee.id)
+    const management = createAttendanceManagement(() => overtimeClock)
+    const { adjustment } = await management.requestAdjustment(staff.user.id, {
+      type: "OVERTIME",
+      requestKey: randomUUID(),
+      startedAt: "2026-11-14T17:00:00+08:00",
+      endedAt: "2026-11-14T19:00:00+08:00",
+      reason: "Synthetic overtime",
+    })
+    for (const reviewer of [admin, root]) {
+      await assert.rejects(
+        management.reviewAdjustment(reviewer.user.id, adjustment.id, {
+          decision: "APPROVED",
+          note: "Synthetic review",
+        }),
+        /department head verification/i,
+      )
+    }
+    assert.equal(
+      (
+        await world.prisma.attendanceAdjustment.findUniqueOrThrow({
+          where: { id: adjustment.id },
+        })
+      ).status,
+      "PENDING",
+    )
+  },
+)
+
+test(
   "combined requests validate overtime, preserve attendance, and enforce HR final approval",
   { timeout: 120000 },
   async (t) => {
@@ -413,8 +450,7 @@ test(
     assert.equal(requests.length, 2)
     const superadmin = await actor("superadmin", "SUPERADMIN")
 
-    // PG-012-F001-A013-T001: preserve the pending-stage Superadmin override
-    // above and verify the same policy after a Department Head has verified.
+    // Rejection remains available to Superadmin after department verification.
     const verifiedOverrideActor = await actor("verified-override")
     await prisma.attendanceWorkSession.create({
       data: {
@@ -471,17 +507,26 @@ test(
       verifiedApprovalRequest.adjustment.id,
       { decision: "APPROVED", note: "Department verified for final approval" },
     )
+    await assert.rejects(
+      () =>
+        management.reviewAdjustment(
+          superadmin.user.id,
+          verifiedApprovalRequest.adjustment.id,
+          {
+            decision: "APPROVED",
+            note: "Superadmin approves verified overtime",
+          },
+        ),
+      /independent admin approval/i,
+    )
     const verifiedStageApproval = await management.reviewAdjustment(
-      superadmin.user.id,
+      hr.user.id,
       verifiedApprovalRequest.adjustment.id,
-      { decision: "APPROVED", note: "Superadmin approves verified overtime" },
+      { decision: "APPROVED", note: "Admin approves verified overtime" },
     )
     assert.equal(verifiedStageApproval.adjustment.status, "APPROVED")
     assert.equal(verifiedStageApproval.adjustment.verifiedById, head.user.id)
-    assert.equal(
-      verifiedStageApproval.adjustment.reviewedById,
-      superadmin.user.id,
-    )
+    assert.equal(verifiedStageApproval.adjustment.reviewedById, hr.user.id)
 
     const pending = requests.find((item) => item.status === "PENDING")!
     assert.ok(pending)
@@ -498,20 +543,32 @@ test(
       visible.adjustments.some(
         (item) =>
           item.id === pending.id &&
-          item.capabilities.approve &&
+          !item.capabilities.approve &&
           item.capabilities.reject,
       ),
     )
+    await assert.rejects(
+      () =>
+        autoManagement.reviewAdjustment(superadmin.user.id, pending.id, {
+          decision: "APPROVED",
+          note: "Superadmin directly approves recorded overtime",
+        }),
+      /department head verification/i,
+    )
+    await autoManagement.reviewAdjustment(head.user.id, pending.id, {
+      decision: "APPROVED",
+      note: "Department verifies recorded overtime",
+    })
     const override = await autoManagement.reviewAdjustment(
-      superadmin.user.id,
+      hr.user.id,
       pending.id,
       {
         decision: "APPROVED",
-        note: "Superadmin directly approves recorded overtime",
+        note: "Admin approves verified overtime",
       },
     )
     assert.equal(override.adjustment.status, "APPROVED")
-    assert.equal(override.adjustment.verifiedById, null)
+    assert.equal(override.adjustment.verifiedById, head.user.id)
     assert.equal(
       requests.reduce((sum, item) => sum + item.overtimeMinutes, 0),
       120,

@@ -54,14 +54,40 @@ test(
       ).status,
       409,
     )
+    await prisma.employee.update({
+      where: { id: item.employeeId },
+      data: { startDate: new Date("2026-01-11") },
+    })
+    const profileVerification = {
+      ...employment,
+      startDate: "2026-01-10",
+      profileStartDate: "2026-01-11",
+      lastEmployedDate: null,
+      useProfileStart: true,
+    }
+    assert.equal(
+      (
+        await payrollRequest(
+          base,
+          viewer.headers,
+          employmentPath,
+          profileVerification,
+        )
+      ).status,
+      403,
+    )
     assert.equal(
       (
         await payrollRequest(base, headers, employmentPath, {
-          ...employment,
-          startDate: "2026-01-10",
-          lastEmployedDate: null,
+          ...profileVerification,
+          profileStartDate: "2026-01-09",
         })
       ).status,
+      409,
+    )
+    assert.equal(
+      (await payrollRequest(base, headers, employmentPath, profileVerification))
+        .status,
       201,
     )
     const history = await prisma.payrollEmploymentPeriod.findMany({

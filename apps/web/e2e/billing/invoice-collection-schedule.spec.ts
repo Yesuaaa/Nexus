@@ -201,10 +201,10 @@ for (const appearance of ["light", "dark"] as const) {
         )
         .toBe(true)
       await sheet
-        .getByRole("button", { name: "Close", exact: true })
+        .getByRole("button", { name: "Close panel", exact: true })
         .scrollIntoViewIfNeeded()
       await expect(
-        sheet.getByRole("button", { name: "Close", exact: true }),
+        sheet.getByRole("button", { name: "Close panel", exact: true }),
       ).toBeInViewport()
       if (width === 1440 || width === 375)
         await page.screenshot({ path: info.outputPath(`invoice-${width}.png`) })
