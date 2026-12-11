@@ -185,7 +185,11 @@ test(
         "IllustrativeStrongPass1!",
         "postgres",
       )
-      assert.equal(result.accounts.length, 36)
+      assert.equal(result.accounts.length, 37)
+      assert.equal(
+        result.accounts.filter(({ role }) => role === "SUPERADMIN").length,
+        2,
+      )
       assert.equal(result.attendance.months, 12)
       assert.equal(await prisma.invoice.count(), 36)
       const reviewer = await prisma.user.findUniqueOrThrow({
@@ -234,7 +238,11 @@ test(
         assert.equal(current.reviewItemCount, 0)
         assert.equal(current.blockedItemCount, 0)
         assert.equal(current.calculatedItemCount, 21)
-        assert.ok(current.items.some(({ employeeId }) => employeeId === reviewer.employee?.id))
+        assert.ok(
+          current.items.some(
+            ({ employeeId }) => employeeId === reviewer.employee?.id,
+          ),
+        )
         if (run.status !== "APPROVED") {
           assert.equal(current.disbursement, null)
           continue

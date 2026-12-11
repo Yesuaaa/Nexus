@@ -3,10 +3,13 @@ import { bootstrapShowcase } from "./showcase-phase2-foundation.js"
 import { showcaseId } from "./showcase-plan.js"
 import { assertShowcaseRealtimeDisabled } from "./showcase-realtime.js"
 
+const backupOversightEmail = "oversight.backup@showcase.invalid"
+
 /** Shared apply path. The CLI separately restricts deployable database targets. */
 export async function applyIntegratedShowcase(
   password: string,
   database: string,
+  december2026 = false,
 ) {
   const prisma = getPrisma()
   if (!prisma) throw new Error("Database configuration is required")
@@ -29,7 +32,9 @@ export async function applyIntegratedShowcase(
     if (
       users.some(
         ({ id, email }) =>
-          !allowedIds.has(id) && email !== "payroll.reviewer@showcase.invalid",
+          !allowedIds.has(id) &&
+          email !== "payroll.reviewer@showcase.invalid" &&
+          email !== backupOversightEmail,
       )
     )
       throw new Error(
@@ -50,9 +55,43 @@ export async function applyIntegratedShowcase(
     await import("./showcase-integrated-attendance.js")
   const { applyPayrollDashboard } =
     await import("./showcase-payroll-dashboard.js")
-  const billing = await seedShowcase(prisma, password, new Date(), "HOURLY")
+  const fixtureDate = december2026
+    ? new Date("2027-01-12T00:00:00Z")
+    : new Date()
+  const billing = await seedShowcase(prisma, password, fixtureDate, "HOURLY")
+  await prisma.$transaction(async (tx) => {
+    const primary = await tx.user.findUniqueOrThrow({
+      where: { email: "oversight@showcase.invalid" },
+      select: { passwordHash: true },
+    })
+    const backup = await tx.user.upsert({
+      where: { email: backupOversightEmail },
+      create: {
+        email: backupOversightEmail,
+        fullName: "Showcase Backup Superadmin",
+        role: "SUPERADMIN",
+        passwordHash: primary.passwordHash,
+      },
+      update: {},
+    })
+    if (
+      backup.role !== "SUPERADMIN" ||
+      !backup.isActive ||
+      backup.accountDeletedAt ||
+      backup.passwordHash !== primary.passwordHash
+    )
+      throw new Error(
+        "The existing backup showcase superadmin differs from the fixture",
+      )
+  })
   const attendance = await seedShowcaseAttendance(prisma)
-  const payroll = await applyPayrollDashboard(password, database, false, true)
+  const payroll = await applyPayrollDashboard(
+    password,
+    database,
+    false,
+    true,
+    december2026,
+  )
   const accounts = await prisma.user.findMany({
     where: {
       email: { endsWith: "@showcase.invalid" },

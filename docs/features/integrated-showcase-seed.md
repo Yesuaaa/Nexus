@@ -40,13 +40,14 @@ seed or tenant are outside this fixture's scope.
 | Sign-in                                                        | Role                                            |
 | -------------------------------------------------------------- | ----------------------------------------------- |
 | `oversight@showcase.invalid`                                   | Superadmin                                      |
+| `oversight.backup@showcase.invalid`                            | Second superadmin                               |
 | `operations@showcase.invalid`                                  | Operations admin and payroll preparer           |
 | `payroll.reviewer@showcase.invalid`                            | Independent payroll reviewer                    |
 | `head@showcase.invalid`                                        | Showcase department head                        |
 | `team1@showcase.invalid` through `team20@showcase.invalid`     | Staff with linked employee records              |
 | `client1@showcase.invalid` through `client12@showcase.invalid` | Clients with linked billing and project records |
 
-The seed creates all 36 sign-ins in the same run. They use the configured
+The seed creates all 37 sign-ins in the same run. They use the configured
 demo-only `SHOWCASE_PASSWORD`. Successful apply output lists sign-in emails
 and roles. Share the password privately with authorized demo users.
 
@@ -63,3 +64,24 @@ production-mode demo API can read the persisted fixture records, but the
 simulator actions stay disabled by the app's existing gate. A hosted demo
 that needs interactive simulations must run as a private development-mode
 deployment. Keep all Xendit modes disabled for the deployed demo.
+
+## Local December 2026 demo
+
+To seed December on a fresh, migrated `nexus_showcase_2026`, set both database URLs and `SHOWCASE_CONFIRM_TARGET` to that database. Use the same environment flags above and run:
+
+```powershell
+node --import tsx prisma/seed/showcase-integrated.ts --dry-run --december-2026
+node --import tsx prisma/seed/showcase-integrated.ts --apply --december-2026
+```
+
+With the separate `nexus_showcase_2026` database already seeded, start its API
+from the repo root. The launcher uses port 3003 and the demo web origin on
+port 5175. It leaves the current database and parent shell settings alone.
+
+```powershell
+node apps/api/scripts/start-showcase-2026.mjs --simulator
+```
+
+Omit `--simulator` for production mode and add `--build` to recompile the API.
+Switching modes may require signing in again. The launcher keeps Xendit
+disabled in both modes and does not run the seed again.

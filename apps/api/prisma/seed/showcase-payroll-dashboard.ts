@@ -35,6 +35,7 @@ export async function applyPayrollDashboard(
   database: string,
   enrichTrend: boolean,
   validateBatches: boolean,
+  decemberOnly = false,
 ) {
   if (
     process.env.NODE_ENV !== "development" ||
@@ -247,6 +248,7 @@ export async function applyPayrollDashboard(
       await call("/payroll/periods", admin, "POST", { year })
     const summary = []
     for (let index = 0; index < months.length; index++) {
+      if (decemberOnly && index !== months.length - 1) continue
       if (enrichTrend && index >= 4) {
         for (let staffIndex = 0; staffIndex < 20; staffIndex++) {
           const employeeId = showcaseId("employee", staffIndex)
@@ -321,11 +323,17 @@ export async function applyPayrollDashboard(
       }
       if (run.createdById !== showcaseId("user", 1))
         throw new Error("A payroll run belongs to another preparer")
-      if ((index < 4 || enrichTrend) && run.status === "DRAFT") {
+      if (
+        (decemberOnly || index < 4 || enrichTrend) &&
+        run.status === "DRAFT"
+      ) {
         await call(`/payroll/runs/${run.id}/calculate`, admin, "POST")
         run = await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })
       }
-      if ((index < 4 || enrichTrend) && run.status === "CALCULATED") {
+      if (
+        (decemberOnly || index < 4 || enrichTrend) &&
+        run.status === "CALCULATED"
+      ) {
         const revision = await db.payrollRunCalculation.findFirstOrThrow({
           where: { runId: run.id },
           orderBy: { revision: "desc" },
@@ -344,7 +352,7 @@ export async function applyPayrollDashboard(
         run = await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })
       }
       if (
-        (index < 2 || (enrichTrend && index >= 4)) &&
+        (decemberOnly || index < 2 || (enrichTrend && index >= 4)) &&
         run.status === "PENDING_APPROVAL"
       ) {
         const revision = await db.payrollRunCalculation.findFirstOrThrow({
@@ -386,7 +394,13 @@ export async function applyPayrollDashboard(
               "DRAFT",
             ]
       )[index]
-      if (!enrichTrend && index >= 4 && run.status === "APPROVED") {
+      if (decemberOnly) expected = "APPROVED"
+      if (
+        !decemberOnly &&
+        !enrichTrend &&
+        index >= 4 &&
+        run.status === "APPROVED"
+      ) {
         const seededRevisions = await db.employeeCompensation.count({
           where: {
             employeeId: {

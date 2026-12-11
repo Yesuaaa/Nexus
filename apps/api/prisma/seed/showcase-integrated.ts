@@ -1,15 +1,24 @@
 import "dotenv/config"
-import { assertPhase2Target } from "./showcase-phase2-foundation.js"
-import { assertShowcasePassword } from "./showcase-plan.js"
+import {
+  assertShowcasePassword,
+  assertShowcaseTarget,
+} from "./showcase-plan.js"
 
 async function main() {
   const mode = process.argv[2] ?? "--dry-run"
-  if (!["--dry-run", "--apply"].includes(mode) || process.argv.length > 3)
-    throw new Error("Choose --dry-run or --apply")
-  const target = assertPhase2Target(process.env)
-  if (target.database !== "nexus_showcase")
+  const december2026 = process.argv[3] === "--december-2026"
+  if (
+    !["--dry-run", "--apply"].includes(mode) ||
+    process.argv.length > (december2026 ? 4 : 3)
+  )
     throw new Error(
-      "The integrated fixture requires the separate local nexus_showcase database",
+      "Choose --dry-run or --apply, optionally followed by --december-2026",
+    )
+  const database = december2026 ? "nexus_showcase_2026" : "nexus_showcase"
+  const target = assertShowcaseTarget(process.env, ["/" + database])
+  if (process.env.SHOWCASE_CONFIRM_TARGET !== target.database)
+    throw new Error(
+      "Set SHOWCASE_CONFIRM_TARGET to the exact local database name",
     )
   if (
     process.env.PAYROLL_LOCAL_SIMULATOR !== "true" ||
@@ -48,7 +57,7 @@ async function main() {
       await import("./showcase-integrated-apply.js")
     console.log(
       JSON.stringify(
-        await applyIntegratedShowcase(password, target.database),
+        await applyIntegratedShowcase(password, target.database, december2026),
         null,
         2,
       ),
