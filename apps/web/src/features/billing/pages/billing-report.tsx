@@ -999,9 +999,10 @@ export function BillingReport({
   )
   const detailGrid = cn(
     revenueGrid,
-    stackRows && "@max-[760px]:grid-cols-2 @max-[760px]:gap-3",
+    stackRows &&
+      "@max-[1000px]:grid-cols-2 @max-[1000px]:gap-x-3 @max-[1000px]:gap-y-2",
   )
-  const headerGrid = cn(revenueGrid, stackRows && "@max-[760px]:sr-only")
+  const headerGrid = cn(revenueGrid, stackRows && "@max-[1000px]:hidden")
   const ColumnHeader = responsive ? ResponsiveDataTableColumnHeader : TableHead
   const ReportRow = responsive ? ResponsiveDataTableRow : TableRow
   const ReportCell = responsive ? ResponsiveDataTableCell : TableCell
@@ -1019,6 +1020,12 @@ export function BillingReport({
     if (direction >= 0 && amount > direction)
       displayColumns.splice(direction, 0, ...displayColumns.splice(amount, 1))
   }
+  const cardStatusColumn =
+    stackRows && hasRowActions
+      ? displayColumns.find(({ label }) =>
+          ["Status", "Payout Status", "Planning Status"].includes(label),
+        )?.index
+      : undefined
   const columns = [
     ...displayColumns.map(({ label }) => label),
     ...(hasRowActions ? ["Actions"] : []),
@@ -1078,18 +1085,19 @@ export function BillingReport({
         {...(responsive ? { variant: "directory" as const } : {})}
         className={cn(
           responsive && detailGrid + " max-[560px]:px-2",
+          stackRows && hasRowActions && "@max-[1000px]:relative",
           isPayroll &&
             "transition-colors hover:bg-[var(--portal-hover,#f8fafd)]",
         )}
       >
-        {displayColumns.map(({ index }) => {
+        {displayColumns.map(({ index }, position) => {
           const cell = row.cells[index]
           return (
             <ReportCell
               key={data.columns[index]}
               className={cn(
                 (isPlanning || isProjectFinancial) &&
-                  "@min-[761px]:text-center",
+                  "@min-[1000px]:text-center",
                 amountColumns.has(data.columns[index])
                   ? cn(
                       "tabular-nums [overflow-wrap:anywhere]",
@@ -1100,13 +1108,28 @@ export function BillingReport({
                     : stackRows
                       ? "[overflow-wrap:anywhere]"
                       : undefined,
-                stackRows && "@max-[760px]:text-left",
+                stackRows && "@max-[1000px]:text-left",
+                stackRows &&
+                  hasRowActions &&
+                  position === 0 &&
+                  (cardStatusColumn === undefined
+                    ? "@max-[1000px]:col-span-2 @max-[1000px]:pr-12"
+                    : "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1"),
+                cardStatusColumn !== undefined &&
+                  position === 1 &&
+                  index !== cardStatusColumn &&
+                  "@max-[1000px]:col-start-1 @max-[1000px]:row-start-2",
+                index === cardStatusColumn &&
+                  "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end",
               )}
             >
               {stackRows && (
                 <span
                   aria-hidden="true"
-                  className="mb-0.5 hidden text-muted-foreground @max-[760px]:block"
+                  className={cn(
+                    "mb-0.5 hidden text-muted-foreground",
+                    index !== cardStatusColumn && "@max-[1000px]:block",
+                  )}
                 >
                   {data.columns[index]}
                 </span>
@@ -1144,7 +1167,13 @@ export function BillingReport({
         })}
         {hasRowActions && (
           <ReportCell
-            className={cn("text-center", stackRows && "@max-[760px]:text-left")}
+            className={cn(
+              "text-center",
+              stackRows &&
+                (cardStatusColumn === undefined
+                  ? "@max-[1000px]:absolute @max-[1000px]:top-3 @max-[1000px]:right-3 @max-[1000px]:text-left"
+                  : "@max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start @max-[1000px]:justify-self-end"),
+            )}
           >
             <Button
               type="button"
@@ -1845,7 +1874,7 @@ export function BillingReport({
                 {toolbarSortOptions && (
                   <FilterSelect
                     fitOptions
-                    className={isRevenue ? "@min-[761px]:hidden" : undefined}
+                    className={isRevenue ? "@min-[1000px]:hidden" : undefined}
                     label={
                       isProjectFinancial
                         ? "Sort project records"
@@ -1920,6 +1949,11 @@ export function BillingReport({
                     }
                   >
                     <ResponsiveDataTableHeader
+                      compactSortClassName={
+                        stackRows && isRevenue && showFullRecords
+                          ? "@min-[1000px]:hidden"
+                          : undefined
+                      }
                       rowClassName={headerGrid + " max-[560px]:px-2"}
                     >
                       {columnHeaders}
