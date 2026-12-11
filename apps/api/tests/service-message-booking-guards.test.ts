@@ -327,6 +327,15 @@ test("assigning a quotation approver preserves an inactive legacy payment verifi
   })
   assert.equal(workflow.quotationApproverId, admin.id)
   assert.equal(workflow.paymentVerifierId, paymentAdmin.id)
+  const assigned = await prisma.workflowEvent.findFirstOrThrow({
+    where: { requestId: request.id, type: "APPROVERS_ASSIGNED" },
+    orderBy: { createdAt: "desc" },
+  })
+  assert.ok(!assigned.summary.includes(admin.id), assigned.summary)
+  assert.ok(
+    assigned.summary.includes(admin.fullName || admin.email),
+    assigned.summary,
+  )
   const refused = await send(
     head,
     {

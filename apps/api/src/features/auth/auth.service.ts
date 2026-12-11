@@ -223,6 +223,11 @@ export const authService = {
     if (!(await verifyPassword(currentPassword, input.currentPasswordHash))) {
       throw new AuthError(400, "Current password is incorrect")
     }
+    if (newPassword === currentPassword)
+      throw new AuthError(
+        400,
+        "Choose a password that is different from your current one",
+      )
     const newPasswordHash = await hashPassword(newPassword)
     const updated = await authRepository.updatePassword(
       input.userId,

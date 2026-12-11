@@ -5,9 +5,24 @@ export function formatPdfAmount(value: string) {
   return `${value.startsWith("-") ? "-" : ""}${pdfInteger.format(BigInt(whole))}.${fraction.padEnd(2, "0")}`
 }
 
+/** Swaps common typed characters for ones the built-in fonts have. */
+export function printableText(value: string) {
+  return (
+    value
+      // Accented letters typed as two characters become the single one.
+      .normalize("NFC")
+      .replace(/[’‘]/g, "'")
+      .replace(/[“”]/g, '"')
+      .replace(/[–—−]/g, "-")
+      .replace(/…/g, "...")
+      .replace(/•/g, "-")
+      .replace(/₱\s*/g, "PHP ")
+  )
+}
+
 // Standard PDF text streams use WinAnsi for the built-in fonts.
 export function pdfText(value: string) {
-  return [...value.replace(/[’‘]/g, "'").replace(/[–—]/g, "-")]
+  return [...printableText(value)]
     .map((character) => {
       const code = character.codePointAt(0)!
       if (code > 255) return "?"
@@ -20,7 +35,7 @@ export function pdfText(value: string) {
 
 export function wrapPdfText(value: string, limit: number) {
   const lines: string[] = []
-  let rest = value.replace(/\s+/g, " ").trim()
+  let rest = printableText(value).replace(/\s+/g, " ").trim()
   while (rest.length > limit) {
     const space = rest.lastIndexOf(" ", limit)
     const end = space > 0 ? space : limit

@@ -34,6 +34,13 @@ test(
     const pending = await f.payment(f.a.user.id, "pending", {
       status: "PENDING",
     })
+    const optional = await f.payment(f.a.user.id, "optional", {
+      status: "PENDING",
+    })
+    await prisma.workflowPayment.update({
+      where: { id: optional.payment.id },
+      data: { mandatory: false },
+    })
     const items = [{ description: "Design", quantity: 1, unitPrice: "125.07" }]
     const quote = await prisma.workflowQuotation.create({
       data: {

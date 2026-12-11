@@ -44,9 +44,9 @@ export function parseWorkflowUpload(input: unknown) {
   if (
     typeof body.content !== "string" ||
     body.content.length > Math.ceil(maxSize / 3) * 4 ||
-    !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(
-      body.content,
-    )
+    body.content.length % 4 !== 0 ||
+    // No repeated groups here: they overflow the stack on files over 3 MB.
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(body.content)
   )
     fail("Invalid or oversized file content")
   const data = Buffer.from(body.content, "base64")

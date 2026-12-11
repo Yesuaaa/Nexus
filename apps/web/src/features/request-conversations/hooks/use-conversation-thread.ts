@@ -21,8 +21,6 @@ import { mayHaveChanged } from "../model/message-window"
 import {
   discardConversationDraft,
   readConversationDraft,
-  readReloadPending,
-  saveReloadPending,
   settleConversationDraft,
   updateConversationDraft,
 } from "../model/conversation-drafts"
@@ -56,7 +54,6 @@ export function useConversationThread<H extends ConversationThreadHistory>({
   loadOlderPage,
   send,
   draftKey,
-  keepPendingOnReload = false,
   readConversationId,
   markRead,
   onConversationRead,
@@ -77,8 +74,6 @@ export function useConversationThread<H extends ConversationThreadHistory>({
    * and stays the same for as long as the thread is mounted.
    */
   draftKey: string
-  /** Also keeps a send with an unknown outcome through a page reload. */
-  keepPendingOnReload?: boolean
   /**
    * Conversation to mark read when a new latest message arrives, or null to
    * skip (e.g. the viewer isn't a participant). Must be pure.
@@ -102,18 +97,7 @@ export function useConversationThread<H extends ConversationThreadHistory>({
   }, [history])
   const [error, setError] = useState("")
   const [revision, setRevision] = useState(0)
-  const [saved] = useState(() => {
-    if (keepPendingOnReload && !readConversationDraft(draftKey)) {
-      const pending = readReloadPending(draftKey)
-      if (pending)
-        updateConversationDraft(draftKey, {
-          body: pending.body,
-          replyToId: pending.replyToId,
-          pending,
-        })
-    }
-    return readConversationDraft(draftKey)
-  })
+  const [saved] = useState(() => readConversationDraft(draftKey))
   const [draft, setDraftText] = useState(saved?.body ?? "")
   const [replyTargetId, setReplyTarget] = useState(saved?.replyToId)
   const [sending, setSending] = useState(false)
@@ -429,7 +413,6 @@ export function useConversationThread<H extends ConversationThreadHistory>({
       replyToId,
       pending: attempt,
     })
-    if (keepPendingOnReload) saveReloadPending(draftKey, attempt)
     try {
       const message = await send(body, attempt.id, thread, replyToId)
       followLatestRef.current = true

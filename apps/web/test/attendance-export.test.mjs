@@ -27,6 +27,23 @@ test("the time log file opens correctly in Excel and rounds hours", () => {
   assert.match(row, /"7\.67","7\.5","false","0"/)
 })
 
+test("clock times are written in the workday's own time zone", () => {
+  const session = {
+    startedAt: "2026-11-13T00:00:00.000Z",
+    endedAt: "2026-11-13T08:30:00.000Z",
+    suspendedAt: null,
+    breaks: [],
+  }
+  const open = { ...session, startedAt: "2026-11-13T16:05:00Z", endedAt: null }
+  const row = attendanceCsv([workday({ sessions: [session, open] })]).split(
+    "\r\n",
+  )[1]
+  assert.ok(
+    row.includes('"2026-11-13 08:00; 2026-11-14 00:05","2026-11-13 16:30; "'),
+    row,
+  )
+})
+
 test("names that look like spreadsheet formulas are exported as text", () => {
   for (const fullName of ["=1+1", " +SUM(A1)", "@cmd", "-2+3"]) {
     const csv = attendanceCsv([

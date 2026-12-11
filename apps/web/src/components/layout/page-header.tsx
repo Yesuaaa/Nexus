@@ -95,7 +95,7 @@ export function PageHeader({
     >
       <div className={cn("min-w-0", compact && "max-[560px]:contents")}>
         {eyebrow && (
-          <p className="mb-1 text-[11px] font-bold tracking-[0.16em] text-[#2456b6] uppercase">
+          <p className="mb-1 text-[11px] font-bold tracking-[0.16em] text-[color:var(--portal-selected-text,#2456b6)] uppercase">
             {eyebrow}
           </p>
         )}

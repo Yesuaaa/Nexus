@@ -176,10 +176,10 @@ test("[NEX-018] billing loading empty and error states recover on retry", async 
   ).toBeVisible()
   release()
   await expect(
-    page.getByText("No payments due.", { exact: true }),
+    page.getByText("No booking payments due.", { exact: true }),
   ).toBeVisible()
   await expect(
-    page.getByText("No payment history yet.", { exact: true }),
+    page.getByText("No booking payments yet.", { exact: true }),
   ).toBeVisible()
   await page.waitForLoadState("networkidle")
   mode = "error"
@@ -190,7 +190,7 @@ test("[NEX-018] billing loading empty and error states recover on retry", async 
   mode = "empty"
   await failure.getByRole("button", { name: "Try again" }).click()
   await expect(
-    page.getByText("No payments due.", { exact: true }),
+    page.getByText("No booking payments due.", { exact: true }),
   ).toBeVisible()
 })
 
@@ -240,7 +240,7 @@ test("issued invoices appear alongside existing billing history", async ({
   const invoices = page.getByRole("list", { name: "Issued invoices" })
   await expect(invoices.getByText(/INV-001 · Due/)).toBeVisible()
   await expect(invoices.getByText("₱75.00")).toBeVisible()
-  await expect(page.getByText("No payment history yet.")).toBeVisible()
+  await expect(page.getByText("No booking payments yet.")).toBeVisible()
 })
 
 test("returning from Xendit checks the payment instead of showing the invoice as unpaid", async ({

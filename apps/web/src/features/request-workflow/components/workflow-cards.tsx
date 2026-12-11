@@ -1432,6 +1432,8 @@ export function PaymentVerificationCard({
 }: CardProps) {
   const payment = workflow.payment
   if (!payment) return null
+  // Nothing to pay and nothing asked for.
+  if (!payment.mandatory && Number(payment.amount) === 0) return null
   const writable =
     !readOnly &&
     ["AGREEMENT_PAYMENT_PENDING", "READY_FOR_ACTIVATION"].includes(
@@ -1448,13 +1450,25 @@ export function PaymentVerificationCard({
         Number(payment.amount) <= workflow.checkoutLimits.max))
   const pending = payment.status !== "VERIFIED"
   const refundLabel = paymentRefundLabel(payment)
+  const optional = pending && !payment.mandatory
   return (
     <ConversationWorkflowCard
       title="Payment requirement"
       icon={CreditCard}
       status={
-        <Pill tone={refundLabel || pending ? "warning" : "success"}>
-          {refundLabel ?? (pending ? "Pending" : "Paid")}
+        <Pill
+          tone={
+            refundLabel
+              ? "warning"
+              : optional
+                ? "neutral"
+                : pending
+                  ? "warning"
+                  : "success"
+          }
+        >
+          {refundLabel ??
+            (optional ? "Not required" : pending ? "Pending" : "Paid")}
         </Pill>
       }
     >

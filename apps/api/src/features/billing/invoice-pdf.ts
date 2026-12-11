@@ -1,4 +1,9 @@
-import { formatPdfAmount, pdfText, serializePdf } from "../../shared/pdf.js"
+import {
+  formatPdfAmount,
+  pdfText,
+  printableText,
+  serializePdf,
+} from "../../shared/pdf.js"
 
 export type InvoicePdfDocument = {
   invoiceNumber: string
@@ -55,7 +60,7 @@ function width(value: string, size: number) {
 
 function wrap(value: string, limit: number, size = 10) {
   const lines: string[] = []
-  let rest = value.replace(/\s+/g, " ").trim()
+  let rest = printableText(value).replace(/\s+/g, " ").trim()
   while (width(rest, size) > limit) {
     let fit = 1
     while (fit < rest.length && width(rest.slice(0, fit + 1), size) <= limit)

@@ -575,20 +575,18 @@ test("[NEX-017] department head validates a decline note and reviews client proj
   const change = page
     .getByRole("listitem")
     .filter({ hasText: "Client request 0" })
-  await change.getByRole("button", { name: "Not approve", exact: true }).click()
+  await change.getByRole("button", { name: "Decline", exact: true }).click()
   const decline = page.getByRole("dialog", {
     name: "Decline change request",
     exact: true,
   })
   await expect(
-    decline.getByRole("button", { name: "Not approve", exact: true }),
+    decline.getByRole("button", { name: "Decline", exact: true }),
   ).toBeDisabled()
   await decline
     .getByLabel("Response to client (required)", { exact: true })
     .fill("The agreed scope must remain")
-  await decline
-    .getByRole("button", { name: "Not approve", exact: true })
-    .click()
+  await decline.getByRole("button", { name: "Decline", exact: true }).click()
   await expect(change.getByText("Not approved", { exact: true })).toBeVisible()
   await expect(
     change.getByText("Response: The agreed scope must remain", { exact: true }),

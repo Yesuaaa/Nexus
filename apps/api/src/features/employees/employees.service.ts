@@ -1002,7 +1002,7 @@ export async function syncEmployeeForUser(
 
   const employee = await tx.employee.findUnique({
     where: { userId },
-    select: { id: true, departmentId: true },
+    select: { id: true, departmentId: true, position: true },
   })
   if (
     !employee &&
@@ -1035,7 +1035,8 @@ export async function syncEmployeeForUser(
   const assignment = {
     departmentId,
     teamId,
-    position: user.position,
+    // A login without a title must not erase the one on the employee record.
+    position: user.position ?? employee?.position ?? null,
   }
 
   if (employee) {

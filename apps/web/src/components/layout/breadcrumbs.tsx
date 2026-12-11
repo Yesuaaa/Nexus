@@ -27,6 +27,10 @@ import {
   getNavigationBreadcrumbs,
   type NavigationBreadcrumb,
 } from "@/features/workspaces/model/navigation-breadcrumbs"
+import {
+  canAccessRoute,
+  findRoutePolicy,
+} from "@/features/workspaces/model/route-policy"
 import { ChevronRightIcon, HomeIcon } from "./icons"
 import { focusRing } from "./styles"
 
@@ -177,6 +181,9 @@ export function Breadcrumbs({ className = "" }: { className?: string }) {
       )
     : ""
 
+  // "My Projects" belongs to clients; staff open projects from the workspace.
+  const isStaffProject = segments[0] === "projects" && account.role !== "USER"
+
   const breadcrumbItems =
     getNavigationBreadcrumbs(pathname, account.role, searchParams) ??
     segments.flatMap((segment, index): NavigationBreadcrumb[] => {
@@ -189,6 +196,9 @@ export function Breadcrumbs({ className = "" }: { className?: string }) {
             : undefined
       const label =
         (index === 0 ? payrollWorkspace?.title : undefined) ??
+        (index === 0 && isStaffProject
+          ? routeLabels["project-workspace"]
+          : undefined) ??
         (isServiceRequestOverviewPage
           ? index === 0
             ? "Service"
@@ -206,17 +216,25 @@ export function Breadcrumbs({ className = "" }: { className?: string }) {
       const href =
         isServiceRequestOverviewPage && index === 0
           ? "/services"
-          : index === 0 && payrollWorkspace?.href
-            ? payrollWorkspace.href
-            : isProjectManagementDepartmentProjects
-              ? index === 0
-                ? "/project-management/overview"
-                : "/project-management"
-              : index === 0 && directoryQuery
-                ? `${baseHref}?${directoryQuery}`
-                : baseHref
+          : index === 0 && isStaffProject
+            ? "/project-workspace"
+            : index === 0 && payrollWorkspace?.href
+              ? payrollWorkspace.href
+              : isProjectManagementDepartmentProjects
+                ? index === 0
+                  ? "/project-management/overview"
+                  : "/project-management"
+                : index === 0 && directoryQuery
+                  ? `${baseHref}?${directoryQuery}`
+                  : baseHref
       return [{ label, href: isDepartmentContext ? undefined : href }]
     })
+
+  // A level this account may not open would only send it back to the start.
+  const mayOpen = (href: string) => {
+    const path = href.split("?")[0]
+    return !findRoutePolicy(path) || canAccessRoute(account, path)
+  }
 
   return (
     <nav
@@ -253,7 +271,7 @@ export function Breadcrumbs({ className = "" }: { className?: string }) {
                 >
                   {label}
                 </span>
-              ) : !href ? (
+              ) : !href || !mayOpen(href) ? (
                 <span className="block min-w-0 truncate text-[color:var(--portal-secondary-text,#647a9c)]">
                   {label}
                 </span>

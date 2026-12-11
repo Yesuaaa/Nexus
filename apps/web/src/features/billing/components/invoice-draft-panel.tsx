@@ -1,5 +1,5 @@
 "use client"
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import {
   SidePanel,
   SidePanelHeader,
@@ -223,6 +223,10 @@ export function InvoiceDraftPanel({
   const [submission, setSubmission] = useState<InvoiceSubmission | null>()
   const [discarding, setDiscarding] = useState(false)
   const submitting = useRef(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest" })
+  }, [error])
   const isCreate = !recurring && (!invoice || replacement)
   // Reused on every retry, so the API never creates the schedule twice.
   const [scheduleKey] = useState(() => crypto.randomUUID())
@@ -879,7 +883,11 @@ export function InvoiceDraftPanel({
                 )}
               </>
             )}
-            {error && <Alert>{error}</Alert>}
+            {error && (
+              <div ref={errorRef}>
+                <Alert>{error}</Alert>
+              </div>
+            )}
           </SidePanelBody>
           <SidePanelFooter>
             <SidePanelButton

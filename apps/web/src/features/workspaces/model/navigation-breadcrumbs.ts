@@ -17,7 +17,7 @@ function sectionBreadcrumbs(
 
 const payrollLabels: Record<string, string> = {
   runs: "Payroll Runs",
-  compensation: "Compensation Runs",
+  compensation: "Compensation",
   approvals: "Approvals",
   disbursements: "Disbursements",
   reconciliation: "Reconciliation",

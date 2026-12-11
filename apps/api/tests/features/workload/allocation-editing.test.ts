@@ -93,6 +93,44 @@ test(
     assert.equal((await allocate({}))[0], 200)
     assert.deepEqual(await saved(), [20, "2026-11-23", "2026-12-31"])
 
+    // Only one period fits, so planning a later one asks before the weeks that
+    // are still ahead disappear.
+    const year = new Date().getUTCFullYear() + 1
+    await prisma.projectStaff.update({
+      where,
+      data: {
+        allocationStart: on(`${year}-03-01`),
+        allocationEnd: on(`${year}-03-31`),
+      },
+    })
+    const ahead = [20, `${year}-03-01`, `${year}-03-31`]
+    const monday = new Date(Date.UTC(year, 5, 1))
+    monday.setUTCDate(monday.getUTCDate() + ((8 - monday.getUTCDay()) % 7))
+    const later = {
+      weeklyHours: 10,
+      week: monday.toISOString().slice(0, 10),
+      endDate: `${year}-06-30`,
+    }
+    const [status, body] = await allocate(later)
+    assert.equal(status, 409)
+    const refusal = JSON.parse(body) as { code: string; error: string }
+    assert.equal(refusal.code, "ALLOCATION_REPLACED")
+    assert.match(
+      refusal.error,
+      new RegExp(`20 hours .* Mar 1, ${year} to Mar 31`),
+    )
+    assert.deepEqual(await saved(), ahead)
+    assert.equal((await allocate({ ...later, replaceCurrent: true }))[0], 200)
+    assert.deepEqual(await saved(), [10, later.week, later.endDate])
+    await prisma.projectStaff.update({
+      where,
+      data: {
+        weeklyHours: 20,
+        allocationStart: on("2026-11-23"),
+        allocationEnd: on("2026-12-31"),
+      },
+    })
+
     const setStatus = (status: ProjectStatus) =>
       prisma.project.update({ where: { id: project.id }, data: { status } })
     await setStatus("ON_HOLD")

@@ -218,12 +218,14 @@ async function findOfflineReceipt(
   methodLabel: string | null,
   reference: string,
 ) {
-  // Keep this lookup aligned with InvoicePayment_offline_receipt_key.
+  // Also catches "bdo-777" after "BDO-777", which the exact unique index
+  // InvoicePayment_offline_receipt_key lets through.
   const [payment] = await tx.$queryRaw<InvoicePayment[]>`
     SELECT * FROM "InvoicePayment"
     WHERE COALESCE("methodLabel", '') = ${methodLabel ?? ""}
       AND NULLIF(btrim("reference"), '') IS NOT NULL
-      AND btrim("reference") = ${reference}
+      AND lower(btrim("reference")) = lower(${reference})
+    LIMIT 1
   `
   return payment
 }

@@ -138,7 +138,7 @@ export function ServicePackagesStep({
                               {option.price.amount}{" "}
                               <span
                                 className={cn(
-                                  "text-xs font-medium tracking-normal",
+                                  "text-xs font-medium tracking-normal whitespace-nowrap",
                                   isSelected
                                     ? "text-white/85"
                                     : "text-[color:var(--portal-muted-foreground,#587095)]",

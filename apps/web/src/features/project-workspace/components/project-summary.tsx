@@ -241,14 +241,17 @@ export function ProjectSummary({
               Department
             </dt>
             <dd className="m-0">
-              {departmentName ?? account.department?.name ?? "Unavailable"}
+              {departmentName ??
+                account.headOf?.name ??
+                account.department?.name ??
+                "Unavailable"}
             </dd>
             <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
               Status
             </dt>
             <dd className="m-0">
               <Pill tone={statusTone(workspace.status)}>
-                {humanizeEnum(workspace.status, { capitalize: false })}
+                {humanizeEnum(workspace.status)}
               </Pill>
             </dd>
             <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">

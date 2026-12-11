@@ -18,6 +18,7 @@ import {
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { minutesAsHours } from "@/features/attendance/model/attendance"
+import { humanizeEnum } from "@/lib/format"
 import type { LeaveAction, LeaveRequest } from "../api/leave-api"
 import { leaveStatusLabel } from "../model/leave-status"
 
@@ -140,7 +141,7 @@ export function LeaveReviewPanel({
                 {request.decisions.map((decision) => (
                   <div key={decision.id}>
                     <p className="m-0 font-medium">
-                      {decision.action} ·{" "}
+                      {humanizeEnum(decision.action)} ·{" "}
                       {decision.actor.fullName ?? "Workforce account"}
                     </p>
                     {decision.note && (

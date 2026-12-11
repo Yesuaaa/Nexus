@@ -7,23 +7,39 @@ export type ConversationDraft = {
   pending: PendingMessage | null
 }
 
-// Memory only, so typed text ends with the page or the session.
 const drafts = new Map<string, ConversationDraft>()
-// Inquiry chats also keep a pending send through a page reload in this tab.
-const reloadPrefix = "nexus.inquiry.pending:"
+// A copy for this tab, because a reload (or opening another chat while offline)
+// empties the page's memory. It goes when the message is sent, on sign-out, and
+// when the tab closes.
+const storagePrefix = "nexus.chat.draft:"
 
 /** Keys must start with the account ID so accounts never share a draft. */
 export function readConversationDraft(key: string) {
-  return drafts.get(key)
+  const draft = drafts.get(key) ?? readStored(key)
+  if (draft) drafts.set(key, draft)
+  return draft
 }
 
 export function updateConversationDraft(
   key: string,
   change: Partial<ConversationDraft>,
 ) {
-  const next = { body: "", pending: null, ...drafts.get(key), ...change }
-  if (next.body || next.replyToId || next.pending) drafts.set(key, next)
-  else drafts.delete(key)
+  const next = {
+    body: "",
+    pending: null,
+    ...readConversationDraft(key),
+    ...change,
+  }
+  if (!next.body && !next.replyToId && !next.pending) {
+    discardConversationDraft(key)
+    return
+  }
+  drafts.set(key, next)
+  try {
+    sessionStorage.setItem(storagePrefix + key, JSON.stringify(next))
+  } catch {
+    // The copy in memory still works if storage is unavailable.
+  }
 }
 
 /**
@@ -35,18 +51,21 @@ export function settleConversationDraft(
   sent: PendingMessage,
   delivered: boolean,
 ) {
-  const saved = drafts.get(key)
+  const saved = readConversationDraft(key)
   if (saved?.pending?.id !== sent.id) return
-  removeReloadPending(key)
   const unchanged =
     saved.body.trim() === sent.body && saved.replyToId === sent.replyToId
-  if (delivered && unchanged) drafts.delete(key)
+  if (delivered && unchanged) discardConversationDraft(key)
   else updateConversationDraft(key, { pending: null })
 }
 
 export function discardConversationDraft(key: string) {
   drafts.delete(key)
-  removeReloadPending(key)
+  try {
+    sessionStorage.removeItem(storagePrefix + key)
+  } catch {
+    // A blocked storage API cannot hold a message to remove.
+  }
 }
 
 /** Message text must not stay on the device after the session ends. */
@@ -54,48 +73,52 @@ export function clearConversationDrafts() {
   drafts.clear()
   try {
     for (const key of Object.keys(sessionStorage))
-      if (key.startsWith(reloadPrefix)) sessionStorage.removeItem(key)
+      if (key.startsWith(storagePrefix)) sessionStorage.removeItem(key)
   } catch {
     // A blocked storage API cannot hold a message to clear.
   }
 }
 
-export function saveReloadPending(key: string, pending: PendingMessage) {
-  try {
-    sessionStorage.setItem(reloadPrefix + key, JSON.stringify(pending))
-  } catch {
-    // The in-memory retry still works if storage is unavailable.
-  }
+/** The text and reply shared by a draft and a pending send, if undamaged. */
+function readMessage(value: unknown) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("body" in value) ||
+    typeof value.body !== "string"
+  )
+    return null
+  if (!("replyToId" in value)) return { body: value.body }
+  return typeof value.replyToId === "string"
+    ? { body: value.body, replyToId: value.replyToId }
+    : null
 }
 
-export function readReloadPending(key: string): PendingMessage | null {
+function readStored(key: string): ConversationDraft | undefined {
   try {
     const saved: unknown = JSON.parse(
-      sessionStorage.getItem(reloadPrefix + key) ?? "null",
+      sessionStorage.getItem(storagePrefix + key) ?? "null",
     )
-    if (
-      !saved ||
-      typeof saved !== "object" ||
-      !("body" in saved) ||
-      typeof saved.body !== "string" ||
-      !("id" in saved) ||
-      typeof saved.id !== "string"
-    )
-      return null
-    if (!("replyToId" in saved)) return { body: saved.body, id: saved.id }
-    return typeof saved.replyToId === "string"
-      ? { body: saved.body, id: saved.id, replyToId: saved.replyToId }
-      : null
+    const message = readMessage(saved)
+    if (!message) return
+    const pending =
+      saved && typeof saved === "object" && "pending" in saved
+        ? saved.pending
+        : null
+    const sent = readMessage(pending)
+    return {
+      ...message,
+      pending:
+        sent &&
+        pending &&
+        typeof pending === "object" &&
+        "id" in pending &&
+        typeof pending.id === "string"
+          ? { ...sent, id: pending.id }
+          : null,
+    }
   } catch {
     // Storage can be unavailable in private browsing.
-    return null
-  }
-}
-
-function removeReloadPending(key: string) {
-  try {
-    sessionStorage.removeItem(reloadPrefix + key)
-  } catch {
-    // A blocked storage API cannot hold a message to remove.
+    return
   }
 }

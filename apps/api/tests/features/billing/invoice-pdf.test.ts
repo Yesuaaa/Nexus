@@ -64,3 +64,15 @@ test("itemized documents repeat headings and paginate long entries", () => {
   assert.match(pdf, /Line 30/)
   assert.ok((pdf.match(/Unit price/g)?.length ?? 0) >= 2)
 })
+
+test("typed symbols the PDF fonts lack become close matches, not question marks", () => {
+  const pdf = Buffer.from(
+    renderInvoicePdf({
+      ...input,
+      clientName: "Jose\u0301 “Pepe” Nuñez",
+      description: "₱500 deposit… • design – phase 1 −10%",
+    }),
+  ).toString("latin1")
+  assert.doesNotMatch(pdf, /\?/)
+  assert.match(pdf, /PHP 500 deposit\.\.\. - design - phase 1 -10%/)
+})

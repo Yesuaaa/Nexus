@@ -354,7 +354,10 @@ export function ProjectWorkspaceOverviewPage() {
         description="Monitor project activity, delivery progress, and upcoming work across your department."
         actions={
           <PageHeaderButton asChild>
-            <Link href="/project-workspace">Manage projects</Link>
+            <Link href="/project-workspace">
+              <FolderKanban size={17} aria-hidden="true" />
+              Manage projects
+            </Link>
           </PageHeaderButton>
         }
       />

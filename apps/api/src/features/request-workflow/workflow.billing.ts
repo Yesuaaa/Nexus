@@ -8,7 +8,12 @@ export async function listClientBillingPayments(clientId: string) {
       workflow: { request: { clientId } },
       OR: [
         { status: "VERIFIED" },
-        { workflow: { request: { status: { not: "CANCELLED" } } } },
+        // Only a required payment can be paid here, so an optional one that
+        // nobody has paid isn't due.
+        {
+          NOT: { mandatory: false, status: "PENDING" },
+          workflow: { request: { status: { not: "CANCELLED" } } },
+        },
       ],
     },
     orderBy: [{ verifiedAt: { sort: "desc", nulls: "last" } }, { id: "desc" }],

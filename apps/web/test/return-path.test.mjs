@@ -4,6 +4,7 @@ import { Permissions } from "../src/features/auth/model/permissions.ts"
 import {
   allowedReturnPath,
   loginPathForRoute,
+  saveLoginPath,
   saveReturnPath,
   takeReturnPath,
 } from "../src/features/auth/model/return-path.ts"
@@ -48,6 +49,15 @@ test("a signed-out person is sent to the sign-in page that fits the page they as
     if (canAccessRoute(client, path))
       assert.equal(loginPathForRoute(path), "/login", path)
   }
+})
+
+test("on a page both portals share, the tab's last sign-in page is used", () => {
+  assert.equal(loginPathForRoute("/settings"), "/login")
+  saveLoginPath("/internal/login")
+  assert.equal(loginPathForRoute("/settings"), "/internal/login")
+  saveLoginPath("/login")
+  assert.equal(loginPathForRoute("/settings"), "/login")
+  assert.equal(loginPathForRoute("/employees"), "/internal/login")
 })
 
 test("only pages of this app that the account may open are return targets", () => {

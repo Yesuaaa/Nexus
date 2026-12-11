@@ -53,7 +53,6 @@ export function InquiryThread({
     loadOlderPage: (cursor, signal) =>
       getInquiryHistory(selection, cursor, signal),
     draftKey: `${account.id}:inquiry:${"serviceId" in selection ? selection.serviceId : selection.id}`,
-    keepPendingOnReload: true,
     send: async (body, key, _thread, replyToId) =>
       (await sendInquiryMessage(selection, body, key, replyToId)).message,
     readConversationId: (history) => history.id,

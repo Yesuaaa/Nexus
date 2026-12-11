@@ -937,9 +937,15 @@ async function runAction(
           }),
         },
       })
+      const approver = command.quotationApproverId
+        ? await tx.user.findUniqueOrThrow({
+            where: { id: command.quotationApproverId },
+            select: { fullName: true, email: true },
+          })
+        : null
       await event(
         "APPROVERS_ASSIGNED",
-        `Quotation approver assignment updated: ${command.quotationApproverId ?? "unassigned"}.`,
+        `Quotation approver assignment updated: ${approver ? approver.fullName || approver.email : "unassigned"}.`,
         null,
         true,
       )

@@ -247,6 +247,11 @@ export function AssistantChat({
       return
     }
     update(entry.id, { state: "running" })
+    if (entry.state === "unknown") {
+      setError("")
+      // Let Atlas answer the new outcome if it couldn't answer the first one.
+      continuedForRef.current = null
+    }
     try {
       const response = await runAssistantAction(entry.action)
       update(entry.id, {
@@ -334,7 +339,7 @@ export function AssistantChat({
           ref={bodyRef}
           aria-live="polite"
           className={cn(
-            "grid min-h-0 flex-1 content-start gap-3 overflow-x-hidden overflow-y-auto overscroll-contain bg-[var(--portal-canvas,#f6f8fb)] px-4 py-4",
+            "grid min-h-0 flex-1 grid-cols-[minmax(0,1fr)] content-start gap-3 overflow-x-hidden [overflow-wrap:anywhere] overflow-y-auto overscroll-contain bg-[var(--portal-canvas,#f6f8fb)] px-4 py-4",
             quietScrollbar,
           )}
         >

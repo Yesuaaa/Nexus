@@ -7,6 +7,7 @@ import {
   DetailList,
   SidePanelSection,
 } from "@/components/ui/side-panel"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { formatPayrollDate } from "../../model/period-format"
 import type { PayrollRunItem } from "../../api/payroll-runs-api"
 import {
@@ -16,6 +17,7 @@ import {
 } from "../../model/payroll-run-view"
 
 export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
+  const { formatDateTime } = useDatePreferences()
   const expectedCount = item.attendanceSnapshot.expectedWorkdays.length
   const recordedCount = item.attendanceSnapshot.workdays.length
   return (
@@ -155,9 +157,12 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
                   {day.sessions.map((session) => (
                     <p
                       key={session.id}
-                      className="m-0 mt-1 break-all text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
+                      className="m-0 mt-1 text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
                     >
-                      {session.startedAt} – {session.endedAt ?? "Still open"}
+                      {formatDateTime(session.startedAt)} –{" "}
+                      {session.endedAt
+                        ? formatDateTime(session.endedAt)
+                        : "Still open"}
                     </p>
                   ))}
                 </li>

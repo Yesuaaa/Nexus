@@ -614,7 +614,9 @@ export function BillingOverview({ description }: { description: string }) {
                             {money(row.outstanding)}
                           </TableCell>
                           <TableCell>
-                            <Pill tone={status.tone}>{status.label}</Pill>
+                            <Pill tone={status.tone} className="max-w-none">
+                              {status.label}
+                            </Pill>
                           </TableCell>
                         </TableRow>
                       )
@@ -711,7 +713,10 @@ export function BillingOverview({ description }: { description: string }) {
                           {money(row.amount)}
                         </TableCell>
                         <TableCell>
-                          <Pill tone={activityTones[row.status] ?? "neutral"}>
+                          <Pill
+                            tone={activityTones[row.status] ?? "neutral"}
+                            className="max-w-none"
+                          >
                             {row.status}
                           </Pill>
                         </TableCell>

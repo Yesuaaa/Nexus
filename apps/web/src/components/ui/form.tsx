@@ -73,6 +73,21 @@ export function validateFields(fields: Iterable<Control>) {
   return !firstInvalid
 }
 
+/** Writes a date field's limit as people read it, on the clocks it was set in. */
+function dateLimit(control: HTMLInputElement) {
+  if (control.type !== "date" && control.type !== "datetime-local") return null
+  const options: Intl.DateTimeFormatOptions = {
+    timeZone: "UTC",
+    dateStyle: "medium",
+    ...(control.type === "date" ? {} : { timeStyle: "short" }),
+  }
+  return (value: string) =>
+    new Date(control.type === "date" ? value : `${value}Z`).toLocaleString(
+      "en-US",
+      options,
+    )
+}
+
 function validationMessage(control: Control) {
   const { validity } = control
   if (validity.customError) return control.validationMessage
@@ -91,10 +106,15 @@ function validationMessage(control: Control) {
       : "Enter a valid URL."
   if (validity.badInput) return "Enter a valid number."
   if (control instanceof HTMLInputElement) {
+    const limit = dateLimit(control)
     if (validity.rangeUnderflow)
-      return `Enter a value of ${control.min} or more.`
+      return limit
+        ? `Choose ${limit(control.min)} or later.`
+        : `Enter a value of ${control.min} or more.`
     if (validity.rangeOverflow)
-      return `Enter a value of ${control.max} or less.`
+      return limit
+        ? `Choose ${limit(control.max)} or earlier.`
+        : `Enter a value of ${control.max} or less.`
     if (validity.stepMismatch)
       return `Enter a value in increments of ${control.step || "1"}.`
   }

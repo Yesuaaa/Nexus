@@ -9,13 +9,13 @@ const columns = [
   "Employee",
   "Department",
   "Timezone",
-  "Clock in timestamps",
-  "Clock out timestamps",
+  "Clock in times",
+  "Clock out times",
   "Worked hours",
   "Required hours",
   "Review excess",
   "Approved leave hours",
-  "Suspension timestamps",
+  "Suspension times",
   "Session statuses",
 ]
 
@@ -33,6 +33,24 @@ function cell(value: string) {
   return `"${safe.replaceAll('"', '""')}"`
 }
 
+/** "2026-12-10 08:00", in the time zone of the workday. */
+function localTimes(
+  day: AttendanceWorkday,
+  pick: (session: AttendanceSession) => string | null | undefined,
+) {
+  const format = new Intl.DateTimeFormat("sv-SE", {
+    timeZone: day.timeZone,
+    dateStyle: "short",
+    timeStyle: "short",
+  })
+  return day.sessions
+    .map((session) => {
+      const value = pick(session)
+      return value ? format.format(new Date(value)) : ""
+    })
+    .join("; ")
+}
+
 /** Starts with a byte order mark so Excel reads accented names correctly. */
 export function attendanceCsv(days: readonly AttendanceWorkday[]) {
   const rows = days.map((day) => [
@@ -40,13 +58,13 @@ export function attendanceCsv(days: readonly AttendanceWorkday[]) {
     day.employee?.fullName ?? "",
     day.employee?.department?.name ?? "",
     day.timeZone,
-    day.sessions.map((session) => session.startedAt).join("; "),
-    day.sessions.map((session) => session.endedAt ?? "").join("; "),
+    localTimes(day, (session) => session.startedAt),
+    localTimes(day, (session) => session.endedAt),
     minutesAsHours(day.workedMilliseconds / 60000),
     minutesAsHours(day.requiredMinutes),
     String(day.excessRequiresReview),
     minutesAsHours(day.approvedLeaveMinutes ?? 0),
-    day.sessions.map((session) => session.suspendedAt ?? "").join("; "),
+    localTimes(day, (session) => session.suspendedAt),
     day.sessions.map(sessionStatus).join("; "),
   ])
   return (

@@ -673,6 +673,34 @@ test(
     )
 
     await t.test(
+      "choosing a head whose login has no title keeps the employee's job title",
+      async () => {
+        await staff("untitled", "Studio Lead", "2023-01-01")
+        await prisma.user.update({
+          where: { id: "untitled" },
+          data: { position: null, departmentId: null },
+        })
+        await prisma.employee.update({
+          where: { id: "emp-untitled" },
+          data: { departmentId: null },
+        })
+        await prisma.department.create({
+          data: { id: "dept-titles", name: "Titles" },
+        })
+        for (const headId of ["untitled", null]) {
+          const saved = await request("/departments/dept-titles", "PUT", {
+            headId,
+          })
+          assert.equal(saved.status, 200, JSON.stringify(saved.payload))
+          const employee = await prisma.employee.findUniqueOrThrow({
+            where: { id: "emp-untitled" },
+          })
+          assert.equal(employee.position, "Studio Lead")
+        }
+      },
+    )
+
+    await t.test(
       "the error handler maps foreign key failures to 409",
       async () => {
         const app = express()

@@ -312,7 +312,7 @@ export function InquiryChatPage({
         aria-label="Inquiry"
         className={cn(
           contentClass,
-          "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)]",
+          "flex h-[calc(100dvh-84px)] min-w-0 flex-col overflow-hidden max-[767px]:h-[calc(100dvh-76px)] max-[560px]:h-[calc(100dvh-104px)]",
           !selection && "max-[767px]:hidden",
         )}
       >

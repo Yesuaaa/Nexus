@@ -11,7 +11,10 @@ import { Avatar } from "@/components/ui/avatar"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
-import { approvalNotificationHref } from "../model/notification-href"
+import {
+  approvalNotificationHref,
+  workspaceNotificationHref,
+} from "../model/notification-href"
 import type { WorkflowNotification } from "./workflow-notification-provider"
 
 function notificationHref({ entityId, requestId, type }: WorkflowNotification) {
@@ -85,7 +88,9 @@ export function WorkflowNotificationItem({
     >
       <Link
         href={
-          approvalNotificationHref(item, account.role) ?? notificationHref(item)
+          approvalNotificationHref(item, account.role) ??
+          workspaceNotificationHref(item, account.role) ??
+          notificationHref(item)
         }
         onClick={() => {
           if (unread) onRead(item.id)
