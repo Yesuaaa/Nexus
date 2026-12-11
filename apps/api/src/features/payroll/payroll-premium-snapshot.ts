@@ -12,16 +12,24 @@ import {
   premiumClaimCandidates,
 } from "./payroll-premium-claims.js"
 
-/** Prevent approval from silently omitting a known positive premium preview. */
+/** Prevent approval from silently omitting unresolved or unpaid premiums. */
 export async function assertNoUnpaidPremiumPreviews(
   tx: Prisma.TransactionClient,
   calculationId: string,
+  options: { baseOnly?: boolean } = {},
 ) {
-  const records = await tx.payrollPremiumEvidence.findMany({
-    where: { item: { calculationId } },
-    select: { evidence: true },
+  const records = await tx.payrollRunItem.findMany({
+    where: { calculationId },
+    select: {
+      attendanceSnapshot: true,
+      premiumEvidence: { select: { evidence: true } },
+    },
   })
-  for (const { evidence } of records) {
+  if (!records.length && !options.baseOnly)
+    fail(409, "Premium evidence is incomplete. Recalculate and review payroll.")
+  for (const record of records) {
+    if (!record.premiumEvidence && options.baseOnly) continue
+    const evidence = record.premiumEvidence?.evidence
     if (!evidence || typeof evidence !== "object" || Array.isArray(evidence))
       fail(
         409,
@@ -36,7 +44,73 @@ export async function assertNoUnpaidPremiumPreviews(
         409,
         "Premium evidence is incomplete. Recalculate and review payroll.",
       )
-    if (evidence.status !== "CALCULATED") continue
+    if (evidence.status === "REVIEW_REQUIRED") {
+      const attendance = record.attendanceSnapshot
+      const noRecordedWork =
+        attendance &&
+        typeof attendance === "object" &&
+        !Array.isArray(attendance) &&
+        Array.isArray(attendance.workdays) &&
+        Array.isArray(attendance.overtimeAdjustments) &&
+        attendance.workdays.every(
+          (day) =>
+            day &&
+            typeof day === "object" &&
+            !Array.isArray(day) &&
+            Array.isArray(day.sessions) &&
+            day.sessions.length === 0,
+        ) &&
+        attendance.overtimeAdjustments.every(
+          (adjustment) =>
+            adjustment &&
+            typeof adjustment === "object" &&
+            !Array.isArray(adjustment) &&
+            adjustment.status === "REJECTED",
+        )
+      if (!options.baseOnly && !noRecordedWork)
+        fail(
+          409,
+          "Premium evidence requires review. Recalculate and resolve the outstanding work premium before submitting or approving this run.",
+        )
+      continue
+    }
+    if (evidence.status === "NOT_APPLICABLE") {
+      const input = evidence.premiumInput
+      const days =
+        input && typeof input === "object" && !Array.isArray(input)
+          ? input.days
+          : null
+      if (
+        !Array.isArray(days) ||
+        !days.length ||
+        !days.every(
+          (day) =>
+            day &&
+            typeof day === "object" &&
+            !Array.isArray(day) &&
+            day.eligibility === "INELIGIBLE" &&
+            day.legallyConfirmed === true &&
+            typeof day.eligibilityLegalReference === "string" &&
+            day.eligibilityLegalReference.trim(),
+        )
+      )
+        fail(
+          409,
+          "Premium evidence is incomplete. Recalculate and review payroll.",
+        )
+      continue
+    }
+    const claimReview = evidence.claimReview
+    if (
+      claimReview &&
+      typeof claimReview === "object" &&
+      !Array.isArray(claimReview) &&
+      claimReview.status === "CONFLICT"
+    )
+      fail(
+        409,
+        "Premium evidence requires review. A premium claim conflicts with an existing claim.",
+      )
     const totals = evidence.totals
     if (!totals || typeof totals !== "object" || Array.isArray(totals))
       fail(
@@ -56,6 +130,11 @@ export async function assertNoUnpaidPremiumPreviews(
       fail(
         409,
         "A calculated work premium is not included in payroll totals. Review the premium before submitting or approving this run.",
+      )
+    if (totals.unpricedApprovedRemainderMilliseconds !== 0)
+      fail(
+        409,
+        "Premium evidence requires review. Approved overtime remains unpriced.",
       )
   }
 }
@@ -225,7 +304,7 @@ export async function appendPremiumSnapshot(
   })
 }
 
-type PremiumPreviewItem = {
+export type IntermediatePremiumBaseItem = {
   id: string
   employeeId: string
   status: string
@@ -252,7 +331,8 @@ export async function buildRunPremiumPreviews(
   revision: number,
   startDate: string,
   endDate: string,
-  items: PremiumPreviewItem[],
+  items: IntermediatePremiumBaseItem[],
+  evaluate = calculatePremiumEntitlement,
 ) {
   if (!items.length) return []
   const employeeIds = items.map((item) => item.employeeId)
@@ -430,7 +510,7 @@ export async function buildRunPremiumPreviews(
           baseCalculation,
           premiumInput,
         )
-        premiumResult = calculatePremiumEntitlement(premiumInput)
+        premiumResult = evaluate(premiumInput)
         reviewReason =
           premiumResult.warnings[0]?.code ?? "PREMIUM_RESULT_UNRESOLVED"
       } else reviewReason = loaded.warnings[0]?.code ?? reviewReason
@@ -526,6 +606,204 @@ export async function buildRunPremiumPreviews(
     })
   }
   return previews
+}
+
+function canonicalEvidence(value: unknown): string {
+  if (value === undefined) return "undefined"
+  const normalize = (entry: unknown): unknown => {
+    if (Array.isArray(entry))
+      return entry
+        .map(normalize)
+        .sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)))
+    if (entry && typeof entry === "object")
+      return Object.fromEntries(
+        Object.entries(entry)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([key, item]) => [key, normalize(item)]),
+      )
+    return entry
+  }
+  return JSON.stringify(normalize(JSON.parse(JSON.stringify(value))))
+}
+
+/** Compare saved premium inputs with live sources in the approval transaction. */
+export async function assertPremiumSnapshotsFresh(
+  tx: Prisma.TransactionClient,
+  input: {
+    runId: string
+    calculationId: string
+    revision: number
+    startDate: string
+    endDate: string
+  },
+) {
+  const stale = (): never =>
+    fail(
+      409,
+      "Premium evidence changed since calculation. Recalculate and review payroll before submitting or approving this run.",
+    )
+  const items = await tx.payrollRunItem.findMany({
+    where: { calculationId: input.calculationId },
+    include: { components: true, premiumEvidence: true },
+  })
+  const from = new Date(`${input.startDate}T00:00:00.000Z`)
+  from.setUTCDate(from.getUTCDate() - 7)
+  const until = new Date(`${input.endDate}T00:00:00.000Z`)
+  until.setUTCDate(until.getUTCDate() + 2)
+  const sessions = await tx.attendanceWorkSession.findMany({
+    where: {
+      employeeId: { in: items.map((item) => item.employeeId) },
+      OR: [
+        {
+          workday: {
+            workDate: {
+              gte: new Date(`${input.startDate}T00:00:00.000Z`),
+              lte: new Date(`${input.endDate}T00:00:00.000Z`),
+            },
+          },
+        },
+        {
+          startedAt: { lt: until },
+          OR: [
+            { startedAt: { gte: from } },
+            { endedAt: null },
+            { endedAt: { gt: from } },
+          ],
+        },
+      ],
+    },
+    include: {
+      workday: true,
+      breaks: true,
+      adjustments: {
+        where: { type: "CORRECTION", status: { in: ["PENDING", "VERIFIED"] } },
+        select: { id: true },
+      },
+    },
+  })
+  for (const item of items) {
+    const saved = item.attendanceSnapshot
+    if (
+      !saved ||
+      typeof saved !== "object" ||
+      Array.isArray(saved) ||
+      !Array.isArray(saved.workdays)
+    )
+      stale()
+    const previous = (
+      saved as {
+        workdays: {
+          id: string
+          timeZone: string
+          sessions: {
+            id: string
+            startedAt: string
+            endedAt: string | null
+            breaks: unknown[]
+            pendingCorrections: string[]
+          }[]
+        }[]
+      }
+    ).workdays.flatMap((day) => {
+      if (!Array.isArray(day.sessions)) return stale()
+      return day.sessions.map((session) => ({
+        id: session.id,
+        workdayId: day.id,
+        timeZone: day.timeZone,
+        startedAt: session.startedAt,
+        endedAt: session.endedAt,
+        breaks: session.breaks,
+        pendingCorrections: session.pendingCorrections,
+      }))
+    })
+    const current = sessions
+      .filter((session) => {
+        if (session.employeeId !== item.employeeId) return false
+        const workDate = session.workday.workDate.toISOString().slice(0, 10)
+        const first = attendanceWorkDate(
+          session.startedAt,
+          session.workday.timeZone,
+        )
+        const last = session.endedAt
+          ? attendanceWorkDate(
+              new Date(session.endedAt.getTime() - 1),
+              session.workday.timeZone,
+            )
+          : input.endDate
+        return (
+          (workDate >= input.startDate && workDate <= input.endDate) ||
+          (first <= input.endDate && last >= input.startDate)
+        )
+      })
+      .map((session) => ({
+        id: session.id,
+        workdayId: session.workdayId,
+        timeZone: session.workday.timeZone,
+        startedAt: session.startedAt.toISOString(),
+        endedAt: session.endedAt?.toISOString() ?? null,
+        breaks: session.breaks.map((pause) => ({
+          id: pause.id,
+          startedAt: pause.startedAt.toISOString(),
+          endedAt: pause.endedAt?.toISOString() ?? null,
+          isPaid: pause.isPaid,
+        })),
+        pendingCorrections: session.adjustments.map(({ id }) => id),
+      }))
+    if (canonicalEvidence(previous) !== canonicalEvidence(current)) stale()
+  }
+  const current = await buildRunPremiumPreviews(
+    tx,
+    input.calculationId,
+    input.runId,
+    input.revision,
+    input.startDate,
+    input.endDate,
+    items,
+  )
+  for (const item of items) {
+    const saved = item.premiumEvidence?.evidence
+    const rebuilt = current.find(
+      (preview) => preview.itemId === item.id,
+    )?.evidence
+    if (
+      !saved ||
+      typeof saved !== "object" ||
+      Array.isArray(saved) ||
+      !rebuilt ||
+      typeof rebuilt !== "object" ||
+      Array.isArray(rebuilt)
+    )
+      return stale()
+    const rebuiltEvidence = rebuilt as Record<string, unknown>
+    if (
+      !saved.premiumSourceEvidence ||
+      canonicalEvidence(saved.premiumSourceEvidence) !==
+        canonicalEvidence(rebuiltEvidence.premiumSourceEvidence)
+    )
+      stale()
+    const withoutBaseCoverage = (value: unknown) => {
+      if (!value || typeof value !== "object" || Array.isArray(value))
+        return value
+      const { baseCoverageEvidence: _coverage, ...rest } = value as Record<
+        string,
+        unknown
+      >
+      return rest
+    }
+    if (
+      canonicalEvidence(withoutBaseCoverage(saved.premiumInput)) !==
+      canonicalEvidence(withoutBaseCoverage(rebuiltEvidence.premiumInput))
+    )
+      stale()
+    const review = rebuiltEvidence.claimReview
+    if (
+      review &&
+      typeof review === "object" &&
+      !Array.isArray(review) &&
+      (review as { status?: unknown }).status === "CONFLICT"
+    )
+      stale()
+  }
 }
 
 /** Associate already-evaluated evidence with the saved revision in the same transaction. */

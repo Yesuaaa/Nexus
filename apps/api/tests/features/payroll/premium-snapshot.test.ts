@@ -4,23 +4,86 @@ import {
   preparePremiumSnapshot,
   appendPremiumSnapshot,
   assertNoUnpaidPremiumPreviews,
+  assertPremiumSnapshotsFresh,
   buildRunPremiumPreviews,
 } from "../../../src/features/payroll/payroll-premium-snapshot.js"
 import type { Prisma } from "../../../src/generated/prisma/client.js"
 import { actor, startDisbursements } from "../../support/pg035-disbursements.js"
 import { payrollRows, payrollRequest } from "../../support/pg033-payroll.js"
-import type { PremiumCalculationInput } from "../../../src/features/payroll/payroll-premium-calculator.js"
+import {
+  calculatePremiumEntitlement,
+  type PremiumCalculationInput,
+} from "../../../src/features/payroll/payroll-premium-calculator.js"
 
-test("premium approval guard permits zero previews and rejects missing or unpaid amounts", async () => {
-  const check = (evidence: unknown) =>
+test("premium approval guard rejects missing, unresolved, unpaid and unpriced premiums", async () => {
+  const emptyAttendance = { workdays: [], overtimeAdjustments: [] }
+  const workAttendance = {
+    workdays: [{ sessions: [{}] }],
+    overtimeAdjustments: [],
+  }
+  const check = (
+    evidence: unknown,
+    attendanceSnapshot: unknown = emptyAttendance,
+    baseOnly = false,
+  ) =>
     assertNoUnpaidPremiumPreviews(
       {
-        payrollPremiumEvidence: { findMany: async () => [{ evidence }] },
+        payrollRunItem: {
+          findMany: async () => [
+            {
+              attendanceSnapshot,
+              premiumEvidence: evidence === undefined ? null : { evidence },
+            },
+          ],
+        },
       } as unknown as Prisma.TransactionClient,
       "synthetic-calculation",
+      { baseOnly },
     )
-  await check({ status: "CALCULATED", totals: { totalAdditional: "0.00" } })
-  await check({ status: "NOT_APPLICABLE", totals: null })
+  await check({
+    status: "CALCULATED",
+    totals: {
+      totalAdditional: "0.00",
+      unpricedApprovedRemainderMilliseconds: 0,
+    },
+  })
+  await check({
+    status: "NOT_APPLICABLE",
+    premiumInput: {
+      days: [
+        {
+          eligibility: "INELIGIBLE",
+          legallyConfirmed: true,
+          eligibilityLegalReference: "synthetic rule",
+        },
+      ],
+    },
+  })
+  await check({ status: "REVIEW_REQUIRED" })
+  await check(undefined, {}, true)
+  await assert.rejects(check(undefined), /evidence is incomplete/)
+  await assert.rejects(
+    check({ status: "REVIEW_REQUIRED" }, workAttendance),
+    /requires review/,
+  )
+  await assert.rejects(
+    check({ status: "REVIEW_REQUIRED" }, {}),
+    /requires review/,
+  )
+  await assert.rejects(
+    check({ status: "NOT_APPLICABLE" }),
+    /evidence is incomplete/,
+  )
+  await assert.rejects(
+    check({
+      status: "CALCULATED",
+      totals: {
+        totalAdditional: "0.00",
+        unpricedApprovedRemainderMilliseconds: 1,
+      },
+    }),
+    /unpriced/,
+  )
   await assert.rejects(
     check({ status: "CALCULATED", totals: { totalAdditional: "0.01" } }),
     /not included in payroll totals/,
@@ -32,6 +95,72 @@ test("premium approval guard permits zero previews and rejects missing or unpaid
   await assert.rejects(check(null), /evidence is incomplete/)
   await assert.rejects(check({ status: "UNKNOWN" }), /evidence is incomplete/)
 })
+
+test(
+  "submission and approval reject missing or unresolved synthetic premium evidence",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startDisbursements(t)
+    const preparer = await actor(prisma, "premium-guard-preparer")
+    const reviewer = await actor(prisma, "premium-guard-reviewer")
+    const seed = await payrollRows(prisma, preparer.user.id)
+    const run = await seed(1, { status: "CALCULATED" })
+    const submit = () =>
+      payrollRequest(base, preparer.headers, `/runs/${run.id}/submit`, {
+        calculationId: run.revision.id,
+      })
+    const missing = await submit()
+    assert.equal(missing.status, 409)
+    assert.match(
+      JSON.stringify(missing.json),
+      /premium evidence is incomplete/i,
+    )
+    await prisma.payrollRunItem.update({
+      where: { id: run.revision.item },
+      data: {
+        attendanceSnapshot: {
+          workdays: [{ sessions: [{}] }],
+          overtimeAdjustments: [],
+        },
+      },
+    })
+    await prisma.payrollPremiumEvidence.create({
+      data: {
+        itemId: run.revision.item,
+        evidence: { status: "REVIEW_REQUIRED" },
+      },
+    })
+    const unresolved = await submit()
+    assert.equal(unresolved.status, 409)
+    assert.match(
+      JSON.stringify(unresolved.json),
+      /premium evidence requires review/i,
+    )
+    await prisma.payrollApprovalEvent.create({
+      data: {
+        calculationId: run.revision.id,
+        action: "PAYROLL_SUBMITTED",
+        actorId: preparer.user.id,
+      },
+    })
+    await prisma.payrollRun.update({
+      where: { id: run.id },
+      data: { status: "PENDING_APPROVAL" },
+    })
+    const approval = await payrollRequest(
+      base,
+      reviewer.headers,
+      `/runs/${run.id}/approve`,
+      { calculationId: run.revision.id },
+    )
+    assert.equal(approval.status, 409)
+    assert.match(
+      JSON.stringify(approval.json),
+      /premium evidence requires review/i,
+    )
+    assert.equal(await prisma.payrollPremiumClaim.count(), 0)
+  },
+)
 
 test("snapshot preserves detached evidence and does not invent base-pay allocations", () => {
   const source: PremiumCalculationInput = {
@@ -367,7 +496,30 @@ test(
     assert.equal(evidence.claimReview.status, "AVAILABLE_PREVIEW")
     assert.equal(evidence.claimReview.candidates.length, 1)
     assert.equal(await prisma.payrollPremiumClaim.count(), 0)
+    const freshness = {
+      runId: run.id,
+      calculationId: calculation.id,
+      revision: calculation.revision,
+      startDate: "2026-01-01",
+      endDate: "2026-01-01",
+    }
+    await prisma.$transaction((tx) =>
+      assertPremiumSnapshotsFresh(tx, freshness),
+    )
+    await prisma.attendanceWorkSession.update({
+      where: { id: session.id },
+      data: { endedAt: new Date("2026-01-01T02:30:00Z") },
+    })
+    await assert.rejects(
+      prisma.$transaction((tx) => assertPremiumSnapshotsFresh(tx, freshness)),
+      /Premium evidence changed since calculation/,
+    )
+    await prisma.attendanceWorkSession.update({
+      where: { id: session.id },
+      data: { endedAt: new Date("2026-01-01T02:00:00Z") },
+    })
     const countBefore = await prisma.payrollPremiumEvidence.count()
+    const evaluations: string[] = []
     const calculatedPreviews = await prisma.$transaction(async (tx) => {
       const items = await tx.payrollRunItem.findMany({
         where: { calculationId: calculation.id },
@@ -389,6 +541,10 @@ test(
         "2026-01-01",
         "2026-01-01",
         draftItems,
+        (input) => {
+          evaluations.push(input.employeeId)
+          return calculatePremiumEntitlement(input)
+        },
       )
     })
     const precomputed = calculatedPreviews.find(
@@ -396,6 +552,7 @@ test(
     )!.evidence as { status: string; totals: { totalAdditional: string } }
     assert.equal(precomputed.status, "CALCULATED")
     assert.equal(precomputed.totals.totalAdditional, "100.00")
+    assert.equal(evaluations.filter((id) => id === employee.id).length, 1)
     assert.equal(await prisma.payrollPremiumEvidence.count(), countBefore)
     assert.equal(await prisma.payrollPremiumClaim.count(), 0)
     const submission = await payrollRequest(
@@ -410,6 +567,33 @@ test(
       /premium is not included in payroll totals/i,
     )
     const reviewer = await actor(prisma, "premium-overtime-reviewer")
+    // Simulate an already-pending revision to exercise the separate approval gate.
+    await prisma.payrollApprovalEvent.create({
+      data: {
+        calculationId: calculation.id,
+        action: "PAYROLL_SUBMITTED",
+        actorId: admin.user.id,
+      },
+    })
+    await prisma.payrollRun.update({
+      where: { id: run.id },
+      data: { status: "PENDING_APPROVAL" },
+    })
+    const approval = await payrollRequest(
+      base,
+      reviewer.headers,
+      `/runs/${run.id}/approve`,
+      { calculationId: calculation.id },
+    )
+    assert.equal(approval.status, 409)
+    assert.match(
+      JSON.stringify(approval.json),
+      /premium is not included in payroll totals/i,
+    )
+    await prisma.payrollRun.update({
+      where: { id: run.id },
+      data: { status: "CALCULATED" },
+    })
     await prisma.attendanceWorkSession.update({
       where: { id: session.id },
       data: { endedAt: new Date("2026-01-01T03:00:00Z") },
@@ -430,6 +614,10 @@ test(
         reviewedAt: new Date(),
       },
     })
+    await assert.rejects(
+      prisma.$transaction((tx) => assertPremiumSnapshotsFresh(tx, freshness)),
+      /Premium evidence changed since calculation/,
+    )
     const recalculated = await payrollRequest(
       base,
       admin.headers,
@@ -568,6 +756,16 @@ test(
       ).warnings.some(({ code }) => code === "ATTENDANCE_EVIDENCE_UNAVAILABLE"),
     )
     assert.equal(await prisma.payrollPremiumClaim.count(), 0)
+    const firstFreshness = {
+      runId: run.id,
+      calculationId: firstCalculation.id,
+      revision: firstCalculation.revision,
+      startDate: "2026-01-01",
+      endDate: "2026-01-31",
+    }
+    await prisma.$transaction((tx) =>
+      assertPremiumSnapshotsFresh(tx, firstFreshness),
+    )
     await prisma.payrollPremiumPolicy.create({
       data: {
         name: "Later synthetic policy",
@@ -579,6 +777,12 @@ test(
         createdBy: admin.user.id,
       },
     })
+    await assert.rejects(
+      prisma.$transaction((tx) =>
+        assertPremiumSnapshotsFresh(tx, firstFreshness),
+      ),
+      /Premium evidence changed since calculation/,
+    )
     await prisma.payrollHolidayRevision.create({
       data: { ...holiday, name: "Revised synthetic holiday", revision: 2 },
     })
@@ -683,6 +887,104 @@ test(
       (await prisma.payrollRun.findUniqueOrThrow({ where: { id: run.id } }))
         .calculationCount,
       secondCalculation.revision,
+    )
+    const secondFreshness = {
+      ...firstFreshness,
+      calculationId: secondCalculation.id,
+      revision: secondCalculation.revision,
+    }
+    await prisma.$transaction((tx) =>
+      assertPremiumSnapshotsFresh(tx, secondFreshness),
+    )
+    const policy = await prisma.attendancePolicy.create({
+      data: {
+        name: "Synthetic freshness",
+        timeZone: "Asia/Manila",
+        days: {
+          create: Array.from({ length: 7 }, (_, weekday) => ({
+            weekday,
+            isWorkingDay: true,
+            requiredMinutes: 480,
+          })),
+        },
+      },
+    })
+    const assignment = await prisma.attendancePolicyAssignment.create({
+      data: {
+        employeeId: employee.id,
+        policyId: policy.id,
+        effectiveFrom: new Date("2026-01-01"),
+      },
+    })
+    const day = await prisma.attendanceWorkday.create({
+      data: {
+        employeeId: employee.id,
+        assignmentId: assignment.id,
+        workDate: new Date("2026-01-01"),
+        timeZone: "Asia/Manila",
+        isWorkingDay: true,
+        requiredMinutes: 480,
+        policyName: "Synthetic freshness",
+        unpaidBreaksEnabled: true,
+        overnightRequiresReview: false,
+      },
+    })
+    await prisma.attendanceWorkSession.create({
+      data: {
+        employeeId: employee.id,
+        workdayId: day.id,
+        startedAt: new Date("2026-01-01T01:00:00Z"),
+        endedAt: new Date("2026-01-01T02:00:00Z"),
+      },
+    })
+    await assert.rejects(
+      prisma.$transaction((tx) =>
+        assertPremiumSnapshotsFresh(tx, secondFreshness),
+      ),
+      /Premium evidence changed since calculation/,
+    )
+    await prisma.payrollRunCalculation.update({
+      where: { id: secondCalculation.id },
+      data: {
+        status: "COMPLETE",
+        calculatedItemCount: secondCalculation.items.length,
+        reviewItemCount: 0,
+        blockedItemCount: 0,
+      },
+    })
+    const staleSubmit = await payrollRequest(
+      base,
+      admin.headers,
+      `/runs/${run.id}/submit`,
+      { calculationId: secondCalculation.id },
+    )
+    assert.equal(staleSubmit.status, 409)
+    assert.match(
+      JSON.stringify(staleSubmit.json),
+      /Premium evidence changed since calculation/i,
+    )
+    const reviewer = await actor(prisma, "premium-freshness-reviewer")
+    await prisma.payrollApprovalEvent.create({
+      data: {
+        calculationId: secondCalculation.id,
+        action: "PAYROLL_SUBMITTED",
+        actorId: admin.user.id,
+      },
+    })
+    await prisma.payrollRun.update({
+      where: { id: run.id },
+      data: { status: "PENDING_APPROVAL" },
+    })
+    const staleApproval = await payrollRequest(
+      base,
+      reviewer.headers,
+      `/runs/${run.id}/approve`,
+      { calculationId: secondCalculation.id },
+    )
+    assert.equal(staleApproval.status, 409)
+    assert.match(
+      JSON.stringify(staleApproval.json),
+      /Premium evidence changed since calculation/i,
     )
   },
 )

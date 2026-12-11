@@ -13,76 +13,109 @@ import { payrollActor, payrollRequest } from "../../support/pg033-payroll.js"
 
 const decimal = (value: string) => new Prisma.Decimal(value)
 
-test("hourly basis without matching review evidence remains blocked", async () => {
-  const month = new Date("2026-01-01T00:00:00.000Z")
-  const tx = {
-    payrollStatutoryBasis: {
-      findMany: async () => [
-        {
-          employeeId: "synthetic-employee",
-          month,
-          sss: decimal("30000"),
-          philhealth: decimal("30000"),
-          pagibig: decimal("10000"),
-        },
-      ],
-    },
-    employee: { findUnique: async () => ({ employmentType: "FULL_TIME" }) },
-    payrollEmploymentPeriod: {
-      findMany: async () => [
-        {
-          startDate: month,
-          lastEmployedDate: null,
-          verifiedAt: month,
-          verifiedById: "reviewer",
-        },
-      ],
-    },
-    employeeCompensation: {
-      findMany: async () => [
-        {
-          id: "hourly-version",
-          payType: "HOURLY",
-          currency: "PHP",
+for (const payType of ["HOURLY", "DAILY"] as const) {
+  test(`${payType.toLowerCase()} statutory basis without supported review remains blocked`, async () => {
+    const month = new Date("2026-01-01T00:00:00.000Z")
+    const tx = {
+      payrollStatutoryBasis: {
+        findMany: async () => [
+          {
+            employeeId: "synthetic-employee",
+            month,
+            sss: decimal("30000"),
+            philhealth: decimal("30000"),
+            pagibig: decimal("10000"),
+          },
+        ],
+      },
+      employee: { findUnique: async () => ({ employmentType: "FULL_TIME" }) },
+      payrollEmploymentPeriod: {
+        findMany: async () => [
+          {
+            startDate: month,
+            lastEmployedDate: null,
+            verifiedAt: month,
+            verifiedById: "reviewer",
+          },
+        ],
+      },
+      employeeCompensation: {
+        findMany: async () => [
+          {
+            id: "hourly-version",
+            payType,
+            currency: "PHP",
+            effectiveFrom: month,
+            effectiveTo: null,
+            baseRate: decimal("100"),
+          },
+        ],
+      },
+    } as unknown as Prisma.TransactionClient
+    const run = {
+      transitionTargetRunId: null,
+      period: {
+        startDate: month,
+        endDate: new Date("2026-01-31T00:00:00.000Z"),
+        configuration: {
+          id: "monthly",
+          frequency: "MONTHLY" as const,
+          firstCutoffDay: null,
           effectiveFrom: month,
           effectiveTo: null,
-          baseRate: decimal("100"),
         },
-      ],
-    },
-  } as unknown as Prisma.TransactionClient
-  const run = {
-    transitionTargetRunId: null,
-    period: {
-      startDate: month,
-      endDate: new Date("2026-01-31T00:00:00.000Z"),
-      configuration: {
-        id: "monthly",
-        frequency: "MONTHLY" as const,
-        firstCutoffDay: null,
-        effectiveFrom: month,
-        effectiveTo: null,
       },
-    },
-  }
-  const result = {
-    employee: { id: "synthetic-employee" },
-    status: "CALCULATED",
-    grossAmount: "30000.00",
-    netAmount: "30000.00",
-    deductionsAmount: "0.00",
-    components: [],
-    blocks: [],
-  } as unknown as PayrollEmployeeCalculationResult
-  await applyStatutoryContributions(tx, run, [result])
-  assert.equal(result.status, "BLOCKED")
-  assert.equal(result.grossAmount, null)
-  assert.equal(result.netAmount, null)
-  assert.match(
-    result.blocks[0]!.message,
-    /Hourly contributions require reviewed agency bases/,
-  )
-})
+    }
+    const result = {
+      employee: { id: "synthetic-employee" },
+      status: "CALCULATED",
+      grossAmount: "30000.00",
+      netAmount: "30000.00",
+      deductionsAmount: "0.00",
+      components: [],
+      blocks: [],
+    } as unknown as PayrollEmployeeCalculationResult
+    await applyStatutoryContributions(tx, run, [result])
+    assert.equal(result.status, "BLOCKED")
+    assert.equal(result.grossAmount, null)
+    assert.equal(result.netAmount, null)
+    assert.match(
+      result.blocks[0]!.message,
+      payType === "HOURLY"
+        ? /Hourly contributions require reviewed agency bases/
+        : /Review statutory eligibility/,
+    )
+    if (payType === "HOURLY") {
+      const staleTx = {
+        ...tx,
+        payrollStatutoryBasis: {
+          findMany: async () => [
+            {
+              employeeId: "synthetic-employee",
+              month,
+              sss: decimal("30000"),
+              philhealth: decimal("30000"),
+              pagibig: decimal("10000"),
+              hourlyCompensationId: "superseded-version",
+              hourlyBasisEvidence: "Synthetic prior review",
+            },
+          ],
+        },
+      } as unknown as Prisma.TransactionClient
+      const stale = {
+        ...result,
+        status: "CALCULATED",
+        grossAmount: "30000.00",
+        netAmount: "30000.00",
+        deductionsAmount: "0.00",
+        blocks: [],
+      } as PayrollEmployeeCalculationResult
+      await applyStatutoryContributions(staleTx, run, [stale])
+      assert.equal(stale.status, "BLOCKED")
+      assert.equal(stale.netAmount, null)
+    }
+  })
+}
 
 test(
   "reviewed hourly monthly agency bases require explicit evidence and retain contribution checks",

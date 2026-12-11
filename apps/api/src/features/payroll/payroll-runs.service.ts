@@ -38,7 +38,9 @@ import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import {
   buildRunPremiumPreviews,
   persistRunPremiumPreviews,
+  type IntermediatePremiumBaseItem,
   assertNoUnpaidPremiumPreviews,
+  assertPremiumSnapshotsFresh,
 } from "./payroll-premium-snapshot.js"
 import {
   allowanceClaimSlots,
@@ -1018,226 +1020,245 @@ export const payrollRunsService = {
     action: ApprovalAction,
     reason?: string,
   ) {
-    return getPrisma()!.$transaction(async (tx) => {
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
-      await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${runId} FOR UPDATE`
-      const run = await tx.payrollRun.findUnique({
-        where: { id: runId },
-        include: runInclude,
-      })
-      if (!run) fail(404, "Payroll run not found")
-      const revision = run.calculations[0]
-      if (
-        !revision ||
-        revision.id !== calculationId ||
-        revision.revision !== run.calculationCount
-      )
-        fail(
-          409,
-          "The payroll calculation changed; refresh and review the current revision",
+    return getPrisma()!.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+        await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${runId} FOR UPDATE`
+        const run = await tx.payrollRun.findUnique({
+          where: { id: runId },
+          include: runInclude,
+        })
+        if (!run) fail(404, "Payroll run not found")
+        const revision = run.calculations[0]
+        if (
+          !revision ||
+          revision.id !== calculationId ||
+          revision.revision !== run.calculationCount
         )
-      if (
-        run.status !== (action === "submit" ? "CALCULATED" : "PENDING_APPROVAL")
-      )
-        fail(
-          409,
-          "This payroll action is unavailable in the current run status",
+          fail(
+            409,
+            "The payroll calculation changed; refresh and review the current revision",
+          )
+        if (
+          run.status !==
+          (action === "submit" ? "CALCULATED" : "PENDING_APPROVAL")
         )
-      const submitted = revision.approvalEvents.some(
-        ({ action }) =>
-          action === "PAYROLL_SUBMITTED" || action === "PAYROLL_RESUBMITTED",
-      )
-      if (submitted !== (action !== "submit"))
-        fail(409, "The current revision does not match the approval workflow")
-      if (
-        action !== "reject" &&
-        (revision.status !== "COMPLETE" ||
-          !revision.calculatedItemCount ||
-          revision.reviewItemCount ||
-          revision.blockedItemCount)
-      )
-        fail(409, "Resolve all employee calculation issues before approval")
-      if (
-        action === "approve" &&
-        [run.createdById, revision.createdBy.id].includes(auth.user.id)
-      )
-        fail(
-          403,
-          "The run preparer and calculation author cannot approve this revision",
+          fail(
+            409,
+            "This payroll action is unavailable in the current run status",
+          )
+        const submitted = revision.approvalEvents.some(
+          ({ action }) =>
+            action === "PAYROLL_SUBMITTED" || action === "PAYROLL_RESUBMITTED",
         )
-      if (action !== "reject") {
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
-        await assertNoUnpaidPremiumPreviews(tx, revision.id)
-        await revalidateFinalPay(
-          tx,
-          run,
-          revision.id,
-          action === "approve" ? auth.user.id : null,
+        if (submitted !== (action !== "submit"))
+          fail(409, "The current revision does not match the approval workflow")
+        if (
+          action !== "reject" &&
+          (revision.status !== "COMPLETE" ||
+            !revision.calculatedItemCount ||
+            revision.reviewItemCount ||
+            revision.blockedItemCount)
         )
-        await revalidatePayrollBenefits(
-          tx,
-          run,
-          revision.id,
-          action === "approve" ? auth.user.id : null,
+          fail(409, "Resolve all employee calculation issues before approval")
+        if (
+          action === "approve" &&
+          [run.createdById, revision.createdBy.id].includes(auth.user.id)
         )
-        if (!run.period.isBenefitRelease)
-          await revalidateStatutoryApproval(
+          fail(
+            403,
+            "The run preparer and calculation author cannot approve this revision",
+          )
+        if (action !== "reject") {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+          await assertNoUnpaidPremiumPreviews(tx, revision.id, {
+            baseOnly: Boolean(
+              run.period.isBenefitRelease || run.transitionTargetRunId,
+            ),
+          })
+          if (!run.period.isBenefitRelease && !run.transitionTargetRunId)
+            await assertPremiumSnapshotsFresh(tx, {
+              runId,
+              calculationId: revision.id,
+              revision: revision.revision,
+              startDate: dateKey(run.period.startDate),
+              endDate: dateKey(run.period.endDate),
+            })
+          await revalidateFinalPay(
+            tx,
+            run,
+            revision.id,
+            action === "approve" ? auth.user.id : null,
+          )
+          await revalidatePayrollBenefits(
+            tx,
+            run,
+            revision.id,
+            action === "approve" ? auth.user.id : null,
+          )
+          if (!run.period.isBenefitRelease)
+            await revalidateStatutoryApproval(
+              tx,
+              run,
+              revision.id,
+              action === "approve",
+              action === "approve" ? auth.user.id : undefined,
+            )
+          await revalidateWithholdingApproval(
             tx,
             run,
             revision.id,
             action === "approve",
-            action === "approve" ? auth.user.id : undefined,
           )
-        await revalidateWithholdingApproval(
-          tx,
-          run,
-          revision.id,
-          action === "approve",
-        )
-        await revalidateAllowanceApproval(
-          tx,
-          run,
-          revision,
-          action === "approve",
-        )
-        await revalidateDeductionApproval(
-          tx,
-          run,
-          revision,
-          action === "approve",
-        )
-        if (!run.transitionTargetRunId && !run.period.isBenefitRelease)
-          await revalidateEmployeeLoanApproval(
+          await revalidateAllowanceApproval(
             tx,
-            run.period,
-            revision.id,
+            run,
+            revision,
             action === "approve",
           )
-        const overlap = {
-          startDate: { lte: run.period.endDate },
-          endDate: { gte: run.period.startDate },
-        }
-        if (run.transitionTargetRunId) {
-          const employmentChanged = await tx.payrollEmploymentPeriod.findFirst({
-            where: {
-              updatedAt: { gt: revision.calculatedAt },
-              startDate: { lte: run.period.endDate },
-              OR: [
-                { lastEmployedDate: null },
-                { lastEmployedDate: { gte: run.period.startDate } },
-              ],
-            },
-            select: { id: true },
-          })
-          const compensationChanged = await tx.employeeCompensation.findFirst({
-            where: {
-              updatedAt: { gt: revision.calculatedAt },
-              effectiveFrom: { lte: run.period.endDate },
-              OR: [
-                { effectiveTo: null },
-                { effectiveTo: { gte: run.period.startDate } },
-              ],
-            },
-            select: { id: true },
-          })
-          if (employmentChanged || compensationChanged)
-            fail(
-              409,
-              "Employment or compensation changed. Reject the pending revision or recalculate the draft.",
+          await revalidateDeductionApproval(
+            tx,
+            run,
+            revision,
+            action === "approve",
+          )
+          if (!run.transitionTargetRunId && !run.period.isBenefitRelease)
+            await revalidateEmployeeLoanApproval(
+              tx,
+              run.period,
+              revision.id,
+              action === "approve",
             )
-          if (
-            await tx.payrollRun.findFirst({
+          const overlap = {
+            startDate: { lte: run.period.endDate },
+            endDate: { gte: run.period.startDate },
+          }
+          if (run.transitionTargetRunId) {
+            const employmentChanged =
+              await tx.payrollEmploymentPeriod.findFirst({
+                where: {
+                  updatedAt: { gt: revision.calculatedAt },
+                  startDate: { lte: run.period.endDate },
+                  OR: [
+                    { lastEmployedDate: null },
+                    { lastEmployedDate: { gte: run.period.startDate } },
+                  ],
+                },
+                select: { id: true },
+              })
+            const compensationChanged = await tx.employeeCompensation.findFirst(
+              {
+                where: {
+                  updatedAt: { gt: revision.calculatedAt },
+                  effectiveFrom: { lte: run.period.endDate },
+                  OR: [
+                    { effectiveTo: null },
+                    { effectiveTo: { gte: run.period.startDate } },
+                  ],
+                },
+                select: { id: true },
+              },
+            )
+            if (employmentChanged || compensationChanged)
+              fail(
+                409,
+                "Employment or compensation changed. Reject the pending revision or recalculate the draft.",
+              )
+            if (
+              await tx.payrollRun.findFirst({
+                where: {
+                  id: { not: runId },
+                  status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL"] },
+                  period: overlap,
+                },
+                select: { id: true },
+              })
+            )
+              fail(
+                409,
+                "Resolve overlapping draft payroll before approving this adjustment",
+              )
+            const items = await tx.payrollRunItem.findMany({
+              where: { calculationId },
+              select: {
+                employeeId: true,
+                components: {
+                  where: { componentType: "BASE_EARNING" },
+                  select: { metadata: true },
+                },
+              },
+            })
+            const evidence = await readTransitionEvidence(
+              tx,
+              {
+                ...run.period,
+                adjustment: true,
+              },
+              items.map(({ employeeId }) => employeeId),
+            )
+            for (const item of items) {
+              const coverage = evidence.coverage.get(item.employeeId) ?? {}
+              const days = item.components.flatMap(({ metadata }) =>
+                salaryDays(
+                  metadata,
+                  dateKey(run.period.startDate),
+                  dateKey(run.period.endDate),
+                ),
+              )
+              if (!days.length || days.some((day) => coverage[day]))
+                fail(
+                  409,
+                  "Approved payroll coverage changed. Reject the pending revision or recalculate the draft.",
+                )
+            }
+          } else if (
+            !run.period.isBenefitRelease &&
+            (await tx.payrollRun.findFirst({
               where: {
-                id: { not: runId },
-                status: { in: ["DRAFT", "CALCULATED", "PENDING_APPROVAL"] },
+                transitionTargetRunId: { not: null },
+                status: "APPROVED",
                 period: overlap,
               },
               select: { id: true },
-            })
+            }))
           )
             fail(
               409,
-              "Resolve overlapping draft payroll before approving this adjustment",
+              "An approved transition adjustment already covers part of this payroll period",
             )
-          const items = await tx.payrollRunItem.findMany({
-            where: { calculationId },
-            select: {
-              employeeId: true,
-              components: {
-                where: { componentType: "BASE_EARNING" },
-                select: { metadata: true },
-              },
-            },
+        }
+        const status =
+          action === "submit"
+            ? "PENDING_APPROVAL"
+            : action === "approve"
+              ? "APPROVED"
+              : "REJECTED"
+        const event =
+          action === "submit"
+            ? run.calculations.some((item) => item.approvalEvents.length)
+              ? "PAYROLL_RESUBMITTED"
+              : "PAYROLL_SUBMITTED"
+            : action === "approve"
+              ? "PAYROLL_APPROVED"
+              : "PAYROLL_REJECTED"
+        await tx.payrollRun.update({ where: { id: runId }, data: { status } })
+        if (action === "reject")
+          await tx.payrollDeductionCarryForward.updateMany({
+            where: { targetRunId: runId, releasedAt: null, applied: null },
+            data: { releasedAt: new Date() },
           })
-          const evidence = await readTransitionEvidence(
-            tx,
-            {
-              ...run.period,
-              adjustment: true,
-            },
-            items.map(({ employeeId }) => employeeId),
-          )
-          for (const item of items) {
-            const coverage = evidence.coverage.get(item.employeeId) ?? {}
-            const days = item.components.flatMap(({ metadata }) =>
-              salaryDays(
-                metadata,
-                dateKey(run.period.startDate),
-                dateKey(run.period.endDate),
-              ),
-            )
-            if (!days.length || days.some((day) => coverage[day]))
-              fail(
-                409,
-                "Approved payroll coverage changed. Reject the pending revision or recalculate the draft.",
-              )
-          }
-        } else if (
-          !run.period.isBenefitRelease &&
-          (await tx.payrollRun.findFirst({
-            where: {
-              transitionTargetRunId: { not: null },
-              status: "APPROVED",
-              period: overlap,
-            },
-            select: { id: true },
-          }))
+        await recordApprovalEvent(tx, auth, runId, calculationId, event, reason)
+        if (action === "approve")
+          await reserveAgencyObligations(tx, calculationId)
+        return runView(
+          await tx.payrollRun.findUniqueOrThrow({
+            where: { id: runId },
+            include: runInclude,
+          }),
         )
-          fail(
-            409,
-            "An approved transition adjustment already covers part of this payroll period",
-          )
-      }
-      const status =
-        action === "submit"
-          ? "PENDING_APPROVAL"
-          : action === "approve"
-            ? "APPROVED"
-            : "REJECTED"
-      const event =
-        action === "submit"
-          ? run.calculations.some((item) => item.approvalEvents.length)
-            ? "PAYROLL_RESUBMITTED"
-            : "PAYROLL_SUBMITTED"
-          : action === "approve"
-            ? "PAYROLL_APPROVED"
-            : "PAYROLL_REJECTED"
-      await tx.payrollRun.update({ where: { id: runId }, data: { status } })
-      if (action === "reject")
-        await tx.payrollDeductionCarryForward.updateMany({
-          where: { targetRunId: runId, releasedAt: null, applied: null },
-          data: { releasedAt: new Date() },
-        })
-      await recordApprovalEvent(tx, auth, runId, calculationId, event, reason)
-      if (action === "approve")
-        await reserveAgencyObligations(tx, calculationId)
-      return runView(
-        await tx.payrollRun.findUniqueOrThrow({
-          where: { id: runId },
-          include: runInclude,
-        }),
-      )
-    })
+      },
+      { isolationLevel: "Serializable" },
+    )
   },
 
   async listPeriods(input: { page: number; year: number | null }) {
@@ -2221,7 +2242,7 @@ export const payrollRunsService = {
                 components,
               }),
             )
-          }) as Parameters<typeof buildRunPremiumPreviews>[6]
+          }) as IntermediatePremiumBaseItem[]
           const premiumPreviews = await buildRunPremiumPreviews(
             tx,
             calculationId,

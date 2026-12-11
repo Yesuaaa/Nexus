@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import { test } from "node:test"
 import { actor, startDisbursements } from "../../support/pg035-disbursements.js"
 import { payrollRows } from "../../support/pg033-payroll.js"
@@ -34,6 +35,20 @@ test(
   { timeout: 120_000 },
   async (t) => {
     const { prisma, db } = await startDisbursements(t)
+    const repair = readFileSync(
+      new URL(
+        "../../../prisma/migrations/20261211160000_payroll_premium_claim_validation/migration.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    )
+    const legacy = repair.replace(
+      /AND CASE WHEN NEW\.category = 'NIGHT_DIFFERENTIAL'[\s\S]*?ELSE COALESCE\(\(segment->>'overtimeEarnings'\)::numeric, 0\) > 0 END\)/,
+      "AND (NEW.category <> 'NIGHT_DIFFERENTIAL' OR segment->>'night' = 'true'))",
+    )
+    assert.notEqual(legacy, repair)
+    await db.exec(legacy)
+    await db.exec(repair)
     const admin = await actor(prisma, "premium-claims")
     const seed = await payrollRows(prisma, admin.user.id)
     const first = await seed(1, { status: "CALCULATED" })
@@ -109,6 +124,16 @@ test(
                 additionalPremium: "100.00",
                 nightDifferential: "10.00",
                 start: "2026-01-01T01:00:00.000Z",
+                end: "2026-01-01T04:00:00.000Z",
+              },
+              {
+                sessionId: session.id,
+                overtimeId: null,
+                timeKind: "FIRST_HOURS",
+                night: true,
+                additionalPremium: "0.00",
+                nightDifferential: "0.00",
+                start: "2026-01-01T04:00:00.000Z",
                 end: "2026-01-01T05:00:00.000Z",
               },
             ],
@@ -148,6 +173,19 @@ test(
         where: { id: run.id },
         data: { status: "APPROVED" },
       })
+    }
+    for (const category of ["WORK_COMPENSATION", "NIGHT_DIFFERENTIAL"]) {
+      await assert.rejects(
+        db.query(
+          `INSERT INTO "PayrollPremiumClaim" (id, "evidenceId", "employeeId", "sessionId", category, "startedAt", "endedAt") VALUES ($1, $2, $3, $4, $5, '2026-01-01T04:00:00Z', '2026-01-01T05:00:00Z')`,
+          [`zero-${category}`, a.id, employee.id, session.id, category],
+        ),
+        (error: unknown) =>
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "23514",
+      )
     }
     const claim = await prisma.payrollPremiumClaim.create({ data })
     await prisma.payrollPremiumClaim.create({
