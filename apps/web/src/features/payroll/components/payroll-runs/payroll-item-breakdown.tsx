@@ -1,5 +1,6 @@
 "use client"
 
+import { AccordionSection } from "@/components/ui/simple-accordion"
 import { Alert } from "@/components/ui/alert"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { Pill } from "@/components/ui/pill"
@@ -144,10 +145,7 @@ export function PayrollItemBreakdown({
             </p>
           )}
           {premium.segments.length > 0 && (
-            <details>
-              <summary className="cursor-pointer text-xs font-medium">
-                View evidence details
-              </summary>
+            <AccordionSection title="View evidence details">
               <div className="mt-3 grid gap-3">
                 {premium.segments.map((segment) => (
                   <DetailList key={segment.segmentId}>
@@ -177,7 +175,7 @@ export function PayrollItemBreakdown({
                   </DetailList>
                 ))}
               </div>
-            </details>
+            </AccordionSection>
           )}
         </SidePanelSection>
       )}

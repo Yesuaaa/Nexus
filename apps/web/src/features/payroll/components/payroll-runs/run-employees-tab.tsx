@@ -106,6 +106,7 @@ export function RunEmployeesTab({
                   )}
                   {!release && (
                     <PayrollBenefitForm
+                      showFinancialVerification
                       key={`benefit-${selectedItem.employeeId}`}
                       runId={details.runId}
                       employeeId={selectedItem.employeeId}

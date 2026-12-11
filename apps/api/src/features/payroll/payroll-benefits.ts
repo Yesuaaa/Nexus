@@ -24,7 +24,7 @@ type Input = {
     earningName?: string
     taxTreatmentConfirmed?: boolean
     notWorkPremium?: boolean
-    taxClass: "ANNUAL_BENEFIT" | "SUPPLEMENTARY"
+    taxClass: "ANNUAL_BENEFIT" | "SUPPLEMENTARY" | "UNRESOLVED"
     earningYear: number
     evidence: string
     sssEvidence: string
@@ -66,6 +66,14 @@ function money(value: unknown) {
   return new Prisma.Decimal(value).toFixed(2)
 }
 
+function optionalText(value: unknown, label: string, max: number) {
+  return value == null || value === "" ? "" : text(value, label, max)
+}
+
+function optionalMoney(value: unknown) {
+  return value == null || value === "" ? "" : money(value)
+}
+
 export async function recordPayrollBenefit(
   actorId: string,
   runId: string,
@@ -74,16 +82,113 @@ export async function recordPayrollBenefit(
 ) {
   if (!value || typeof value !== "object" || Array.isArray(value))
     fail(400, "Invalid payroll benefit.")
-  const body = value as Record<string, unknown>
+  return getPrisma()!.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+    const run = await tx.payrollRun.findUnique({
+      where: { id: runId },
+      include: { period: true },
+    })
+    if (
+      !run ||
+      !(await tx.employee.findUnique({
+        where: { id: employeeId },
+        select: { id: true },
+      }))
+    )
+      fail(404, "Payroll run or employee not found.")
+    if (
+      run.transitionTargetRunId ||
+      !["DRAFT", "CALCULATED", "REJECTED"].includes(run.status)
+    )
+      fail(409, "Record benefit evidence in an open regular payroll run.")
+    const request = value as Record<string, unknown>
+    let body = request
+    if (request.verifiesInputId !== undefined) {
+      if (
+        typeof request.verifiesInputId !== "string" ||
+        !request.verifiesInputId
+      )
+        fail(400, "Select a saved earning.")
+      const [saved] = await tx.$queryRaw<
+        Pick<Input, "id" | "reference" | "details">[]
+      >`
+        SELECT latest.id, latest.reference, latest.details FROM (
+          SELECT DISTINCT ON (reference) id, reference, details
+          FROM "PayrollBenefitInput"
+          WHERE "runId" = ${runId} AND "employeeId" = ${employeeId}
+          ORDER BY reference, revision DESC
+        ) latest WHERE latest.id = ${request.verifiesInputId}
+      `
+      if (
+        !saved ||
+        !["FIXED_BONUS", "OTHER_EARNINGS"].includes(saved.details.kind)
+      )
+        fail(
+          409,
+          "This earning is unavailable or has changed. Refresh and select it again.",
+        )
+      body = {
+        ...saved.details,
+        reference: saved.reference,
+        evidence: request.evidence,
+        sssEvidence: request.sssEvidence,
+        philHealthEvidence: request.philHealthEvidence,
+        pagIbigEvidence: request.pagIbigEvidence,
+        unchangedStatutoryBases: request.unchangedStatutoryBases,
+        taxClass:
+          saved.details.kind === "FIXED_BONUS"
+            ? (request.taxClass ?? saved.details.taxClass)
+            : saved.details.taxClass,
+      }
+    }
+    const { kind, earningYear, reference, details } = parseBenefitInput(
+      body,
+      run.period.startDate.getUTCFullYear(),
+    )
+    if (run.period.isBenefitRelease && kind !== "THIRTEENTH_MONTH")
+      fail(
+        400,
+        "An independent December release requires dated 13th month earnings evidence.",
+      )
+    if (
+      earningYear > run.period.endDate.getUTCFullYear() ||
+      (kind === "THIRTEENTH_MONTH" &&
+        earningYear !== run.period.startDate.getUTCFullYear())
+    )
+      fail(400, "The earning year is incompatible with this payroll run.")
+    const [claimed] = await tx.$queryRaw<{ inputId: string }[]>`
+      SELECT "inputId" FROM "PayrollBenefitClaim"
+      WHERE "employeeId" = ${employeeId} AND reference = ${reference}
+    `
+    if (claimed) fail(409, "This installment or award is already approved.")
+    const id = randomUUID()
+    await tx.$executeRaw`
+      INSERT INTO "PayrollBenefitInput" (id, "runId", "employeeId", reference, revision, details, "recordedById")
+      SELECT ${id}, ${runId}, ${employeeId}, ${reference}, COALESCE(MAX(revision), 0) + 1,
+        ${JSON.stringify(details)}::jsonb, ${actorId}
+      FROM "PayrollBenefitInput"
+      WHERE "runId" = ${runId} AND "employeeId" = ${employeeId} AND reference = ${reference}
+    `
+    return { id, reference }
+  })
+}
+
+function parseBenefitInput(body: Record<string, unknown>, defaultYear: number) {
   const kind = body.kind
-  const taxClass = body.taxClass
+  const taxClass =
+    body.taxClass ||
+    (kind === "THIRTEENTH_MONTH" ? "ANNUAL_BENEFIT" : "UNRESOLVED")
   if (
     kind !== "THIRTEENTH_MONTH" &&
     kind !== "FIXED_BONUS" &&
     kind !== "OTHER_EARNINGS"
   )
     fail(400, "Choose an earning classification.")
-  if (taxClass !== "ANNUAL_BENEFIT" && taxClass !== "SUPPLEMENTARY")
+  if (
+    taxClass !== "ANNUAL_BENEFIT" &&
+    taxClass !== "SUPPLEMENTARY" &&
+    taxClass !== "UNRESOLVED"
+  )
     fail(400, "Choose a supported tax classification.")
   if (kind === "THIRTEENTH_MONTH" && taxClass !== "ANNUAL_BENEFIT")
     fail(400, "13th month pay uses the annual benefits exemption.")
@@ -97,7 +202,7 @@ export async function recordPayrollBenefit(
       400,
       "Confirm this earning is not overtime, holiday premium, or night differential.",
     )
-  const earningYear = body.earningYear
+  const earningYear = body.earningYear ?? defaultYear
   if (
     typeof earningYear !== "number" ||
     !Number.isSafeInteger(earningYear) ||
@@ -106,7 +211,7 @@ export async function recordPayrollBenefit(
   )
     fail(400, "Provide the earning year.")
   const reference = text(
-    body.reference,
+    body.reference || `AWARD-${randomUUID()}`,
     "an installment or award reference",
     100,
   ).toUpperCase()
@@ -149,18 +254,18 @@ export async function recordPayrollBenefit(
       : {}),
     taxClass,
     earningYear,
-    evidence: text(
+    evidence: optionalText(
       body.evidence,
       "reviewer evidence covering eligibility, earnings and any prior external payments",
       1500,
     ),
-    sssEvidence: text(body.sssEvidence, "SSS treatment evidence", 500),
-    philHealthEvidence: text(
+    sssEvidence: optionalText(body.sssEvidence, "SSS treatment evidence", 500),
+    philHealthEvidence: optionalText(
       body.philHealthEvidence,
       "PhilHealth treatment evidence",
       500,
     ),
-    pagIbigEvidence: text(
+    pagIbigEvidence: optionalText(
       body.pagIbigEvidence,
       "Pag-IBIG treatment evidence",
       500,
@@ -168,9 +273,9 @@ export async function recordPayrollBenefit(
     unchangedStatutoryBases: body.unchangedStatutoryBases === true,
     rankAndFile: body.rankAndFile === true,
     minimumServiceVerified: body.minimumServiceVerified === true,
-    externalEarnings: money(body.externalEarnings ?? "0"),
-    integratedEarnings: money(body.integratedEarnings ?? "0"),
-    priorExternalInstallments: money(body.priorExternalInstallments ?? "0"),
+    externalEarnings: optionalMoney(body.externalEarnings),
+    integratedEarnings: optionalMoney(body.integratedEarnings),
+    priorExternalInstallments: optionalMoney(body.priorExternalInstallments),
     ...(decemberEarnings ? { decemberEarnings } : {}),
     reconcilePriorInstallments:
       kind === "THIRTEENTH_MONTH" && body.reconcilePriorInstallments === true,
@@ -186,59 +291,14 @@ export async function recordPayrollBenefit(
   }
   if (kind !== "THIRTEENTH_MONTH" && new Prisma.Decimal(details.amount).lte(0))
     fail(400, "A one-time earning must have a positive amount.")
+  if (details.correctsReference && !details.evidence)
+    fail(400, "Provide supporting evidence for the correction.")
   if (kind === "THIRTEENTH_MONTH" && details.correctsReference)
     fail(
       400,
       "13th month reconciliation uses the existing annual installment history.",
     )
-  return getPrisma()!.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
-    const run = await tx.payrollRun.findUnique({
-      where: { id: runId },
-      include: { period: true },
-    })
-    if (
-      !run ||
-      !(await tx.employee.findUnique({
-        where: { id: employeeId },
-        select: { id: true },
-      }))
-    )
-      fail(404, "Payroll run or employee not found.")
-    if (
-      run.transitionTargetRunId ||
-      !["DRAFT", "CALCULATED", "REJECTED"].includes(run.status)
-    )
-      fail(409, "Record benefit evidence in an open regular payroll run.")
-    if (
-      run.period.isBenefitRelease &&
-      (kind !== "THIRTEENTH_MONTH" || !decemberEarnings)
-    )
-      fail(
-        400,
-        "An independent December release requires dated 13th month earnings evidence.",
-      )
-    if (
-      earningYear > run.period.endDate.getUTCFullYear() ||
-      (kind === "THIRTEENTH_MONTH" &&
-        earningYear !== run.period.startDate.getUTCFullYear())
-    )
-      fail(400, "The earning year is incompatible with this payroll run.")
-    const [claimed] = await tx.$queryRaw<{ inputId: string }[]>`
-      SELECT "inputId" FROM "PayrollBenefitClaim"
-      WHERE "employeeId" = ${employeeId} AND reference = ${reference}
-    `
-    if (claimed) fail(409, "This installment or award is already approved.")
-    const id = randomUUID()
-    await tx.$executeRaw`
-      INSERT INTO "PayrollBenefitInput" (id, "runId", "employeeId", reference, revision, details, "recordedById")
-      SELECT ${id}, ${runId}, ${employeeId}, ${reference}, COALESCE(MAX(revision), 0) + 1,
-        ${JSON.stringify(details)}::jsonb, ${actorId}
-      FROM "PayrollBenefitInput"
-      WHERE "runId" = ${runId} AND "employeeId" = ${employeeId} AND reference = ${reference}
-    `
-    return { id }
-  })
+  return { kind, earningYear, reference, details }
 }
 
 export function listPayrollBenefits(runId: string, employeeId: string) {
@@ -265,6 +325,23 @@ async function benefitPlan(
 ) {
   const { employeeId, reference, details } = input
   const { kind, earningYear } = details
+  if (
+    details.taxClass === "UNRESOLVED" ||
+    !details.taxClass ||
+    !details.evidence ||
+    !details.sssEvidence ||
+    !details.philHealthEvidence ||
+    !details.pagIbigEvidence ||
+    (kind === "THIRTEENTH_MONTH" &&
+      (!details.externalEarnings ||
+        !details.integratedEarnings ||
+        !details.priorExternalInstallments ||
+        (run.period.isBenefitRelease && !details.decemberEarnings)))
+  )
+    fail(
+      409,
+      "Earning evidence and financial treatment require verification before payroll can be calculated.",
+    )
   if (!details.unchangedStatutoryBases)
     fail(
       409,

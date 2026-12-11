@@ -399,7 +399,11 @@ function ScheduleDetails({
   const panel = useSidePanel(onClose)
   const status = statusFor(configuration)
   return (
-    <SidePanel open={panel.open} onOpenChange={panel.onOpenChange}>
+    <SidePanel
+      layout="responsive"
+      open={panel.open}
+      onOpenChange={panel.onOpenChange}
+    >
       <SidePanelHeader
         title="Schedule details"
         description={frequencyLabel(configuration.frequency)}
@@ -723,6 +727,7 @@ function ScheduleEditor({
   return (
     <>
       <SidePanel
+        layout="responsive"
         open
         onOpenChange={(open) => !open && !pending && onClose()}
         dismissible={false}

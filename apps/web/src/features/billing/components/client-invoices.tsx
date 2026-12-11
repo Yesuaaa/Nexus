@@ -14,6 +14,7 @@ import {
   useSidePanel,
 } from "@/components/ui/side-panel"
 import { InvoicePdfDownload } from "./invoice-pdf-download"
+import { PaymentEvidence } from "./payment-evidence"
 import { day, invoiceStatus } from "../model/format"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -67,7 +68,12 @@ type InvoiceDetail = ClientInvoice & {
   checkoutEnabled?: boolean
   checkoutMode?: "xendit-test" | "xendit-live" | "local-simulator" | null
   checkouts?: InvoiceCheckoutAttempt[]
+  paymentEvidence?: {
+    requestId: string
+    file: { id: string; name: string; mimeType: string }
+  } | null
   payments: {
+    id: string
     amount: string
     paidAt: string
     source: string
@@ -354,11 +360,31 @@ function ClientInvoiceDetails({
                             .filter(Boolean)
                             .join(" · ")}
                         </p>
+                        {payment.id &&
+                          payment.source === "Invoice payment" &&
+                          Number(payment.amount) > 0 && (
+                            <PaymentEvidence
+                              acknowledgmentPath={`${path}/payments/${encodeURIComponent(payment.id)}/acknowledgment`}
+                            />
+                          )}
                       </li>
                     ))}
                   </ul>
                 ) : (
                   <DataTableEmptyState title="No payments recorded for this invoice." />
+                )}
+                {data.payments.some(
+                  (payment) => payment.source === "Commencement payment",
+                ) && (
+                  <PaymentEvidence
+                    acknowledgmentPath={`${path}/payment-acknowledgment`}
+                    directFile={data.paymentEvidence?.file}
+                    directPath={
+                      data.paymentEvidence
+                        ? `/api/request-workflows/${encodeURIComponent(data.paymentEvidence.requestId)}/files/${encodeURIComponent(data.paymentEvidence.file.id)}`
+                        : undefined
+                    }
+                  />
                 )}
               </SidePanelSection>
             </>

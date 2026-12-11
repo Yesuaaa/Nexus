@@ -69,10 +69,15 @@ staffDestinationsRouter.get("/destinations", async (request, response) => {
 staffDestinationsRouter.post("/destinations", async (request, response) => {
   const employee = await employeeFor(request.auth!.user.id)
   const fixture = request.body?.fixture
+  const testReference = request.body?.testReference ?? "0001"
   if (
     typeof fixture !== "string" ||
     !Object.hasOwn(testDestinations, fixture) ||
-    Object.keys(request.body).some((key) => key !== "fixture")
+    typeof testReference !== "string" ||
+    !/^\d{4}$/.test(testReference) ||
+    Object.keys(request.body).some(
+      (key) => !["fixture", "testReference"].includes(key),
+    )
   ) {
     fail(400, "Choose an available test destination")
   }
@@ -82,7 +87,7 @@ staffDestinationsRouter.post("/destinations", async (request, response) => {
   }
   const id = randomUUID()
   const encrypted = encryptPayrollDestination(
-    selected.identifier,
+    selected.identifier.replace(/0001$/, testReference),
     employee.id,
     id,
   )
@@ -98,7 +103,7 @@ staffDestinationsRouter.post("/destinations", async (request, response) => {
         employeeId: employee.id,
         channel: selected.channel,
         holderName: "Payroll test",
-        masked: "•••• 0001",
+        masked: `•••• ${testReference}`,
         ciphertext: encrypted.ciphertext,
         nonce: encrypted.nonce,
         tag: encrypted.tag,
@@ -294,9 +299,7 @@ adminDestinationsRouter.post(
       !["APPROVE", "REJECT"].includes(action) ||
       (action === "REJECT" && (reason.length < 5 || reason.length > 500)) ||
       /\d[\d\s-]{5,}\d/.test(reason) ||
-      Object.values(testDestinations).some(({ identifier }) =>
-        reason.toLowerCase().includes(identifier.toLowerCase()),
-      ) ||
+      /TEST-(?:GCASH|BPI)-\d{4}/i.test(reason) ||
       (action === "APPROVE" && reason)
     )
       fail(400, "Provide a valid decision and rejection reason")

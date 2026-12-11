@@ -142,6 +142,7 @@ export function IndividualPayslipDetails({
 
   return (
     <SidePanel
+      layout="responsive"
       open={panel.open}
       onOpenChange={panel.onOpenChange}
       onEscapeKeyDown={(event) => {
@@ -211,7 +212,7 @@ export function IndividualPayslipDetails({
           </SidePanelBody>
         </Tabs>
       )}
-      <SidePanelFooter className="flex-wrap justify-between">
+      <SidePanelFooter>
         <SidePanelButton variant="secondary" onClick={() => panel.close()}>
           Close
         </SidePanelButton>

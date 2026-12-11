@@ -428,7 +428,7 @@ test(
     }
     const destinationId = "bpi-synthetic-approved-destination"
     const encrypted = encryptPayrollDestination(
-      "TEST-BPI-0001",
+      "TEST-BPI-5789",
       employee.employeeId,
       destinationId,
     )

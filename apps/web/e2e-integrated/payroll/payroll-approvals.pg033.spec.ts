@@ -304,20 +304,70 @@ test("records and reverses a verified agency remittance through the real backend
   expect((await salaryPayment).status()).toBe(201)
 })
 
-test("records fixed bonus evidence from a production Payroll Run", async ({
+test("verifies a saved earning and recalculates it once through the real API", async ({
   page,
   request,
 }) => {
-  const upstream = "http://127.0.0.1:5334/__pg033"
+  const base = "http://127.0.0.1:5334"
+  const upstream = base + "/__pg033"
   const options = {
     headers: { "x-pg033-key": process.env.PG033_BROWSER_KEY ?? "" },
   }
-  const fixture = await request.post(upstream + "/benefit-fixture", options)
+  const fixture = await request.post(
+    upstream + "/saved-earning-fixture",
+    options,
+  )
   expect(fixture.ok()).toBeTruthy()
-  const { runId, cutoff } = await fixture.json()
+  const { runId, cutoff, employeeId } = await fixture.json()
   const reviewer = (await (
     await request.get(upstream + "/session/reviewer", options)
   ).json()) as Session
+  const api = base + "/api/payroll"
+  const headers = { Authorization: "Bearer " + reviewer.token }
+  async function post(path: string, data: object) {
+    const response = await request.post(api + path, { headers, data })
+    expect(response.status(), await response.text()).toBe(201)
+    return response.json()
+  }
+  const comp = "/compensation/" + employeeId
+  await post(comp + "/employment-periods", {
+    startDate: "2026-01-01",
+    lastEmployedDate: null,
+    reason: "Verified synthetic employment",
+  })
+  await post(comp + "/versions", {
+    payType: "MONTHLY",
+    baseRate: "27400.00",
+    effectiveFrom: "2026-01-01",
+    changeReason: "Synthetic salary",
+    currency: "PHP",
+    components: [],
+  })
+  await post(comp + "/statutory-bases", {
+    month: "2026-11-01",
+    sss: "27400.00",
+    philhealth: "27400.00",
+    pagibig: "27400.00",
+    confirmedStandardPrivateEmployee: true,
+    evidenceReference: "Synthetic bases",
+  })
+  await post("/runs/" + runId + "/withholding-inputs/" + employeeId, {
+    payDate: "2026-11-30",
+    confirmed: true,
+    mode: "PERIODIC",
+    wageStatus: "REGULAR",
+    previousEmployer: null,
+    classifications: [],
+    openingBenefitExemption: "0.00",
+    evidenceReference: "Synthetic tax evidence",
+  })
+  const benefitPath = "/runs/" + runId + "/benefits/" + employeeId
+  const reference = "CHROMIUM-SYNTHETIC-AWARD"
+  const saved = await post(benefitPath, {
+    kind: "FIXED_BONUS",
+    amount: "1000.00",
+    reference,
+  })
   await page.addInitScript((pair: Session) => {
     sessionStorage.setItem("nexus.auth.token", pair.token)
     sessionStorage.setItem("nexus.auth.refreshToken", pair.refreshToken)
@@ -329,33 +379,90 @@ test("records fixed bonus evidence from a production Payroll Run", async ({
     .getByRole("button", { name: /^View .* calculation$/ })
     .first()
     .click()
-  await page.getByRole("button", { name: "Record benefit evidence" }).click()
-  await page.getByRole("combobox", { name: "Earning classification" }).click()
-  await page.getByRole("option", { name: "Fixed one-time bonus" }).click()
+  await page.getByText("Verify a saved earning", { exact: true }).click()
+  await page.getByRole("combobox", { name: "Saved earning" }).click()
   await page
-    .getByLabel("Installment or award reference")
-    .fill("CHROMIUM-SYNTHETIC-AWARD")
-  await page.getByLabel("Bonus amount (PHP)").fill("1000")
+    .getByRole("option", { name: /Fixed one-time bonus.*1[0,]00/ })
+    .or(page.getByRole("option", { name: /Fixed one-time bonus/ }))
+    .first()
+    .click()
+  await page.getByRole("combobox", { name: "Tax classification" }).click()
+  await page
+    .getByRole("option", { name: "Taxable supplementary compensation" })
+    .click()
   await page
     .getByLabel("Supporting evidence")
-    .fill("Synthetic approved Christmas bonus memo")
+    .fill("Synthetic approved award memo")
   for (const agency of ["SSS", "PhilHealth", "Pag-IBIG"]) {
     await page
       .getByLabel(agency + " treatment evidence")
       .fill("Synthetic agency basis reference")
   }
-  const response = page.waitForResponse(
-    (result) =>
-      result.url().includes(`/runs/${runId}/benefits/`) &&
-      result.request().method() === "POST",
+  await page
+    .getByRole("checkbox", { name: /all three statutory bases/ })
+    .check()
+  const verification = page.waitForResponse(
+    (response) =>
+      response.url().endsWith(benefitPath) &&
+      response.request().method() === "POST",
   )
-  await page.getByRole("button", { name: "Save evidence" }).click()
-  expect((await response).status()).toBe(201)
-  await expect(
-    page.getByRole("status").filter({ hasText: "Evidence recorded" }),
-  ).toBeVisible()
+  await page.getByRole("button", { name: "Save verification evidence" }).click()
+  const verified = await verification
+  expect(verified.status(), await verified.text()).toBe(201)
+  expect(verified.request().postDataJSON()).toMatchObject({
+    verifiesInputId: saved.id,
+  })
+  expect(await verified.json()).toMatchObject({ reference })
+  await page.getByRole("button", { name: "Back to employees" }).click()
+  await page.getByRole("tab", { name: "Summary" }).click()
+  await page.getByRole("button", { name: "Recalculate", exact: true }).click()
+  const calculation = page.waitForResponse(
+    (response) =>
+      response.url().endsWith("/runs/" + runId + "/calculate") &&
+      response.request().method() === "POST",
+  )
+  await page
+    .getByRole("dialog", { name: "Recalculate this draft run?" })
+    .getByRole("button", { name: "Recalculate", exact: true })
+    .click()
+  const calculated = await calculation
+  expect(calculated.ok(), await calculated.text()).toBeTruthy()
+  const history = await request.get(api + benefitPath, { headers })
+  expect(history.ok()).toBeTruthy()
+  expect(
+    (await history.json()).rows.map(
+      (row: { reference: string; revision: number }) => [
+        row.reference,
+        row.revision,
+      ],
+    ),
+  ).toEqual([
+    [reference, 2],
+    [reference, 1],
+  ])
+  const snapshot = (await (await request.get(upstream, options)).json()).state
+  const revisions = snapshot.calculations.filter(
+    (row: { runId: string }) => row.runId === runId,
+  )
+  const revision = revisions.at(-1)
+  expect(
+    revision.status,
+    JSON.stringify(
+      snapshot.items.filter(
+        (row: { calculationId: string }) => row.calculationId === revision.id,
+      ),
+    ),
+  ).toBe("COMPLETE")
+  const item = snapshot.items.find(
+    (row: { calculationId: string }) => row.calculationId === revision.id,
+  )
+  const awards = snapshot.components.filter(
+    (row: { itemId: string; name: string }) =>
+      row.itemId === item.id && row.name === "Fixed one-time bonus",
+  )
+  expect(awards).toHaveLength(1)
+  expect(Number(awards[0].amount)).toBe(1000)
 })
-
 test("creates a separate December benefit release through the real API", async ({
   page,
   request,

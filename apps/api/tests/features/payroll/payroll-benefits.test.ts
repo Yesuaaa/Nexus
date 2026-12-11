@@ -123,8 +123,10 @@ test(
       rankAndFile: true,
       minimumServiceVerified: true,
       externalEarnings: "317000.00",
+      integratedEarnings: "0.00",
+      priorExternalInstallments: "0.00",
     }
-    await post(`${release}/benefits/${employee.id}`, evidence, 400)
+    await post(`${release}/benefits/${employee.id}`, evidence, 201)
     await post(
       `${release}/benefits/${employee.id}`,
       {
@@ -325,6 +327,7 @@ test(
     ) => {
       const result = await payrollRequest(base, headers, path, body)
       assert.equal(result.status, code, JSON.stringify(result.json))
+      return result.json
     }
     const compensation = "/compensation/" + employee.id
     await post(
@@ -508,9 +511,11 @@ test(
       rankAndFile: true,
       minimumServiceVerified: true,
       externalEarnings: "265000.00",
+      integratedEarnings: "0.00",
+      priorExternalInstallments: "0.00",
     }
     await post(path, input, 403, reader.headers)
-    await post(path, { ...input, evidence: "" }, 400)
+    await post(path, { ...input, evidence: "" }, 201)
     await post(path, { ...input, taxClass: "SUPPLEMENTARY" }, 400)
     await post(
       path,
@@ -548,6 +553,37 @@ test(
     )
     await post(
       path,
+      { kind: "FIXED_BONUS", amount: "1000.00", reference: input.reference },
+      201,
+    )
+    await post(`/runs/${run.id}/calculate`, {}, 200)
+    const pending = await prisma.payrollRunCalculation.findFirstOrThrow({
+      where: { runId: run.id },
+      orderBy: { revision: "desc" },
+      include: { items: { include: { components: true } } },
+    })
+    assert.match(
+      JSON.stringify(pending.items[0]?.blocks),
+      /BENEFIT_REVIEW_REQUIRED/,
+    )
+    assert.equal(pending.items[0]?.grossAmount, null)
+    assert.equal(
+      pending.items[0]?.components.some(
+        (line) => line.name === "Fixed one-time bonus",
+      ),
+      false,
+    )
+    await post(
+      path,
+      {
+        kind: "FIXED_BONUS",
+        amount: "1000.00",
+        correctsReference: "OLD-AWARD",
+      },
+      400,
+    )
+    await post(
+      path,
       {
         ...input,
         decemberEarnedThrough: "2026-12-02",
@@ -560,6 +596,7 @@ test(
     const decemberPreview = await prisma.payrollRunCalculation.findFirstOrThrow(
       {
         where: { runId: run.id },
+        orderBy: { revision: "desc" },
         include: { items: { include: { components: true } } },
       },
     )
@@ -739,7 +776,7 @@ test(
       amount: "1000",
       unchangedStatutoryBases: false,
     }
-    await post(nextPath, bonus, 201)
+    const savedBonus = (await post(nextPath, bonus, 201)) as { id: string }
     await post(`/runs/${next.id}/calculate`, {}, 200)
     const repeated = await prisma.payrollRunCalculation.findFirstOrThrow({
       where: { runId: next.id },
@@ -749,7 +786,21 @@ test(
       JSON.stringify(repeated.items[0]!.blocks),
       /authorized contribution review/,
     )
-    await post(nextPath, { ...bonus, unchangedStatutoryBases: true }, 201)
+    const bonusVerification = {
+      verifiesInputId: savedBonus.id,
+      evidence: bonus.evidence,
+      sssEvidence: bonus.sssEvidence,
+      philHealthEvidence: bonus.philHealthEvidence,
+      pagIbigEvidence: bonus.pagIbigEvidence,
+      unchangedStatutoryBases: true,
+      amount: "99999.00",
+      reference: "must-not-replace-reference",
+    }
+    const verified = (await post(nextPath, bonusVerification, 201)) as {
+      reference: string
+    }
+    assert.equal(verified.reference, "SYNTHETIC-BONUS")
+    await post(nextPath, bonusVerification, 409)
     const other = {
       ...bonus,
       kind: "OTHER_EARNINGS",

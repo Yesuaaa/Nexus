@@ -63,6 +63,8 @@ export function useSidePanel(onClose: () => void) {
   }
 }
 
+const PanelLayoutContext = createContext<"default" | "responsive">("default")
+
 export function SidePanel({
   open,
   onOpenChange,
@@ -72,6 +74,7 @@ export function SidePanel({
   fallbackFocus,
   className,
   overlayClassName,
+  layout = "default",
   children,
 }: {
   open: boolean
@@ -94,6 +97,7 @@ export function SidePanel({
   fallbackFocus?: () => HTMLElement | null
   className?: string
   overlayClassName?: string
+  layout?: "default" | "responsive"
   children: ReactNode
 }) {
   const restoreFocus = useRestoreFocus(fallbackFocus, open)
@@ -126,7 +130,9 @@ export function SidePanel({
         }}
         onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
       >
-        {children}
+        <PanelLayoutContext.Provider value={layout}>
+          {children}
+        </PanelLayoutContext.Provider>
       </EdgeSheetContent>
     </Sheet>
   )
@@ -244,10 +250,12 @@ export function SidePanelBody({
   density = "default",
   ...props
 }: ComponentProps<"div"> & { density?: "default" | "compact" }) {
+  const responsive = useContext(PanelLayoutContext) === "responsive"
   return (
     <div
       className={cn(
         "grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain px-6 py-5 max-[560px]:px-5",
+        responsive && "@container min-w-0 grid-cols-[minmax(0,1fr)]",
         density === "compact" &&
           "gap-4 text-xs [&_:is(input,textarea,button)]:text-xs",
         className,
@@ -262,10 +270,12 @@ export function SidePanelFooter({
   className,
   ...props
 }: HTMLAttributes<HTMLElement>) {
+  const responsive = useContext(PanelLayoutContext) === "responsive"
   return (
     <footer
       className={cn(
         "flex flex-none items-center justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] px-6 py-4 max-[560px]:px-5",
+        responsive && "flex-wrap",
         className,
       )}
       {...props}
@@ -313,10 +323,14 @@ export function SidePanelFieldset({
   className?: string
   children: ReactNode
 }) {
+  const responsive = useContext(PanelLayoutContext) === "responsive"
   return (
     <fieldset
       className={cn(
-        "m-0 grid min-w-0 gap-x-4 gap-y-1 border-0 border-t border-[color:var(--portal-border,#eceef1)] p-0 pt-5 first-of-type:border-t-0 first-of-type:pt-0 sm:grid-cols-2",
+        "m-0 grid min-w-0 gap-x-4 gap-y-1 border-0 border-t border-[color:var(--portal-border,#eceef1)] p-0 pt-5 first-of-type:border-t-0 first-of-type:pt-0",
+        responsive
+          ? "gap-y-3 @sm:grid-cols-[repeat(2,minmax(0,1fr))] [&>legend]:@sm:col-span-2 [&>.sm\\:col-span-2]:col-[1/-1]"
+          : "sm:grid-cols-2",
         className,
       )}
     >

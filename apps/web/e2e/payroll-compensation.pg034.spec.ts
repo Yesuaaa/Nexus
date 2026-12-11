@@ -242,12 +242,18 @@ test("one-time benefit evidence uses the selected payroll run and preserves the 
   await page.getByLabel("Reason for change").fill("Preserve this draft")
   await page.getByRole("button", { name: "Add item" }).click()
   await page.getByRole("menuitem", { name: "Additional earning" }).click()
-  await choose(page, "Applicable payroll run", "PR-1 · December 1–15, 2026")
-  await page.getByRole("button", { name: "Record benefit evidence" }).click()
+  await page.getByRole("button", { name: "Applicable payroll run" }).click()
+  await page
+    .getByRole("menuitem", { name: "PR-1 · December 1–15, 2026" })
+    .click()
   await expect(page.getByText("Earning year", { exact: true })).toHaveCSS(
     "font-size",
     "11px",
   )
+  await expect(
+    page.getByLabel("Prior external installments (PHP)"),
+  ).toBeHidden()
+  await page.getByText("External installments", { exact: true }).click()
   await expect(
     page.getByLabel("Prior external installments (PHP)"),
   ).toBeVisible()
@@ -257,22 +263,32 @@ test("one-time benefit evidence uses the selected payroll run and preserves the 
     ),
   ).toBeVisible()
   await choose(page, "Earning classification", "Fixed one-time bonus")
-  await page.getByLabel("Installment or award reference").fill("TEST-BONUS-1")
+  await expect(page.getByLabel("Approved award reference")).toHaveCount(0)
+  await page.getByLabel("Correct an approved award").check()
+  await page.getByLabel("Approved award reference").fill("PRIOR-AWARD")
+  await page.getByLabel("Correct an approved award").uncheck()
+  await page.getByLabel("Correct an approved award").check()
+  await expect(page.getByLabel("Approved award reference")).toHaveValue(
+    "PRIOR-AWARD",
+  )
+  await page.getByLabel("Correct an approved award").uncheck()
+  await page.getByLabel("Award reference").fill("TEST-BONUS-1")
   await page.getByLabel("Bonus amount (PHP)").fill("1000")
   await page.getByLabel("Supporting evidence").fill("Synthetic approved bonus")
+  await page.getByText("Financial treatment verification", { exact: true }).first().click()
   await page.getByLabel("SSS treatment evidence").fill("Synthetic")
   await page.getByLabel("PhilHealth treatment evidence").fill("Synthetic")
   await page.getByLabel("Pag-IBIG treatment evidence").fill("Synthetic")
   await page
     .getByLabel("Verified that all three statutory bases remain correct")
     .check()
-  await page.getByRole("button", { name: "Save evidence" }).click()
+  await page.getByRole("button", { name: "Save earning" }).click()
   await expect
     .poll(() => saved)
     .toMatchObject({
       kind: "FIXED_BONUS",
       reference: "TEST-BONUS-1",
-      amount: "1000",
+      amount: "1000.00",
     })
   saved = undefined
   await page.getByRole("button", { name: "Record benefit evidence" }).click()
@@ -288,16 +304,17 @@ test("one-time benefit evidence uses the selected payroll run and preserves the 
       "Confirm this is not overtime, holiday premium, or night differential.",
     )
     .check()
-  await page.getByLabel("Installment or award reference").fill("TEST-OTHER-1")
+  await page.getByLabel("Award reference").fill("TEST-OTHER-1")
   await page.getByLabel("Earning amount (PHP)").fill("350")
   await page.getByLabel("Supporting evidence").fill("Synthetic approved award")
+  await page.getByText("Financial treatment verification", { exact: true }).first().click()
   await page.getByLabel("SSS treatment evidence").fill("Synthetic")
   await page.getByLabel("PhilHealth treatment evidence").fill("Synthetic")
   await page.getByLabel("Pag-IBIG treatment evidence").fill("Synthetic")
   await page
     .getByLabel("Verified that all three statutory bases remain correct")
     .check()
-  await page.getByRole("button", { name: "Save evidence" }).click()
+  await page.getByRole("button", { name: "Save earning" }).click()
   await expect
     .poll(() => saved)
     .toMatchObject({
@@ -306,9 +323,9 @@ test("one-time benefit evidence uses the selected payroll run and preserves the 
       taxTreatmentConfirmed: true,
       notWorkPremium: true,
       earningName: "Synthetic approved award",
-      amount: "350",
+      amount: "350.00",
     })
-  await page.getByRole("button", { name: "Back to revision" }).click()
+  await page.getByRole("button", { name: "Cancel" }).click()
   await expect(page.getByLabel("Reason for change")).toHaveValue(
     "Preserve this draft",
   )
@@ -365,13 +382,9 @@ for (const appearance of ["light", "dark"] as const) {
       .getByLabel("Deduction name")
       .nth(1)
       .fill("Second deduction")
-    await deductions
-      .getByRole("button", { name: "Configure deduction" })
-      .nth(0)
-      .click()
-    await deductions
-      .getByRole("button", { name: "Configure deduction" })
-      .click()
+    await expect(
+      deductions.getByRole("combobox", { name: "Deduction amount basis" }),
+    ).toHaveCount(2)
     await deductions
       .getByRole("combobox", { name: "Deduction amount basis" })
       .nth(0)

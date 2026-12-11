@@ -208,7 +208,9 @@ test("Admin configures effective-dated recurring deduction controls on mobile", 
   await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
   await page.getByLabel("Deduction name").fill("Authorized equipment")
   await page.getByLabel("Amount (PHP)", { exact: true }).fill("1500")
-  await page.getByRole("button", { name: "Configure deduction" }).click()
+  await expect(
+    page.getByRole("combobox", { name: "Deduction amount basis" }),
+  ).toBeVisible()
   await page.getByRole("button", { name: "Review revision" }).click()
   await expect(page.getByRole("alert")).toContainText(
     "Complete the deduction rule",

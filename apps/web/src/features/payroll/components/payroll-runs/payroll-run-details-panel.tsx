@@ -72,6 +72,7 @@ export function PayrollRunDetailsPanel({
   return (
     <>
       <SidePanel
+        layout="responsive"
         open={Boolean(runId)}
         onOpenChange={(open) => !open && closePanel()}
         onEscapeKeyDown={(event) => {

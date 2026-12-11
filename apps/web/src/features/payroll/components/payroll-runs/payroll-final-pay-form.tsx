@@ -1,5 +1,6 @@
 "use client"
 
+import { AccordionSection } from "@/components/ui/simple-accordion"
 import { useState, type FormEvent } from "react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -280,8 +281,7 @@ export function PayrollFinalPayForm({
             Deduction authority and payoff evidence
             <FormTextarea name="offsetEvidence" />
           </label>
-          <details>
-            <summary>Termination tax inputs</summary>
+          <AccordionSection title="Termination tax inputs">
             <div className="grid gap-2">
               <label>
                 Certified pay date
@@ -320,7 +320,7 @@ export function PayrollFinalPayForm({
                 <FormInput name="previousExempt" inputMode="decimal" />
               </label>
             </div>
-          </details>
+          </AccordionSection>
           <div className="flex gap-2">
             <Button
               type="button"

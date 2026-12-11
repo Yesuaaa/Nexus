@@ -1,5 +1,6 @@
 "use client"
 
+import { AccordionSection } from "@/components/ui/simple-accordion"
 import { useState, type FormEvent } from "react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -379,8 +380,7 @@ export function WorkClassificationSettings({
             </Button>
           </form>
         )}
-        <details className="mt-5">
-          <summary>Assignment history</summary>
+        <AccordionSection title="Assignment history" className="mt-5">
           {resource.data?.eligibility.assignments.map((row, index) => (
             <p className="text-sm" key={`${row.employeeId}-${index}`}>
               {
@@ -392,7 +392,7 @@ export function WorkClassificationSettings({
               {row.locationCode} · {row.reason}
             </p>
           ))}
-        </details>
+        </AccordionSection>
       </SettingsSection>
       <SettingsSection
         title="Holiday calendar"
@@ -564,8 +564,7 @@ export function WorkClassificationSettings({
             </Button>
           </form>
         )}
-        <details className="mt-5">
-          <summary>Holiday history</summary>
+        <AccordionSection title="Holiday history" className="mt-5">
           {resource.data?.holidays.revisions.map((row) => (
             <p className="text-sm" key={row.id}>
               {row.name} · revision {row.revision} ·{" "}
@@ -573,7 +572,7 @@ export function WorkClassificationSettings({
               {row.active ? "Active" : "Inactive"} · {row.reason}
             </p>
           ))}
-        </details>
+        </AccordionSection>
         {canManage && (
           <form
             className="mt-5 grid gap-3"
@@ -624,14 +623,13 @@ export function WorkClassificationSettings({
             </Button>
           </form>
         )}
-        <details className="mt-5">
-          <summary>Confirmed coverage</summary>
+        <AccordionSection title="Confirmed coverage" className="mt-5">
           {resource.data?.holidays.coverage.map((row) => (
             <p key={row.id} className="text-sm">
               {row.year} · {row.locationCode} · {row.source}
             </p>
           ))}
-        </details>
+        </AccordionSection>
       </SettingsSection>
     </div>
   )

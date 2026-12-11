@@ -49,6 +49,7 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
     },
     select: {
       id: true,
+      requestId: true,
       invoiceNumber: true,
       description: true,
       itemization: true,
@@ -63,6 +64,7 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
       payments: {
         orderBy: [{ paidAt: "desc" }, { id: "desc" }],
         select: {
+          id: true,
           amount: true,
           paidAt: true,
           methodLabel: true,
@@ -74,6 +76,16 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
         select: {
           ...invoiceWorkflowPaymentSelect,
           verifiedAt: true,
+          requestId: true,
+          proofFile: {
+            select: {
+              id: true,
+              requestId: true,
+              name: true,
+              mimeType: true,
+              clientVisible: true,
+            },
+          },
           refunds: { select: { amount: true, refundedAt: true } },
         },
       },
@@ -89,6 +101,7 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
     typeof fields[key] === "string" ? fields[key] : fallback
   const commencement = recognizedCommencement(invoice)
   const payments = invoice.payments.map((payment) => ({
+    id: payment.id,
     amount: payment.amount.toFixed(2),
     paidAt: payment.paidAt.toISOString().slice(0, 10),
     source: payment.xenditReference?.startsWith("rfd-")
@@ -99,6 +112,7 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
   }))
   if (commencement)
     payments.push({
+      id: "",
       amount: commencement.amount.toFixed(2),
       paidAt: invoice.workflowPayment?.verifiedAt
         ? manilaCalendarDay(invoice.workflowPayment.verifiedAt)
@@ -112,6 +126,7 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
   if (commencement)
     for (const refund of invoice.workflowPayment?.refunds ?? []) {
       payments.push({
+        id: "",
         amount: refund.amount.negated().toFixed(2),
         paidAt: manilaCalendarDay(refund.refundedAt).toISOString().slice(0, 10),
         source: "Commencement refund",
@@ -134,6 +149,20 @@ export async function readIssuedInvoice(id: string, clientId?: string) {
     issueDate: field("issueDate", invoice.issueDate.toISOString()).slice(0, 10),
     dueDate: field("dueDate", invoice.dueDate.toISOString()).slice(0, 10),
     paymentTerms: field("paymentTerms", ""),
+    paymentEvidence:
+      commencement &&
+      invoice.workflowPayment?.requestId === invoice.requestId &&
+      invoice.workflowPayment.proofFile?.requestId === invoice.requestId &&
+      invoice.workflowPayment.proofFile.clientVisible
+        ? {
+            requestId: invoice.requestId,
+            file: {
+              id: invoice.workflowPayment.proofFile.id,
+              name: invoice.workflowPayment.proofFile.name,
+              mimeType: invoice.workflowPayment.proofFile.mimeType,
+            },
+          }
+        : null,
     itemization: Object.hasOwn(fields, "itemization")
       ? fields.itemization
       : invoice.itemization,

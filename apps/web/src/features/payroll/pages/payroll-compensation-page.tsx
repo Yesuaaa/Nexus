@@ -1,9 +1,10 @@
 "use client"
 
+import { RequiredMark } from "@/components/ui/required-mark"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 import { useRef, useState, type FormEvent } from "react"
-import { Banknote, Eye, Plus, X } from "lucide-react"
+import { Banknote, ChevronDown, Eye, Plus, X } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
 import { Alert } from "@/components/ui/alert"
@@ -93,8 +94,6 @@ import {
   listPayrollRuns,
   type PayrollRun,
 } from "../api/payroll-runs-api"
-import { EmployeeLoans } from "../components/payroll-runs/employee-loans"
-import { PayrollBenefitInstallments } from "../components/payroll-runs/payroll-benefit-installments"
 import { PayrollBenefitForm } from "../components/payroll-runs/payroll-benefit-form"
 import { earliestEffectiveDate } from "../model/effective-dates"
 import { formatPayrollMoney } from "../model/money"
@@ -637,6 +636,8 @@ function CompensationPanel({
   )
   const [editing, setEditing] = useState(false)
   const [earningMode, setEarningMode] = useState(false)
+  const [earningSaved, setEarningSaved] = useState(false)
+  const [earningSaving, setEarningSaving] = useState(false)
   const [earningSearch, setEarningSearch] = useState("")
   const [earningPage, setEarningPage] = useState(1)
   const [earningRun, setEarningRun] = useState<PayrollRun | null>(null)
@@ -660,6 +661,9 @@ function CompensationPanel({
   const [minEffectiveDate, setMinEffectiveDate] = useState(todayInManila())
   const [changeReason, setChangeReason] = useState("")
   const [components, setComponents] = useState<ComponentDraft[]>([])
+  const [advancedComponents, setAdvancedComponents] = useState<Set<number>>(
+    () => new Set(),
+  )
   const nextComponentKey = useRef(0)
   const [formError, setFormError] = useState("")
   const [pending, setPending] = useState(false)
@@ -732,6 +736,22 @@ function CompensationPanel({
         }),
       ) ?? []
     setComponents(draftComponents)
+    setAdvancedComponents(
+      new Set(
+        draftComponents
+          .filter((component) =>
+            component.type === "ALLOWANCE"
+              ? !component.allowanceBasis ||
+                !component.allowanceAllocation ||
+                !component.allowanceProration
+              : component.deductionRule &&
+                deductionRuleSummary(component.deductionRule).startsWith(
+                  "Incomplete",
+                ),
+          )
+          .map(({ key }) => key),
+      ),
+    )
     originalDraft.current = JSON.stringify([
       source?.payType ?? "",
       source?.baseRate ?? "",
@@ -762,7 +782,28 @@ function CompensationPanel({
 
   function addComponent(type: CompensationComponentType) {
     const key = nextComponentKey.current++
-    setComponents((rows) => [...rows, { key, type, name: "", amount: "" }])
+    setComponents((rows) => [
+      ...rows,
+      {
+        key,
+        type,
+        name: "",
+        amount: "",
+        ...(type === "RECURRING_DEDUCTION"
+          ? { deductionRule: { authorizedThrough: null } }
+          : {}),
+      },
+    ])
+    setAdvancedComponents((current) => new Set(current).add(key))
+  }
+
+  function toggleAdvanced(key: number) {
+    setAdvancedComponents((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   }
 
   function updateComponent(index: number, update: Partial<ComponentDraft>) {
@@ -840,6 +881,9 @@ function CompensationPanel({
           !component.allowanceProration),
     )
     if (incompleteAllowance) {
+      setAdvancedComponents((current) =>
+        new Set(current).add(incompleteAllowance.key),
+      )
       setFormError(
         `${incompleteAllowance.name}: Choose an amount basis, cutoff allocation and proration for each allowance.`,
       )
@@ -862,6 +906,9 @@ function CompensationPanel({
             rule.authorizedThrough < rule.authorizedFrom)),
     )
     if (incompleteDeduction) {
+      setAdvancedComponents((current) =>
+        new Set(current).add(incompleteDeduction.key),
+      )
       setFormError(
         `${incompleteDeduction.name}: Complete the deduction rule, authorization dates, and collection policies.`,
       )
@@ -907,6 +954,7 @@ function CompensationPanel({
   return (
     <>
       <SidePanel
+        layout="responsive"
         open
         onOpenChange={(open) => {
           if (!open && !pending) {
@@ -972,66 +1020,118 @@ function CompensationPanel({
                 from the compensation revision. Recalculate the run to review
                 its result.
               </p>
-              <SearchField
-                label="Search payroll runs"
-                placeholder="Search payroll period or reference…"
-                value={earningSearch}
-                onChange={(event) => {
-                  setEarningSearch(event.target.value)
-                  setEarningPage(1)
-                  setEarningRun(null)
-                }}
-              />
               {earningRuns.error && (
                 <SidePanelError
                   message={earningRuns.error}
                   onRetry={earningRuns.retry}
                 />
               )}
-              <FilterSelect
-                label="Applicable payroll run"
-                value={earningRun?.id ?? ""}
-                onChange={(id) =>
-                  setEarningRun(
-                    earningRuns.data?.rows.find((run) => run.id === id) ?? null,
-                  )
-                }
-                options={[
-                  { value: "", label: "Select a payroll run" },
-                  ...(earningRuns.data?.rows ?? [])
-                    .filter(
-                      (run) =>
-                        ["DRAFT", "CALCULATED", "REJECTED"].includes(
-                          run.status,
-                        ) &&
-                        !run.transitionTargetRunId &&
-                        !run.period.isBenefitRelease,
-                    )
-                    .map((run) => ({
-                      value: run.id,
-                      label: `${run.reference ?? run.id} · ${run.period.cutoffLabel}`,
-                    })),
-                ]}
-              />
-              {earningRuns.data && (
-                <TablePaginationFooter
-                  {...pageRange(
-                    earningRuns.data.page,
-                    earningRuns.data.pageSize,
-                    earningRuns.data.total,
-                  )}
-                  page={earningRuns.data.page}
-                  total={earningRuns.data.total}
-                  totalPages={Math.ceil(
-                    earningRuns.data.total / earningRuns.data.pageSize,
-                  )}
-                  label="Payroll run pages"
-                  onPageChange={(page) => {
-                    setEarningPage(page)
-                    setEarningRun(null)
-                  }}
-                  hidePaginationWhenSinglePage
-                />
+              {!earningSaved && (
+                <div className="grid gap-1.5">
+                  <span className="text-xs font-medium">
+                    Payroll run <RequiredMark />
+                  </span>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        aria-label="Applicable payroll run"
+                        disabled={earningSaving}
+                        className="min-w-0 justify-between"
+                      >
+                        <span className="min-w-0 truncate">
+                          {earningRun
+                            ? [
+                                earningRun.reference ?? earningRun.id,
+                                earningRun.period.cutoffLabel,
+                              ].join(" · ")
+                            : "Select a payroll run"}
+                        </span>
+                        <ChevronDown size={14} aria-hidden="true" />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="start">
+                      <div
+                        className="p-2"
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        <SearchField
+                          label="Search payroll runs"
+                          placeholder="Search payroll period or reference…"
+                          value={earningSearch}
+                          onChange={(event) => {
+                            setEarningSearch(event.target.value)
+                            setEarningPage(1)
+                          }}
+                          fullWidth
+                        />
+                      </div>
+                      {earningRuns.loading ? (
+                        <p
+                          role="status"
+                          className="px-2 py-2 text-xs text-muted-foreground"
+                        >
+                          Searching payroll runs…
+                        </p>
+                      ) : (
+                        (earningRuns.data?.rows ?? [])
+                          .filter(
+                            (run) =>
+                              ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                                run.status,
+                              ) &&
+                              !run.transitionTargetRunId &&
+                              !run.period.isBenefitRelease,
+                          )
+                          .map((run) => (
+                            <DropdownMenuItem
+                              key={run.id}
+                              onSelect={() => {
+                                setEarningRun(run)
+                                setEarningSaved(false)
+                              }}
+                            >
+                              {run.reference ?? run.id} ·{" "}
+                              {run.period.cutoffLabel}
+                            </DropdownMenuItem>
+                          ))
+                      )}
+                      {!earningRuns.loading &&
+                        earningRuns.data &&
+                        !earningRuns.data.rows.some(
+                          (run) =>
+                            ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                              run.status,
+                            ) &&
+                            !run.transitionTargetRunId &&
+                            !run.period.isBenefitRelease,
+                        ) && (
+                          <p className="px-2 py-2 text-xs text-muted-foreground">
+                            No eligible payroll runs on this page.
+                          </p>
+                        )}
+                      {earningRuns.data &&
+                        earningRuns.data.total > earningRuns.data.pageSize && (
+                          <TablePaginationFooter
+                            {...pageRange(
+                              earningRuns.data.page,
+                              earningRuns.data.pageSize,
+                              earningRuns.data.total,
+                            )}
+                            page={earningRuns.data.page}
+                            total={earningRuns.data.total}
+                            totalPages={Math.ceil(
+                              earningRuns.data.total /
+                                earningRuns.data.pageSize,
+                            )}
+                            label="Payroll run pages"
+                            onPageChange={setEarningPage}
+                          />
+                        )}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </div>
               )}
               {earningRun && (
                 <>
@@ -1040,22 +1140,31 @@ function CompensationPanel({
                     runId={earningRun.id}
                     employeeId={employeeId}
                     year={earningRun.period.startDate.slice(0, 4)}
+                    initiallyOpen
+                    formId="compensation-one-time-earning"
+                    onSaved={() => setEarningSaved(true)}
+                    onSavingChange={setEarningSaving}
                   />
-                  <PayrollBenefitInstallments employeeId={employeeId} />
-                  <p className="m-0 text-xs text-muted-foreground">
-                    The remaining 13th-month entitlement is calculated when the
-                    payroll run is recalculated.
-                  </p>
                 </>
               )}
             </SidePanelBody>
             <SidePanelFooter>
               <SidePanelButton
                 variant="secondary"
+                disabled={earningSaving}
                 onClick={() => setEarningMode(false)}
               >
-                Back to revision
+                {earningSaved ? "Done" : "Cancel"}
               </SidePanelButton>
+              {earningRun && !earningSaved && (
+                <SidePanelButton
+                  type="submit"
+                  form="compensation-one-time-earning"
+                  disabled={earningSaving}
+                >
+                  {earningSaving ? "Saving…" : "Save earning"}
+                </SidePanelButton>
+              )}
             </SidePanelFooter>
           </>
         ) : editing && employee ? (
@@ -1180,7 +1289,13 @@ function CompensationPanel({
                       >
                         Deduction
                       </DropdownMenuItem>
-                      <DropdownMenuItem onSelect={() => setEarningMode(true)}>
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          setEarningRun(null)
+                          setEarningSaved(false)
+                          setEarningMode(true)
+                        }}
+                      >
                         Additional earning
                       </DropdownMenuItem>
                     </DropdownMenuContent>
@@ -1274,47 +1389,76 @@ function CompensationPanel({
                               <X size={16} aria-hidden="true" />
                             </Button>
                             {component.type === "ALLOWANCE" && (
-                              <div className="grid gap-2 sm:col-span-3 sm:grid-cols-3">
-                                {(
-                                  Object.keys(
-                                    allowanceOptions,
-                                  ) as (keyof typeof allowanceOptions)[]
-                                ).map((field) => (
-                                  <label
-                                    key={field}
-                                    className="grid min-w-0 gap-1 text-[11px] font-medium"
-                                    htmlFor={`${field}-${component.key}`}
+                              <div className="grid gap-2 sm:col-span-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="m-0 text-xs text-muted-foreground">
+                                    {allowanceRuleSummary(component)}
+                                  </p>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    aria-expanded={advancedComponents.has(
+                                      component.key,
+                                    )}
+                                    onClick={() =>
+                                      toggleAdvanced(component.key)
+                                    }
                                   >
-                                    {allowanceLabels[field]}
-                                    <Select
-                                      value={component[field] ?? ""}
-                                      onValueChange={(value) =>
-                                        updateComponent(index, {
-                                          [field]: value,
-                                        })
-                                      }
+                                    Advanced configuration
+                                  </Button>
+                                </div>
+                                <div
+                                  style={{
+                                    display: advancedComponents.has(
+                                      component.key,
+                                    )
+                                      ? undefined
+                                      : "none",
+                                  }}
+                                  className="grid gap-2 sm:grid-cols-3"
+                                >
+                                  {(
+                                    Object.keys(
+                                      allowanceOptions,
+                                    ) as (keyof typeof allowanceOptions)[]
+                                  ).map((field) => (
+                                    <label
+                                      key={field}
+                                      className="grid min-w-0 gap-1 text-[11px] font-medium"
+                                      htmlFor={`${field}-${component.key}`}
                                     >
-                                      <SelectTrigger
-                                        id={`${field}-${component.key}`}
-                                        aria-label={allowanceLabels[field]}
+                                      {allowanceLabels[field]}
+                                      <Select
+                                        value={component[field] ?? ""}
+                                        onValueChange={(value) =>
+                                          updateComponent(index, {
+                                            [field]: value,
+                                          })
+                                        }
                                       >
-                                        <SelectValue placeholder="Unclassified" />
-                                      </SelectTrigger>
-                                      <SelectContent>
-                                        {allowanceOptions[field].map(
-                                          ([value, label]) => (
-                                            <SelectItem
-                                              key={value}
-                                              value={value}
-                                            >
-                                              {label}
-                                            </SelectItem>
-                                          ),
-                                        )}
-                                      </SelectContent>
-                                    </Select>
-                                  </label>
-                                ))}
+                                        <SelectTrigger
+                                          id={`${field}-${component.key}`}
+                                          aria-label={allowanceLabels[field]}
+                                        >
+                                          <SelectValue placeholder="Unclassified" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {allowanceOptions[field].map(
+                                            ([value, label]) => (
+                                              <SelectItem
+                                                key={value}
+                                                value={value}
+                                              >
+                                                {label}
+                                              </SelectItem>
+                                            ),
+                                          )}
+                                        </SelectContent>
+                                      </Select>
+                                    </label>
+                                  ))}
+                                </div>
                               </div>
                             )}
                             {component.type === "RECURRING_DEDUCTION" && (
@@ -1344,16 +1488,41 @@ function CompensationPanel({
                                       type="button"
                                       variant="outline"
                                       size="sm"
-                                      onClick={() =>
+                                      onClick={() => {
                                         updateDeduction(index, {
                                           authorizedThrough: null,
                                         })
-                                      }
+                                        setAdvancedComponents((current) =>
+                                          new Set(current).add(component.key),
+                                        )
+                                      }}
                                     >
                                       Configure deduction
                                     </Button>
                                   )}
+                                  {component.deductionRule && (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      aria-expanded={advancedComponents.has(
+                                        component.key,
+                                      )}
+                                      onClick={() =>
+                                        toggleAdvanced(component.key)
+                                      }
+                                    >
+                                      Advanced configuration
+                                    </Button>
+                                  )}
                                 </div>
+                                {component.deductionRule && (
+                                  <p className="m-0 text-xs text-muted-foreground">
+                                    {deductionRuleSummary(
+                                      component.deductionRule,
+                                    )}
+                                  </p>
+                                )}
                                 {frequency === "MONTHLY" &&
                                   component.deductionRule?.basis &&
                                   (component.deductionRule.basis ===
@@ -1367,7 +1536,16 @@ function CompensationPanel({
                                     </Alert>
                                   )}
                                 {component.deductionRule ? (
-                                  <div className="grid gap-2 sm:grid-cols-2">
+                                  <div
+                                    style={{
+                                      display: advancedComponents.has(
+                                        component.key,
+                                      )
+                                        ? undefined
+                                        : "none",
+                                    }}
+                                    className="grid gap-2 sm:grid-cols-2"
+                                  >
                                     {(
                                       Object.keys(
                                         deductionOptions,
@@ -1546,12 +1724,6 @@ function CompensationPanel({
                 <TabsTrigger value="revisions" variant="underline">
                   Revisions
                 </TabsTrigger>
-                <TabsTrigger value="loans" variant="underline">
-                  Employee loans
-                </TabsTrigger>
-                <TabsTrigger value="benefit-installments" variant="underline">
-                  Benefit installments
-                </TabsTrigger>
               </TabsList>
               <SidePanelBody>
                 <TabsContent
@@ -1657,18 +1829,6 @@ function CompensationPanel({
                       </ol>
                     )}
                   </SidePanelSection>
-                </TabsContent>
-                <TabsContent value="loans" className="mt-0 min-w-0">
-                  <EmployeeLoans
-                    employeeId={employeeId}
-                    canManage={canManage}
-                  />
-                </TabsContent>
-                <TabsContent
-                  value="benefit-installments"
-                  className="mt-0 min-w-0"
-                >
-                  <PayrollBenefitInstallments employeeId={employeeId} />
                 </TabsContent>
               </SidePanelBody>
             </Tabs>

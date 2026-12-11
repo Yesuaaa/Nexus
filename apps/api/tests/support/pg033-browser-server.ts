@@ -205,6 +205,24 @@ test(
       })
       res.json({ runId: source.id, cutoff: source.cutoff, periodId: period.id })
     })
+    app.post("/__pg033/saved-earning-fixture", async (_req, res) => {
+      const cutoff = "Synthetic Saved Earning November"
+      const source = await seed(4, { status: "CALCULATED", cutoff })
+      const run = await prisma.payrollRun.findUniqueOrThrow({
+        where: { id: source.id },
+      })
+      await prisma.payrollPeriod.update({
+        where: { id: run.periodId },
+        data: {
+          startDate: new Date("2026-11-01"),
+          endDate: new Date("2026-11-30"),
+        },
+      })
+      const employee = await prisma.employee.findUniqueOrThrow({
+        where: { employeeId: "PG033-EMP-001" },
+      })
+      res.json({ runId: source.id, cutoff, employeeId: employee.id })
+    })
     app.post("/__pg033/benefit-fixture", async (_req, res) => {
       const source = await seed(4, {
         status: "CALCULATED",

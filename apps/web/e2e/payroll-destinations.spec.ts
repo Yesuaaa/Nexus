@@ -65,7 +65,7 @@ test("superadmin can inspect destinations without review actions", async ({
   })
   await page.goto("/module/payroll/disbursements/destinations")
   const section = page.getByRole("region", {
-    name: "Payout destination review",
+    name: "Payout destination management",
   })
   await section
     .getByRole("button", { name: "View destination for Synthetic Employee" })
@@ -76,6 +76,50 @@ test("superadmin can inspect destinations without review actions", async ({
   await expect(details.getByText("BPI · •••• 0001")).toBeVisible()
   await expect(details.getByRole("button", { name: "Approve" })).toHaveCount(0)
   await expect(details.getByRole("button", { name: "Reject" })).toHaveCount(0)
+})
+
+test("destination directory filters employees, status and payout method", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  await page.route("**/api/payroll/disbursements**", (route) =>
+    route.fulfill({
+      json: {
+        destinations: [
+          {
+            id: "one",
+            status: "PENDING",
+            channel: "PH_GCASH",
+            masked: "9876543210",
+            submittedBy: "owner",
+            updatedAt: "2026-12-01T12:00:00Z",
+            employee: { fullName: "Synthetic One", employeeId: "EMP-001" },
+          },
+          {
+            id: "two",
+            status: "APPROVED",
+            channel: "PH_BPI",
+            masked: "•••• 0001",
+            submittedBy: "owner",
+            updatedAt: "2026-12-02T12:00:00Z",
+            employee: { fullName: "Synthetic Two", employeeId: "EMP-002" },
+          },
+        ],
+      },
+    }),
+  )
+  await page.goto("/module/payroll/disbursements/destinations")
+  const table = page.getByRole("table", { name: "Payout destinations" })
+  await expect(table.getByText("Synthetic One")).toBeVisible()
+  await expect(table.getByText("Synthetic Two")).toBeVisible()
+  await expect(table.getByText("•••• 3210")).toBeVisible()
+  await expect(table.getByText("9876543210")).toHaveCount(0)
+  await page.getByRole("combobox", { name: "Payout method" }).click()
+  await page.getByRole("option", { name: "Bank transfer" }).click()
+  await expect(table.getByText("Synthetic Two")).toBeVisible()
+  await expect(table.getByText("Synthetic One")).toHaveCount(0)
+  await page.getByLabel("Search employees").fill("EMP-001")
+  await expect(page.getByText("No matching destinations")).toBeVisible()
 })
 
 for (const appearance of ["light", "dark"] as const) {
@@ -89,7 +133,10 @@ for (const appearance of ["light", "dark"] as const) {
       const request = route.request()
       const path = new URL(request.url()).pathname
       if (path.endsWith("/destinations") && request.method() === "POST") {
-        expect(request.postDataJSON()).toEqual({ fixture: "GCASH_TEST" })
+        expect(request.postDataJSON()).toEqual({
+          fixture: "GCASH_TEST",
+          testReference: "4826",
+        })
         status = "DRAFT"
         return route.fulfill({ json: { destination: { id: "fixture" } } })
       }
@@ -105,7 +152,8 @@ for (const appearance of ["light", "dark"] as const) {
                   {
                     id: "fixture",
                     status,
-                    masked: "•••• 0001",
+                    channel: "PH_GCASH",
+                    masked: "•••• 4826",
                     submittedBy: "owner",
                   },
                 ]
@@ -132,11 +180,12 @@ for (const appearance of ["light", "dark"] as const) {
     )
     const section = page.getByRole("region", { name: "My payment details" })
     await expect(section).toBeVisible()
+    await section.getByLabel("Four-digit test account reference").fill("4826")
     await section.getByRole("button", { name: "Add test destination" }).click()
     await expect(section.getByText("DRAFT", { exact: true })).toBeVisible()
     await section.getByRole("button", { name: "Submit for approval" }).click()
     await expect(section.getByText("PENDING", { exact: true })).toBeVisible()
-    await expect(section.getByText("GCash · •••• 0001")).toBeVisible()
+    await expect(section.getByText("GCash · •••• 4826")).toBeVisible()
   })
 
   test(`administrator can review a masked destination in ${appearance} mode`, async ({
@@ -160,6 +209,7 @@ for (const appearance of ["light", "dark"] as const) {
               {
                 id: "fixture",
                 status,
+                channel: "PH_GCASH",
                 masked: "•••• 0001",
                 submittedBy: "owner",
                 employee: {
@@ -185,7 +235,7 @@ for (const appearance of ["light", "dark"] as const) {
       appearance,
     )
     const section = page.getByRole("region", {
-      name: "Payout destination review",
+      name: "Payout destination management",
     })
     await expect(section.getByText("Synthetic Employee")).toBeVisible()
     await section
@@ -196,6 +246,6 @@ for (const appearance of ["light", "dark"] as const) {
     })
     await expect(details.getByText("GCash · •••• 0001")).toBeVisible()
     await details.getByRole("button", { name: "Approve", exact: true }).click()
-    await expect(details.getByText("APPROVED", { exact: true })).toBeVisible()
+    await expect(details.getByText("Approved", { exact: true })).toBeVisible()
   })
 }

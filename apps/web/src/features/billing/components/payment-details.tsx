@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/side-panel"
 import { Pill } from "@/components/ui/pill"
 import { day, money } from "../model/format"
+import { PaymentEvidence } from "./payment-evidence"
 
 export type Collection = {
   id: string
@@ -82,6 +83,23 @@ export function PaymentDetails({
             ))}
           </DetailList>
         </SidePanelSection>
+        {payment.source === "COMMENCEMENT" &&
+          ["VERIFIED", "PARTIALLY_REFUNDED", "REFUNDED"].includes(
+            payment.status,
+          ) && (
+            <SidePanelSection title="Payment evidence">
+              <PaymentEvidence
+                metadataPath={`/api/billing/payments/${encodeURIComponent(payment.id)}/evidence`}
+              />
+            </SidePanelSection>
+          )}
+        {payment.source === "INVOICE" && Number(payment.amount) > 0 && (
+          <SidePanelSection title="Payment acknowledgment">
+            <PaymentEvidence
+              acknowledgmentPath={`/api/billing/payments/${encodeURIComponent(payment.id)}/invoice-acknowledgment`}
+            />
+          </SidePanelSection>
+        )}
       </SidePanelBody>
       <SidePanelFooter>
         <SidePanelButton variant="secondary" onClick={() => panel.close()}>

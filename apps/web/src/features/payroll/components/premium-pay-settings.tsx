@@ -1,5 +1,6 @@
 "use client"
 
+import { AccordionSection } from "@/components/ui/simple-accordion"
 import { useState } from "react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -450,8 +451,7 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                   ? ` · Activated by ${policy.activatedBy} on ${new Date(policy.activatedAt!).toLocaleString()}`
                   : ""}
               </p>
-              <details>
-                <summary>View revision values</summary>
+              <AccordionSection title="View revision values">
                 <p className="text-xs">
                   Configuration: {policy.enabled ? "Enabled" : "Disabled"} ·
                   Previous revision: {policy.previousId ?? "None"} · Eligible:{" "}
@@ -481,7 +481,7 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                     first hours, {rule.overtime ?? "—"}× overtime
                   </p>
                 ))}
-              </details>
+              </AccordionSection>
               {canManage && (
                 <div className="flex flex-wrap gap-2">
                   <Button

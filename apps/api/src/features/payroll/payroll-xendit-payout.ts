@@ -216,8 +216,8 @@ export async function sendPayrollAttempt(config: Config, id: string) {
       )
       const channel = destination.channel
       if (!(
-        (channel === "PH_GCASH" && marker === "TEST-GCASH-0001") ||
-        (channel === "PH_BPI" && marker === "TEST-BPI-0001")
+        (channel === "PH_GCASH" && /^TEST-GCASH-\d{4}$/.test(marker)) ||
+        (channel === "PH_BPI" && /^TEST-BPI-\d{4}$/.test(marker))
       ))
         fail(409, "The approved destination is not a supported test fixture")
       const account = channel === "PH_GCASH" ? config.wallet : "121212"

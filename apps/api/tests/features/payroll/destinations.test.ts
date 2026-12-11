@@ -121,8 +121,18 @@ test(
       ).status,
       400,
     )
+    assert.equal(
+      (
+        await request(own, employee.headers, {
+          fixture: "GCASH_TEST",
+          testReference: "09171234567",
+        })
+      ).status,
+      400,
+    )
     const submitted = await request(own, employee.headers, {
       fixture: "GCASH_TEST",
+      testReference: "4826",
     })
     assert.equal(submitted.status, 201)
     const destination = submitted.data.destination as {
@@ -131,6 +141,7 @@ test(
       status: string
     }
     assert.equal(destination.status, "DRAFT")
+    assert.equal(destination.masked, "•••• 4826")
     assert.equal(
       (await request(`${own}/${destination.id}/submit`, employee.headers, {}))
         .status,
@@ -157,13 +168,13 @@ test(
     )
     process.env.PAYROLL_DESTINATION_ENCRYPTION_KEY = "12".repeat(32)
     assert.equal(
-      JSON.stringify(submitted.data).includes("TEST-GCASH-0001"),
+      JSON.stringify(submitted.data).includes("TEST-GCASH-4826"),
       false,
     )
     const stored = await prisma.payrollEmployeeDestination.findUniqueOrThrow({
       where: { id: destination.id },
     })
-    assert.notEqual(stored.ciphertext, "TEST-GCASH-0001")
+    assert.notEqual(stored.ciphertext, "TEST-GCASH-4826")
     assert.equal(
       (await request(own, other.headers)).data.destinations instanceof Array,
       true,
@@ -299,13 +310,13 @@ test(
       await request(`${review}/${destination.id}/history`, admin.headers),
       inbox,
     ])
-    for (const raw of ["TEST-GCASH-0001", "TEST-BPI-0001"])
+    for (const raw of ["TEST-GCASH-0001", "TEST-BPI-0001", "TEST-GCASH-4826"])
       assert.equal(output.includes(raw), false)
     const events = await prisma.payrollDestinationEvent.findMany()
     const notifications = await prisma.workflowNotification.findMany({
       where: { type: "PAYROLL_DESTINATION_DECIDED" },
     })
-    for (const raw of ["TEST-GCASH-0001", "TEST-BPI-0001"]) {
+    for (const raw of ["TEST-GCASH-0001", "TEST-BPI-0001", "TEST-GCASH-4826"]) {
       assert.equal(JSON.stringify(events).includes(raw), false)
       assert.equal(JSON.stringify(notifications).includes(raw), false)
       assert.equal(
@@ -315,6 +326,7 @@ test(
     }
     const third = await request(own, employee.headers, {
       fixture: "BPI_TEST",
+      testReference: "5789",
     })
     assert.equal(third.status, 201)
     assert.equal(
@@ -398,7 +410,12 @@ test(
       await request(`${review}/${thirdId}/history`, admin.headers),
       await request("/request-workflows/notifications", employee.headers),
     ])
-    for (const raw of ["TEST-GCASH-0001", "TEST-BPI-0001"]) {
+    for (const raw of [
+      "TEST-GCASH-0001",
+      "TEST-BPI-0001",
+      "TEST-GCASH-4826",
+      "TEST-BPI-5789",
+    ]) {
       assert.equal(finalResponses.includes(raw), false)
       assert.equal(JSON.stringify(finalEvents).includes(raw), false)
       assert.equal(JSON.stringify(finalNotifications).includes(raw), false)

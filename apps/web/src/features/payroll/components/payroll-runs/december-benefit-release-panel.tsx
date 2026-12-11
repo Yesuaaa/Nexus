@@ -71,6 +71,7 @@ export function DecemberBenefitReleasePanel({
 
   return (
     <SidePanel
+      layout="responsive"
       open={panel.open}
       onOpenChange={panel.onOpenChange}
       busy={pending}

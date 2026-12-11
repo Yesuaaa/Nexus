@@ -1,5 +1,6 @@
 "use client"
 
+import { AccordionSection } from "@/components/ui/simple-accordion"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { FormTextarea } from "@/components/ui/form-input"
@@ -546,8 +547,7 @@ function ExceptionEvidence({ entry }: { entry: Exception }) {
           <DetailItem label="Provider payout ID">{entry.providerId}</DetailItem>
         )}
       </DetailList>
-      <details className="mt-3 text-xs text-muted-foreground">
-        <summary className="cursor-pointer">Technical references</summary>
+      <AccordionSection title="Technical references" className="mt-3">
         <DetailList>
           {entry.batchId && (
             <DetailItem label="Batch">{entry.batchId}</DetailItem>
@@ -559,7 +559,7 @@ function ExceptionEvidence({ entry }: { entry: Exception }) {
             <DetailItem label="Attempt reference">{entry.attemptId}</DetailItem>
           )}
         </DetailList>
-      </details>
+      </AccordionSection>
     </>
   )
 }
@@ -1547,6 +1547,7 @@ function ReconciliationDashboard() {
         )}
         {tool && tool !== "run" && (
           <SidePanel
+            layout="responsive"
             open
             onOpenChange={(open) => {
               if (!open) setTool(null)
@@ -1594,6 +1595,7 @@ function ReconciliationDashboard() {
         />
         {selected && data && (
           <SidePanel
+            layout="responsive"
             open
             dismissible={!decisionOpen}
             onOpenChange={(open) => {
@@ -1784,10 +1786,7 @@ function ReconciliationDashboard() {
                           title={label(entry.category)}
                         >
                           <ExceptionEvidence entry={entry} />
-                          <details>
-                            <summary className="cursor-pointer text-sm font-medium">
-                              Investigation details
-                            </summary>
+                          <AccordionSection title="Investigation details">
                             <ExceptionInvestigation
                               onRecord={record}
                               recording={recording}
@@ -1800,7 +1799,7 @@ function ReconciliationDashboard() {
                                 resource.retry()
                               }}
                             />
-                          </details>
+                          </AccordionSection>
                         </SidePanelSection>
                       ))
                     ) : (

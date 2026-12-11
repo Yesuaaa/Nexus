@@ -1,5 +1,6 @@
 "use client"
 
+import { AccordionSection } from "@/components/ui/simple-accordion"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 
 import { useState } from "react"
@@ -430,9 +431,12 @@ export function PayrollDisbursementsPage({
         <PageHeader
           headingId="payout-destinations-heading"
           title="Payout Destinations"
-          description="Review employee payout destinations."
+          description="Manage and review employee payout destinations."
         />
-        <section className="mt-5" aria-label="Payout destination management">
+        <section
+          className="mt-[18px] grid min-w-0 gap-5 max-[767px]:mt-[14px]"
+          aria-label="Payout destination management"
+        >
           <PayrollDestinations admin canManage={manage} />
         </section>
       </main>
@@ -761,6 +765,7 @@ export function PayrollDisbursementsPage({
       </Dialog>
       {selected && (
         <SidePanel
+          layout="responsive"
           open
           onOpenChange={(open) => {
             if (!open) setSelected("")
@@ -1166,15 +1171,14 @@ export function PayrollDisbursementsPage({
                                           )}
                                           {item.xenditPayout.attempts?.length >
                                             0 && (
-                                            <details>
-                                              <summary>
-                                                Attempt history (
-                                                {
-                                                  item.xenditPayout.attempts
-                                                    .length
-                                                }
-                                                )
-                                              </summary>
+                                            <AccordionSection
+                                              title={
+                                                "Attempt history (" +
+                                                item.xenditPayout.attempts
+                                                  .length +
+                                                ")"
+                                              }
+                                            >
                                               {item.xenditPayout.attempts.map(
                                                 (attempt) => (
                                                   <div key={attempt.id}>
@@ -1202,7 +1206,7 @@ export function PayrollDisbursementsPage({
                                                   </div>
                                                 ),
                                               )}
-                                            </details>
+                                            </AccordionSection>
                                           )}
                                         </div>
                                       )}
@@ -1372,7 +1376,7 @@ export function PayrollDisbursementsPage({
               )}
             </SidePanelBody>
           </Tabs>
-          <SidePanelFooter className="justify-between">
+          <SidePanelFooter>
             <SidePanelButton
               variant="secondary"
               disabled={busy}
