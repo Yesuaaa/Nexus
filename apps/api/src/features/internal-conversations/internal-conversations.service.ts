@@ -325,7 +325,7 @@ async function staffProjectTools(
       serviceName: project.request?.service.name ?? null,
       referenceNumber: project.request?.referenceNumber ?? null,
     },
-    canSubmitDeliverables,
+    canSubmitDeliverables: canSubmitDeliverables && project._count.staff > 1,
     canShareDeliverables,
     deliverables: await projectChatDeliverables(
       tx,

@@ -705,7 +705,7 @@ test(
           (await (await call(who, `/${work.id}`)).json()) as DeliverableHistory
         assert.equal((await historyFor(client)).canSubmitDeliverables, false)
         assert.equal((await historyFor(client)).canShareDeliverables, false)
-        assert.equal((await historyFor(staff)).canSubmitDeliverables, true)
+        assert.equal((await historyFor(staff)).canSubmitDeliverables, false)
         assert.equal((await historyFor(staff)).canShareDeliverables, true)
         for (const who of [client, outsider, head])
           assert.ok(
@@ -1062,6 +1062,102 @@ test(
         assert.equal(
           await prisma.workflowFile.count({ where: { requestId: booking.id } }),
           2,
+        )
+      },
+    )
+    await t.test(
+      "one-to-one project attachments are ordinary files visible to both chat participants",
+      async () => {
+        const booking = await prisma.serviceRequest.create({
+          data: {
+            clientId: client.id,
+            serviceId: service.id,
+            title: "Shared files",
+            acceptedDepartmentId: department.id,
+          },
+        })
+        const work = await prisma.project.create({
+          data: {
+            name: "Shared files",
+            requestId: booking.id,
+            clientId: client.id,
+            startDate: new Date(),
+            status: "IN_PROGRESS",
+            staff: {
+              create: { employeeId: employee.id, approvedById: head.id },
+            },
+            milestones: { create: { title: "Independent deliverable" } },
+          },
+        })
+        const path = `/${work.id}`
+        const history = (await (await call(staff, path)).json()) as {
+          canAttachFiles: boolean
+        }
+        assert.equal(history.canAttachFiles, true)
+        const data = {
+          uploadId: randomUUID(),
+          name: "reference.txt",
+          mimeType: "text/plain",
+          content: Buffer.from("Reference only").toString("base64"),
+        }
+        for (const sender of [staff, client]) {
+          const payload = { ...data, uploadId: randomUUID() }
+          const upload = () =>
+            call(sender, path + "/attachments", "POST", payload)
+          const response = await upload()
+          assert.equal(response.status, 201, await response.clone().text())
+          const { message } = (await response.json()) as {
+            message: { id: string; deliverable: null; attachment: unknown }
+          }
+          assert.equal(message.deliverable, null)
+          assert.deepEqual(message.attachment, {
+            name: data.name,
+            mimeType: data.mimeType,
+            size: 14,
+          })
+          assert.deepEqual(await (await upload()).json(), { message })
+          const receiver = sender === staff ? client : staff
+          const recipientHistory = (await (
+            await call(receiver, path)
+          ).json()) as { messages: { id: string; attachment: unknown }[] }
+          assert.deepEqual(
+            recipientHistory.messages.find(({ id }) => id === message.id)
+              ?.attachment,
+            message.attachment,
+          )
+          const file = await call(
+            receiver,
+            path + `/messages/${message.id}/attachment`,
+          )
+          assert.equal(file.status, 200)
+          assert.equal(await file.text(), "Reference only")
+          assert.equal(
+            (await call(outsider, path + `/messages/${message.id}/attachment`))
+              .status,
+            404,
+          )
+        }
+        assert.equal(
+          await prisma.projectMessageAttachment.count({
+            where: { message: { projectId: work.id } },
+          }),
+          2,
+        )
+        const milestone = await prisma.projectMilestone.findFirstOrThrow({
+          where: { projectId: work.id },
+        })
+        assert.equal(milestone.deliveryStatus, "NOT_SUBMITTED")
+        assert.equal(milestone.workflowFileId, null)
+        await prisma.projectStaff.create({
+          data: {
+            projectId: work.id,
+            employeeId: teammateEmployee.id,
+            approvedById: head.id,
+          },
+        })
+        assert.equal(
+          (await call(staff, path + "/attachments", "POST", data)).status,
+          409,
         )
       },
     )

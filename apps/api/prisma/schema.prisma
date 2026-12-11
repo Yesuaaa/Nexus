@@ -940,12 +940,23 @@ model ProjectMessage {
   clientVisible   Boolean          @default(true)
   deliverable     Json?
   meeting         ProjectConsultation?
+  attachment      ProjectMessageAttachment?
   createdAt       DateTime         @default(now())
 
   @@unique([projectId, senderId, clientMessageId])
   @@index([replyToId])
   @@index([purgeAt])
   @@index([projectId, createdAt, id])
+}
+
+model ProjectMessageAttachment {
+  messageId String         @id
+  message   ProjectMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  name      String         @db.VarChar(160)
+  mimeType  String         @db.VarChar(100)
+  size      Int
+  sha256    String         @db.VarChar(64)
+  data      Bytes
 }
 
 model ProjectConsultation {
@@ -2507,6 +2518,7 @@ model ProjectMilestone {
   reviewedAt       DateTime?
   sentToClientById String?
   sentToClientAt   DateTime?
+  recordSentAt     DateTime?
   workflowFileId   String?                          @unique
   workflowFile     WorkflowFile?                    @relation(fields: [workflowFileId], references: [id], onDelete: SetNull)
   completedAt      DateTime?
@@ -2598,6 +2610,7 @@ model ProjectDeliverableClientReview {
   milestone      ProjectMilestone          @relation(fields: [milestoneId], references: [id], onDelete: Cascade)
   workflowFileId String?
   workflowFile   WorkflowFile?             @relation(fields: [workflowFileId], references: [id], onDelete: SetNull)
+  recordSentAt   DateTime?
   clientId       String
   client         User                      @relation("ProjectDeliverableReviewClient", fields: [clientId], references: [id], onDelete: Restrict)
   status         ProjectClientReviewStatus
@@ -2605,6 +2618,7 @@ model ProjectDeliverableClientReview {
   createdAt      DateTime                  @default(now())
 
   @@unique([workflowFileId, clientId])
+  @@unique([milestoneId, clientId, recordSentAt], map: "ProjectDeliverableClientReview_record_version_key")
   @@index([milestoneId, createdAt])
   @@index([workflowFileId])
 }

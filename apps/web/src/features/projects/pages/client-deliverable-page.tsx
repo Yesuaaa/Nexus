@@ -2,7 +2,7 @@
 
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import Link from "next/link"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { ArrowLeft, Check, Download, FileText, RotateCcw } from "lucide-react"
 import { sileo } from "@/lib/toast"
 import {
@@ -16,6 +16,7 @@ import { useBreadcrumbLabel } from "@/components/layout/breadcrumbs"
 import {
   createClientDeliverablePreviewUrl,
   downloadClientDeliverable,
+  findClientDeliverableReview,
   getProject,
   reviewClientDeliverable,
   type ProjectDeliverable,
@@ -72,6 +73,7 @@ export function ClientDeliverablePage({
       )
       if (!found) throw new Error("Shared deliverable not found")
       if (
+        found.workflowFile &&
         ["application/pdf", "image/png", "image/jpeg", "text/plain"].includes(
           found.workflowFile.mimeType,
         )
@@ -121,16 +123,13 @@ export function ClientDeliverablePage({
 
   const deliverable: ProjectDeliverable | undefined =
     project?.deliverables?.find((item) => item.id === deliverableId)
-  const fileName = deliverable?.workflowFile.name
-  const fileExtension = fileName?.match(/\.[^.]+$/)?.[0] ?? "No extension"
+  const file = deliverable?.workflowFile
+  const sharedAt = deliverable?.sentToClientAt ?? file?.createdAt
+  const fileExtension = file?.name.match(/\.[^.]+$/)?.[0] ?? "No extension"
   useBreadcrumbLabel(deliverableId, deliverable?.title)
-  const review = useMemo(
-    () =>
-      deliverable?.clientReviews.find(
-        (item) => item.workflowFileId === deliverable.workflowFile.id,
-      ),
-    [deliverable],
-  )
+  const review = deliverable
+    ? findClientDeliverableReview(deliverable)
+    : undefined
   const canReview = project?.status !== "CANCELLED" && !review
 
   async function submitReview(
@@ -146,6 +145,7 @@ export function ClientDeliverablePage({
         deliverableId,
         decision,
         note,
+        !file ? (deliverable?.sentToClientAt ?? undefined) : undefined,
       )
       setProject(updated)
       setApproveOpen(false)
@@ -234,52 +234,56 @@ export function ClientDeliverablePage({
             </div>
           </header>
 
-          <div className="grid gap-5 p-7 xl:grid-cols-[minmax(0,1fr)_300px] max-[767px]:p-4">
-            <section className="overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)]">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--portal-border,#e8edf2)] px-4 py-3">
-                <div className="flex items-center gap-2 text-xs font-medium">
-                  <FileText
-                    size={16}
-                    className="text-[color:var(--portal-selected-text,#31518f)]"
-                    aria-hidden="true"
-                  />
-                  File preview
+          <div
+            className={`grid gap-5 p-7 max-[767px]:p-4 ${file ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}
+          >
+            {file && (
+              <section className="overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)]">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--portal-border,#e8edf2)] px-4 py-3">
+                  <div className="flex items-center gap-2 text-xs font-medium">
+                    <FileText
+                      size={16}
+                      className="text-[color:var(--portal-selected-text,#31518f)]"
+                      aria-hidden="true"
+                    />
+                    File preview
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-8 px-3 text-xs"
+                    disabled={downloading}
+                    onClick={() => void handleDownload(deliverable)}
+                  >
+                    <Download size={15} aria-hidden="true" /> Download
+                  </Button>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-8 px-3 text-xs"
-                  disabled={downloading}
-                  onClick={() => void handleDownload(deliverable)}
-                >
-                  <Download size={15} aria-hidden="true" /> Download
-                </Button>
-              </div>
-              {previewUrl ? (
-                <iframe
-                  title={`Preview: ${deliverable.workflowFile.name}`}
-                  src={previewUrl}
-                  className="h-[min(70dvh,800px)] min-h-[420px] w-full border-0 bg-[var(--portal-elevated,#f4f6f9)]"
-                />
-              ) : (
-                <DataTableEmptyState
-                  title="Preview unavailable"
-                  headingLevel={2}
-                  description="Download this file to review it on your device."
-                  className="min-h-[420px]"
-                  action={
-                    <Button
-                      type="button"
-                      variant="brand"
-                      disabled={downloading}
-                      onClick={() => void handleDownload(deliverable)}
-                    >
-                      <Download size={15} aria-hidden="true" /> Download file
-                    </Button>
-                  }
-                />
-              )}
-            </section>
+                {previewUrl ? (
+                  <iframe
+                    title={`Preview: ${file.name}`}
+                    src={previewUrl}
+                    className="h-[min(70dvh,800px)] min-h-[420px] w-full border-0 bg-[var(--portal-elevated,#f4f6f9)]"
+                  />
+                ) : (
+                  <DataTableEmptyState
+                    title="Preview unavailable"
+                    headingLevel={2}
+                    description="Download this file to review it on your device."
+                    className="min-h-[420px]"
+                    action={
+                      <Button
+                        type="button"
+                        variant="brand"
+                        disabled={downloading}
+                        onClick={() => void handleDownload(deliverable)}
+                      >
+                        <Download size={15} aria-hidden="true" /> Download file
+                      </Button>
+                    }
+                  />
+                )}
+              </section>
+            )}
 
             <aside className="h-fit rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5">
               <h2 className="m-0 text-sm font-semibold">Deliverable details</h2>
@@ -292,40 +296,44 @@ export function ClientDeliverablePage({
                     {project.name}
                   </dd>
                 </div>
-                <div className="py-3">
-                  <dt className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
-                    File name
-                  </dt>
-                  <dd className="mt-1.5 ml-0 break-all text-[color:var(--portal-foreground,#1c2a3e)]">
-                    {deliverable.workflowFile.name}
-                  </dd>
-                </div>
-                <div className="py-3">
-                  <dt className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
-                    File extension
-                  </dt>
-                  <dd className="mt-1.5 ml-0 text-[color:var(--portal-foreground,#1c2a3e)]">
-                    {fileExtension}
-                  </dd>
-                </div>
+                {file && (
+                  <div className="py-3">
+                    <dt className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
+                      File name
+                    </dt>
+                    <dd className="mt-1.5 ml-0 break-all text-[color:var(--portal-foreground,#1c2a3e)]">
+                      {file.name}
+                    </dd>
+                  </div>
+                )}
+                {file && (
+                  <div className="py-3">
+                    <dt className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
+                      File extension
+                    </dt>
+                    <dd className="mt-1.5 ml-0 text-[color:var(--portal-foreground,#1c2a3e)]">
+                      {fileExtension}
+                    </dd>
+                  </div>
+                )}
                 <div className="py-3">
                   <dt className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
                     Shared
                   </dt>
                   <dd className="mt-1.5 ml-0 text-[color:var(--portal-foreground,#1c2a3e)]">
-                    {deliverable.sentToClientAt
-                      ? formatDate(deliverable.sentToClientAt)
-                      : formatDate(deliverable.workflowFile.createdAt)}
+                    {sharedAt ? formatDate(sharedAt) : "—"}
                   </dd>
                 </div>
-                <div className="py-3">
-                  <dt className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
-                    File type
-                  </dt>
-                  <dd className="mt-1.5 ml-0 break-all text-[color:var(--portal-foreground,#1c2a3e)]">
-                    {deliverable.workflowFile.mimeType}
-                  </dd>
-                </div>
+                {file && (
+                  <div className="py-3">
+                    <dt className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
+                      File type
+                    </dt>
+                    <dd className="mt-1.5 ml-0 break-all text-[color:var(--portal-foreground,#1c2a3e)]">
+                      {file.mimeType}
+                    </dd>
+                  </div>
+                )}
                 {deliverable.description && (
                   <div className="py-3">
                     <dt className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">

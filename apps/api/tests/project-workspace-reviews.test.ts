@@ -1291,6 +1291,186 @@ test(
   },
 )
 
+test("staff can compose and send a new deliverable with an optional file", async (t) => {
+  const { api, client, lead, prisma, project, staff } =
+    await createProjectFixture(t)
+  const url = `/project-workspace/${project.id}/projects/${project.id}/deliverables`
+  const record = {
+    title: "Walk-through",
+    description: "Completed the live handoff.",
+    uploadId: randomUUID(),
+  }
+  assert.equal((await api(staff.id, url, "POST", record)).status, 403)
+  assert.equal(
+    (await api(lead.id, url, "POST", { ...record, title: " " })).status,
+    400,
+  )
+  const sentRecord = await api(lead.id, url, "POST", record)
+  assert.equal(sentRecord.status, 201, await sentRecord.text())
+  assert.equal((await api(lead.id, url, "POST", record)).status, 201)
+  assert.equal(
+    (await api(lead.id, url, "POST", { ...record, title: "Other" })).status,
+    409,
+  )
+  const guide = "Guide\n".repeat(4_000)
+  const attached = await api(lead.id, url, "POST", {
+    ...record,
+    title: "Reference guide",
+    uploadId: randomUUID(),
+    attachment: {
+      name: "guide.txt",
+      mimeType: "text/plain",
+      content: Buffer.from(guide).toString("base64"),
+    },
+  })
+  assert.equal(attached.status, 201, await attached.text())
+  const milestones = await prisma.projectMilestone.findMany({
+    where: { projectId: project.id, deliveryStatus: "SENT_TO_CLIENT" },
+    orderBy: { displayOrder: "asc" },
+  })
+  assert.deepEqual(
+    milestones.map(({ title }) => title),
+    ["Walk-through", "Reference guide"],
+  )
+  assert.equal(milestones[0]?.description, record.description)
+  assert.equal(milestones[0]?.workflowFileId, null)
+  const file = await api(
+    client.id,
+    `/projects/${project.id}/deliverables/${milestones[1]!.id}/file`,
+  )
+  assert.equal(file.status, 200)
+  assert.equal(await file.text(), guide)
+  assert.equal(
+    await prisma.projectMessage.count({
+      where: { projectId: project.id, clientVisible: true },
+    }),
+    2,
+  )
+})
+
+test(
+  "a deliverable without a file is shared, reviewed per send, and accepted for completion",
+  { timeout: 120_000 },
+  async (t) => {
+    const { api, client, head, lead, milestone, prisma, project, staff } =
+      await createProjectFixture(t)
+    await prisma.project.update({
+      where: { id: project.id },
+      data: {
+        workPlan: { phases: [{ id: "phase", title: "Delivery", tasks: [] }] },
+      },
+    })
+    await prisma.serviceRequest.update({
+      where: { id: project.requestId! },
+      data: { agreedPrice: 0, currency: "PHP" },
+    })
+    const workspace = `/project-workspace/${project.id}`
+    const path = `${workspace}/projects/${project.id}/deliverables/${milestone.id}`
+    const clientPath = `/projects/${project.id}/deliverables/${milestone.id}`
+    const send = (actor: string) =>
+      api(actor, `${path}/send`, "POST", { workflowFileId: null })
+    const complete = () =>
+      api(head.id, `${workspace}/status`, "POST", { action: "COMPLETE" })
+    const clientDelivery = async () => {
+      const response = await api(client.id, `/projects/${project.id}`)
+      assert.equal(response.status, 200)
+      return (
+        (await response.json()) as {
+          deliverables: {
+            id: string
+            sentToClientAt: string
+            workflowFile: null
+            clientReviews: { status: string; recordSentAt: string }[]
+          }[]
+        }
+      ).deliverables[0]
+    }
+    const pending = async () => {
+      const response = await api(
+        client.id,
+        "/request-workflows/outstanding-actions",
+      )
+      assert.equal(response.status, 200)
+      return (
+        (await response.json()) as { actions: { destination: string }[] }
+      ).actions.some(({ destination }) => destination === clientPath)
+    }
+    assert.equal(await clientDelivery(), undefined)
+    assert.equal((await send(staff.id)).status, 403)
+    assert.equal((await send(head.id)).status, 403)
+    assert.equal((await send(lead.id)).status, 200)
+    assert.equal((await send(lead.id)).status, 409)
+    const original = await clientDelivery()
+    assert.ok(original)
+    assert.equal(original.id, milestone.id)
+    assert.equal(original.workflowFile, null)
+    assert.equal((await api(client.id, clientPath + "/file")).status, 404)
+    assert.equal(await pending(), true)
+    const chat = await api(client.id, `/project-conversations/${project.id}`)
+    assert.equal(chat.status, 200)
+    assert.deepEqual(
+      ((await chat.json()) as { messages: { deliverable: unknown }[] })
+        .messages[0]?.deliverable,
+      {
+        id: milestone.id,
+        title: milestone.title,
+        fileId: null,
+        fileName: null,
+        kind: "delivery",
+      },
+    )
+    assert.match(
+      await (await complete()).text(),
+      /must accept every deliverable/,
+    )
+    const review = (
+      recordSentAt: string,
+      decision: "APPROVED" | "REVISION_REQUESTED",
+      note?: string,
+    ) =>
+      api(client.id, clientPath + "/review", "POST", {
+        decision,
+        note,
+        recordSentAt,
+      })
+    assert.equal(
+      (
+        await review(
+          original.sentToClientAt,
+          "REVISION_REQUESTED",
+          "Please check the totals.",
+        )
+      ).status,
+      200,
+    )
+    assert.equal(
+      (await review(original.sentToClientAt, "APPROVED")).status,
+      409,
+    )
+    assert.equal(await pending(), false)
+    assert.match(await (await complete()).text(), /revisions they asked for/)
+    assert.equal((await send(lead.id)).status, 200)
+    const revised = await clientDelivery()
+    assert.ok(revised)
+    assert.notEqual(revised.sentToClientAt, original.sentToClientAt)
+    assert.equal(await pending(), true)
+    assert.equal(
+      (await review(original.sentToClientAt, "APPROVED")).status,
+      409,
+    )
+    assert.equal((await review(revised.sentToClientAt, "APPROVED")).status, 200)
+    assert.equal(await pending(), false)
+    assert.equal(
+      await prisma.workflowFile.count({
+        where: { requestId: project.requestId! },
+      }),
+      0,
+    )
+    const completed = await complete()
+    assert.equal(completed.status, 200, await completed.text())
+  },
+)
+
 test(
   "a published note can still be unpublished after the project closes",
   { timeout: 120_000 },

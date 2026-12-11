@@ -91,7 +91,7 @@ async function routeProject(
         })
       return route.fulfill({
         status: 200,
-        contentType: project.deliverables?.[0]?.workflowFile.mimeType,
+        contentType: project.deliverables?.[0]?.workflowFile?.mimeType,
         body: "Page 23 test deliverable bytes",
       })
     }
@@ -108,7 +108,10 @@ async function routeProject(
           {
             status: body.decision as "APPROVED" | "REVISION_REQUESTED",
             note: (body.note as string) || null,
-            workflowFileId: deliverable.workflowFile.id,
+            workflowFileId: deliverable.workflowFile?.id ?? null,
+            ...(typeof body.recordSentAt === "string"
+              ? { recordSentAt: body.recordSentAt }
+              : {}),
             createdAt: timestamp,
           },
         ]
@@ -119,6 +122,41 @@ async function routeProject(
   })
   return { fileReads, writes }
 }
+
+test("the client reviews a deliverable shared without a file", async ({
+  page,
+}) => {
+  const project = projectFixture()
+  project.deliverables![0].workflowFile = null
+  const state = await routeProject(page, project)
+  await page.goto(`/projects/${projectId}?tab=deliverables`)
+  await page.getByRole("link", { name: "View Approved brand concept" }).click()
+  await expect(
+    page.getByText("Review the final palette and typography treatment.", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(page.getByText("File preview", { exact: true })).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "Download", exact: true }),
+  ).toHaveCount(0)
+  await page
+    .getByRole("button", { name: "Approve deliverable", exact: true })
+    .click()
+  const confirmation = page.getByRole("dialog", {
+    name: "Approve this deliverable?",
+  })
+  await confirmation
+    .getByRole("button", { name: "Approve deliverable", exact: true })
+    .click()
+  await expect(page.getByText("You approved this version.")).toBeVisible()
+  expect(state.fileReads).toEqual([])
+  expect(state.writes[0]?.body).toEqual({
+    decision: "APPROVED",
+    note: "",
+    recordSentAt: timestamp,
+  })
+})
 
 for (const width of [1440, 768, 390]) {
   test(`P23-WEB-001 client sees the selected shared file and keyboard-accessible project return at ${width}px`, async ({

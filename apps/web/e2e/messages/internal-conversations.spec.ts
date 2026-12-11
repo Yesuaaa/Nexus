@@ -383,7 +383,7 @@ test("project staff chat attaches a file and lets the assigned Team Lead share i
   await expect(
     page.getByRole("menuitem", { name: "Share deliverable" }),
   ).toHaveCount(0)
-  await page.getByRole("menuitem", { name: "Attach file" }).click()
+  await page.getByRole("menuitem", { name: "Submit deliverable file" }).click()
   await page.locator('input[type="file"]').setInputFiles({
     name: "guide.txt",
     mimeType: "text/plain",
@@ -397,15 +397,11 @@ test("project staff chat attaches a file and lets the assigned Team Lead share i
   ).toBeVisible()
   isLead = true
   await page.reload()
-  await tools.click()
-  await page.getByRole("menuitem", { name: "Share deliverable" }).click()
-  await expect(
-    page.getByRole("combobox", { name: "Deliverable to share" }),
-  ).toHaveText("Brand guide · guide.txt")
-  await page.getByRole("button", { name: "Share with client" }).click()
-  await expect(
-    page.getByRole("dialog", { name: "Share deliverable" }),
-  ).toHaveCount(0)
+  await chat.getByRole("button", { name: "Share with client" }).click()
+  const confirm = page.getByRole("dialog", { name: "Share this deliverable?" })
+  await expect(confirm.getByText("Brand guide", { exact: true })).toBeVisible()
+  await confirm.getByRole("button", { name: "Share with client" }).click()
+  await expect(confirm).toHaveCount(0)
   expect(deliverable.deliveryStatus).toBe("SENT_TO_CLIENT")
   await expect(
     chat.getByText("Visible to staff only", { exact: true }),

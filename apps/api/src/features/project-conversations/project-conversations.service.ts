@@ -28,14 +28,17 @@ import {
   requireFutureMeetingStart,
 } from "../request-conversations/conversation-meetings.validation.js"
 import { hasProjectConsultations } from "./project-consultation-schema.js"
+import { parseWorkflowUpload } from "../request-workflow/workflow.files.js"
 
 export const archivedStatuses = ["COMPLETED", "CANCELLED"] as const
+const attachmentSelect = { name: true, mimeType: true, size: true } as const
 const messageSelect = {
   id: true,
   body: true,
   clientMessageId: true,
   createdAt: true,
   deliverable: true,
+  attachment: { select: attachmentSelect },
   clientVisible: true,
   ...messageActionSelect,
   sender: { select: { id: true, fullName: true } },
@@ -44,9 +47,18 @@ type ChatMessage = Prisma.ProjectMessageGetPayload<{
   select: typeof messageSelect
 }>
 
-function messageDto({ clientVisible, ...message }: ChatMessage) {
+function messageDto({ clientVisible, attachment, ...message }: ChatMessage) {
   return {
     ...message,
+    ...(attachment && !message.deletedAt
+      ? {
+          attachment: {
+            name: attachment.name,
+            mimeType: attachment.mimeType,
+            size: attachment.size,
+          },
+        }
+      : {}),
     canReply: clientVisible,
     deliverable: readDeliverableCard(message.deliverable),
   }
@@ -371,13 +383,13 @@ export async function getProjectConversation(
     const assignment = project.staff.find(
       ({ employee }) => employee.user?.id === userId,
     )
-    const canSubmitDeliverables =
+    const canManageDeliverables =
       Boolean(assignment && project.request?.workflow) &&
       !chat.archived &&
       ["IN_PROGRESS", "ON_HOLD"].includes(project.status)
     const canShareDeliverables =
       canSend &&
-      Boolean(project.request?.workflow) &&
+      canManageDeliverables &&
       canReleaseDeliverables(assignment, project._count.staff)
     const deliverables = isClient
       ? []
@@ -407,7 +419,8 @@ export async function getProjectConversation(
         referenceNumber: project.request?.referenceNumber ?? null,
       },
       archived: chat.archived,
-      canSubmitDeliverables,
+      canAttachFiles: canSend && project._count.staff === 1,
+      canSubmitDeliverables: false,
       canShareDeliverables,
       canManageMeetings:
         canSend && isHead && (await hasProjectConsultations(tx)),
@@ -553,6 +566,7 @@ export async function sendProjectMessage(
     if (existing) {
       if (
         existing.deliverable ||
+        existing.attachment ||
         existing.body !== body ||
         existing.replyTo?.id !== replyToId
       )
@@ -584,6 +598,79 @@ export async function sendProjectMessage(
     })
     return messageDto(message)
   })
+}
+
+export async function sendProjectAttachment(
+  userId: string,
+  projectId: string,
+  input: unknown,
+) {
+  const { uploadId, ...attachment } = parseWorkflowUpload(input)
+  return getPrisma()!.$transaction(async (tx) => {
+    const project = await requireWritableProject(tx, userId, projectId)
+    if (project._count.staff !== 1)
+      fail(409, "File messages are available in one-to-one project chats.")
+    const existing = await tx.projectMessage.findUnique({
+      where: {
+        projectId_senderId_clientMessageId: {
+          projectId,
+          senderId: userId,
+          clientMessageId: uploadId,
+        },
+      },
+      select: {
+        ...messageSelect,
+        attachment: { select: { ...attachmentSelect, sha256: true } },
+      },
+    })
+    if (existing) {
+      if (
+        !existing.attachment ||
+        existing.attachment.sha256 !== attachment.sha256 ||
+        existing.attachment.name !== attachment.name ||
+        existing.attachment.mimeType !== attachment.mimeType
+      )
+        fail(409, "This upload ID is already in use.")
+      return messageDto(existing)
+    }
+    const message = await tx.projectMessage.create({
+      data: {
+        projectId,
+        senderId: userId,
+        clientMessageId: uploadId,
+        body: "Shared a file.",
+        clientVisible: true,
+        attachment: { create: attachment },
+      },
+      select: messageSelect,
+    })
+    await tx.project.update({
+      where: { id: projectId },
+      data: { updatedAt: message.createdAt },
+    })
+    return messageDto(message)
+  })
+}
+
+export async function getProjectAttachment(
+  userId: string,
+  projectId: string,
+  messageId: string,
+) {
+  const file = await getPrisma()!.projectMessageAttachment.findFirst({
+    where: {
+      messageId,
+      message: {
+        projectId,
+        deletedAt: null,
+        clientVisible: true,
+        project: conversationScope(userId),
+      },
+    },
+    select: { ...attachmentSelect, data: true },
+  })
+  if (!file) fail(404, "Attachment not found.")
+  return file
 }
 
 export async function scheduleProjectMeeting(

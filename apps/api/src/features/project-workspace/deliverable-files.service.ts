@@ -82,6 +82,14 @@ export async function uploadProjectDeliverable(
             internalConversationId,
           )
     const messageKey = { senderId: userId, clientMessageId: parsed.uploadId }
+    if (
+      staffChatId &&
+      (await tx.projectStaff.count({ where: { projectId } })) < 2
+    )
+      throw new ServiceRequestsError(
+        409,
+        "Submitting a deliverable in staff chat requires a project team",
+      )
     const messageSelect = { body: true, deliverable: true }
     const existing = staffChatId
       ? await tx.internalMessage.findUnique({
@@ -139,15 +147,24 @@ export async function uploadProjectDeliverable(
     await lockRows(tx, "ProjectMilestone", deliverableId)
     const current = await tx.projectMilestone.findUniqueOrThrow({
       where: { id: deliverableId },
-      select: { deliveryStatus: true, workflowFileId: true, title: true },
+      select: {
+        deliveryStatus: true,
+        workflowFileId: true,
+        title: true,
+        recordSentAt: true,
+      },
     })
     // A client's revision request reopens the version that was sent to them.
     const revisionRequested =
-      current.deliveryStatus === "SENT_TO_CLIENT" && current.workflowFileId
+      current.deliveryStatus === "SENT_TO_CLIENT" &&
+      (current.workflowFileId || current.recordSentAt)
         ? await tx.projectDeliverableClientReview.count({
             where: {
               milestoneId: deliverableId,
               workflowFileId: current.workflowFileId,
+              ...(current.workflowFileId
+                ? {}
+                : { recordSentAt: current.recordSentAt }),
               clientId: project.clientId,
               status: "REVISION_REQUESTED",
             },

@@ -8,9 +8,14 @@ export function readDeliverableCard(value: Prisma.JsonValue | null) {
   if (
     typeof value.id !== "string" ||
     typeof value.title !== "string" ||
-    typeof value.fileName !== "string" ||
-    typeof value.fileId !== "string" ||
-    (value.kind !== "submission" && value.kind !== "delivery")
+    (value.kind !== "submission" && value.kind !== "delivery") ||
+    !(
+      (typeof value.fileName === "string" &&
+        typeof value.fileId === "string") ||
+      (value.kind === "delivery" &&
+        value.fileName === null &&
+        value.fileId === null)
+    )
   )
     return null
   return {
@@ -30,14 +35,15 @@ export async function recordProjectDeliverableMessage(
     senderId: string
     deliverableId: string
     title: string
-    fileId: string
-    fileName: string
-    kind: "submission" | "delivery"
     note?: string
     uploadId?: string
     sha256?: string
+    deliveryHash?: string
     internalConversationId?: string
-  },
+  } & (
+    | { kind: "submission"; fileId: string; fileName: string }
+    | { kind: "delivery"; fileId: string | null; fileName: string | null }
+  ),
 ) {
   const message = {
     senderId: input.senderId,
@@ -54,6 +60,7 @@ export async function recordProjectDeliverableMessage(
       fileName: input.fileName,
       kind: input.kind,
       ...(input.sha256 ? { sha256: input.sha256 } : {}),
+      ...(input.deliveryHash ? { deliveryHash: input.deliveryHash } : {}),
     },
   }
   if (input.internalConversationId) {

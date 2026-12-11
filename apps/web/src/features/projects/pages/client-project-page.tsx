@@ -47,6 +47,7 @@ import { cn } from "@/lib/utils"
 import {
   createProjectCancellationRequest,
   createProjectChangeRequest,
+  findClientDeliverableReview,
   getProject,
   updateProjectBrief,
   type ProjectChangeRequest,
@@ -236,10 +237,7 @@ export function ClientProjectPage({
   const reviewsClosed = project.status === "CANCELLED"
   const awaitingReview = deliverables.filter(
     (deliverable) =>
-      !reviewsClosed &&
-      !deliverable.clientReviews.some(
-        (review) => review.workflowFileId === deliverable.workflowFile.id,
-      ),
+      !reviewsClosed && !findClientDeliverableReview(deliverable),
   )
   const openRequests = changeRequests.filter(
     (request) => request.status === "PENDING",
@@ -741,21 +739,18 @@ export function ClientProjectPage({
               <h2 className="m-0 text-base font-semibold">
                 Shared deliverables
               </h2>
-              <p className="mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#71839d)]">
-                Files the project team has reviewed and shared with you.
-              </p>
             </div>
             <span className="text-xs text-[color:var(--portal-muted-foreground,#71839d)]">
               {deliverables.length}{" "}
-              {deliverables.length === 1 ? "file" : "files"}
+              {deliverables.length === 1 ? "deliverable" : "deliverables"}
             </span>
           </div>
           {deliverables.length ? (
             <ul className="m-0 grid list-none gap-2 p-0">
               {deliverables.map((deliverable) => {
-                const review = deliverable.clientReviews.find(
-                  (item) => item.workflowFileId === deliverable.workflowFile.id,
-                )
+                const review = findClientDeliverableReview(deliverable)
+                const file = deliverable.workflowFile
+                const sharedAt = deliverable.sentToClientAt ?? file?.createdAt
                 const reviewLabel = review
                   ? review.status === "APPROVED"
                     ? "Approved"
@@ -776,10 +771,11 @@ export function ClientProjectPage({
                         <p className="m-0 break-words text-xs font-medium text-[color:var(--portal-foreground,#18263b)]">
                           {deliverable.title}
                         </p>
-                        <p className="mt-1 mb-0 truncate text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
-                          {deliverable.workflowFile.name} ·{" "}
-                          {formatBytes(deliverable.workflowFile.size)}
-                        </p>
+                        {file && (
+                          <p className="mt-1 mb-0 truncate text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
+                            {file.name} · {formatBytes(file.size)}
+                          </p>
+                        )}
                       </div>
                     </div>
                     <Pill
@@ -797,9 +793,7 @@ export function ClientProjectPage({
                       {reviewLabel}
                     </Pill>
                     <span className="text-xs text-[color:var(--portal-muted-foreground,#60718c)] max-[1024px]:col-start-1 max-[1024px]:row-start-2 max-[767px]:row-start-3">
-                      {deliverable.sentToClientAt
-                        ? formatDate(deliverable.sentToClientAt)
-                        : formatDate(deliverable.workflowFile.createdAt)}
+                      {sharedAt ? formatDate(sharedAt) : "—"}
                     </span>
                     <Link
                       href={`/projects/${encodeURIComponent(project.id)}/deliverables/${encodeURIComponent(deliverable.id)}`}
@@ -816,7 +810,7 @@ export function ClientProjectPage({
           ) : (
             <DataTableEmptyState
               title="No deliverables shared yet"
-              description="When your project team shares a reviewed file, you can open it here and approve it or request a revision."
+              description="When your project team shares a deliverable, you can review it here."
               headingLevel={3}
             />
           )}

@@ -927,7 +927,7 @@ export function WorkspaceDeliverables({
   }
 
   async function handleSend(row: DeliverableRow | null) {
-    if (!row?.deliverable.workflowFileId) return
+    if (!row) return
     await saveResult(
       sendProjectDeliverableToClient(
         workspace.id,

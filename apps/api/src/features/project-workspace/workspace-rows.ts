@@ -6,6 +6,10 @@ import {
 } from "./workspace-access.js"
 import { activityTypes } from "./workspace-activity.js"
 import {
+  currentRecordReview,
+  recordReviewSelect,
+} from "../projects/deliverable-reviews.js"
+import {
   canReleaseDeliverables,
   isDeliverableReadyToSend,
 } from "./deliverable-access.js"
@@ -33,6 +37,11 @@ export const projectInclude = {
       reviewedAt: true,
       sentToClientAt: true,
       workflowFileId: true,
+      recordSentAt: true,
+      clientReviews: {
+        where: { recordSentAt: { not: null } },
+        select: recordReviewSelect,
+      },
       updatedAt: true,
       workflowFile: {
         select: {
@@ -126,7 +135,7 @@ function projectWorkstream(
   const isTeamLead = assignment?.isTeamLead === true
   const canRelease =
     Boolean(project.request?.workflow) &&
-    !terminalProjectStatuses.includes(project.status) &&
+    ["IN_PROGRESS", "ON_HOLD"].includes(project.status) &&
     canReleaseDeliverables(assignment, project.staff.length)
   return {
     id: project.id,
@@ -145,42 +154,50 @@ function projectWorkstream(
     completedTaskCount: tasks.filter(({ status }) => status === "DONE").length,
     plan: includePlan ? plan : undefined,
     planVersion: includePlan ? workPlanVersion(project.workPlan) : undefined,
-    milestones: project.milestones.map(({ workflowFile, ...milestone }) => {
-      if (!workflowFile)
+    milestones: project.milestones.map(
+      ({ workflowFile, recordSentAt, clientReviews, ...milestone }) => {
+        const recordReview = currentRecordReview(
+          recordSentAt,
+          project.client.id,
+          clientReviews,
+        )
+        const review = workflowFile
+          ? workflowFile.clientVisible &&
+            workflowFile.clientDeliverableReviews.find(
+              ({ milestoneId, clientId }) =>
+                milestoneId === milestone.id && clientId === project.client.id,
+            )
+          : recordReview
         return {
           ...milestone,
-          workflowFile: null,
-          clientReview: null,
-          canSendToClient: false,
+          workflowFile: workflowFile && {
+            id: workflowFile.id,
+            name: workflowFile.name,
+            mimeType: workflowFile.mimeType,
+            size: workflowFile.size,
+            uploaderId: workflowFile.uploaderId,
+            createdAt: workflowFile.createdAt,
+            clientVisible: workflowFile.clientVisible,
+          },
+          canSendToClient:
+            canRelease &&
+            isDeliverableReadyToSend(
+              milestone.deliveryStatus,
+              workflowFile,
+              project.staff.length === 1,
+              recordReview?.status === "REVISION_REQUESTED",
+            ),
+          clientReview:
+            milestone.deliveryStatus === "SENT_TO_CLIENT" && review
+              ? {
+                  status: review.status,
+                  note: review.note,
+                  createdAt: review.createdAt,
+                }
+              : null,
         }
-      const { clientDeliverableReviews, deliverableSubmission, ...file } =
-        workflowFile
-      const review = clientDeliverableReviews.find(
-        ({ milestoneId, clientId }) =>
-          milestoneId === milestone.id && clientId === project.client.id,
-      )
-      return {
-        ...milestone,
-        workflowFile: file,
-        canSendToClient:
-          canRelease &&
-          isDeliverableReadyToSend(
-            milestone.deliveryStatus,
-            { deliverableSubmission },
-            project.staff.length === 1,
-          ),
-        clientReview:
-          milestone.deliveryStatus === "SENT_TO_CLIENT" &&
-          file.clientVisible &&
-          review
-            ? {
-                status: review.status,
-                note: review.note,
-                createdAt: review.createdAt,
-              }
-            : null,
-      }
-    }),
+      },
+    ),
     isTeamLead,
     hasTeamLead: project.staff.some(
       ({ employee, isTeamLead }) => isTeamLead && isCurrentStaff(employee),

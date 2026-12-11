@@ -431,6 +431,23 @@ projectWorkspaceRouter.post(
 )
 
 projectWorkspaceRouter.post(
+  "/:id/projects/:projectId/deliverables",
+  async (request, response) => {
+    response
+      .status(201)
+      .json(
+        await sendProjectDeliverableToClient(
+          request.auth!.user.id,
+          String(request.params.id),
+          String(request.params.projectId),
+          null,
+          request.body,
+        ),
+      )
+  },
+)
+
+projectWorkspaceRouter.post(
   "/:id/projects/:projectId/deliverables/:deliverableId/send",
   async (request, response) => {
     response.json(
