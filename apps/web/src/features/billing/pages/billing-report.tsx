@@ -1005,9 +1005,9 @@ export function BillingReport({
       "@max-[1000px]:grid-cols-2 @max-[1000px]:gap-x-3 @max-[1000px]:gap-y-2",
   )
   const headerGrid = cn(
-  revenueGrid,
-  stackRows && "@max-[1000px]:hidden",
-  isPayroll && "min-h-14 py-3 leading-5",
+    revenueGrid,
+    stackRows && "@max-[1000px]:hidden",
+    isPayroll && "min-h-14 py-3 leading-5",
   )
   const ColumnHeader = responsive ? ResponsiveDataTableColumnHeader : TableHead
   const ReportRow = responsive ? ResponsiveDataTableRow : TableRow
