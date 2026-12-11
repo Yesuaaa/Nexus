@@ -776,7 +776,8 @@ export function WorkspaceDeliverables({
       return true
     } catch (reason) {
       sileo.error({
-        title: errorMessage(reason, "Could not update deliverable."),
+        title: "Could not update deliverable",
+        description: errorMessage(reason, ""),
       })
       return false
     } finally {
@@ -794,10 +795,8 @@ export function WorkspaceDeliverables({
       onUpdated(await getProjectWorkspace(workspace.id))
     } catch (reason) {
       sileo.error({
-        title: errorMessage(
-          reason,
-          "The submission was saved, but the list could not refresh.",
-        ),
+        title: "Submission saved. List refresh failed",
+        description: errorMessage(reason, ""),
       })
     } finally {
       setBusy(false)
@@ -816,7 +815,8 @@ export function WorkspaceDeliverables({
       )
     } catch (reason) {
       sileo.error({
-        title: errorMessage(reason, "Could not download attachment."),
+        title: "Could not download attachment",
+        description: errorMessage(reason, ""),
       })
     } finally {
       setBusy(false)
@@ -839,7 +839,8 @@ export function WorkspaceDeliverables({
       )
     } catch (reason) {
       sileo.error({
-        title: errorMessage(reason, "Could not download this submission."),
+        title: "Could not download this submission",
+        description: errorMessage(reason, ""),
       })
     } finally {
       setBusy(false)

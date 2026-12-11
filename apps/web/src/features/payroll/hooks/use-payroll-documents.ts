@@ -257,7 +257,10 @@ export function usePayrollDocuments({
       const message = errorMessage(cause, "Couldn't save the payroll change.")
       setError(message)
       if (!confirm && path.endsWith("/publish-payslips"))
-        sileo.error({ title: message })
+        sileo.error({
+          title: "Couldn't publish payslips",
+          description: message,
+        })
     } finally {
       setBusy(false)
     }

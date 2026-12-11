@@ -346,7 +346,7 @@ export async function getProjectWorkspace(userId: string, workspaceId: string) {
             workspace.canManage
               ? projects.flatMap(({ requestId, status }) =>
                   requestId &&
-                  (status === "IN_PROGRESS" || status === "ON_HOLD")
+                  ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(status)
                     ? [requestId]
                     : [],
                 )

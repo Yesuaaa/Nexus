@@ -1478,6 +1478,210 @@ test(
       },
     )
     await t.test(
+      "clients can pay before delivery and settlement unlocks both file routes",
+      async () => {
+        const booking = await prisma.serviceRequest.create({
+          data: {
+            clientId: client.id,
+            serviceId: service.id,
+            title: "Deliverable balance",
+            status: "ACTIVATED",
+            agreedPrice: "1000",
+            acceptedDepartmentId: department.id,
+            workflow: { create: { state: "ACTIVE_PROJECT" } },
+          },
+        })
+        const work = await prisma.project.create({
+          data: {
+            name: booking.title,
+            clientId: client.id,
+            requestId: booking.id,
+            status: "IN_PROGRESS",
+            startDate: new Date(),
+            staff: {
+              create: [
+                {
+                  employeeId: employee.id,
+                  approvedById: head.id,
+                  isTeamLead: true,
+                },
+                { employeeId: teammateEmployee.id, approvedById: head.id },
+              ],
+            },
+          },
+        })
+        const date = manilaCalendarDay()
+        const deposit = await prisma.invoice.create({
+          data: {
+            invoiceNumber: "PROJECT-BALANCE-DEPOSIT",
+            requestId: booking.id,
+            clientId: client.id,
+            projectId: work.id,
+            createdById: head.id,
+            status: "ISSUED",
+            total: "250",
+            description: "Deposit",
+            issueDate: date,
+            dueDate: date,
+            payments: {
+              create: {
+                paidAt: date,
+                amount: "250",
+                createdById: head.id,
+                idempotencyKey: randomUUID(),
+              },
+            },
+          },
+        })
+        const attachment = {
+          name: "report.txt",
+          mimeType: "text/plain",
+          content: Buffer.from("Final report").toString("base64"),
+        }
+        const staffCall = (suffix: string, body: unknown) =>
+          fetch(
+            `${base}/project-workspace/${work.id}/projects/${work.id}/deliverables${suffix}`,
+            {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${staff.token}`,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify(body),
+            },
+          )
+        const balance = (actor: { token: string }) =>
+          call(actor, `/${work.id}/balance-payment`, "POST")
+        const reminderId = randomUUID()
+        const reminder = (actor: { token: string }) =>
+          call(actor, `/${work.id}/balance-reminder`, "POST", {
+            clientMessageId: reminderId,
+          })
+        const projectStatus = async () =>
+          (await prisma.project.findUniqueOrThrow({ where: { id: work.id } }))
+            .status
+        const clientCall = (path: string, body?: unknown) =>
+          fetch(`${base}${path}`, {
+            headers: {
+              authorization: `Bearer ${client.token}`,
+              "content-type": "application/json",
+            },
+            ...(body === undefined
+              ? {}
+              : { method: "POST", body: JSON.stringify(body) }),
+          })
+
+        const initialChat = await call(client, `/${work.id}`)
+        assert.equal(initialChat.status, 200)
+        const { canPayBalance, messages } = (await initialChat.json()) as {
+          canPayBalance: boolean
+          messages: unknown[]
+        }
+        assert.equal(canPayBalance, true)
+        assert.deepEqual(messages, [])
+        assert.equal((await balance(staff)).status, 403)
+        assert.equal((await reminder(teammate)).status, 403)
+        assert.equal((await reminder(client)).status, 403)
+        assert.equal((await balance(outsider)).status, 404)
+        const response = await balance(client)
+        assert.equal(response.status, 200, await response.clone().text())
+        const { invoices } = (await response.json()) as {
+          invoices: { id: string; amount: string }[]
+        }
+        assert.equal(invoices.length, 1)
+        const [payment] = invoices
+        assert.equal(payment.amount, "750.00")
+        assert.notEqual(payment.id, deposit.id)
+        const retry = await balance(client)
+        assert.equal(retry.status, 200)
+        assert.deepEqual(await retry.json(), { invoices })
+        const posted = await reminder(staff)
+        assert.equal(posted.status, 200, await posted.clone().text())
+        const { message } = (await posted.json()) as {
+          message: { id: string; paymentReminder: boolean }
+        }
+        assert.equal(message.paymentReminder, true)
+        const repeated = await reminder(staff)
+        assert.equal(repeated.status, 200)
+        assert.deepEqual(await repeated.json(), { message })
+        assert.equal(
+          await prisma.invoice.count({ where: { requestId: booking.id } }),
+          2,
+        )
+
+        const shared = await staffCall("", {
+          title: "Draft report",
+          description: "The requested report is ready for review.",
+          uploadId: randomUUID(),
+          attachment,
+        })
+        assert.equal(shared.status, 201, await shared.text())
+        const first = await prisma.projectMilestone.findFirstOrThrow({
+          where: { projectId: work.id },
+        })
+        const firstPath = `/projects/${work.id}/deliverables/${first.id}`
+        assert.equal(await projectStatus(), "CLIENT_REVIEW")
+        assert.equal((await clientCall(`${firstPath}/file`)).status, 403)
+        const projectDetails = await clientCall(`/projects/${work.id}`)
+        assert.equal(projectDetails.status, 200)
+        assert.match(
+          await projectDetails.text(),
+          /The requested report is ready for review/,
+        )
+        const revision = await clientCall(`${firstPath}/review`, {
+          decision: "REVISION_REQUESTED",
+          note: "Please update the summary.",
+        })
+        assert.equal(revision.status, 200, await revision.text())
+        assert.equal(await projectStatus(), "IN_PROGRESS")
+
+        const uploaded = await staffCall(`/${first.id}/attachment`, {
+          ...attachment,
+          uploadId: randomUUID(),
+        })
+        assert.equal(uploaded.status, 201, await uploaded.text())
+        const submitted = await staffCall(`/${first.id}/send`, {})
+        assert.equal(submitted.status, 200, await submitted.text())
+        const revised = await prisma.projectMilestone.findUniqueOrThrow({
+          where: { id: first.id },
+        })
+        assert.notEqual(first.workflowFileId, revised.workflowFileId)
+        assert.equal(await projectStatus(), "CLIENT_REVIEW")
+        const revisedPath = `/projects/${work.id}/deliverables/${revised.id}`
+        const genericFile = `/request-workflows/${booking.id}/files/${revised.workflowFileId}`
+        assert.equal((await clientCall(genericFile)).status, 403)
+        const approval = await clientCall(`${revisedPath}/review`, {
+          decision: "APPROVED",
+          expectedWorkflowFileId: revised.workflowFileId,
+        })
+        assert.equal(approval.status, 200, await approval.text())
+        assert.equal(await projectStatus(), "IN_PROGRESS")
+        const chat = await call(client, `/${work.id}`)
+        assert.equal(chat.status, 200)
+        assert.match(await chat.text(), /"paymentReminder":true/)
+        assert.equal((await clientCall(`${revisedPath}/file`)).status, 403)
+
+        await prisma.invoicePayment.create({
+          data: {
+            invoiceId: payment.id,
+            amount: "750",
+            paidAt: date,
+            createdById: head.id,
+            idempotencyKey: randomUUID(),
+          },
+        })
+        assert.equal((await balance(client)).status, 409)
+        assert.equal(
+          await (await clientCall(`${revisedPath}/file`)).text(),
+          "Final report",
+        )
+        assert.equal(
+          await (await clientCall(genericFile)).text(),
+          "Final report",
+        )
+      },
+    )
+    await t.test(
       "message pagination stays within the authorized project",
       async () => {
         const paged = await prisma.project.create({

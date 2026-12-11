@@ -18,6 +18,10 @@ In a writable chat, choose **Reply** from a message's ellipsis menu to quote it 
 
 On a single-staff project, the client and assignee can use **Attach file** to send a file message in their project chat. These files are visible to both participants and are excluded from deliverable records and project completion. **Share deliverable** lets the sole assignee or assigned Team Lead enter a title and description, choose an optional file, and send a new deliverable to the client.
 
+Sending a deliverable for review puts an active project in **Client review**. A client revision request returns it to **In progress**. Clients can review the title and description while a balance is due. The server checks the booking's settlement before serving original deliverable files through either download route.
+
+Once the project is active, the client can select **Pay remaining balance** in Project Conversation Tools. The sole assignee or assigned Team Lead can send an optional payment reminder in the client chat. Opening payment uses issued invoices and, when needed, issues an invoice for the portion of the agreed balance still uninvoiced. Verified deposits and prior collections count toward the balance. Live settlements and recorded payments unlock file access. Test payments do not settle invoices.
+
 The **Messages** tab in Project Workspace opens the client conversation directly for a single-staff assignment. Team assignments offer **Staff-only project chat** and **Client-staff chat** cards and open the selected conversation inside the workspace.
 
 In **Internal Messages → Project staff**, any current member of a team project can use **Submit deliverable file** to link a file to an existing deliverable. The submission card stays in the staff-only thread. The assigned Team Lead can use **Share with client** on that card to send the existing deliverable and its file to the client. A Team Lead can escalate a submission to the Department Head for review.

@@ -71,7 +71,7 @@ export function ShowcaseEntryPanel({
 
   /** Moves the edits onto a newer saved version, or says why it can't. */
   async function refusedMessage(cause: unknown, input: ShowcaseEntryInput) {
-    const message = errorMessage(cause, "Couldn't save the showcase project.")
+    const message = errorMessage(cause, "")
     if (!saved || !(cause instanceof ApiError) || cause.status !== 409)
       return message
     const latest = await reloadEntry(saved.id).catch(() => saved)
@@ -93,7 +93,10 @@ export function ShowcaseEntryPanel({
     if (!service || services.loading || services.error) {
       setTab("details")
       sileo.error({
-        title: services.error || "Select a service before saving.",
+        title: services.error
+          ? "Couldn't load services"
+          : "Select a service before saving",
+        description: services.error,
       })
       return
     }
@@ -143,7 +146,10 @@ export function ShowcaseEntryPanel({
       onSaved()
       panel.close()
     } catch (cause) {
-      sileo.error({ title: await refusedMessage(cause, input) })
+      sileo.error({
+        title: "Couldn't save the showcase project",
+        description: await refusedMessage(cause, input),
+      })
     } finally {
       setSaving(false)
     }

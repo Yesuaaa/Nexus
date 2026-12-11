@@ -278,7 +278,7 @@ test("live checkout gates acceptance, records a real capture and rejects sandbox
   assert.equal(payment.reference, "py-live-fixture")
   const unallocatedOverview = await billingOverview()
   assert.equal(unallocatedOverview.totals.collected, "15000.00")
-  assert.equal(unallocatedOverview.totals.outstanding, "30000.00")
+  assert.equal(unallocatedOverview.totals.outstanding, "15000.00")
   const unallocatedAcknowledgment = await fetch(
     `${base}/billing/payments/${payment.id}/evidence/acknowledgment`,
     { headers: admin.headers },

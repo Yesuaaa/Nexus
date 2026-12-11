@@ -54,6 +54,8 @@ export type InternalConversationHistory = {
   canAttachFiles?: boolean
   canSubmitDeliverables?: boolean
   canShareDeliverables?: boolean
+  canPayBalance?: boolean
+  canRemindAboutBalance?: boolean
   canManageMeetings?: boolean
   deliverables?: (Pick<
     ProjectDeliverable,

@@ -115,7 +115,9 @@ export function WorkspaceRequests({
                 >
                   {stream.canReviewRequests &&
                     request.status === "PENDING" &&
-                    ["IN_PROGRESS", "ON_HOLD"].includes(stream.status) && (
+                    ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(
+                      stream.status,
+                    ) && (
                       <div className="mt-4 flex flex-wrap justify-end gap-2">
                         <Button
                           variant="outline"

@@ -93,7 +93,7 @@ export function ProjectSummary({
     workspace.workstreams.length === 1 ? workspace.workstreams[0] : undefined
   const awaitingClientReview = workspace.workstreams.some(
     (stream) =>
-      stream.status === "IN_PROGRESS" &&
+      ["IN_PROGRESS", "CLIENT_REVIEW"].includes(stream.status) &&
       stream.milestones?.some(
         (deliverable) =>
           deliverable.deliveryStatus === "SENT_TO_CLIENT" &&

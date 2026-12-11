@@ -180,9 +180,11 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                       >
                         {changeRequest.status === "PENDING" &&
                           (changeRequest.kind === "CANCELLATION" ||
-                            ["IN_PROGRESS", "ON_HOLD"].includes(
-                              project.status,
-                            )) && (
+                            [
+                              "IN_PROGRESS",
+                              "CLIENT_REVIEW",
+                              "ON_HOLD",
+                            ].includes(project.status)) && (
                             <div className="mt-3 flex flex-wrap gap-2">
                               <Button
                                 type="button"

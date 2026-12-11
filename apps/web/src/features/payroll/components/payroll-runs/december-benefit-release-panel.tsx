@@ -63,7 +63,10 @@ export function DecemberBenefitReleasePanel({
         "Could not create the December release.",
       )
       setError(message)
-      sileo.error({ title: message })
+      sileo.error({
+        title: "Could not create the December release",
+        description: message,
+      })
       submitting.current = false
       setPending(false)
     }

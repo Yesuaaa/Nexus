@@ -119,8 +119,9 @@ export function ClientProjectPage({
     (request) =>
       request.kind === "CANCELLATION" && request.status === "PENDING",
   )
-  const editable =
-    project?.status === "IN_PROGRESS" || project?.status === "ON_HOLD"
+  const editable = ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].some(
+    (status) => status === project?.status,
+  )
   const canRequestChange = editable && !pendingChange
   const canRequestCancellation =
     editable && !!project?.request && !pendingCancellation

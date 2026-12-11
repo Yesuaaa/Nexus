@@ -68,7 +68,8 @@ export function PayslipReview({
       onChanged()
     } catch (cause) {
       sileo.error({
-        title: errorMessage(cause, "Couldn't regenerate the payslip."),
+        title: "Couldn't regenerate the payslip",
+        description: errorMessage(cause, ""),
       })
     } finally {
       setRegenerating(false)

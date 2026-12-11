@@ -371,6 +371,7 @@ export type ProjectWorkspaceOverview = {
     inProgress: number
     completed: number
     onHold: number
+    clientReview: number
     planned: number
     cancelled: number
     workspaceGroups: number

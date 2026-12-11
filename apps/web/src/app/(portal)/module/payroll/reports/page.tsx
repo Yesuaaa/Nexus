@@ -219,7 +219,8 @@ export default function PayrollReportsPage() {
       )
     } catch (cause) {
       sileo.error({
-        title: errorMessage(cause, "Could not export payroll report"),
+        title: "Could not export payroll report",
+        description: errorMessage(cause, ""),
       })
     } finally {
       exportLock.current = false

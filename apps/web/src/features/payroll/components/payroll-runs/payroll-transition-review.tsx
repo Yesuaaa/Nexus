@@ -188,10 +188,8 @@ export function PayrollTransitionReview({
       sileo.success({ title: "Transition adjustment prepared" })
     } catch (error) {
       sileo.error({
-        title: errorMessage(
-          error,
-          "Couldn't prepare the transition adjustment.",
-        ),
+        title: "Couldn't prepare the transition adjustment",
+        description: errorMessage(error, ""),
       })
     } finally {
       setPending(false)
@@ -230,7 +228,8 @@ export function PayrollTransitionReview({
       })
     } catch (error) {
       sileo.error({
-        title: errorMessage(error, "Couldn't record settlement evidence."),
+        title: "Couldn't record settlement evidence",
+        description: errorMessage(error, ""),
       })
     } finally {
       setPending(false)

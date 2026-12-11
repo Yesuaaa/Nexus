@@ -396,8 +396,8 @@ export async function snapshot(
           !employee.user.accountDeletedAt,
         skills: employee.profileSpecialties,
         availability: availability?.get(employee.id),
-        activeProjectCount: employee.projectAssignments.filter(
-          (assignment) => assignment.project.status === "IN_PROGRESS",
+        activeProjectCount: employee.projectAssignments.filter(({ project }) =>
+          ["IN_PROGRESS", "CLIENT_REVIEW"].includes(project.status),
         ).length,
         assigned: employee.projectAssignments.some(
           (assignment) => assignment.project.requestId === requestId,

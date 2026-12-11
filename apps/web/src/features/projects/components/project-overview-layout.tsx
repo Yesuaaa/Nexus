@@ -139,6 +139,7 @@ export function ProjectOverviewTimeline({
   const activeStep = {
     PLANNED: 0,
     IN_PROGRESS: awaitingClientReview ? 2 : 1,
+    CLIENT_REVIEW: 2,
     COMPLETED: 3,
     ON_HOLD: null,
     CANCELLED: null,

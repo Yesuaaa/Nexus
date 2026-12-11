@@ -15,7 +15,11 @@ import { finishLoggedRequest } from "../service-operation-logs/request-status-lo
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { requireSettledInvoiceCheckouts } from "../request-workflow/workflow-cancellation.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
-import { sentDeliverableWhere } from "./deliverable-reviews.js"
+import {
+  deliverablePaymentRequired,
+  readSentDeliverableReviews,
+  sentDeliverableWhere,
+} from "./deliverable-reviews.js"
 
 export const clientProjectScope = (
   userId: string,
@@ -314,9 +318,15 @@ export async function getProject(userId: string, id: string) {
         milestones: isClient ? [] : project.milestones,
         progress,
         canManage:
-          !isWorkspaceManaged && canManage && project.status === "IN_PROGRESS",
+          !isWorkspaceManaged &&
+          canManage &&
+          ["IN_PROGRESS", "CLIENT_REVIEW"].includes(project.status),
         canReviewChanges,
         deliverables,
+        deliverablePaymentRequired:
+          isClient && sharedMilestones.length > 0
+            ? await deliverablePaymentRequired(tx, project.request?.id ?? null)
+            : false,
         changeRequests,
         notes,
         ...(team && {
@@ -437,7 +447,7 @@ export async function updateClientProjectBrief(
         409,
         "Brief updates are paused while the cancellation request is under review",
       )
-    if (!["IN_PROGRESS", "ON_HOLD"].includes(current.status))
+    if (!["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(current.status))
       throw new ServiceRequestsError(
         409,
         "The brief can no longer be edited for this project",
@@ -497,7 +507,7 @@ export async function createProjectChangeRequest(
     })
     if (!project)
       throw new ServiceRequestsError(404, "Active project not found")
-    if (!["IN_PROGRESS", "ON_HOLD"].includes(project.status))
+    if (!["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(project.status))
       throw new ServiceRequestsError(
         409,
         "Change requests are unavailable for this project",
@@ -581,7 +591,7 @@ export async function createProjectCancellationRequest(
     })
     if (!project)
       throw new ServiceRequestsError(404, "Active project not found")
-    if (!["IN_PROGRESS", "ON_HOLD"].includes(project.status))
+    if (!["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(project.status))
       throw new ServiceRequestsError(
         409,
         "Cancellation requests are unavailable for this project",
@@ -679,7 +689,7 @@ export async function reviewProjectChangeRequest(
         403,
         "Only the responsible Department Head can review this request",
       )
-    if (!["IN_PROGRESS", "ON_HOLD"].includes(head.status))
+    if (!["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(head.status))
       throw new ServiceRequestsError(
         409,
         "Change requests cannot be reviewed after this project ends",
@@ -775,7 +785,7 @@ export async function reviewProjectCancellationRequest(
       )
     if (
       decision === "ACCEPTED" &&
-      !["IN_PROGRESS", "ON_HOLD"].includes(project.status)
+      !["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(project.status)
     )
       throw new ServiceRequestsError(
         409,
@@ -902,6 +912,13 @@ export async function reviewClientDeliverable(
       "Note must be 2,000 characters or fewer",
     )
   await getPrisma()!.$transaction(async (tx) => {
+    const initial = await tx.project.findFirst({
+      where: { id: projectId, ...clientProjectScope(userId) },
+      select: { requestId: true },
+    })
+    if (!initial)
+      throw new ServiceRequestsError(404, "Active project not found")
+    await lockServiceRequest(tx, initial.requestId)
     await lockRows(tx, "Project", projectId)
     const project = await tx.project.findFirst({
       where: { id: projectId, ...clientProjectScope(userId) },
@@ -937,6 +954,14 @@ export async function reviewClientDeliverable(
         409,
         "This deliverable was sent again. Refresh before reviewing it.",
       )
+    if (
+      value.expectedWorkflowFileId !== undefined &&
+      value.expectedWorkflowFileId !== milestone.workflowFileId
+    )
+      throw new ServiceRequestsError(
+        409,
+        "This deliverable was sent again. Refresh before reviewing it.",
+      )
     const review = await tx.projectDeliverableClientReview.createMany({
       data: {
         milestoneId,
@@ -953,9 +978,18 @@ export async function reviewClientDeliverable(
         409,
         "You have already reviewed this version of the deliverable",
       )
+    const reviewFinished =
+      project.status === "CLIENT_REVIEW" &&
+      (decision === "REVISION_REQUESTED" ||
+        (await readSentDeliverableReviews(tx, projectId, userId)).every(
+          Boolean,
+        ))
     await tx.project.update({
       where: { id: projectId },
-      data: { updatedAt: new Date() },
+      data: {
+        ...(reviewFinished ? { status: "IN_PROGRESS" } : {}),
+        updatedAt: new Date(),
+      },
     })
     await appendClientEvent(
       tx,
@@ -998,6 +1032,7 @@ export async function getClientDeliverableFile(
       select: {
         deliveryStatus: true,
         workflowFileId: true,
+        project: { select: { requestId: true } },
         clientReviews: {
           where: { clientId: userId },
           orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -1010,6 +1045,17 @@ export async function getClientDeliverableFile(
       milestone?.deliveryStatus === "SENT_TO_CLIENT"
         ? milestone.workflowFileId
         : milestone?.clientReviews[0]?.workflowFileId
+    if (
+      fileId &&
+      (await deliverablePaymentRequired(
+        tx,
+        milestone?.project.requestId ?? null,
+      ))
+    )
+      throw new ServiceRequestsError(
+        403,
+        "Settle the project balance to download deliverable files",
+      )
     const file = fileId
       ? await tx.workflowFile.findFirst({
           where: { id: fileId, clientVisible: true },
@@ -1033,7 +1079,7 @@ export async function setMilestoneCompletion(
     const editable = await tx.project.updateMany({
       where: {
         id: projectId,
-        status: "IN_PROGRESS",
+        status: { in: ["IN_PROGRESS", "CLIENT_REVIEW"] },
         templateKey: null,
         workspaceGroupId: null,
         ...contributorScope(userId, projectId),

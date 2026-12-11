@@ -974,7 +974,10 @@ async function runAction(
       })
       await lockRows(tx, "Project", draft?.id)
       const project = await tx.project.findUnique({ where: { requestId } })
-      if (!project || !["PLANNED", "IN_PROGRESS"].includes(project.status))
+      if (
+        !project ||
+        !["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW"].includes(project.status)
+      )
         fail("No planned or active project is available", 409)
       const teamIds = command.teamIds ?? []
       const teams =

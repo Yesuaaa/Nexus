@@ -533,7 +533,10 @@ export async function sendProjectDeliverableToClient(
     })
     await tx.project.update({
       where: { id: project.id },
-      data: { updatedAt: new Date() },
+      data: {
+        ...(project.status !== "ON_HOLD" ? { status: "CLIENT_REVIEW" } : {}),
+        updatedAt: sentAt,
+      },
     })
     await recordDeliverableEvent(
       tx,

@@ -45,6 +45,7 @@ const emptyProjectCounts = {
   byStatus: {
     PLANNED: 0,
     IN_PROGRESS: 0,
+    CLIENT_REVIEW: 0,
     ON_HOLD: 0,
     COMPLETED: 0,
     CANCELLED: 0,
@@ -55,6 +56,7 @@ const activeStatusOptions = [
   { value: "all", label: "All active" },
   { value: "PLANNED", label: "Planned" },
   { value: "IN_PROGRESS", label: "In progress" },
+  { value: "CLIENT_REVIEW", label: "Client review" },
   { value: "ON_HOLD", label: "On hold" },
 ]
 const archivedStatusOptions = [
@@ -180,10 +182,13 @@ function StaffProjectWorkspacePage() {
     })
   }, [settledSearch, status, view, workspaces])
 
-  const activeCount = projectCounts.byStatus.IN_PROGRESS
+  const activeCount =
+    projectCounts.byStatus.IN_PROGRESS +
+    (projectCounts.byStatus.CLIENT_REVIEW ?? 0)
   const openCount =
     projectCounts.byStatus.PLANNED +
     projectCounts.byStatus.IN_PROGRESS +
+    (projectCounts.byStatus.CLIENT_REVIEW ?? 0) +
     projectCounts.byStatus.ON_HOLD
   const archivedCount =
     projectCounts.byStatus.COMPLETED + projectCounts.byStatus.CANCELLED

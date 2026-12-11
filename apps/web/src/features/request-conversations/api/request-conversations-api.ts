@@ -24,6 +24,7 @@ export type RequestMessage = {
     fileId: string | null
     kind: "submission" | "delivery"
   } | null
+  paymentReminder?: boolean
   booking?: {
     id: string
     title: string

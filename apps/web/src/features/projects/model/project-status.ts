@@ -5,6 +5,7 @@ import { humanizeEnum } from "@/lib/format"
 const projectStatusTones: Record<ProjectStatus, PillTone> = {
   PLANNED: "neutral",
   IN_PROGRESS: "warning",
+  CLIENT_REVIEW: "info",
   ON_HOLD: "warning",
   COMPLETED: "success",
   CANCELLED: "danger",
@@ -16,7 +17,7 @@ export function statusLabel(status: string): string {
 }
 
 export function isActiveProjectStatus(status: ProjectStatus): boolean {
-  return status === "IN_PROGRESS" || status === "ON_HOLD"
+  return ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(status)
 }
 
 /** Pill tone for a project status; unknown statuses are neutral. */

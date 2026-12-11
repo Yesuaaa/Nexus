@@ -9,6 +9,7 @@ import type { ProjectTaskStatus } from "./templates.js"
 const projectStatuses: ProjectStatus[] = [
   "PLANNED",
   "IN_PROGRESS",
+  "CLIENT_REVIEW",
   "ON_HOLD",
   "COMPLETED",
   "CANCELLED",
@@ -414,6 +415,7 @@ export async function getProjectWorkspaceOverview(userId: string) {
         totals: {
           totalProjects,
           inProgress: statusCounts.get("IN_PROGRESS") ?? 0,
+          clientReview: statusCounts.get("CLIENT_REVIEW") ?? 0,
           completed: statusCounts.get("COMPLETED") ?? 0,
           onHold: statusCounts.get("ON_HOLD") ?? 0,
           planned: statusCounts.get("PLANNED") ?? 0,

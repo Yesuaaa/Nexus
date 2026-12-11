@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { getPrisma } from "../../lib/db.js"
 import { readTransaction } from "../../lib/database-read.js"
+import { deliverablePaymentRequired } from "../projects/deliverable-reviews.js"
 import { appendEvent, lockRequest, workflowAccess } from "./workflow.access.js"
 import { fileSelect } from "./workflow.snapshot.js"
 import { fail, object, textField, uuid } from "./workflow.validation.js"
@@ -250,6 +251,21 @@ export async function downloadWorkflowFile(
       },
     })
     if (!file) fail("File not found", 404)
+    if (
+      permissions.isClient &&
+      (await tx.workflowFile.count({
+        where: {
+          id: file.id,
+          OR: [
+            { deliverableMilestone: { isNot: null } },
+            { deliverableSubmission: { isNot: null } },
+            { clientDeliverableReviews: { some: {} } },
+          ],
+        },
+      })) &&
+      (await deliverablePaymentRequired(tx, requestId))
+    )
+      fail("Settle the project balance to download deliverable files", 403)
     return file
   })
 }

@@ -1,5 +1,10 @@
 export type WorkspaceDirectoryStatus =
-  "PLANNED" | "IN_PROGRESS" | "ON_HOLD" | "COMPLETED" | "CANCELLED"
+  | "PLANNED"
+  | "IN_PROGRESS"
+  | "CLIENT_REVIEW"
+  | "ON_HOLD"
+  | "COMPLETED"
+  | "CANCELLED"
 
 export type WorkspaceDirectoryState = {
   page: number
@@ -22,6 +27,7 @@ export const defaultWorkspaceDirectoryState: WorkspaceDirectoryState = {
 const statuses = new Set<WorkspaceDirectoryStatus>([
   "PLANNED",
   "IN_PROGRESS",
+  "CLIENT_REVIEW",
   "ON_HOLD",
   "COMPLETED",
   "CANCELLED",

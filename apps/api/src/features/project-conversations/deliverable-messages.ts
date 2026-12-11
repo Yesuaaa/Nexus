@@ -3,6 +3,15 @@ import type { Prisma } from "../../generated/prisma/client.js"
 
 export const deliverableAttachmentMessage = "Attached a deliverable."
 
+export function isProjectBalanceReminder(value: Prisma.JsonValue | null) {
+  return Boolean(
+    value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    value.kind === "balance-reminder",
+  )
+}
+
 export function readDeliverableCard(value: Prisma.JsonValue | null) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   if (

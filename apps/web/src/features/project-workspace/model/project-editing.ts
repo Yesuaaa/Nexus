@@ -15,7 +15,7 @@ export const canEditProjectPlan = (stream: ProjectWorkspaceWorkstream) =>
 
 /** Files can be submitted only while a project is running. */
 export const acceptsSubmissions = (status: ProjectStatus) =>
-  status === "IN_PROGRESS" || status === "ON_HOLD"
+  ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(status)
 
 /** Staff owe a file: none yet, one rejected, or one the client sent back. */
 export const awaitsSubmission = ({
@@ -61,7 +61,7 @@ export function currentClientFeedback({
 
 /** Staffing follows the API, which pauses team changes while on hold. */
 export const canChangeTeam = (status: ProjectStatus) =>
-  status === "PLANNED" || status === "IN_PROGRESS"
+  ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW"].includes(status)
 
 /**
  * Why a workspace cannot be completed yet, or null when it can. Cancelled

@@ -56,7 +56,8 @@ test("showcase rows can be reordered by dragging and keyboard controls", async (
   const rows = page
     .getByRole("table", { name: "Showcase projects" })
     .getByRole("row")
-  await expect(rows.nth(1)).toContainText("Alpha")
+    .filter({ has: page.getByRole("button", { name: /^Move .+ up$/ }) })
+  await expect(rows.first()).toContainText("Alpha")
   const gamma = rows.filter({ hasText: "Gamma" })
   const handle = gamma.locator(".touch-none")
   const start = (await handle.boundingBox())!
@@ -72,15 +73,35 @@ test("showcase rows can be reordered by dragging and keyboard controls", async (
     .poll(async () => (await gamma.boundingBox())!.y)
     .toBeLessThan(start.y - 30)
   await page.mouse.up()
-  await expect(rows.nth(1)).toContainText("Gamma")
+  await expect(rows.first()).toContainText("Gamma")
   await rows
     .filter({ hasText: "Alpha" })
     .getByRole("button", { name: "Move Alpha up" })
     .click()
-  await expect(rows.nth(1)).toContainText("Alpha")
+  await expect(rows.first()).toContainText("Alpha")
   await page.reload()
-  await expect(rows.nth(1)).toContainText("Alpha")
-  await expect(rows.nth(2)).toContainText("Gamma")
+  await expect(rows.first()).toContainText("Alpha")
+  await expect(rows.nth(1)).toContainText("Gamma")
+
+  const reason =
+    "Another user changed the order. Refresh the list and try again."
+  await page.route("**/api/project-showcase/reorder", (route) =>
+    route.fulfill({ status: 409, json: { error: reason } }),
+  )
+  await rows
+    .filter({ hasText: "Gamma" })
+    .getByRole("button", { name: "Move Gamma up" })
+    .click()
+  const toast = page.getByRole("group", {
+    name: "Couldn't update the project order",
+  })
+  const description = toast.getByText(reason, { exact: true })
+  await expect(toast).toBeVisible()
+  await expect(toast).toHaveAccessibleDescription(reason)
+  await expect(description).toBeHidden()
+  await toast.hover()
+  await expect(description).toBeVisible()
+  await expect(rows.first()).toContainText("Alpha")
 })
 
 test("a superadmin can manage showcase entries from the Administration sidebar", async ({

@@ -51,6 +51,7 @@ import {
 const projectStatusOrder: ProjectStatus[] = [
   "PLANNED",
   "IN_PROGRESS",
+  "CLIENT_REVIEW",
   "ON_HOLD",
   "COMPLETED",
   "CANCELLED",
@@ -59,6 +60,7 @@ const projectStatusOrder: ProjectStatus[] = [
 const projectStatusLabels: Record<ProjectStatus, string> = {
   PLANNED: "Planned",
   IN_PROGRESS: "In progress",
+  CLIENT_REVIEW: "Client review",
   ON_HOLD: "On hold",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
@@ -75,6 +77,10 @@ const projectStatusColors: Record<
   IN_PROGRESS: {
     color: "var(--portal-chart-success, #29906b)",
     colorClass: "bg-[var(--portal-chart-success,#29906b)]",
+  },
+  CLIENT_REVIEW: {
+    color: "var(--portal-chart-series, #4169bd)",
+    colorClass: "bg-[var(--portal-chart-series,#4169bd)]",
   },
   ON_HOLD: {
     color: "var(--portal-chart-warning, #c27625)",

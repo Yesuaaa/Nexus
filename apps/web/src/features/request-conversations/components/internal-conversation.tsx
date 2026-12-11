@@ -26,6 +26,7 @@ import {
 import { ProjectConversationContext } from "./project-conversation-context"
 import { ProjectConversationTools } from "./project-conversation-tools"
 import { ProjectDeliverableMessage } from "./project-deliverable-message"
+import { ProjectBalanceReminder } from "./project-balance-payment"
 import { ProjectAttachmentMessage } from "./project-attachment"
 import { ConversationMeetingCard } from "./conversation-meetings"
 import { updateProjectMeeting } from "../api/project-conversations-api"
@@ -411,6 +412,12 @@ function InternalConversationPanel({
                                 messageId={message.id}
                                 name={message.attachment.name}
                               />
+                            ) : message.paymentReminder && history.project ? (
+                              <ProjectBalanceReminder
+                                projectId={history.project.id}
+                                canPay={Boolean(history.canPayBalance)}
+                                onPaymentChanged={reload}
+                              />
                             ) : deliverableCard && history.project ? (
                               <ProjectDeliverableMessage
                                 message={message}
@@ -480,6 +487,14 @@ function InternalConversationPanel({
                       }
                     />
                   </Form>
+                ) : history.canPayBalance ? (
+                  <div className="shrink-0 border-t border-[color:var(--portal-border,#cbd5e1)] px-5 py-3">
+                    <ProjectConversationTools
+                      history={history}
+                      isClient={isClient}
+                      onSubmitted={reload}
+                    />
+                  </div>
                 ) : (
                   <p className="m-0 shrink-0 border-t border-[color:var(--portal-border,#cbd5e1)] px-5 py-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
                     {history.archived

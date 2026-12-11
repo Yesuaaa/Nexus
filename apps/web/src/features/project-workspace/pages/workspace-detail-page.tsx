@@ -260,7 +260,11 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
     })
   }
   const statusItems: RowActionMenuItem<"ON_HOLD" | "RESUME" | "COMPLETE">[] = []
-  if (workstreams.some((stream) => stream.status === "IN_PROGRESS"))
+  if (
+    workstreams.some((stream) =>
+      ["IN_PROGRESS", "CLIENT_REVIEW"].includes(stream.status),
+    )
+  )
     statusItems.push({
       action: "ON_HOLD",
       label: <RowActionLabel icon={Pause}>Put on hold</RowActionLabel>,

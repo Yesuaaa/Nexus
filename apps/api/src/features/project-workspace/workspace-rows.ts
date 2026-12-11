@@ -99,6 +99,8 @@ type WorkspaceProject = Prisma.ProjectGetPayload<{
 }>
 
 function summarizeStatus(projects: WorkspaceProject[]): ProjectStatus {
+  if (projects.some(({ status }) => status === "CLIENT_REVIEW"))
+    return "CLIENT_REVIEW"
   if (projects.some(({ status }) => status === "IN_PROGRESS"))
     return "IN_PROGRESS"
   if (projects.some(({ status }) => status === "ON_HOLD")) return "ON_HOLD"
@@ -137,7 +139,7 @@ function projectWorkstream(
   const isTeamLead = assignment?.isTeamLead === true
   const canRelease =
     Boolean(project.request?.workflow) &&
-    ["IN_PROGRESS", "ON_HOLD"].includes(project.status) &&
+    ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(project.status) &&
     canReleaseDeliverables(assignment, project.staff.length)
   return {
     id: project.id,

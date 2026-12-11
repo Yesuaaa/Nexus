@@ -2,9 +2,16 @@
 
 import { useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
-import { CalendarDays, FolderOpen, Paperclip, Send } from "lucide-react"
+import {
+  CalendarDays,
+  FolderOpen,
+  Paperclip,
+  ReceiptText,
+  Send,
+} from "lucide-react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import {
   Dialog,
   DialogContent,
@@ -27,9 +34,16 @@ import { ProjectDeliverableSubmissionDialog } from "@/features/project-workspace
 import { errorMessage } from "@/lib/error-message"
 import { sileo } from "@/lib/toast"
 import type { InternalConversationHistory } from "../api/internal-conversations-api"
-import { scheduleProjectMeeting } from "../api/project-conversations-api"
+import {
+  scheduleProjectMeeting,
+  sendProjectBalanceReminder,
+} from "../api/project-conversations-api"
 import { ScheduleConversationMeeting } from "./conversation-meetings"
 import { ProjectAttachmentDialog } from "./project-attachment"
+import {
+  ProjectBalanceCheckout,
+  useProjectBalancePayment,
+} from "./project-balance-payment"
 import {
   ConversationToolsContent,
   ConversationToolsIcon,
@@ -50,12 +64,42 @@ export function ProjectConversationTools({
   onSubmitted: () => void
 }) {
   const [tool, setTool] = useState<
-    "attach" | "submit" | "share" | "meeting" | null
+    "attach" | "submit" | "share" | "meeting" | "balance" | null
   >(null)
   const [menuOpen, setMenuOpen] = useState(false)
-  if (!history.project || !history.canSend || history.archived) return null
+  const [sendingBalance, setSendingBalance] = useState(false)
+  const [balanceError, setBalanceError] = useState("")
+  const balancePending = useRef(false)
+  const reminderId = useRef<string | null>(null)
+  const checkout = useProjectBalancePayment(history.project?.id)
+  if (
+    !history.project ||
+    (!history.canSend && !history.canPayBalance) ||
+    history.archived
+  )
+    return null
   const { id, workspaceId } = history.project
   const deliverables = history.deliverables ?? []
+  async function sendBalance() {
+    if (balancePending.current) return
+    balancePending.current = true
+    setSendingBalance(true)
+    setBalanceError("")
+    try {
+      reminderId.current ??= crypto.randomUUID()
+      await sendProjectBalanceReminder(id, reminderId.current)
+      reminderId.current = null
+      setTool(null)
+      onSubmitted()
+    } catch (error) {
+      setBalanceError(
+        errorMessage(error, "Couldn't send the payment reminder."),
+      )
+    } finally {
+      balancePending.current = false
+      setSendingBalance(false)
+    }
+  }
   return (
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -121,6 +165,27 @@ export function ProjectConversationTools({
               Schedule consultation/meeting
             </DropdownMenuItem>
           )}
+          {history.canPayBalance && (
+            <DropdownMenuItem
+              onSelect={() => void checkout.open()}
+              className={menuItemClass}
+            >
+              <ReceiptText aria-hidden="true" />
+              Pay remaining balance
+            </DropdownMenuItem>
+          )}
+          {history.canRemindAboutBalance && (
+            <DropdownMenuItem
+              onSelect={() => {
+                setBalanceError("")
+                setTool("balance")
+              }}
+              className={menuItemClass}
+            >
+              <ReceiptText aria-hidden="true" />
+              Send payment reminder
+            </DropdownMenuItem>
+          )}
         </ConversationToolsContent>
       </DropdownMenu>
       {tool === "attach" && history.canAttachFiles && (
@@ -128,6 +193,26 @@ export function ProjectConversationTools({
           projectId={id}
           onClose={() => setTool(null)}
           onSent={onSubmitted}
+        />
+      )}
+      {tool === "balance" && (
+        <ConfirmationDialog
+          title="Send a payment reminder?"
+          description="Remind the client they can pay the outstanding project balance in this conversation."
+          confirmLabel="Send reminder"
+          pendingLabel="Sending…"
+          pending={sendingBalance}
+          destructive={false}
+          error={balanceError}
+          onClose={() => setTool(null)}
+          onConfirm={() => void sendBalance()}
+        />
+      )}
+      {checkout.payment && (
+        <ProjectBalanceCheckout
+          payment={checkout.payment}
+          onClose={checkout.close}
+          onPaymentChanged={onSubmitted}
         />
       )}
       {tool === "submit" &&

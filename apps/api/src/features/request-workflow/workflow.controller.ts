@@ -76,7 +76,10 @@ xenditWebhookRouter.post(
 )
 xenditWebhookRouter.param("id", recordIdParam("Invalid record ID"))
 xenditWebhookRouter.get("/invoice-return/:id", (request, response) => {
-  response.redirect(303, invoiceXenditReturn(request.params.id))
+  response.redirect(
+    303,
+    invoiceXenditReturn(request.params.id, request.query.project),
+  )
 })
 xenditWebhookRouter.get("/return/:id/:result", (request, response) => {
   response.redirect(
@@ -212,7 +215,7 @@ requestWorkflowRouter.post(
     const user = request.auth!.user
     if (user.role !== "USER")
       return response.status(403).json({ error: "Client access required" })
-    const { action, reference } = request.body ?? {}
+    const { action, reference, fromProjectMessages } = request.body ?? {}
     const config = xenditCheckoutConfig(user.id)
     response.set("Cache-Control", "private, no-store")
     if (config) {
@@ -226,6 +229,7 @@ requestWorkflowRouter.post(
           user.id,
           action,
           config,
+          fromProjectMessages === true,
         ),
       )
     }

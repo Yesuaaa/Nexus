@@ -378,14 +378,11 @@ body {
   transition: opacity 180ms ease;
 }
 
-/* The reason for an error shows at once; other details wait for hover or focus. */
-.toast-card[data-toast="error"]:has(> .toast-description-reveal),
 .toast-card:has(> .toast-description-reveal):focus-within {
   --toast-expanded: 1;
   --toast-seam-transition: 0s;
 }
 
-.toast-card[data-toast="error"] .toast-description-reveal,
 .toast-card:focus-within .toast-description-reveal {
   grid-template-rows: minmax(0, 1fr);
   visibility: visible;
