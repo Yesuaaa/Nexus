@@ -617,20 +617,20 @@ export function AuthContent({
           </Button>
         </Form>
 
-        {wrongPortal && (
+        {wrongPortal && workforce && (
           <p className="mt-4 text-center text-sm leading-relaxed text-[#52688d]">
-            {workforce ? copy.clientPortalPrompt : copy.workforcePortalPrompt}{" "}
+            {copy.clientPortalPrompt}{" "}
             <Link
-              href={workforce ? "/login" : "/internal/login"}
+              href="/login"
               className={`font-semibold text-[#253f8c] underline-offset-2 hover:underline ${focusOutline}`}
             >
-              {workforce ? copy.clientPortalLink : copy.workforcePortalLink}
+              {copy.clientPortalLink}
             </Link>
           </p>
         )}
 
         {workforce && mode === "login" && (
-          <p className="mt-10 text-xs text-[#56637a]">
+          <p className="mt-4 text-xs text-[#56637a]">
             {copy.workforceAccessHelp}
           </p>
         )}
