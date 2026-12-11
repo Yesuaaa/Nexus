@@ -3,9 +3,11 @@ import { DateInput } from "@/components/ui/date-input"
 export function WorkloadWeekInput({
   week,
   onChange,
+  rangeLabel,
 }: {
   week: string
   onChange: (week: string) => void
+  rangeLabel?: string
 }) {
   const weekLabel = new Intl.DateTimeFormat("en-US", {
     month: "long",
@@ -15,7 +17,9 @@ export function WorkloadWeekInput({
   }).format(new Date(`${week}T12:00:00Z`))
   return (
     <DateInput
-      iconOnly
+      iconOnly={!rangeLabel}
+      triggerLabel={rangeLabel}
+      triggerSize="toolbar"
       selectionMode="week"
       aria-label={`Change workload week, starting ${weekLabel}`}
       title={`Week starting ${weekLabel}`}
