@@ -157,6 +157,19 @@ export async function deactivateEmployeeLogin(id: string): Promise<void> {
   return setEmployeeLoginStatus(id, false)
 }
 
+export async function changeEmployeePassword(
+  id: string,
+  newPassword: string,
+): Promise<void> {
+  await apiRequest(
+    `/api/employees/${encodeURIComponent(id)}/account/password`,
+    {
+      method: "POST",
+      body: JSON.stringify({ newPassword }),
+    },
+  )
+}
+
 export async function setEmployeeLoginStatus(
   id: string,
   isActive: boolean,

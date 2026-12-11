@@ -20,6 +20,8 @@ Read `docs/rbac.md` and these records under `docs/features/`: `module-role-acces
 
 ## People, departments, clients, and attribution
 
+Employee login password update (2026-12-11): Admins with Employee Management edit access and `employees:manage` may reset another Staff login through `POST /api/employees/:id/account/password`. The Staff role is read-only for Admins, self/non-Staff/archived targets are refused, and password changes, session revocation, and `EMPLOYEE_MANAGEMENT` password-reset attribution are atomic. General Account Management and its password endpoint remain Superadmin-only. The editor places Login account below Placement; Employees navigation uses Management, and Administration Logs has the shared history icon.
+
 Attendance review update (2026-11-16): overtime and corrections share Head verification → HR final decision. HR organization queues/counts/notifications exclude pending Head reviews; Superadmin can decide at either stage, preserving self-review denials, validation, and audit attribution. Correction verification does not mutate sessions. See migration `20261116120000_attendance_correction_verification` and `docs/features/attendance-interface.md`.
 
 Implemented: HR records distinct from login accounts, account/employee lifecycle, client management, department/team structure and leadership, temporary head handoff/restoration, and scoped management attribution. Sources: API `src/features/employees`, `users`, `departments`, `clients`, and `src/shared/management-history.ts`; schema `AccountManagementChange` / `WorkforceManagementChange`.
