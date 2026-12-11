@@ -1,13 +1,7 @@
 "use client"
 
-import {
-  Activity,
-  CheckCircle2,
-  ClipboardList,
-  FilePenLine,
-  Layers3,
-  UsersRound,
-} from "lucide-react"
+import type { ReactNode } from "react"
+import { Activity, ArrowRight } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
 import Link from "next/link"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
@@ -18,12 +12,19 @@ import {
 } from "../model/project-overview-summary"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
-import { OverviewPanel } from "@/components/ui/overview-panel"
+import { ProjectActivityList } from "./project-activity-list"
+import { ProjectSummaryLayout } from "./project-summary-layout"
 import { Pill } from "@/components/ui/pill"
-import { ProgressMeter, StatStrip } from "@/components/ui/stat-strip"
+import { ProgressMeter } from "@/components/ui/stat-strip"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
-import { statusTone } from "@/features/projects/model/project-status"
+import {
+  statusLabel,
+  statusTone,
+} from "@/features/projects/model/project-status"
+import { ProjectOverviewTimeline } from "@/features/projects/components/project-overview-layout"
+import { BookingReference } from "@/features/request-workflow/components/booking-reference"
 import { humanizeEnum } from "@/lib/format"
+import { cn } from "@/lib/utils"
 import type { ProjectWorkspaceDetail } from "../api/project-workspace-api"
 import { taskStatusLabels, taskStatusTones } from "../model/task-status"
 
@@ -32,11 +33,13 @@ export function ProjectSummary({
   sectionHref,
   departmentName,
   readOnly = false,
+  headerActions,
 }: {
   workspace: ProjectWorkspaceDetail
   sectionHref: (section: ProjectOverviewSection) => string
   departmentName?: string | null
   readOnly?: boolean
+  headerActions?: ReactNode
 }) {
   const account = usePortalAccount()
   const summary = summarizeProjectOverview(workspace)
@@ -86,6 +89,17 @@ export function ProjectSummary({
   const dates = workspace.workstreams
     .flatMap((stream) => (stream.startDate ? [stream.startDate] : []))
     .sort()
+  const service =
+    workspace.workstreams.length === 1 ? workspace.workstreams[0] : undefined
+  const awaitingClientReview = workspace.workstreams.some(
+    (stream) =>
+      stream.status === "IN_PROGRESS" &&
+      stream.milestones?.some(
+        (deliverable) =>
+          deliverable.deliveryStatus === "SENT_TO_CLIENT" &&
+          !deliverable.clientReview,
+      ),
+  )
   const today = new Intl.DateTimeFormat("en-CA", {
     timeZone,
     year: "numeric",
@@ -115,63 +129,89 @@ export function ProjectSummary({
     </Button>
   )
   return (
-    <div className="space-y-4">
-      <StatStrip
-        label="Project summary"
-        className="max-[560px]:grid-cols-2 [&>article>div]:h-full"
-        wrapLabels
-        pending={false}
-        unavailable={false}
-        items={[
-          {
-            label: "Overall progress",
+    <ProjectSummaryLayout
+      data={{
+        sectionHref,
+        hero: readOnly
+          ? undefined
+          : {
+              title: workspace.name,
+              status: (
+                <Pill tone={statusTone(workspace.status)}>
+                  {statusLabel(workspace.status)}
+                </Pill>
+              ),
+              description: attention.items.length
+                ? `${attention.items.length} ${attention.items.length === 1 ? "item needs" : "items need"} your attention.`
+                : "No items need your attention.",
+              actions: (
+                <>
+                  <Button asChild variant="brand" size="header">
+                    <Link href={sectionHref("deliverables")}>
+                      View deliverables{" "}
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  </Button>
+                  {headerActions}
+                </>
+              ),
+              metadata: (
+                <>
+                  {service && <span>{service.serviceName}</span>}
+                  <span>{workspace.client.fullName || "Client"}</span>
+                  {dates[0] ? (
+                    <span>
+                      Started{" "}
+                      <time dateTime={dates[0]}>{formatDate(dates[0])}</time>
+                    </span>
+                  ) : (
+                    <span>Not started</span>
+                  )}
+                  {service?.referenceNumber && (
+                    <BookingReference
+                      inline
+                      serviceName="Reference No."
+                      reference={service.referenceNumber}
+                    />
+                  )}
+                </>
+              ),
+            },
+        timeline: readOnly ? undefined : (
+          <ProjectOverviewTimeline
+            status={workspace.status}
+            awaitingClientReview={awaitingClientReview}
+          />
+        ),
+        stats: {
+          progress: {
             value: totalTasks ? `${percent}%` : "—",
             caption: `${completed} of ${totalTasks} tasks complete`,
-            icon: CheckCircle2,
-            tone: "bg-[var(--portal-elevated,#edf3fc)] text-[color:var(--portal-selected-text,#294c96)]",
-            ...(totalTasks
-              ? {
-                  meter: (
-                    <ProgressMeter
-                      value={completed}
-                      max={totalTasks}
-                      label="Overall task progress"
-                      colorClass="bg-[var(--portal-brand,#294c96)]"
-                    />
-                  ),
+            meter: totalTasks ? (
+              <ProgressMeter
+                value={completed}
+                max={totalTasks}
+                label="Overall task progress"
+                colorClass={
+                  readOnly
+                    ? "bg-[var(--portal-brand,#294c96)]"
+                    : "bg-blue-500 [body[data-portal-appearance=dark]_&]:bg-white"
                 }
-              : {}),
+              />
+            ) : undefined,
           },
-          {
-            label: "Phases",
+          phases: {
             value: `${completedPhases} / ${phases.length}`,
             caption: "Completed",
-            icon: Layers3,
-            tone: "bg-[var(--portal-elevated,#edf3fc)] text-[color:var(--portal-selected-text,#294c96)]",
           },
-          {
-            label: "Deliverables",
+          deliverables: {
             value: `${sent} / ${deliverables.length}`,
             caption: "Sent to client",
-            icon: ClipboardList,
-            tone: "bg-[var(--portal-elevated,#edf3fc)] text-[color:var(--portal-selected-text,#294c96)]",
           },
-          {
-            label: "Assigned team",
-            value: String(staff.length),
-            caption: "Members",
-            icon: UsersRound,
-            tone: "bg-[var(--portal-elevated,#edf3fc)] text-[color:var(--portal-selected-text,#294c96)]",
-          },
-        ]}
-      />
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
-        <OverviewPanel
-          title="Phase progress"
-          variant="compact"
-          action={action("View work", "work")}
-        >
-          {phases.length ? (
+          team: { value: String(staff.length), caption: "Members" },
+        },
+        panels: {
+          phases: phases.length ? (
             <ul className="m-0 grid list-none gap-4 p-0">
               {phases.map((phase) => {
                 const done = phase.tasks.filter(
@@ -219,82 +259,78 @@ export function ProjectSummary({
               size="sm"
               description="No project phases have been planned yet."
             />
-          )}
-        </OverviewPanel>
-        <OverviewPanel title="Project details" variant="compact">
-          <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-xs">
-            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
-              Client
-            </dt>
-            <dd className="m-0 break-words">
-              {workspace.client.fullName || "Client"}
-            </dd>
-            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
-              Services
-            </dt>
-            <dd className="m-0 break-words">
-              {workspace.workstreams
-                .map((stream) => stream.serviceName)
-                .join(", ") || "Not specified"}
-            </dd>
-            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
-              Department
-            </dt>
-            <dd className="m-0">
-              {departmentName ?? account.department?.name ?? "Unavailable"}
-            </dd>
-            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
-              Status
-            </dt>
-            <dd className="m-0">
-              <Pill tone={statusTone(workspace.status)}>
-                {humanizeEnum(workspace.status, { capitalize: false })}
-              </Pill>
-            </dd>
-            <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
-              Started
-            </dt>
-            <dd className="m-0">
-              {dates[0] ? formatDate(dates[0]) : "Not started"}
-            </dd>
-            {leads.length > 0 && (
-              <>
+          ),
+          details: (
+            <>
+              <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-5 gap-y-3 text-xs">
                 <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
-                  Team lead{leads.length > 1 ? "s" : ""}
+                  Client
                 </dt>
                 <dd className="m-0 break-words">
-                  {leads.map((person) => person.fullName).join(", ")}
+                  {workspace.client.fullName || "Client"}
                 </dd>
-              </>
-            )}
-          </dl>
-          <h3 className="mt-5 text-xs font-semibold">Project scope</h3>
-          {workspace.workstreams.length ? (
-            workspace.workstreams.map((stream) => (
-              <div key={stream.id} className="mt-2">
-                {workspace.workstreams.length > 1 && (
-                  <p className="mb-1 text-xs font-medium">
-                    {stream.serviceName}
-                  </p>
+                <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                  Services
+                </dt>
+                <dd className="m-0 break-words">
+                  {workspace.workstreams
+                    .map((stream) => stream.serviceName)
+                    .join(", ") || "Not specified"}
+                </dd>
+                <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                  Department
+                </dt>
+                <dd className="m-0">
+                  {departmentName ?? account.department?.name ?? "Unavailable"}
+                </dd>
+                <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                  Status
+                </dt>
+                <dd className="m-0">
+                  <Pill tone={statusTone(workspace.status)}>
+                    {humanizeEnum(workspace.status, { capitalize: false })}
+                  </Pill>
+                </dd>
+                <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                  Started
+                </dt>
+                <dd className="m-0">
+                  {dates[0] ? formatDate(dates[0]) : "Not started"}
+                </dd>
+                {leads.length > 0 && (
+                  <>
+                    <dt className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                      Team lead{leads.length > 1 ? "s" : ""}
+                    </dt>
+                    <dd className="m-0 break-words">
+                      {leads.map((person) => person.fullName).join(", ")}
+                    </dd>
+                  </>
                 )}
-                <p className="m-0 whitespace-pre-wrap break-words text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
-                  {stream.description ||
-                    "No project description has been provided."}
+              </dl>
+              <h3 className="mt-5 text-xs font-semibold">Project scope</h3>
+              {workspace.workstreams.length ? (
+                workspace.workstreams.map((stream) => (
+                  <div key={stream.id} className="mt-2">
+                    {workspace.workstreams.length > 1 && (
+                      <p className="mb-1 text-xs font-medium">
+                        {stream.serviceName}
+                      </p>
+                    )}
+                    <p className="m-0 whitespace-pre-wrap break-words text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
+                      {stream.description ||
+                        "No project description has been provided."}
+                    </p>
+                  </div>
+                ))
+              ) : (
+                <p className="mt-2 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+                  No project description has been provided.
                 </p>
-              </div>
-            ))
-          ) : (
-            <p className="mt-2 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-              No project description has been provided.
-            </p>
-          )}
-        </OverviewPanel>
-        <OverviewPanel
-          title="Upcoming tasks"
-          variant="compact"
-          action={action("View work", "work")}
-        >
-          {upcoming.length ? (
+              )}
+            </>
+          ),
+          tasks: upcoming.length ? (
             <ul className="m-0 list-none divide-y divide-[color:var(--portal-border,#edf0f4)] p-0">
               {upcoming.map((task) => {
                 const assignee = task.stream.staff?.find(
@@ -336,14 +372,8 @@ export function ProjectSummary({
               size="sm"
               description="No upcoming incomplete tasks with due dates."
             />
-          )}
-        </OverviewPanel>
-        <OverviewPanel
-          title="Assigned team"
-          variant="compact"
-          action={action("View team", "team")}
-        >
-          {staff.length ? (
+          ),
+          team: staff.length ? (
             <ul className="m-0 list-none divide-y divide-[color:var(--portal-border,#edf0f4)] p-0">
               {staff.slice(0, 5).map((person) => (
                 <li key={person.id} className="flex items-center gap-3 py-2">
@@ -364,100 +394,76 @@ export function ProjectSummary({
             </ul>
           ) : (
             <EmptyState size="sm" description="No staff assigned yet." />
-          )}
-        </OverviewPanel>
-        <OverviewPanel
-          title="Recent activity"
-          variant="compact"
-          className="lg:col-span-2"
-          action={action("View all activity", "activity")}
-        >
-          {recent.length ? (
-            <ol className="m-0 list-none divide-y divide-[color:var(--portal-border,#edf0f4)] p-0">
-              {recent.map((event) => {
-                const Icon =
-                  event.type === "STAFFING_APPROVED"
-                    ? UsersRound
-                    : event.type.includes("TASK") ||
-                        event.type.includes("MILESTONE")
-                      ? CheckCircle2
-                      : FilePenLine
-                return (
-                  <li
-                    key={event.id}
-                    className="flex items-start gap-3 py-2.5 text-xs"
-                  >
-                    <Icon
-                      size={16}
-                      className="mt-0.5 shrink-0 text-[color:var(--portal-selected-text,#294c96)]"
-                      aria-hidden="true"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <span className="font-semibold">
-                        {event.actor?.fullName || "System"}
-                      </span>
-                      <p className="mt-1 mb-0 whitespace-pre-wrap break-words text-[color:var(--portal-muted-foreground,#60718c)]">
-                        {event.summary}
-                      </p>
-                    </div>
-                    <time
-                      dateTime={event.createdAt}
-                      className="shrink-0 text-[color:var(--portal-muted-foreground,#65718a)]"
-                    >
-                      {formatDateTime(event.createdAt)}
-                    </time>
-                  </li>
-                )
-              })}
-            </ol>
+          ),
+          activity: recent.length ? (
+            <ProjectActivityList
+              events={recent}
+              formatTimestamp={formatDateTime}
+              compact
+            />
           ) : (
             <EmptyState
               size="sm"
               icon={Activity}
               description="No project activity yet."
             />
-          )}
-        </OverviewPanel>
-      </div>
-      <OverviewPanel title={attention.heading} variant="compact">
-        {attention.items.length ? (
-          <ul className="m-0 list-none space-y-2 p-0">
-            {attention.items.map((item) => (
-              <li key={item.id}>
-                <Link
-                  href={sectionHref(item.section)}
-                  className="text-xs text-[color:var(--portal-selected-text,#294c96)]"
-                >
-                  {item.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-            {readOnly
-              ? "No items need oversight."
-              : "No items need your attention."}
-          </p>
-        )}
-        <div className="mt-3 flex flex-wrap gap-2">
-          {action(
-            summary.notes.available
-              ? `Project notes (${summary.notes.total})`
-              : "Project notes unavailable",
-            "notes",
-          )}
-          {action(
-            summary.requests.available
-              ? `Client requests (${summary.requests.total})`
-              : "Client requests unavailable",
-            "requests",
-          )}
-        </div>
-      </OverviewPanel>
-      <div className="flex justify-end">
-        {action("View deliverables", "deliverables")}
-      </div>
-    </div>
+          ),
+        },
+        attentionTitle: attention.heading,
+        attention: (
+          <>
+            {attention.items.length ? (
+              <ul className="m-0 grid list-none gap-2 p-0">
+                {attention.items.map((item) => (
+                  <li key={item.id}>
+                    <Link
+                      href={sectionHref(item.section)}
+                      className={cn(
+                        "text-[color:var(--portal-selected-text,#294c96)]",
+                        readOnly
+                          ? "text-xs"
+                          : "flex items-center justify-between gap-3 rounded-lg bg-[var(--portal-elevated,#f5f4f1)] px-4 py-3 text-sm font-medium hover:underline",
+                        !readOnly &&
+                          item.id === "deliverables-ready-to-send" &&
+                          "[body[data-portal-appearance=light]_&]:bg-blue-100",
+                      )}
+                    >
+                      {item.label}
+                      {!readOnly && (
+                        <ArrowRight
+                          size={14}
+                          aria-hidden="true"
+                          className="shrink-0"
+                        />
+                      )}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+                {readOnly
+                  ? "No items need oversight."
+                  : "You’re all caught up."}
+              </p>
+            )}
+            <div className="mt-3 flex flex-wrap gap-2">
+              {action(
+                summary.notes.available
+                  ? `Project notes (${summary.notes.total})`
+                  : "Project notes unavailable",
+                "notes",
+              )}
+              {action(
+                summary.requests.available
+                  ? `Client requests (${summary.requests.total})`
+                  : "Client requests unavailable",
+                "requests",
+              )}
+            </div>
+          </>
+        ),
+      }}
+    />
   )
 }

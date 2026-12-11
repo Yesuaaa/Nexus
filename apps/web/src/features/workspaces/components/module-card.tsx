@@ -50,13 +50,48 @@ export function ModuleCard({
     background: "#E3EAF0",
     accent: "#49647F",
   }
+  return (
+    <WorkspaceSelectionCard
+      title={module.title}
+      icon={moduleIcons[moduleRegistry[module.id].icon] ?? FolderKanban}
+      background={background}
+      accent={accent}
+      href={module.href ?? "/module"}
+      active={active}
+      unavailable={module.placeholder ? "Coming Soon" : undefined}
+      label={
+        module.placeholder
+          ? `${module.title} module coming soon`
+          : `Open ${module.title} workspace`
+      }
+    />
+  )
+}
+
+export function WorkspaceSelectionCard({
+  title,
+  icon: Icon,
+  background,
+  accent,
+  href,
+  label = title,
+  active = false,
+  unavailable,
+}: {
+  title: string
+  icon: LucideIcon
+  background: string
+  accent: string
+  href: string
+  label?: string
+  active?: boolean
+  unavailable?: string
+}) {
   const {
     labelRef,
     show: showHoverLabel,
     restore: restoreHoverLabel,
-  } = useHoverLabel(module.title, "Coming Soon")
-  const appearance = moduleRegistry[module.id]
-  const Icon = moduleIcons[appearance.icon] ?? FolderKanban
+  } = useHoverLabel(title, unavailable ?? "")
   const cardClassName =
     "group flex w-full max-w-[280px] flex-none flex-col rounded-2xl text-center no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#2f5bff)] max-[1025px]:max-w-none max-[1025px]:flex-row max-[1025px]:items-center max-[1025px]:gap-4 max-[1025px]:border max-[1025px]:border-[color:var(--portal-border,#dedede)] max-[1025px]:p-3 max-[1025px]:text-left"
 
@@ -89,15 +124,15 @@ export function ModuleCard({
         </span>
       </span>
       <h2 className="mt-4 min-h-[65px] min-w-0 text-[clamp(20px,1.7vw,26px)] leading-[1.25] font-bold tracking-[-0.03em] text-[color:var(--portal-foreground,#172B4D)] max-[1025px]:mt-0 max-[1025px]:min-h-0 max-[1025px]:text-lg">
-        <span ref={labelRef}>{module.title}</span>
+        <span ref={labelRef}>{title}</span>
       </h2>
     </>
   )
 
-  if (module.placeholder) {
+  if (unavailable) {
     return (
       <div
-        aria-label={`${module.title} module coming soon`}
+        aria-label={label}
         aria-disabled="true"
         aria-current={active || undefined}
         tabIndex={0}
@@ -114,8 +149,8 @@ export function ModuleCard({
 
   return (
     <Link
-      href={module.href ?? "/module"}
-      aria-label={`Open ${module.title} workspace`}
+      href={href}
+      aria-label={label}
       aria-current={active || undefined}
       className={cardClassName}
     >

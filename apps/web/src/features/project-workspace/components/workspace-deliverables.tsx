@@ -2,7 +2,8 @@
 
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 
-import { FormInput, FormTextarea } from "@/components/ui/form-input"
+import { FormTextarea } from "@/components/ui/form-input"
+import { DeliverableFields } from "./deliverable-fields"
 
 import {
   useEffect,
@@ -236,24 +237,14 @@ function EditDeliverableDialog({
       />
       <form onSubmit={submit}>
         <ModalBody>
-          <label className="grid gap-1.5 text-xs font-medium">
-            Deliverable name
-            <FormInput
-              value={title}
-              maxLength={300}
-              onChange={(event) => setTitle(event.currentTarget.value)}
-            />
-          </label>
-          <label className="grid gap-1.5 text-xs font-medium">
-            Description
-            <FormTextarea
-              value={description}
-              maxLength={4000}
-              rows={4}
-              onChange={(event) => setDescription(event.currentTarget.value)}
-              placeholder="Describe what the staff member should prepare."
-            />
-          </label>
+          <DeliverableFields
+            title={title}
+            description={description}
+            titleLabel="Deliverable name"
+            descriptionPlaceholder="Describe what the staff member should prepare."
+            onTitleChange={setTitle}
+            onDescriptionChange={setDescription}
+          />
           <label className="grid gap-1.5 text-xs font-medium">
             Expected attachment
             <Select
@@ -487,14 +478,12 @@ function DeliverableDetailsPanel({
           </SidePanelSection>
         )}
         {row.deliverable.rejectionReason && (
-          <section className="rounded-lg border border-[color:var(--portal-danger-border,#f3c8cb)] bg-[var(--portal-danger-hover,#fff5f5)] p-3">
-            <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-danger,#9f2d35)]">
-              Reason for rejection
-            </h3>
-            <p className="mt-2 mb-0 text-xs leading-5 whitespace-pre-wrap text-[color:var(--portal-danger,#80313a)]">
+          <Alert as="div" role="note">
+            <h3 className="m-0 text-xs font-semibold">Reason for rejection</h3>
+            <p className="mt-2 mb-0 leading-5 whitespace-pre-wrap">
               {row.deliverable.rejectionReason}
             </p>
-          </section>
+          </Alert>
         )}
         <SidePanelSection title="Attachment">
           {administrativeReadOnly ? (

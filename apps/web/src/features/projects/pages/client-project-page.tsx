@@ -25,21 +25,22 @@ import {
   DataTableErrorState,
 } from "@/components/ui/responsive-data-table"
 import { OverviewPanel } from "@/components/ui/overview-panel"
-import { ProgressMeter, StatStrip } from "@/components/ui/stat-strip"
+import { ProgressMeter } from "@/components/ui/stat-strip"
+import {
+  ProjectOverviewColumns,
+  ProjectOverviewHeader,
+  ProjectOverviewTimeline,
+} from "../components/project-overview-layout"
 import { ClientProjectSkeleton } from "../components/client-project-skeleton"
-import { Pill, pillToneClass, type PillTone } from "@/components/ui/pill"
+import { Pill } from "@/components/ui/pill"
+import { ProjectRequestCard } from "../components/project-request-card"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ClientPageHeader } from "@/components/layout/client-page-header"
 import { rowActionButton } from "@/components/ui/row-action-styles"
 import {
   contentClass,
   dashboardGap,
-  dashboardHeroFrame,
-  dashboardHeroSurface,
-  dashboardHeroTitle,
-  dashboardMetricGrid,
   dashboardPageClass,
-  dashboardSummaryGrid,
 } from "@/components/layout/styles"
 import { useBreadcrumbLabel } from "@/components/layout/breadcrumbs"
 import { BookingReference } from "@/features/request-workflow/components/booking-reference"
@@ -50,7 +51,6 @@ import {
   findClientDeliverableReview,
   getProject,
   updateProjectBrief,
-  type ProjectChangeRequest,
   type ProjectChangeRequestKind,
   type ProjectWorkspace,
 } from "../api/projects-api"
@@ -67,25 +67,6 @@ import {
 } from "../model/project-status"
 
 type ClientTab = "overview" | "deliverables" | "notes" | "team"
-
-const projectSteps = ["Planning", "In progress", "Client review", "Complete"]
-
-function changeStatusTone(request: ProjectChangeRequest): PillTone {
-  if (request.kind === "CANCELLATION" && request.status === "ACCEPTED")
-    return "danger"
-  if (request.status === "ACCEPTED") return "success"
-  if (request.status === "NOT_APPROVED") return "danger"
-  return "warning"
-}
-
-function changeStatusLabel(request: ProjectChangeRequest) {
-  if (request.kind === "CANCELLATION" && request.status === "ACCEPTED")
-    return "Cancelled"
-  const { status } = request
-  if (status === "ACCEPTED") return "Accepted"
-  if (status === "NOT_APPROVED") return "Not approved"
-  return "Under review"
-}
 
 function formatBytes(bytes: number) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`
@@ -231,8 +212,6 @@ export function ClientProjectPage({
 
   const projectHref = `/projects/${encodeURIComponent(project.id)}`
   const deliverablesHref = `${projectHref}?tab=deliverables`
-  const [projectTitle, ...subtitle] = project.name.split(" — ")
-  const projectSubtitle = subtitle.join(" — ")
   // Reviews close when a project is cancelled.
   const reviewsClosed = project.status === "CANCELLED"
   const awaitingReview = deliverables.filter(
@@ -250,14 +229,6 @@ export function ClientProjectPage({
       )
     : null
   const team = project.team
-  const activeStep = {
-    PLANNED: 0,
-    IN_PROGRESS: awaitingReview.length ? 2 : 1,
-    COMPLETED: 3,
-    ON_HOLD: null,
-    CANCELLED: null,
-  }[project.status]
-
   const teamSummary =
     !team?.memberCount && !team?.leadInitials ? (
       <DataTableEmptyState title="No team lead assigned." />
@@ -320,94 +291,73 @@ export function ClientProjectPage({
           value="overview"
           className={cn("@container mt-0 grid min-w-0", dashboardGap)}
         >
-          <div className={dashboardSummaryGrid}>
-            <section
-              className={cn(
-                "flex flex-col gap-5",
-                dashboardHeroFrame,
-                dashboardHeroSurface,
-              )}
-            >
-              <ClientPageHeader
-                layout="hero"
-                className={dashboardHeroTitle}
-                eyebrow={
-                  <Pill tone={statusTone(project.status)}>
-                    {statusLabel(project.status)}
-                  </Pill>
-                }
-                title={
-                  <span className="[overflow-wrap:anywhere]">
-                    {projectTitle}
-                    {projectSubtitle && (
-                      <>
-                        <span className="sr-only"> — </span>
-                        <span className="block text-[color:var(--portal-selected-text,#2456b6)]">
-                          {projectSubtitle}
-                        </span>
-                      </>
-                    )}
-                  </span>
-                }
-                description={
-                  awaitingReview.length
-                    ? `${awaitingReview.length} deliverable${awaitingReview.length === 1 ? " needs" : "s need"} your review.`
-                    : "No deliverables need your review."
-                }
-                actions={
-                  <>
-                    <Button asChild variant="brand" size="header">
-                      <Link href={deliverablesHref}>
-                        View deliverables{" "}
-                        <ArrowRight size={14} aria-hidden="true" />
-                      </Link>
+          <ProjectOverviewHeader
+            hero={{
+              title: project.name,
+              status: (
+                <Pill tone={statusTone(project.status)}>
+                  {statusLabel(project.status)}
+                </Pill>
+              ),
+              description: awaitingReview.length
+                ? `${awaitingReview.length} deliverable${awaitingReview.length === 1 ? " needs" : "s need"} your review.`
+                : "No deliverables need your review.",
+              actions: (
+                <>
+                  <Button asChild variant="brand" size="header">
+                    <Link href={deliverablesHref}>
+                      View deliverables{" "}
+                      <ArrowRight size={14} aria-hidden="true" />
+                    </Link>
+                  </Button>
+                  {editable && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="header"
+                      disabled={!canStartProjectRequest || busy}
+                      onClick={() => setRequestOpen(true)}
+                    >
+                      {canStartProjectRequest
+                        ? "New project request"
+                        : "Request under review"}
                     </Button>
-                    {editable && (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="header"
-                        disabled={!canStartProjectRequest || busy}
-                        onClick={() => setRequestOpen(true)}
-                      >
-                        {canStartProjectRequest
-                          ? "New project request"
-                          : "Request under review"}
-                      </Button>
-                    )}
-                  </>
-                }
-              />
-              <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-border pt-3 text-xs text-muted-foreground">
-                {project.request?.service.name && (
-                  <span>{project.request.service.name}</span>
-                )}
-                {startedDate ? (
-                  <span>
-                    Started{" "}
-                    <time dateTime={project.startDate ?? undefined}>
-                      {startedDate}
-                    </time>
-                  </span>
-                ) : (
-                  <span>Not started</span>
-                )}
-                {project.request?.referenceNumber ? (
-                  <BookingReference
-                    inline
-                    serviceName="Reference No."
-                    reference={project.request.referenceNumber}
-                  />
-                ) : (
-                  <dl className="m-0 flex gap-x-2">
-                    <dt>Reference No.</dt>
-                    <dd className="m-0">—</dd>
-                  </dl>
-                )}
-              </div>
-            </section>
-            <StatStrip
-              items={[
+                  )}
+                </>
+              ),
+              metadata: (
+                <>
+                  {project.request?.service.name && (
+                    <span>{project.request.service.name}</span>
+                  )}
+                  {startedDate ? (
+                    <span>
+                      Started{" "}
+                      <time dateTime={project.startDate ?? undefined}>
+                        {startedDate}
+                      </time>
+                    </span>
+                  ) : (
+                    <span>Not started</span>
+                  )}
+                  {project.request?.referenceNumber ? (
+                    <BookingReference
+                      inline
+                      serviceName="Reference No."
+                      reference={project.request.referenceNumber}
+                    />
+                  ) : (
+                    <dl className="m-0 flex gap-x-2">
+                      <dt>Reference No.</dt>
+                      <dd className="m-0">—</dd>
+                    </dl>
+                  )}
+                </>
+              ),
+            }}
+            metrics={{
+              label: "Project activity",
+              items: [
                 {
                   label: "Complete",
                   value: `${progressPercent}%`,
@@ -448,238 +398,143 @@ export function ClientProjectPage({
                   icon: CalendarDays,
                   tone: "",
                 },
-              ]}
-              label="Project activity"
-              compact
-              columns={2}
-              layout="cards"
-              appearance="dashboard"
-              pending={false}
-              unavailable={false}
-              hoverEffects={false}
-              className={cn(
-                dashboardMetricGrid,
-                "[&_article]:min-h-24 lg:[&_article]:aspect-square",
-              )}
-            />
-          </div>
-
-          {activeStep !== null && (
-            <OverviewPanel title="Project timeline" variant="dashboard">
-              <ol className="m-0 grid list-none grid-cols-4 p-0">
-                {projectSteps.map((step, index) => {
-                  const current = index === activeStep
-                  const reached = index <= activeStep
-                  const last = index === projectSteps.length - 1
-                  return (
-                    <li
-                      key={step}
-                      aria-current={current ? "step" : undefined}
-                      className="relative min-w-0 px-0.5 text-center"
-                    >
-                      {!last && (
-                        <span
-                          aria-hidden="true"
-                          className={cn(
-                            "absolute top-1.5 left-1/2 h-px w-full",
-                            index < activeStep
-                              ? "bg-[var(--portal-brand,#244993)]"
-                              : "bg-border",
-                          )}
-                        />
-                      )}
-                      <span
-                        aria-hidden="true"
-                        className={cn(
-                          "relative z-10 mx-auto block size-3 rounded-full border-2",
-                          reached
-                            ? "border-[var(--portal-brand,#244993)] bg-[var(--portal-brand,#244993)]"
-                            : "border-border bg-background",
-                          current &&
-                            "ring-2 ring-[var(--portal-brand,#244993)]/35",
-                        )}
-                      />
-                      <div className="mt-2 wrap-break-word">
-                        <p
-                          className={cn(
-                            "m-0 text-xs",
-                            reached
-                              ? "font-medium text-foreground"
-                              : "text-muted-foreground",
-                          )}
+              ],
+            }}
+          />
+          <ProjectOverviewTimeline
+            status={project.status}
+            awaitingClientReview={awaitingReview.length > 0}
+          />
+          <ProjectOverviewColumns
+            primary={
+              <>
+                <OverviewPanel title="Needs your attention" variant="dashboard">
+                  {awaitingReview.length ? (
+                    <ul className="m-0 grid list-none gap-2 p-0">
+                      {awaitingReview.slice(0, 3).map((deliverable) => (
+                        <li
+                          key={deliverable.id}
+                          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--portal-elevated,#f5f4f1)] px-4 py-3"
                         >
-                          {step}
-                        </p>
-                        <p className="mt-0.5 mb-0 text-[11px] text-muted-foreground">
-                          {current
-                            ? project.status === "COMPLETED"
-                              ? "Done"
-                              : "You are here"
-                            : index < activeStep
-                              ? "Done"
-                              : "Up next"}
-                        </p>
-                      </div>
-                    </li>
-                  )
-                })}
-              </ol>
-            </OverviewPanel>
-          )}
-
-          <div
-            className={cn(
-              "grid items-start @2xl:grid-cols-[minmax(0,2fr)_minmax(16rem,1fr)]",
-              dashboardGap,
-            )}
-          >
-            <div className={cn("grid min-w-0", dashboardGap)}>
-              <OverviewPanel title="Needs your attention" variant="dashboard">
-                {awaitingReview.length ? (
-                  <ul className="m-0 grid list-none gap-2 p-0">
-                    {awaitingReview.slice(0, 3).map((deliverable) => (
-                      <li
-                        key={deliverable.id}
-                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-[var(--portal-elevated,#f5f4f1)] px-4 py-3"
-                      >
-                        <div className="min-w-0 text-sm">
-                          <p className="m-0 font-semibold">
-                            Review your deliverable
-                          </p>
-                          <p className="m-0 break-words text-xs text-muted-foreground">
-                            {deliverable.title}
-                          </p>
-                        </div>
-                        <Button asChild variant="brand" size="header">
-                          <Link
-                            href={`${projectHref}/deliverables/${encodeURIComponent(deliverable.id)}`}
-                          >
-                            Open deliverable
-                          </Link>
-                        </Button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="m-0 text-sm text-muted-foreground">
-                    You’re all caught up.
-                  </p>
-                )}
-              </OverviewPanel>
-              <OverviewPanel
-                title="Project brief"
-                variant="dashboard"
-                action={
-                  editable &&
-                  !pendingCancellation && (
-                    <Button
-                      type="button"
-                      variant="link"
-                      size={null}
-                      onClick={() => setBriefOpen(true)}
-                    >
-                      Edit brief
-                    </Button>
-                  )
-                }
-              >
-                {project.description ? (
-                  <p className="m-0 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
-                    {project.description}
-                  </p>
-                ) : (
-                  <DataTableEmptyState title="No project brief has been added yet." />
-                )}
-              </OverviewPanel>
-            </div>
-            <div className={cn("grid min-w-0", dashboardGap)}>
-              <OverviewPanel title="Project team" variant="dashboard">
-                {teamSummary}
-              </OverviewPanel>
-              <OverviewPanel title="Latest notes" variant="dashboard">
-                {clientNotes.length ? (
-                  <>
-                    <p className="m-0 line-clamp-2 text-sm break-words">
-                      {clientNotes[0].content}
+                          <div className="min-w-0 text-sm">
+                            <p className="m-0 font-semibold">
+                              Review your deliverable
+                            </p>
+                            <p className="m-0 break-words text-xs text-muted-foreground">
+                              {deliverable.title}
+                            </p>
+                          </div>
+                          <Button asChild variant="brand" size="header">
+                            <Link
+                              href={`${projectHref}/deliverables/${encodeURIComponent(deliverable.id)}`}
+                            >
+                              Open deliverable
+                            </Link>
+                          </Button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <p className="m-0 text-sm text-muted-foreground">
+                      You’re all caught up.
                     </p>
-                    <p className="mt-2 mb-0 text-xs text-muted-foreground">
-                      {clientNotes.length} approved note
-                      {clientNotes.length === 1 ? "" : "s"} shared with you.
-                    </p>
-                  </>
-                ) : (
-                  <DataTableEmptyState
-                    title="Nothing shared yet"
-                    description="No notes have been shared with you yet."
-                  />
-                )}
-              </OverviewPanel>
-              <OverviewPanel
-                title="Project requests"
-                variant="dashboard"
-                action={
-                  editable && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={!canStartProjectRequest || busy}
-                      onClick={() => setRequestOpen(true)}
-                    >
-                      New request
-                    </Button>
-                  )
-                }
-              >
-                {changeRequests.length ? (
-                  <ul className="mt-4 list-none divide-y divide-[color:var(--portal-border,#e9edf2)] p-0">
-                    {changeRequests.map((request) => (
-                      <li
-                        key={request.id}
-                        className="py-4 first:pt-0 last:pb-0"
+                  )}
+                </OverviewPanel>
+                <OverviewPanel
+                  title="Project brief"
+                  variant="dashboard"
+                  action={
+                    editable &&
+                    !pendingCancellation && (
+                      <Button
+                        type="button"
+                        variant="link"
+                        size={null}
+                        onClick={() => setBriefOpen(true)}
                       >
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <span
-                            className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${pillToneClass(changeStatusTone(request))}`}
-                          >
-                            {changeStatusLabel(request)}
-                          </span>
-                          <span className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">
-                            Sent {formatDate(request.createdAt)}
-                          </span>
-                        </div>
-                        <p className="mt-3 mb-0 text-[11px] font-medium text-[color:var(--portal-muted-foreground,#60718c)]">
-                          {request.kind === "CANCELLATION"
-                            ? "Cancellation request"
-                            : "Change request"}
-                        </p>
-                        <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-foreground,#26364e)] [overflow-wrap:anywhere]">
-                          {request.details}
-                        </p>
-                        {request.responseNote && (
-                          <p className="mt-2 mb-0 rounded-lg bg-[var(--portal-elevated,#f5f7fa)] px-3 py-2 text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
-                            <span className="font-medium text-[color:var(--portal-foreground,#26364e)]">
-                              Department response:{" "}
-                            </span>
-                            {request.responseNote}
-                          </p>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <DataTableEmptyState
-                    title="No project requests yet"
-                    description={
-                      project.request
-                        ? "Scope changes and cancellation requests will appear here."
-                        : "Scope change requests will appear here."
-                    }
-                  />
-                )}
-              </OverviewPanel>
-            </div>
-          </div>
+                        Edit brief
+                      </Button>
+                    )
+                  }
+                >
+                  {project.description ? (
+                    <p className="m-0 text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground [overflow-wrap:anywhere]">
+                      {project.description}
+                    </p>
+                  ) : (
+                    <DataTableEmptyState title="No project brief has been added yet." />
+                  )}
+                </OverviewPanel>
+              </>
+            }
+            secondary={
+              <>
+                <OverviewPanel title="Project team" variant="dashboard">
+                  {teamSummary}
+                </OverviewPanel>
+                <OverviewPanel title="Latest notes" variant="dashboard">
+                  {clientNotes.length ? (
+                    <>
+                      <p className="m-0 line-clamp-2 text-sm break-words">
+                        {clientNotes[0].content}
+                      </p>
+                      <p className="mt-2 mb-0 text-xs text-muted-foreground">
+                        {clientNotes.length} approved note
+                        {clientNotes.length === 1 ? "" : "s"} shared with you.
+                      </p>
+                    </>
+                  ) : (
+                    <DataTableEmptyState
+                      title="Nothing shared yet"
+                      description="No notes have been shared with you yet."
+                    />
+                  )}
+                </OverviewPanel>
+                <OverviewPanel
+                  title="Project requests"
+                  variant="dashboard"
+                  action={
+                    editable && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={!canStartProjectRequest || busy}
+                        onClick={() => setRequestOpen(true)}
+                      >
+                        New request
+                      </Button>
+                    )
+                  }
+                >
+                  {changeRequests.length ? (
+                    <ul className="mt-4 list-none divide-y divide-[color:var(--portal-border,#e9edf2)] p-0">
+                      {changeRequests.map((request) => (
+                        <li
+                          key={request.id}
+                          className="py-4 first:pt-0 last:pb-0"
+                        >
+                          <ProjectRequestCard
+                            request={request}
+                            formatDate={formatDate}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <DataTableEmptyState
+                      title="No project requests yet"
+                      description={
+                        project.request
+                          ? "Scope changes and cancellation requests will appear here."
+                          : "Scope change requests will appear here."
+                      }
+                    />
+                  )}
+                </OverviewPanel>
+              </>
+            }
+          />
         </TabsContent>
         <TabsContent value="notes" className="mt-5">
           <section aria-label="Project notes">

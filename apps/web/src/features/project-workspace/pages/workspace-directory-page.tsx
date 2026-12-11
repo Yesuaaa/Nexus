@@ -21,6 +21,7 @@ import { ManagementViewToggle } from "@/components/layout/management-view-toggle
 import { contentClass } from "@/components/layout/styles"
 import { useBreadcrumbLabel } from "@/components/layout/breadcrumbs"
 import { Alert } from "@/components/ui/alert"
+import { DataTableErrorState } from "@/components/ui/responsive-data-table"
 import { Button } from "@/components/ui/button"
 import {
   FilterSelect,
@@ -372,14 +373,9 @@ export function WorkspaceDirectoryPage({
         {departmentProjectDirectory &&
         departmentList.data &&
         !selectedDepartment ? (
-          <Alert as="div">Department not found.</Alert>
+          <DataTableErrorState message="Department not found." />
         ) : list.error ? (
-          <Alert as="div">
-            {list.error}{" "}
-            <Button variant="outline" onClick={list.retry}>
-              Try again
-            </Button>
-          </Alert>
+          <DataTableErrorState message={list.error} onRetry={list.retry} />
         ) : (
           <WorkspaceListTable
             directory

@@ -16,6 +16,7 @@ import {
 
 export const projectInclude = {
   client: { select: { id: true, fullName: true } },
+  internalChat: { select: { id: true } },
   request: {
     select: {
       id: true,
@@ -77,6 +78,7 @@ export const projectInclude = {
           id: true,
           fullName: true,
           userId: true,
+          departmentId: true,
           position: true,
           status: true,
           profileSpecialties: true,
@@ -215,12 +217,24 @@ function projectWorkstream(
         ),
       ),
     staff: project.staff.map(({ employee, approvedAt, isTeamLead }) => {
-      const { userId: _userId, user: _user, ...safeEmployee } = employee
+      const {
+        userId: _userId,
+        user: _user,
+        departmentId: _departmentId,
+        ...safeEmployee
+      } = employee
       void _userId
       void _user
+      void _departmentId
       return { ...safeEmployee, approvedAt, isTeamLead }
     }),
     canUploadDeliverables: Boolean(assignment),
+    staffChatId:
+      assignment &&
+      project.request?.acceptedDepartmentId &&
+      assignment.employee.departmentId === project.request.acceptedDepartmentId
+        ? (project.internalChat?.id ?? null)
+        : null,
   }
 }
 

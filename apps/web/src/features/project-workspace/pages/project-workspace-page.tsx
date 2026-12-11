@@ -13,8 +13,7 @@ import {
 import { PageHeader } from "@/components/layout/page-header"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
 import { contentClass } from "@/components/layout/styles"
-import { Alert } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { DataTableErrorState } from "@/components/ui/responsive-data-table"
 import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { KpiDistributionChart } from "@/components/ui/kpi-distribution-chart"
@@ -436,16 +435,7 @@ function StaffProjectWorkspacePage() {
         )}
 
         {error ? (
-          <Alert as="div" className="rounded-xl p-5 text-sm">
-            {error}
-            <Button
-              variant="outline"
-              className="ml-3 h-8 text-xs"
-              onClick={refresh}
-            >
-              Try again
-            </Button>
-          </Alert>
+          <DataTableErrorState message={error} onRetry={refresh} />
         ) : (
           <WorkspaceListTable
             workspaces={filtered}

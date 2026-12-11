@@ -4,7 +4,7 @@ import { useState } from "react"
 import { ClipboardList } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
-import { Pill, type PillTone } from "@/components/ui/pill"
+import { ProjectRequestCard } from "@/features/projects/components/project-request-card"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import {
   reviewProjectCancellationRequest,
@@ -14,81 +14,11 @@ import {
 import { ReviewProjectChangeDialog } from "@/features/projects/components/client-project-forms"
 import { errorMessage } from "@/lib/error-message"
 import { sileo } from "@/lib/toast"
-import type {
-  ProjectWorkspaceDetail,
-  ProjectWorkspaceWorkstream,
-} from "../api/project-workspace-api"
+import type { ProjectWorkspaceDetail } from "../api/project-workspace-api"
 
 type ReviewSelection = {
   projectId: string
   request: ProjectChangeRequest
-}
-
-function requestStatusTone(status: ProjectChangeRequest["status"]): PillTone {
-  if (status === "ACCEPTED") return "success"
-  if (status === "NOT_APPROVED") return "danger"
-  return "warning"
-}
-
-function requestStatusLabel(request: ProjectChangeRequest) {
-  if (request.kind === "CANCELLATION" && request.status === "ACCEPTED")
-    return "Cancelled"
-  if (request.status === "ACCEPTED") return "Accepted"
-  if (request.status === "NOT_APPROVED") return "Not approved"
-  return "Pending review"
-}
-
-function RequestCard({
-  stream,
-  request,
-  formatDate,
-  onReview,
-}: {
-  stream: ProjectWorkspaceWorkstream
-  request: ProjectChangeRequest
-  formatDate: (value: string) => string
-  onReview: (decision: "ACCEPTED" | "NOT_APPROVED") => void
-}) {
-  const canReview =
-    stream.canReviewRequests &&
-    request.status === "PENDING" &&
-    ["IN_PROGRESS", "ON_HOLD"].includes(stream.status)
-  return (
-    <article className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] bg-[var(--portal-elevated,white)] p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          <Pill tone={request.kind === "CANCELLATION" ? "danger" : "brand"}>
-            {request.kind === "CANCELLATION" ? "Cancellation" : "Change"}
-          </Pill>
-          <Pill tone={requestStatusTone(request.status)}>
-            {requestStatusLabel(request)}
-          </Pill>
-        </div>
-        <span className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)]">
-          {request.requestedBy.fullName || "Client"} ·{" "}
-          {formatDate(request.createdAt)}
-        </span>
-      </div>
-      <p className="mt-3 mb-0 whitespace-pre-wrap text-sm leading-6 text-[color:var(--portal-foreground,#263247)] [overflow-wrap:anywhere]">
-        {request.details}
-      </p>
-      {request.responseNote && (
-        <p className="mt-3 mb-0 rounded-lg bg-[var(--portal-elevated,#f4f6fa)] p-3 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
-          Response: {request.responseNote}
-        </p>
-      )}
-      {canReview && (
-        <div className="mt-4 flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={() => onReview("NOT_APPROVED")}>
-            Decline
-          </Button>
-          <Button variant="brand" onClick={() => onReview("ACCEPTED")}>
-            Accept
-          </Button>
-        </div>
-      )}
-    </article>
-  )
 }
 
 export function WorkspaceRequests({
@@ -108,6 +38,16 @@ export function WorkspaceRequests({
   const requests = workspace.workstreams.flatMap((stream) =>
     (stream.changeRequests ?? []).map((request) => ({ stream, request })),
   )
+
+  function openReview(
+    projectId: string,
+    request: ProjectChangeRequest,
+    nextDecision: typeof decision,
+  ) {
+    setSelection({ projectId, request })
+    setDecision(nextDecision)
+    setOpen(true)
+  }
 
   async function submitReview(responseNote: string) {
     if (!selection || busy) return
@@ -166,17 +106,36 @@ export function WorkspaceRequests({
                 {stream.serviceName}
               </h3>
               {streamRequests.map((request) => (
-                <RequestCard
+                <ProjectRequestCard
                   key={request.id}
-                  stream={stream}
                   request={request}
+                  showRequester
                   formatDate={formatDate}
-                  onReview={(nextDecision) => {
-                    setSelection({ projectId: stream.id, request })
-                    setDecision(nextDecision)
-                    setOpen(true)
-                  }}
-                />
+                  className="rounded-xl border border-[color:var(--portal-border,#dfe4ec)] bg-[var(--portal-elevated,white)] p-4 sm:p-5"
+                >
+                  {stream.canReviewRequests &&
+                    request.status === "PENDING" &&
+                    ["IN_PROGRESS", "ON_HOLD"].includes(stream.status) && (
+                      <div className="mt-4 flex flex-wrap justify-end gap-2">
+                        <Button
+                          variant="outline"
+                          onClick={() =>
+                            openReview(stream.id, request, "NOT_APPROVED")
+                          }
+                        >
+                          Decline
+                        </Button>
+                        <Button
+                          variant="brand"
+                          onClick={() =>
+                            openReview(stream.id, request, "ACCEPTED")
+                          }
+                        >
+                          Accept
+                        </Button>
+                      </div>
+                    )}
+                </ProjectRequestCard>
               ))}
             </section>
           )

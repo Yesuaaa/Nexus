@@ -83,6 +83,95 @@ async function observeDetails(page: Page, eligible = true) {
   return receipts
 }
 
+test("workspace Messages opens solo chats and offers both channels for teams", async ({
+  page,
+}) => {
+  await restoreSession(page, "STAFF", head)
+  const detail = workspace("group")
+  const stream = detail.workstreams[0]
+  const employee = {
+    id: "employee-1",
+    fullName: "First Staff",
+    position: null,
+    status: "ACTIVE",
+    profileSpecialties: [],
+    approvedAt: timestamp,
+    isTeamLead: false,
+  }
+  stream.staff = [employee]
+  let failClientChat = true
+  await page.route("**/api" + groupPath, (route) =>
+    route.fulfill({ json: detail }),
+  )
+  for (const [base, room] of [
+    ["project-conversations", encodeURIComponent(stream.id)],
+    ["internal-conversations", "staff-chat-1"],
+  ]) {
+    await page.route(`**/api/${base}/${room}/events`, (route) =>
+      route.fulfill({
+        contentType: "text/event-stream",
+        body: "event: connected\ndata: {}\n\n",
+      }),
+    )
+    await page.route(`**/api/${base}/${room}`, (route) => {
+      if (base === "project-conversations" && failClientChat) {
+        return route.fulfill({
+          status: 503,
+          json: { error: "Synthetic chat unavailable" },
+        })
+      }
+      return route.fulfill({
+        json: {
+          conversation: { fullName: "Synthetic workstream" },
+          messages: [],
+          nextCursor: null,
+          canSend: true,
+        },
+      })
+    })
+  }
+  await page.goto(groupPath + "?tab=messages")
+  await expect(
+    page.getByRole("heading", { name: "Synthetic group A", exact: true }),
+  ).toHaveCount(0)
+  const clientChat = page.getByRole("region", {
+    name: "Project conversation",
+    exact: true,
+  })
+  await expect(clientChat.getByRole("alert")).toContainText(
+    "Couldn't load this conversation.",
+  )
+  failClientChat = false
+  await clientChat.getByRole("button", { name: "Try again" }).click()
+  await expect(
+    clientChat.getByText("No messages yet. Start the conversation below."),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("link", { name: "Client-staff chat" }),
+  ).toHaveCount(0)
+
+  stream.staff.push({ ...employee, id: "employee-2", fullName: "Second Staff" })
+  stream.staffChatId = "staff-chat-1"
+  await page.reload()
+  await expect(
+    page.getByRole("link", { name: "Staff-only project chat" }),
+  ).toBeVisible()
+  await page.getByRole("link", { name: "Client-staff chat" }).click()
+  await expect(
+    page.getByRole("region", { name: "Project conversation", exact: true }),
+  ).toBeVisible()
+  await page.getByRole("link", { name: "Back to chat options" }).click()
+  await page.getByRole("link", { name: "Staff-only project chat" }).click()
+  const staffChat = page.getByRole("region", {
+    name: "Internal conversation",
+    exact: true,
+  })
+  await expect(
+    staffChat.getByText("No messages yet. Start the conversation below."),
+  ).toBeVisible()
+  await expect(page).toHaveURL(/tab=messages.*chat=staff/)
+})
+
 test("PG-054-T021 portal roles and typed detail navigation", async ({
   browser,
   browserName,
@@ -144,7 +233,7 @@ test("PG-054-T021 portal roles and typed detail navigation", async ({
     const entry = page.getByRole("main").locator('a[href$="?tab=work"]').first()
     await entry.click({ timeout: 5000 })
     await expect(page).toHaveURL(/\/group%3Apg054-synthetic\?tab=work$/)
-    await expect(title(page, "Synthetic group A")).toBeVisible()
+    await expect(title(page, "Work")).toBeVisible()
     await attach("V128", { url: page.url() })
   })
   await lane("V129 canonical breadcrumb", async (page) => {
@@ -170,7 +259,7 @@ test("PG-054-T021 portal roles and typed detail navigation", async ({
       if (eligible)
         await expect(chat).toHaveAttribute(
           "href",
-          "/messages?project=pg054-project%2Bdetail",
+          "/messages?project=pg054-project%2Bdetail&workspace=group%3Apg054-synthetic",
         )
       else await expect(chat).toHaveCount(0)
       await attach("V130", {
@@ -835,29 +924,39 @@ test("PG-054-T025 measured responsive layout and keyboard", async ({
       }
     })
   }
-  await test.step("V143 compact accessible header", async () => {
-    await page.goto(groupPath)
-    const opener = main.getByRole("button", { name: "Manage project status" })
-    const measurements = []
-    for (const width of [559, 560, 561]) {
-      await page.setViewportSize({ width, height: 844 })
-      await expect(opener).toBeVisible()
-      const sizes = await opener.evaluate((button) => ({
-        width: innerWidth,
-        button: button.getBoundingClientRect().width,
-        name: button.getAttribute("aria-label"),
-      }))
-      measurements.push(sizes)
-      expect(sizes.name).toBe("Manage project status")
+  await test.step("V143 section headers and actions", async () => {
+    for (const name of [
+      "Work",
+      "Deliverables",
+      "Notes",
+      "Requests",
+      "Team",
+      "Activity",
+    ]) {
+      await page.goto(groupPath + "?tab=" + name.toLowerCase())
+      await expect(
+        main.getByRole("heading", { level: 1, name, exact: true }),
+      ).toBeVisible()
+      await expect(
+        main.getByRole("button", { name: "Manage project status" }),
+      ).toHaveCount(0)
+      await expect(
+        main.getByRole("link", { name: /Chat with client/ }),
+      ).toHaveCount(0)
     }
-    await info.attach("V143", {
-      body: JSON.stringify(measurements),
-      contentType: "application/json",
-    })
-    expect(measurements[0].button).toBeLessThan(measurements[2].button)
+    await page.goto(groupPath + "?tab=work")
+    const header = main
+      .locator("header")
+      .filter({ has: page.getByRole("heading", { level: 1, name: "Work" }) })
+    await expect(header.getByRole("tab", { name: "List" })).toBeVisible()
+    await header.getByRole("tab", { name: "Board" }).click()
+    await expect(
+      header.getByRole("button", { name: "Add column" }),
+    ).toBeVisible()
   })
   await test.step("V144 keyboard menu and exact opener focus", async () => {
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(groupPath)
     const opener = main.getByRole("button", { name: "Manage project status" })
     await opener.focus()
     await page.keyboard.press("Enter")

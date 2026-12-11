@@ -23,6 +23,7 @@ import {
   type ProjectWorkspace,
 } from "../api/projects-api"
 import { ReviewProjectChangeDialog } from "../components/client-project-forms"
+import { ProjectRequestCard } from "../components/project-request-card"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { statusLabel, statusTone } from "../model/project-status"
@@ -172,76 +173,50 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                       key={changeRequest.id}
                       className="py-4 first:pt-0 last:pb-0"
                     >
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="text-xs text-[color:var(--portal-muted-foreground,#667894)]">
-                          {changeRequest.kind === "CANCELLATION"
-                            ? "Cancellation request"
-                            : "Change request"}
-                          {" · "}
-                          Requested by{" "}
-                          {changeRequest.requestedBy.fullName || "Client"}
-                          {" · "}
-                          {formatDate(changeRequest.createdAt)}
-                        </div>
-                        <span
-                          className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${pillToneClass(changeRequest.status === "ACCEPTED" ? (changeRequest.kind === "CANCELLATION" ? "danger" : "success") : changeRequest.status === "NOT_APPROVED" ? "danger" : "warning")}`}
-                        >
-                          {changeRequest.kind === "CANCELLATION" &&
-                          changeRequest.status === "ACCEPTED"
-                            ? "Cancelled"
-                            : changeRequest.status === "ACCEPTED"
-                              ? "Accepted"
-                              : changeRequest.status === "NOT_APPROVED"
-                                ? "Not approved"
-                                : "Under review"}
-                        </span>
-                      </div>
-                      <p className="mt-3 mb-0 whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-foreground,#26364e)] [overflow-wrap:anywhere]">
-                        {changeRequest.details}
-                      </p>
-                      {changeRequest.responseNote && (
-                        <p className="mt-2 mb-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#667894)]">
-                          Response: {changeRequest.responseNote}
-                        </p>
-                      )}
-                      {changeRequest.status === "PENDING" &&
-                        (changeRequest.kind === "CANCELLATION" ||
-                          ["IN_PROGRESS", "ON_HOLD"].includes(
-                            project.status,
-                          )) && (
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <Button
-                              type="button"
-                              variant={
-                                changeRequest.kind === "CANCELLATION"
-                                  ? "danger"
-                                  : "brand"
-                              }
-                              className="h-8 px-3 text-xs"
-                              onClick={() => {
-                                setReviewItem(changeRequest)
-                                setReviewDecision("ACCEPTED")
-                                setReviewOpen(true)
-                              }}
-                            >
-                              {changeRequest.kind === "CANCELLATION"
-                                ? "Approve cancellation"
-                                : "Accept request"}
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              className="h-8 px-3 text-xs text-rose-700 hover:bg-rose-50 hover:text-rose-800"
-                              onClick={() => {
-                                setReviewItem(changeRequest)
-                                setReviewDecision("NOT_APPROVED")
-                                setReviewOpen(true)
-                              }}
-                            >
-                              Not approve
-                            </Button>
-                          </div>
-                        )}
+                      <ProjectRequestCard
+                        request={changeRequest}
+                        formatDate={formatDate}
+                        showRequester
+                      >
+                        {changeRequest.status === "PENDING" &&
+                          (changeRequest.kind === "CANCELLATION" ||
+                            ["IN_PROGRESS", "ON_HOLD"].includes(
+                              project.status,
+                            )) && (
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                variant={
+                                  changeRequest.kind === "CANCELLATION"
+                                    ? "danger"
+                                    : "brand"
+                                }
+                                className="h-8 px-3 text-xs"
+                                onClick={() => {
+                                  setReviewItem(changeRequest)
+                                  setReviewDecision("ACCEPTED")
+                                  setReviewOpen(true)
+                                }}
+                              >
+                                {changeRequest.kind === "CANCELLATION"
+                                  ? "Approve cancellation"
+                                  : "Accept request"}
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="h-8 px-3 text-xs text-rose-700 hover:bg-rose-50 hover:text-rose-800"
+                                onClick={() => {
+                                  setReviewItem(changeRequest)
+                                  setReviewDecision("NOT_APPROVED")
+                                  setReviewOpen(true)
+                                }}
+                              >
+                                Not approve
+                              </Button>
+                            </div>
+                          )}
+                      </ProjectRequestCard>
                     </li>
                   ))}
                 </ul>

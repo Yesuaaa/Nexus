@@ -803,6 +803,7 @@ test("Superadmin Project Management is department-first and opens read-only scop
 test("Superadmin workspace details stay read-only and reset to the summary view", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await restoreSession(page, "SUPERADMIN")
   await page.route("**/api/departments/project-management-directory", (route) =>
     route.fulfill({

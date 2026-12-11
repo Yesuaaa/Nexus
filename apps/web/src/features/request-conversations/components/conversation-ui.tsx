@@ -74,6 +74,7 @@ export function ConversationHeader({
   subtitle,
   listHref,
   backLabel = "All conversations",
+  showBack = false,
   actions,
   tabs,
   archived = false,
@@ -83,6 +84,7 @@ export function ConversationHeader({
   subtitle: ReactNode
   listHref: string
   backLabel?: string
+  showBack?: boolean
   actions?: ReactNode
   tabs?: ReactNode
   archived?: boolean
@@ -99,7 +101,8 @@ export function ConversationHeader({
           href={listHref}
           aria-label={backLabel}
           className={cn(
-            "hidden size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-hover,#f1f1ee)] max-[767px]:flex",
+            "size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-hover,#f1f1ee)]",
+            showBack ? "flex" : "hidden max-[767px]:flex",
             focusRing,
           )}
         >

@@ -19,9 +19,10 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Form } from "@/components/ui/form"
-import { FormInput, FormTextarea } from "@/components/ui/form-input"
+import { FormInput } from "@/components/ui/form-input"
 import { attachmentAccept } from "@/features/request-workflow/components/attachment-preview"
 import { createAndShareProjectDeliverable } from "@/features/project-workspace/api/project-workspace-api"
+import { DeliverableFields } from "@/features/project-workspace/components/deliverable-fields"
 import { ProjectDeliverableSubmissionDialog } from "@/features/project-workspace/components/project-deliverable-submission-dialog"
 import { errorMessage } from "@/lib/error-message"
 import { sileo } from "@/lib/toast"
@@ -227,32 +228,20 @@ function ShareDeliverableDialog({
           Create a deliverable and send it to the client.
         </DialogDescription>
         <Form className="space-y-4" onSubmit={(event) => void submit(event)}>
-          <label className="grid gap-2 text-xs font-medium">
-            Title
-            <FormInput
-              required
-              maxLength={300}
-              value={title}
-              disabled={busy}
-              onChange={(event) => {
-                setTitle(event.target.value)
-                uploadId.current = null
-              }}
-            />
-          </label>
-          <label className="grid gap-2 text-xs font-medium">
-            Description
-            <FormTextarea
-              rows={4}
-              maxLength={4000}
-              value={description}
-              disabled={busy}
-              onChange={(event) => {
-                setDescription(event.target.value)
-                uploadId.current = null
-              }}
-            />
-          </label>
+          <DeliverableFields
+            title={title}
+            description={description}
+            disabled={busy}
+            required
+            onTitleChange={(value) => {
+              setTitle(value)
+              uploadId.current = null
+            }}
+            onDescriptionChange={(value) => {
+              setDescription(value)
+              uploadId.current = null
+            }}
+          />
           <label className="grid gap-2 text-xs font-medium">
             File (optional)
             <FormInput

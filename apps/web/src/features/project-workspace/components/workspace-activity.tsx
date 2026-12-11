@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { Activity, CheckCircle2, FilePenLine, UsersRound } from "lucide-react"
+import { Activity } from "lucide-react"
 import { SearchField } from "@/components/ui/search-field"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
@@ -12,11 +12,10 @@ import {
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import type { ProjectWorkspaceDetail } from "../api/project-workspace-api"
 
-function category(type: string) {
-  if (type === "STAFFING_APPROVED") return "staffing"
-  if (type.includes("TASK") || type.includes("MILESTONE")) return "work"
-  return "project"
-}
+import {
+  ProjectActivityList,
+  projectActivityCategory,
+} from "./project-activity-list"
 
 export function WorkspaceActivity({
   workspace,
@@ -36,7 +35,7 @@ export function WorkspaceActivity({
   const visible = workspace.activity
     .filter(
       (event) =>
-        (kind === "all" || category(event.type) === kind) &&
+        (kind === "all" || projectActivityCategory(event.type) === kind) &&
         (actor === "all" || (event.actor?.fullName || "System") === actor) &&
         `${event.summary} ${event.actor?.fullName ?? "System"} ${event.projectName}`
           .toLowerCase()
@@ -113,45 +112,11 @@ export function WorkspaceActivity({
               <h3 className="m-0 bg-[var(--portal-elevated,#edf1f5)] px-5 py-3 text-xs font-semibold">
                 {day}
               </h3>
-              <ol className="m-0 list-none divide-y divide-[color:var(--portal-border,#edf0f4)] p-0">
-                {events.map((event) => {
-                  const Icon =
-                    category(event.type) === "staffing"
-                      ? UsersRound
-                      : category(event.type) === "work"
-                        ? CheckCircle2
-                        : FilePenLine
-                  return (
-                    <li
-                      key={event.id}
-                      className="flex items-start gap-3 px-5 py-4"
-                    >
-                      <span className="grid size-8 shrink-0 place-items-center rounded-full bg-[var(--portal-selected,#e9effc)] text-[color:var(--portal-selected-text,#294c96)]">
-                        <Icon size={16} />
-                      </span>
-                      <div className="min-w-0 flex-1">
-                        <p className="m-0 text-xs font-semibold">
-                          {event.actor?.fullName || "System"}
-                        </p>
-                        <p className="mt-1 mb-0 whitespace-pre-wrap break-words text-xs leading-5 text-[color:var(--portal-muted-foreground,#60718c)]">
-                          {event.summary}
-                        </p>
-                        {workspace.workstreams.length > 1 && (
-                          <p className="mt-1 mb-0 text-[10px] text-[color:var(--portal-muted-foreground,#65718a)]">
-                            {event.projectName}
-                          </p>
-                        )}
-                      </div>
-                      <time
-                        dateTime={event.createdAt}
-                        className="shrink-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]"
-                      >
-                        {formatTime(event.createdAt)}
-                      </time>
-                    </li>
-                  )
-                })}
-              </ol>
+              <ProjectActivityList
+                events={events}
+                formatTimestamp={formatTime}
+                showProjectName={workspace.workstreams.length > 1}
+              />
             </section>
           ))}
           <p className="m-0 border-t border-[color:var(--portal-border,#edf0f4)] px-5 py-3 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">

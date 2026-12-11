@@ -6,6 +6,7 @@ import { useDatePreferences } from "@/features/settings/providers/preferences-pr
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Info } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Alert } from "@/components/ui/alert"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import {
   DataTableEmptyState,
@@ -49,6 +50,7 @@ type InternalConversationProps = {
   conversationId: string
   listHref?: string
   backLabel?: string
+  showBack?: boolean
   participantName?: string
   kind?: "internal" | "project"
   transport?: {
@@ -79,6 +81,7 @@ function InternalConversationPanel({
   conversationId,
   listHref = "/messages?mode=internal",
   backLabel,
+  showBack,
   participantName,
   onLatestMessage,
   onConversationRead,
@@ -250,6 +253,7 @@ function InternalConversationPanel({
         >
           <ConversationHeader
             listHref={listHref}
+            showBack={showBack}
             backLabel={
               backLabel ??
               (kind === "project"
@@ -299,19 +303,17 @@ function InternalConversationPanel({
           />
           <div className="flex min-h-0 flex-1 flex-col">
             {accessLost ? (
-              <p
-                role="status"
-                className="p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]"
-              >
+              <Alert variant="info" className="p-4">
                 You no longer have access to this conversation.
-              </p>
-            ) : !history && error && isClient ? (
-              <DataTableErrorState message={error} onRetry={reload} />
+              </Alert>
+            ) : !history && error ? (
+              <DataTableErrorState
+                message={isClient ? error : "Couldn't load this conversation."}
+                onRetry={reload}
+              />
             ) : !history ? (
-              <p className="p-4 text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                {error
-                  ? "Refresh to try loading this conversation again."
-                  : "Loading messages…"}
+              <p role="status" className="p-4 text-xs text-muted-foreground">
+                Loading messages…
               </p>
             ) : (
               <>
@@ -335,17 +337,12 @@ function InternalConversationPanel({
                   onScroll={onLogScroll}
                   className="min-h-0 flex-1 overflow-y-auto px-7 py-5 focus-visible:outline-none max-[767px]:px-4"
                 >
-                  {!timeline.length && isClient ? (
+                  {!timeline.length && (
                     <DataTableEmptyState
                       title="No messages yet. Start the conversation below."
                       announce={false}
+                      className={isClient ? undefined : "min-h-0 px-0 py-3"}
                     />
-                  ) : (
-                    !timeline.length && (
-                      <p className="my-3 text-center text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-                        No messages yet. Start the conversation below.
-                      </p>
-                    )
                   )}
                   {timeline.map((message, index) => {
                     const deliverableCard = message.deliverable

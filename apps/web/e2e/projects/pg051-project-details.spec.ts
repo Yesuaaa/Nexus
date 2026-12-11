@@ -339,6 +339,15 @@ test("PG-051-T018 renders scoped related records and destination links", async (
   expect(blue).not.toBe("rgba(0, 0, 0, 0)")
   await expect(progressFill).toHaveCSS("background-color", blue)
   const hero = page.locator("section").filter({ has: heading(page) })
+  const sidebar = page.getByRole("navigation", { name: "Main menu" })
+  await expect(
+    sidebar.getByText("Project Workspace", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("link", { name: "Project Workspace", exact: true }),
+  ).toHaveAttribute("href", "/projects")
   const activity = page.getByRole("region", { name: "Project activity" })
   const briefPanel = page.getByRole("region", { name: "Project brief" })
   await expect(hero).toHaveCSS("background-color", "rgb(255, 255, 255)")

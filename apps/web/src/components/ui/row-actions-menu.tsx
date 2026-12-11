@@ -52,6 +52,8 @@ export function RowActionsMenu<Action extends string>({
   triggerClassName,
   triggerContent,
   menuClassName,
+  footer,
+  anchorToTrigger = false,
   open: controlledOpen,
   onOpenChange,
   modal,
@@ -66,6 +68,8 @@ export function RowActionsMenu<Action extends string>({
   /** Replaces the default "⋯" icon, e.g. a text label. */
   triggerContent?: ReactNode
   menuClassName?: string
+  footer?: ReactNode
+  anchorToTrigger?: boolean
   open?: boolean
   onOpenChange?: (open: boolean) => void
   modal?: boolean
@@ -125,7 +129,7 @@ export function RowActionsMenu<Action extends string>({
               wasOpenOnPointerDown.current = false
               return
             }
-            if (event.detail === 0) return openAt(null)
+            if (anchorToTrigger || event.detail === 0) return openAt(null)
             const rect = event.currentTarget.getBoundingClientRect()
             openAt({
               x: event.clientX - rect.left,
@@ -201,6 +205,7 @@ export function RowActionsMenu<Action extends string>({
             </DropdownMenuItem>
           </Fragment>
         ))}
+        {footer}
       </AnimatedDropdownContent>
     </DropdownMenu>
   )

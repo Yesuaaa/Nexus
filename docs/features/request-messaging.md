@@ -18,6 +18,8 @@ In a writable chat, choose **Reply** from a message's ellipsis menu to quote it 
 
 On a single-staff project, the client and assignee can use **Attach file** to send a file message in their project chat. These files are visible to both participants and are excluded from deliverable records and project completion. **Share deliverable** lets the sole assignee or assigned Team Lead enter a title and description, choose an optional file, and send a new deliverable to the client.
 
+The **Messages** tab in Project Workspace opens the client conversation directly for a single-staff assignment. Team assignments offer **Staff-only project chat** and **Client-staff chat** cards and open the selected conversation inside the workspace.
+
 In **Internal Messages → Project staff**, any current member of a team project can use **Submit deliverable file** to link a file to an existing deliverable. The submission card stays in the staff-only thread. The assigned Team Lead can use **Share with client** on that card to send the existing deliverable and its file to the client. A Team Lead can escalate a submission to the Department Head for review.
 
 The assigned department head can choose **Schedule consultation/meeting** in a writable project chat. The invitation appears in the shared project thread and on the client and department head calendars. Clients can request a new time, and the assigned department head can reschedule, cancel, or mark the consultation complete. Service and project appointments share the same overlap checks. Closing a project or changing its department head cancels open project consultations and releases their calendar slots. The current head can schedule a replacement from a project chat they belong to.

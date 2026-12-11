@@ -1301,9 +1301,11 @@ export function Sidebar({
             )
           )}
 
-          {activeModuleId && (
+          {(clientProjectId || activeModuleId) && (
             <p className={sectionLabelClass}>
-              {workspaceModuleLabels[activeModuleId]}
+              {clientProjectId
+                ? "Project Workspace"
+                : activeModuleId && workspaceModuleLabels[activeModuleId]}
             </p>
           )}
           {clientProjectId ? (

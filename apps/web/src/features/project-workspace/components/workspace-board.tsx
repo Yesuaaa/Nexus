@@ -16,7 +16,9 @@ import {
 } from "@/components/ui/side-panel"
 import { Form } from "@/components/ui/form"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
+import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { Alert } from "@/components/ui/alert"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Pill } from "@/components/ui/pill"
 import {
   DropdownMenu,
@@ -239,6 +241,27 @@ export function WorkspaceBoard({
   }
   return (
     <div>
+      <PageHeader
+        title="Work"
+        actions={
+          <>
+            {viewSwitcher}
+            {workspace.canManage && (
+              <PageHeaderButton
+                disabled={busy || !available.length}
+                onClick={() => {
+                  setError("")
+                  setPlacement("END")
+                  setColumnEdit({ id: null, name: "" })
+                }}
+              >
+                <Plus size={14} aria-hidden="true" />
+                Add column
+              </PageHeaderButton>
+            )}
+          </>
+        }
+      />
       <SidePanel
         open={!!columnEdit}
         onOpenChange={(open) => {
@@ -353,7 +376,7 @@ export function WorkspaceBoard({
           if (deleting) void saveColumn("delete", deleting.id)
         }}
       />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-[18px] mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[560px]:w-full max-[560px]:flex-auto">
           <SearchField
             label="Search tasks"
@@ -377,23 +400,6 @@ export function WorkspaceBoard({
               ...assigneeOptions,
             ]}
           />
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {viewSwitcher}
-          {workspace.canManage && (
-            <Button
-              variant="brandOutline"
-              disabled={busy || !workspace.canManage || !available.length}
-              onClick={() => {
-                setError("")
-                setPlacement("END")
-                setColumnEdit({ id: null, name: "" })
-              }}
-            >
-              <Plus size={14} aria-hidden="true" />
-              Add column
-            </Button>
-          )}
         </div>
       </div>
       <div className="mb-5">
@@ -502,12 +508,12 @@ export function WorkspaceBoard({
       </SidePanel>
       {!adding && !columnEdit && !deleting && error && <Alert>{error}</Alert>}
       {filtering && filteredRows.length === 0 && (
-        <p
+        <EmptyState
           role="status"
-          className="mb-3 text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
-        >
-          No tasks match these filters.
-        </p>
+          size="xs"
+          className="mb-3"
+          description="No tasks match these filters."
+        />
       )}
       <div
         aria-label="Task board"
@@ -602,9 +608,10 @@ export function WorkspaceBoard({
                   )}
                 </h2>
                 {items.length === 0 && (
-                  <p className="px-3 py-4 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-                    {filtering ? "No matching tasks" : "No tasks"}
-                  </p>
+                  <EmptyState
+                    size="xs"
+                    description={filtering ? "No matching tasks" : "No tasks"}
+                  />
                 )}
                 <div className="space-y-2">
                   {items.map(({ stream, phase, task }) => {
