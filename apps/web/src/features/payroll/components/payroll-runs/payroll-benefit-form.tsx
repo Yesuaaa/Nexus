@@ -28,6 +28,7 @@ export function PayrollBenefitForm({
   onOpenChange,
   onSavingChange,
   onSaved,
+  kindOverride,
 }: {
   runId: string
   employeeId: string
@@ -39,11 +40,13 @@ export function PayrollBenefitForm({
   onOpenChange?: (open: boolean) => void
   onSavingChange?: (saving: boolean) => void
   onSaved?: () => void
+  kindOverride?: "THIRTEENTH_MONTH" | "FIXED_BONUS" | "OTHER_EARNINGS"
 }) {
   const [open, setOpen] = useState(initiallyOpen)
-  const [kind, setKind] = useState<
+  const [localKind, setKind] = useState<
     "THIRTEENTH_MONTH" | "FIXED_BONUS" | "OTHER_EARNINGS"
   >("THIRTEENTH_MONTH")
+  const kind = kindOverride ?? localKind
   const [taxClass, setTaxClass] = useState<
     "" | "ANNUAL_BENEFIT" | "SUPPLEMENTARY"
   >("")
@@ -182,7 +185,7 @@ export function PayrollBenefitForm({
           }}
         >
           {error && <Alert>{error}</Alert>}
-          {!independent && (
+          {!independent && !kindOverride && (
             <div className="grid gap-1.5">
               <span className="text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 Earning classification <RequiredMark />

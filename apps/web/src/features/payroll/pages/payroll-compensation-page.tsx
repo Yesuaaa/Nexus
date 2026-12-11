@@ -4,6 +4,7 @@ import { RequiredMark } from "@/components/ui/required-mark"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
 import { useRef, useState, type FormEvent } from "react"
+import Link from "next/link"
 import { Banknote, ChevronDown, Eye, Plus, X } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
@@ -92,9 +93,11 @@ import {
 import {
   getCurrentPayrollPeriod,
   listPayrollRuns,
+  listPayrollRunItems,
   type PayrollRun,
 } from "../api/payroll-runs-api"
 import { PayrollBenefitForm } from "../components/payroll-runs/payroll-benefit-form"
+import { PayrollItemBreakdown } from "../components/payroll-runs/payroll-item-breakdown"
 import { earliestEffectiveDate } from "../model/effective-dates"
 import { formatPayrollMoney } from "../model/money"
 
@@ -492,6 +495,7 @@ type ComponentDraft = {
   allowanceLineageId?: string
   deductionRule?: Partial<RecurringDeductionRule>
   deductionLineageId?: string
+  carriedForward?: boolean
 }
 
 const allowanceOptions = {
@@ -611,6 +615,28 @@ function deductionRuleSummary(
     : ["Incomplete deduction rule", details].filter(Boolean).join(" · ")
 }
 
+function missingDeductionRequirements(rule: Partial<RecurringDeductionRule>) {
+  const missing = [
+    !rule.basis && "amount basis",
+    !rule.allocation && "cutoff allocation",
+    !rule.proration && "proration",
+    !rule.authorizationStatus && "authorization status",
+    !rule.authorizedFrom && "authorization start date",
+    !rule.recipient?.trim() && "recipient",
+    !rule.legalBasis?.trim() && "legal basis",
+    !rule.authorizationReference?.trim() && "authorization reference",
+    typeof rule.allowPartial !== "boolean" && "partial collection policy",
+    typeof rule.allowCarryForward !== "boolean" && "carry-forward policy",
+  ].filter(Boolean)
+  if (
+    rule.authorizedFrom &&
+    rule.authorizedThrough &&
+    rule.authorizedThrough < rule.authorizedFrom
+  )
+    missing.push("authorization end date on or after its start")
+  return missing
+}
+
 function CompensationPanel({
   employeeId,
   canManage,
@@ -622,6 +648,7 @@ function CompensationPanel({
   onClose: () => void
   onSaved: () => void
 }) {
+  const account = usePortalAccount()
   const schedule = useAsyncResource(getCurrentPayrollPeriod, [])
   const panel = useAsyncResource(
     async (signal) => {
@@ -636,6 +663,18 @@ function CompensationPanel({
   )
   const [editing, setEditing] = useState(false)
   const [earningMode, setEarningMode] = useState(false)
+  const [earningType, setEarningType] = useState<
+    | "THIRTEENTH_MONTH"
+    | "FIXED_BONUS"
+    | "OTHER_EARNINGS"
+    | "OVERTIME"
+    | "HOLIDAY"
+    | "REST_DAY"
+    | "NIGHT"
+  >("THIRTEENTH_MONTH")
+  const premiumReview = ["OVERTIME", "HOLIDAY", "REST_DAY", "NIGHT"].includes(
+    earningType,
+  )
   const [earningSaved, setEarningSaved] = useState(false)
   const [earningSaving, setEarningSaving] = useState(false)
   const [earningSearch, setEarningSearch] = useState("")
@@ -672,6 +711,28 @@ function CompensationPanel({
     Parameters<typeof createPayrollCompensationVersion>[1] | null
   >(null)
   const employee = panel.data?.details.employee
+  const premiumItem = useAsyncResource(
+    async (signal) => {
+      if (!earningRun || !employee) return null
+      let page = 1
+      for (;;) {
+        const result = await listPayrollRunItems(earningRun.id, {
+          page,
+          search: employee.employeeId,
+          signal,
+        })
+        const match = result.rows.find((row) => row.employeeId === employeeId)
+        if (match) return match
+        if (page * result.pageSize >= result.total) return null
+        page++
+      }
+    },
+    [earningRun?.id, employee?.employeeId, employeeId],
+    {
+      enabled: earningMode && premiumReview && Boolean(earningRun && employee),
+      fallbackError: "Couldn't load this employee's calculation.",
+    },
+  )
   const current = panel.data?.details.current
   const future = panel.data?.details.future
   const history = panel.data?.history ?? []
@@ -733,25 +794,11 @@ function CompensationPanel({
           allowanceLineageId: allowanceLineageId ?? undefined,
           deductionRule,
           deductionLineageId: deductionLineageId ?? undefined,
+          carriedForward: true,
         }),
       ) ?? []
     setComponents(draftComponents)
-    setAdvancedComponents(
-      new Set(
-        draftComponents
-          .filter((component) =>
-            component.type === "ALLOWANCE"
-              ? !component.allowanceBasis ||
-                !component.allowanceAllocation ||
-                !component.allowanceProration
-              : component.deductionRule &&
-                deductionRuleSummary(component.deductionRule).startsWith(
-                  "Incomplete",
-                ),
-          )
-          .map(({ key }) => key),
-      ),
-    )
+    setAdvancedComponents(new Set())
     originalDraft.current = JSON.stringify([
       source?.payType ?? "",
       source?.baseRate ?? "",
@@ -794,7 +841,6 @@ function CompensationPanel({
           : {}),
       },
     ])
-    setAdvancedComponents((current) => new Set(current).add(key))
   }
 
   function toggleAdvanced(key: number) {
@@ -821,7 +867,11 @@ function CompensationPanel({
     setComponents((rows) =>
       rows.map((row, rowIndex) =>
         rowIndex === index
-          ? { ...row, deductionRule: { ...row.deductionRule, ...update } }
+          ? {
+              ...row,
+              carriedForward: false,
+              deductionRule: { ...row.deductionRule, ...update },
+            }
           : row,
       ),
     )
@@ -885,32 +935,26 @@ function CompensationPanel({
         new Set(current).add(incompleteAllowance.key),
       )
       setFormError(
-        `${incompleteAllowance.name}: Choose an amount basis, cutoff allocation and proration for each allowance.`,
+        `${incompleteAllowance.name || "Allowance"}: Choose ${[
+          !incompleteAllowance.allowanceBasis && "amount basis",
+          !incompleteAllowance.allowanceAllocation && "cutoff allocation",
+          !incompleteAllowance.allowanceProration && "proration",
+        ]
+          .filter(Boolean)
+          .join(", ")}.`,
       )
       return
     }
     const incompleteDeduction = components.find(
       ({ deductionRule: rule }) =>
-        rule &&
-        (!rule.basis ||
-          !rule.allocation ||
-          !rule.proration ||
-          !rule.authorizationStatus ||
-          !rule.authorizedFrom ||
-          !rule.recipient?.trim() ||
-          !rule.legalBasis?.trim() ||
-          !rule.authorizationReference?.trim() ||
-          typeof rule.allowPartial !== "boolean" ||
-          typeof rule.allowCarryForward !== "boolean" ||
-          (rule.authorizedThrough &&
-            rule.authorizedThrough < rule.authorizedFrom)),
+        rule && missingDeductionRequirements(rule).length > 0,
     )
     if (incompleteDeduction) {
       setAdvancedComponents((current) =>
         new Set(current).add(incompleteDeduction.key),
       )
       setFormError(
-        `${incompleteDeduction.name}: Complete the deduction rule, authorization dates, and collection policies.`,
+        `${incompleteDeduction.name || "Deduction"}: Complete ${missingDeductionRequirements(incompleteDeduction.deductionRule!).join(", ")}.`,
       )
       return
     }
@@ -957,14 +1001,14 @@ function CompensationPanel({
         layout="responsive"
         open
         onOpenChange={(open) => {
-          if (!open && !pending) {
+          if (!open && !pending && !earningSaving) {
             if (earningMode) setEarningMode(false)
             else if (editing) cancelEdit(true)
             else onClose()
           }
         }}
         dismissible={!editing}
-        busy={pending}
+        busy={pending || earningSaving}
         className={
           revision
             ? "w-full opacity-0 sm:max-w-[640px]"
@@ -975,7 +1019,7 @@ function CompensationPanel({
         <SidePanelHeader
           title={
             earningMode
-              ? "Add one-time earning"
+              ? "Add additional earning"
               : editing
                 ? "New compensation revision"
                 : (employee?.fullName ?? "Employee compensation")
@@ -985,7 +1029,7 @@ function CompensationPanel({
               ? `Employee ${employee.employeeId}`
               : "Compensation details and revisions"
           }
-          closeDisabled={pending}
+          closeDisabled={pending || earningSaving}
         />
         {panel.loading ? (
           <SidePanelBody>
@@ -1016,9 +1060,9 @@ function CompensationPanel({
           <>
             <SidePanelBody>
               <p className="m-0 text-xs text-muted-foreground">
-                This evidence is saved to the selected payroll run separately
-                from the compensation revision. Recalculate the run to review
-                its result.
+                {premiumReview
+                  ? "Work premiums are calculated from approved source records when payroll is recalculated. This is a read-only review."
+                  : "This earning is saved to the selected payroll run. Recalculate the run to review its result."}
               </p>
               {earningRuns.error && (
                 <SidePanelError
@@ -1078,9 +1122,10 @@ function CompensationPanel({
                         (earningRuns.data?.rows ?? [])
                           .filter(
                             (run) =>
-                              ["DRAFT", "CALCULATED", "REJECTED"].includes(
-                                run.status,
-                              ) &&
+                              (premiumReview ||
+                                ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                                  run.status,
+                                )) &&
                               !run.transitionTargetRunId &&
                               !run.period.isBenefitRelease,
                           )
@@ -1101,9 +1146,10 @@ function CompensationPanel({
                         earningRuns.data &&
                         !earningRuns.data.rows.some(
                           (run) =>
-                            ["DRAFT", "CALCULATED", "REJECTED"].includes(
-                              run.status,
-                            ) &&
+                            (premiumReview ||
+                              ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                                run.status,
+                              )) &&
                             !run.transitionTargetRunId &&
                             !run.period.isBenefitRelease,
                         ) && (
@@ -1133,39 +1179,144 @@ function CompensationPanel({
                   </DropdownMenu>
                 </div>
               )}
-              {earningRun && (
-                <>
-                  <PayrollBenefitForm
-                    key={earningRun.id}
-                    runId={earningRun.id}
-                    employeeId={employeeId}
-                    year={earningRun.period.startDate.slice(0, 4)}
-                    initiallyOpen
-                    formId="compensation-one-time-earning"
-                    onSaved={() => setEarningSaved(true)}
-                    onSavingChange={setEarningSaving}
+              {!earningSaved && (
+                <div className="grid gap-1.5">
+                  <span className="text-xs font-medium">
+                    Earning classification <RequiredMark />
+                  </span>
+                  <FilterSelect
+                    label="Earning classification"
+                    fullWidth
+                    disabled={earningSaving}
+                    value={earningType}
+                    onChange={(value) => {
+                      setEarningType(value)
+                      setEarningSaved(false)
+                      if (
+                        earningRun &&
+                        !["OVERTIME", "HOLIDAY", "REST_DAY", "NIGHT"].includes(
+                          value,
+                        ) &&
+                        !["DRAFT", "CALCULATED", "REJECTED"].includes(
+                          earningRun.status,
+                        )
+                      )
+                        setEarningRun(null)
+                    }}
+                    options={[
+                      { value: "THIRTEENTH_MONTH", label: "13th month pay" },
+                      { value: "FIXED_BONUS", label: "Fixed one-time bonus" },
+                      { value: "OTHER_EARNINGS", label: "Other earnings" },
+                      { value: "OVERTIME", label: "Ordinary overtime" },
+                      { value: "HOLIDAY", label: "Holiday premium" },
+                      { value: "REST_DAY", label: "Rest-day premium" },
+                      { value: "NIGHT", label: "Night differential" },
+                    ]}
                   />
+                </div>
+              )}
+              {earningRun && premiumReview && (
+                <>
+                  <p className="m-0 text-xs text-muted-foreground">
+                    Showing saved work premium evidence for this employee and
+                    run. Evidence may be stale if source records have changed;
+                    recalculate to review current results. Other categories
+                    remain review-only unless separately supported.
+                  </p>
+                  {premiumItem.loading ? (
+                    <p role="status">Loading calculation…</p>
+                  ) : premiumItem.error ? (
+                    <SidePanelError
+                      message={premiumItem.error}
+                      onRetry={premiumItem.retry}
+                    />
+                  ) : premiumItem.data ? (
+                    <PayrollItemBreakdown
+                      item={premiumItem.data}
+                      runId={earningRun.id}
+                      premiumCategory={
+                        earningType as
+                          "OVERTIME" | "HOLIDAY" | "REST_DAY" | "NIGHT"
+                      }
+                      runStatus={earningRun.status}
+                    />
+                  ) : (
+                    <EmptyState
+                      size="sm"
+                      title="No saved employee calculation"
+                      description="Calculate or recalculate this payroll run to review its evidence."
+                    />
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {canUseAdminPage(account, "workforce-requests", "read") && (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href="/attendance/requests/overtime">
+                          Attendance requests
+                        </Link>
+                      </Button>
+                    )}
+                    {canUseAdminPage(account, "payroll-settings", "read") && (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href="/module/payroll/settings">
+                          Payroll settings
+                        </Link>
+                      </Button>
+                    )}
+                    {canUseAdminPage(account, "payroll-runs", "read") && (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href="/module/payroll/runs">Payroll runs</Link>
+                      </Button>
+                    )}
+                  </div>
                 </>
               )}
+              {earningRun &&
+                !premiumReview &&
+                (earningType === "THIRTEENTH_MONTH" ||
+                  earningType === "FIXED_BONUS" ||
+                  earningType === "OTHER_EARNINGS") && (
+                  <>
+                    <PayrollBenefitForm
+                      key={`${earningRun.id}-${earningType}`}
+                      runId={earningRun.id}
+                      employeeId={employeeId}
+                      year={earningRun.period.startDate.slice(0, 4)}
+                      initiallyOpen
+                      kindOverride={earningType}
+                      formId="compensation-one-time-earning"
+                      onSaved={() => setEarningSaved(true)}
+                      onSavingChange={setEarningSaving}
+                    />
+                  </>
+                )}
             </SidePanelBody>
-            <SidePanelFooter>
-              <SidePanelButton
-                variant="secondary"
-                disabled={earningSaving}
-                onClick={() => setEarningMode(false)}
-              >
-                {earningSaved ? "Done" : "Cancel"}
-              </SidePanelButton>
-              {earningRun && !earningSaved && (
+            {earningRun && (
+              <SidePanelFooter>
                 <SidePanelButton
-                  type="submit"
-                  form="compensation-one-time-earning"
+                  type="button"
+                  variant={earningSaved ? "primary" : "secondary"}
                   disabled={earningSaving}
+                  onClick={() => setEarningMode(false)}
                 >
-                  {earningSaving ? "Saving…" : "Save earning"}
+                  {earningSaved
+                    ? editing
+                      ? "Back to revision"
+                      : "Back to compensation"
+                    : premiumReview
+                      ? "Close"
+                      : "Cancel"}
                 </SidePanelButton>
-              )}
-            </SidePanelFooter>
+                {!premiumReview && !earningSaved && (
+                  <SidePanelButton
+                    type="submit"
+                    form="compensation-one-time-earning"
+                    disabled={earningSaving}
+                  >
+                    {earningSaving ? "Saving…" : "Save earning"}
+                  </SidePanelButton>
+                )}
+              </SidePanelFooter>
+            )}
           </>
         ) : editing && employee ? (
           <Form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
@@ -1392,7 +1543,12 @@ function CompensationPanel({
                               <div className="grid gap-2 sm:col-span-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <p className="m-0 text-xs text-muted-foreground">
+                                    {component.carriedForward &&
+                                      "Carried forward from the previous revision · "}
                                     {allowanceRuleSummary(component)}
+                                    {!component.carriedForward &&
+                                      !component.allowanceBasis &&
+                                      " · Select the applicable rules in Advanced configuration"}
                                   </p>
                                   <Button
                                     type="button"
@@ -1434,6 +1590,7 @@ function CompensationPanel({
                                         onValueChange={(value) =>
                                           updateComponent(index, {
                                             [field]: value,
+                                            carriedForward: false,
                                           })
                                         }
                                       >
@@ -1518,11 +1675,42 @@ function CompensationPanel({
                                 </div>
                                 {component.deductionRule && (
                                   <p className="m-0 text-xs text-muted-foreground">
+                                    {component.carriedForward &&
+                                      "Carried forward from the previous revision · "}
                                     {deductionRuleSummary(
                                       component.deductionRule,
                                     )}
+                                    {missingDeductionRequirements(
+                                      component.deductionRule,
+                                    ).length > 0 && (
+                                      <>
+                                        {" "}
+                                        · Required:{" "}
+                                        {missingDeductionRequirements(
+                                          component.deductionRule,
+                                        ).join(", ")}
+                                      </>
+                                    )}
                                   </p>
                                 )}
+                                {component.deductionRule &&
+                                  (component.deductionRule
+                                    .authorizationStatus === "REVOKED" ||
+                                    (component.deductionRule.authorizedFrom &&
+                                      component.deductionRule.authorizedFrom >
+                                        effectiveFrom) ||
+                                    (component.deductionRule
+                                      .authorizedThrough &&
+                                      component.deductionRule
+                                        .authorizedThrough <
+                                        effectiveFrom)) && (
+                                    <Alert variant="text">
+                                      Authorization is not active on the
+                                      revision effective date. Payroll will
+                                      require current authorization before
+                                      collecting this deduction.
+                                    </Alert>
+                                  )}
                                 {frequency === "MONTHLY" &&
                                   component.deductionRule?.basis &&
                                   (component.deductionRule.basis ===
@@ -1678,6 +1866,23 @@ function CompensationPanel({
                                         </Select>
                                       </label>
                                     ))}
+                                    <p className="m-0 text-xs text-muted-foreground sm:col-span-2">
+                                      Authorization details remain in this
+                                      revision. Complete the applicable fields
+                                      before reviewing.
+                                    </p>
+                                    <div className="sm:col-span-2">
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                          toggleAdvanced(component.key)
+                                        }
+                                      >
+                                        Done editing configuration
+                                      </Button>
+                                    </div>
                                   </div>
                                 ) : null}
                               </div>
@@ -1695,13 +1900,6 @@ function CompensationPanel({
               )}
             </SidePanelBody>
             <SidePanelFooter>
-              <SidePanelButton
-                variant="secondary"
-                disabled={pending}
-                onClick={() => cancelEdit()}
-              >
-                Cancel
-              </SidePanelButton>
               <SidePanelButton type="submit" disabled={pending}>
                 {pending ? "Saving…" : "Review revision"}
               </SidePanelButton>

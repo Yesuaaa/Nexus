@@ -148,6 +148,7 @@ export function PayrollActionPanel({
             title={title}
             description={description}
             wrapDescription={mode === "create-run"}
+            closeDisabled={pending}
           />
           <SidePanelBody>
             {mode === "generate" ? (
@@ -319,13 +320,6 @@ export function PayrollActionPanel({
             )}
           </SidePanelBody>
           <SidePanelFooter>
-            <SidePanelButton
-              variant="secondary"
-              onClick={onClose}
-              disabled={pending}
-            >
-              Cancel
-            </SidePanelButton>
             {mode === "generate" ? (
               <SidePanelButton
                 type="submit"

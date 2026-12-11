@@ -46,31 +46,41 @@ export function RunSummaryTab({
     setSelectedCalculationId,
     items,
   } = details
+  const finalized =
+    data.status === "APPROVED" &&
+    summary?.status === "COMPLETE" &&
+    summary.id === data.latestCalculation?.id
 
   return (
     <>
       {summary ? (
         <>
           <SidePanelSection
-            title="Known calculated amounts"
+            title={
+              finalized
+                ? "Approved payroll amounts"
+                : "Known calculated amounts"
+            }
             action={
               <Pill tone={statusTone}>
                 {calculationStatusLabel(summary.status)}
               </Pill>
             }
           >
-            <Alert className="m-0 border-[color:var(--portal-border,#e3e8ef)] bg-[var(--portal-elevated,#f8fafc)] text-[color:var(--portal-secondary-text,#52627a)]">
-              Totals include only employees with complete calculations. Review
-              and blocked results are excluded.
-            </Alert>
+            {!finalized && (
+              <Alert className="m-0 border-[color:var(--portal-border,#e3e8ef)] bg-[var(--portal-elevated,#f8fafc)] text-[color:var(--portal-secondary-text,#52627a)]">
+                Totals include only employees with complete calculations. Review
+                and blocked results are excluded.
+              </Alert>
+            )}
             <DetailList>
-              <DetailItem label="Known gross">
+              <DetailItem label={finalized ? "Gross pay" : "Known gross"}>
                 {formatCalculatedTotal(summary, "grossTotal")}
               </DetailItem>
-              <DetailItem label="Known deductions">
+              <DetailItem label={finalized ? "Deductions" : "Known deductions"}>
                 {formatCalculatedTotal(summary, "deductionsTotal")}
               </DetailItem>
-              <DetailItem label="Known net">
+              <DetailItem label={finalized ? "Net pay" : "Known net"}>
                 {formatCalculatedTotal(summary, "netTotal")}
               </DetailItem>
               <DetailItem label="Fully calculated">

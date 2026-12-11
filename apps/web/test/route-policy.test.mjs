@@ -591,6 +591,7 @@ test("Payroll settings subpages use the existing Settings read grant", () => {
   const denied = { ...account("ADMIN"), adminPageAccess: ["payroll-runs:read"] }
   for (const section of [
     "schedule",
+    "overtime-premium",
     "payslips",
     "disbursements",
     "readiness",
@@ -713,7 +714,7 @@ test("management overviews retain authorization and module context", () => {
 })
 
 test("reconciliation workspaces retain the existing role and permission boundary", () => {
-  for (const suffix of ["", "/employees", "/exceptions"]) {
+  for (const suffix of ["", "/overview", "/employees", "/exceptions"]) {
     const path = "/module/payroll/reconciliation" + suffix
     assert.equal(canAccessRoute(account("ADMIN"), path), true)
     assert.equal(canAccessRoute(account("SUPERADMIN"), path), true)
@@ -731,4 +732,26 @@ test("reconciliation workspaces retain the existing role and permission boundary
       false,
     )
   }
+})
+
+test("payroll overview routes retain their corresponding page grants", () => {
+  for (const section of ["compensation", "disbursements", "reconciliation"]) {
+    const path = `/module/payroll/${section}/overview`
+    const allowed = {
+      ...account("ADMIN"),
+      adminPageAccess: [`payroll-${section}:read`],
+    }
+    const denied = {
+      ...account("ADMIN"),
+      adminPageAccess: ["payroll-runs:read"],
+    }
+    assert.equal(canAccessRoute(allowed, path), true, path)
+    assert.equal(canAccessRoute(denied, path), false, path)
+    assert.equal(canAccessRoute(account("SUPERADMIN"), path), true, path)
+    assert.equal(canAccessRoute(account("STAFF"), path), false, path)
+  }
+  assert.equal(
+    canAccessRoute(account("ADMIN"), "/module/payroll/compensation/unknown"),
+    false,
+  )
 })

@@ -5,6 +5,8 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { FilterSelect } from "@/components/ui/filter-select"
+import { PremiumPaySettings } from "../components/premium-pay-settings"
+import { WorkClassificationSettings } from "../components/work-classification-settings"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatDateTime, humanizeEnum } from "@/lib/format"
 import { CalendarRange, Eye, Plus } from "lucide-react"
@@ -94,6 +96,10 @@ const configurationGrid =
   "grid grid-cols-[minmax(0,.9fr)_minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1.5fr)_minmax(0,.7fr)_56px] items-center gap-3"
 
 export const payrollSettingsSections = {
+  "overtime-premium": {
+    label: "Overtime & Premium Pay",
+    description: "Review work classifications and premium pay policies.",
+  },
   schedule: {
     label: "Schedule",
     description: "Manage payroll schedules and effective dates.",
@@ -210,6 +216,13 @@ export function PayrollSettingsPage({
         }
       />
       <Tabs value={tab} className="mt-4 min-w-0">
+        <TabsContent
+          value="Overtime & Premium Pay"
+          className="mt-0 grid min-w-0 gap-4"
+        >
+          <PremiumPaySettings canManage={canManage} />
+          <WorkClassificationSettings canManage={canManage} />
+        </TabsContent>
         <TabsContent value="Schedule" className="mt-0 min-w-0">
           {settings.error ? (
             <EmptyState
@@ -841,13 +854,6 @@ function ScheduleEditor({
             )}
           </SidePanelBody>
           <SidePanelFooter>
-            <SidePanelButton
-              variant="secondary"
-              disabled={pending}
-              onClick={onClose}
-            >
-              Cancel
-            </SidePanelButton>
             <SidePanelButton
               type="submit"
               disabled={

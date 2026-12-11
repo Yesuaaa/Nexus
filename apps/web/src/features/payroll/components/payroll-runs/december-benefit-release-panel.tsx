@@ -119,13 +119,6 @@ export function DecemberBenefitReleasePanel({
       </SidePanelBody>
       <SidePanelFooter>
         <SidePanelButton
-          variant="secondary"
-          onClick={() => panel.close()}
-          disabled={pending}
-        >
-          Cancel
-        </SidePanelButton>
-        <SidePanelButton
           type="submit"
           form={formId}
           disabled={!releaseAvailable || pending}

@@ -88,7 +88,18 @@ export function PayrollRunDetailsPanel({
               title={
                 approvals
                   ? "Approval Details"
-                  : (run.data?.period.cutoffLabel ?? "Payroll run details")
+                  : run.data?.period.cutoffLabel &&
+                      /^\d{4}-(0[1-9]|1[0-2])$/.test(
+                        run.data.period.cutoffLabel,
+                      )
+                    ? new Intl.DateTimeFormat("en-PH", {
+                        month: "long",
+                        year: "numeric",
+                        timeZone: "UTC",
+                      }).format(
+                        new Date(`${run.data.period.cutoffLabel}-01T00:00:00Z`),
+                      )
+                    : (run.data?.period.cutoffLabel ?? "Payroll run details")
               }
               description={
                 run.data

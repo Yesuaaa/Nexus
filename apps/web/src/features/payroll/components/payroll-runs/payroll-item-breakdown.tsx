@@ -24,9 +24,13 @@ import {
 export function PayrollItemBreakdown({
   item,
   runId,
+  premiumCategory,
+  runStatus,
 }: {
   item: PayrollRunItem
   runId?: string | null
+  premiumCategory?: "OVERTIME" | "HOLIDAY" | "REST_DAY" | "NIGHT"
+  runStatus?: string
 }) {
   const details = useAsyncResource(
     (signal) => getPayrollRunItem(runId!, item.id, signal),
@@ -38,6 +42,48 @@ export function PayrollItemBreakdown({
   )
   const premium =
     details.data?.id === item.id ? details.data.premiumEvidence?.evidence : null
+  const payablePremium = item.components.some((component) => {
+    if (
+      component.componentType !== "PREMIUM_EARNING" ||
+      component.status !== "CALCULATED" ||
+      Number(component.amount) <= 0
+    )
+      return false
+    const identity = String(component.metadata?.premiumIdentity ?? "")
+    return (
+      !premiumCategory ||
+      (premiumCategory === "OVERTIME"
+        ? ["OVERTIME", "ADDITIONAL_BASIC_COMPENSATION"].includes(identity)
+        : premiumCategory === "HOLIDAY"
+          ? identity.includes("HOLIDAY")
+          : premiumCategory === "REST_DAY"
+            ? identity === "REST_DAY_PREMIUM"
+            : identity === "NIGHT_DIFFERENTIAL")
+    )
+  })
+  const premiumSegments =
+    premium?.segments.filter(
+      (segment) =>
+        !premiumCategory ||
+        (premiumCategory === "OVERTIME"
+          ? segment.timeKind === "OVERTIME" &&
+            segment.classification === "ORDINARY"
+          : premiumCategory === "HOLIDAY"
+            ? segment.classification.includes("HOLIDAY") ||
+              segment.classification.includes("SPECIAL") ||
+              segment.classification.includes("DOUBLE_REGULAR")
+            : premiumCategory === "REST_DAY"
+              ? segment.classification.includes("REST")
+              : segment.night),
+    ) ?? []
+  const matchingTreatments =
+    premium?.classifiedEarnings?.filter(
+      (earning) =>
+        !premiumCategory ||
+        premiumSegments.some(
+          (segment) => segment.segmentId === earning.segmentId,
+        ),
+    ) ?? []
   const components = item.components.map((component) => ({
     ...component,
     metadata: component.metadata ?? {},
@@ -84,7 +130,8 @@ export function PayrollItemBreakdown({
           </ul>
         </Alert>
       )}
-      <DetailList layout="summary">
+      {!premiumCategory && (
+        <DetailList layout="summary">
         <DetailItem label="Known gross">
           {formatMoney(item.grossAmount)}
         </DetailItem>
@@ -103,26 +150,70 @@ export function PayrollItemBreakdown({
         </DetailItem>
         <DetailItem label="Scheduled workdays">{expectedCount}</DetailItem>
         <DetailItem label="Recorded workdays">{recordedCount}</DetailItem>
-      </DetailList>
+        </DetailList>
+      )}
       {details.error && (
         <p role="status" className="m-0 text-xs text-muted-foreground">
           {details.error}
         </p>
       )}
+      {runId && !details.loading && !details.error && !premium && (
+        <p className="m-0 text-xs text-muted-foreground">
+          Premium evidence is unavailable for this saved calculation.
+          Recalculate the run to review current evidence.
+        </p>
+      )}
+      {premium?.status === "NOT_APPLICABLE" && (
+        <p className="m-0 text-xs text-muted-foreground">
+          Work premium evidence is not applicable in this saved calculation.
+        </p>
+      )}
       {premium && premium.status !== "NOT_APPLICABLE" && (
         <SidePanelSection title="Work premium evidence">
           <p className="m-0 text-xs text-muted-foreground">
-            These are review estimates for overtime, holiday or rest-day
-            premium, and night differential. They are not included in payroll
-            totals or confirmed payments.
+            {payablePremium
+              ? "This calculation includes persisted premium earning components for this selection. Evidence may also contain other review estimates; payment is not confirmed here."
+              : premiumCategory
+                ? "No persisted premium component was found for this category. Other premium categories may be included in the calculation."
+                : "These figures are review estimates and are not included as premium earnings in this calculation."}
           </p>
           <DetailList>
             <DetailItem label="Evidence status">
-              {premium.status === "CALCULATED"
+              {premiumCategory && !premiumSegments.length
+                ? "No matching evidence"
+                : premium.status === "CALCULATED"
                 ? "Calculated preview"
                 : "Review required"}
             </DetailItem>
-            {premium.totals && (
+            <DetailItem label="Payroll inclusion">
+              {payablePremium
+                ? "Included in payroll totals"
+                : premiumSegments.length > 0 && premium.status === "CALCULATED"
+                  ? "Calculated preview only"
+                  : "Not included"}
+            </DetailItem>
+            {runStatus && (
+              <DetailItem label="Payroll run status">
+                {runStatus.replaceAll("_", " ").toLowerCase()}
+              </DetailItem>
+            )}
+            {premium.claimReview && (
+              <DetailItem label="Claim check at calculation">
+                {premium.claimReview.status.replaceAll("_", " ").toLowerCase()}
+              </DetailItem>
+            )}
+            {matchingTreatments.length ? (
+              <DetailItem label="Financial treatment">
+                {matchingTreatments.every(
+                  (earning) =>
+                    earning.status === "REVIEWED" &&
+                    !earning.unresolvedReasons.length,
+                )
+                  ? "Reviewed"
+                  : "Review required"}
+              </DetailItem>
+            ) : null}
+            {premium.totals && !premiumCategory && (
               <>
                 <DetailItem label="Overtime preview">
                   {formatMoney(premium.totals.overtimeEarnings)}
@@ -144,10 +235,15 @@ export function PayrollItemBreakdown({
                 .join(" · ")}
             </p>
           )}
-          {premium.segments.length > 0 && (
+          {premiumCategory && !premiumSegments.length && (
+            <p className="m-0 text-xs text-muted-foreground">
+              No matching segments in this saved evidence.
+            </p>
+          )}
+          {premiumSegments.length > 0 && (
             <AccordionSection title="View evidence details">
               <div className="mt-3 grid gap-3">
-                {premium.segments.map((segment) => (
+                {premiumSegments.map((segment) => (
                   <DetailList key={segment.segmentId}>
                     <DetailItem label="Classification">
                       {segment.classification.replaceAll("_", " ")} ·{" "}
@@ -156,20 +252,46 @@ export function PayrollItemBreakdown({
                         : "First hours"}
                     </DetailItem>
                     <DetailItem label="Eligible time">
-                      {segment.minutes} minutes
+                      {segment.minutes / 60} hours
                     </DetailItem>
+                    <DetailItem label="Work date">
+                      {formatPayrollDate(segment.workDate)}
+                    </DetailItem>
+                    {!premiumCategory && (
+                      <DetailItem label="Attendance reference">
+                        {segment.sessionId}
+                      </DetailItem>
+                    )}
                     <DetailItem label="Hourly rate">
                       {formatMoney(segment.hourlyRate)}
                     </DetailItem>
                     <DetailItem label="Multiplier">
                       {segment.multiplier}×
                     </DetailItem>
-                    <DetailItem label="Night differential rate">
-                      {segment.nightPercent}%
-                    </DetailItem>
-                    {segment.overtimeId && (
+                    {(!premiumCategory || premiumCategory === "NIGHT") && (
+                      <DetailItem label="Night differential rate">
+                        {segment.nightPercent}%
+                      </DetailItem>
+                    )}
+                    {!premiumCategory && segment.overtimeId && (
                       <DetailItem label="Approved overtime reference">
                         {segment.overtimeId}
+                      </DetailItem>
+                    )}
+                    {(!premiumCategory || premiumCategory === "OVERTIME") && (
+                      <DetailItem label="Overtime amount">
+                        {formatMoney(segment.overtimeEarnings)}
+                      </DetailItem>
+                    )}
+                    {(!premiumCategory || premiumCategory === "HOLIDAY" ||
+                      premiumCategory === "REST_DAY") && (
+                      <DetailItem label="Holiday or rest-day amount">
+                        {formatMoney(segment.additionalPremium)}
+                      </DetailItem>
+                    )}
+                    {(!premiumCategory || premiumCategory === "NIGHT") && (
+                      <DetailItem label="Night differential amount">
+                        {formatMoney(segment.nightDifferential)}
                       </DetailItem>
                     )}
                   </DetailList>
@@ -179,7 +301,7 @@ export function PayrollItemBreakdown({
           )}
         </SidePanelSection>
       )}
-      {warnings.length > 0 && (
+      {!premiumCategory && warnings.length > 0 && (
         <div className="grid gap-2">
           <h4 className="m-0 text-xs font-semibold">Review warnings</h4>
           <ul className="m-0 list-none divide-y divide-border rounded-lg border border-border bg-muted/40 px-3">
@@ -211,7 +333,7 @@ export function PayrollItemBreakdown({
           </ul>
         </div>
       )}
-      <div className="grid gap-3">
+      {!premiumCategory && <div className="grid gap-3">
         <div>
           <h4 className="mb-2 mt-0 text-xs font-semibold">
             Compensation snapshots
@@ -535,12 +657,12 @@ export function PayrollItemBreakdown({
           {overtimeAdjustments.length > 0 && (
             <p className="mb-0 mt-2 text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
               {overtimeAdjustments.length} overtime adjustment
-              {overtimeAdjustments.length === 1 ? "" : "s"} recorded. Overtime
-              has no configured multiplier and is not included in amounts.
+              {overtimeAdjustments.length === 1 ? "" : "s"} recorded. Review the
+              premium evidence and earning components above for inclusion.
             </p>
           )}
         </div>
-      </div>
+      </div>}
     </SidePanelSection>
   )
 }

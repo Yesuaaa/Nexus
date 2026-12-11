@@ -1,14 +1,6 @@
 "use client"
 
-import { HoverTooltip } from "@/components/ui/hover-tooltip"
-
-import {
-  Banknote,
-  CircleAlert,
-  ClipboardCheck,
-  Wallet,
-  Eye,
-} from "lucide-react"
+import { Banknote, CircleAlert, ClipboardCheck, Wallet } from "lucide-react"
 import Link from "next/link"
 import { useState, type ReactNode } from "react"
 import { PageHeader } from "@/components/layout/page-header"
@@ -16,20 +8,12 @@ import { contentClass } from "@/components/layout/styles"
 import { Button } from "@/components/ui/button"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
+import { MonthlyComparison } from "@/components/ui/overview-charts"
 import { KpiDonutChart } from "@/components/ui/kpi-donut-chart"
 import { Pill } from "@/components/ui/pill"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SidePanelError } from "@/components/ui/side-panel"
-import {
-  DataTableEmptyRow,
-  DataTableEmptyState,
-  ResponsiveDataTable,
-  ResponsiveDataTableBody,
-  ResponsiveDataTableCell,
-  ResponsiveDataTableColumnHeader,
-  ResponsiveDataTableHeader,
-  ResponsiveDataTableRow,
-} from "@/components/ui/responsive-data-table"
+import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { canAccessRoute } from "@/features/workspaces/model/route-policy"
@@ -39,6 +23,20 @@ import { formatPayrollMoney } from "../model/money"
 import { formatPayrollDate } from "../model/period-format"
 
 type Overview = {
+  currentRun?: {
+    id: string
+    reference: string
+    period: string
+    periodEnd: string
+    status: string
+    calculation: {
+      status: string
+      gross: string
+      deductions: string
+      net: string
+      employees: number
+    } | null
+  } | null
   scope: { periods: number; from: string | null; to: string | null }
   approvedNet: string
   approvedRuns: number
@@ -119,71 +117,20 @@ export function ExpenditureTrend({ periods }: { periods: Overview["trend"] }) {
       </div>
     )
   }
-  const max = Math.max(...periods.map(({ net }) => Number(net)))
-  const points = periods.map(({ net }, index) => ({
-    x: 4 + (index * 92) / (periods.length - 1),
-    y: 92 - (Number(net) / (max || 1)) * 82,
-  }))
   return (
-    <figure className="m-0">
-      <p className="m-0 text-xs text-muted-foreground tabular-nums">
-        {formatPayrollMoney(max.toFixed(2))}
-      </p>
-      <svg
-        role="img"
-        aria-label={periods
-          .map(({ period, net }) => period + " " + formatPayrollMoney(net))
-          .join(", ")}
-        viewBox="0 0 100 100"
-        preserveAspectRatio="none"
-        className="h-36 w-full"
-      >
-        <path
-          d="M4 10H96 M4 51H96 M4 92H96"
-          fill="none"
-          stroke="currentColor"
-          className="text-border"
-          vectorEffect="non-scaling-stroke"
-        />
-        <polyline
-          points={points.map(({ x, y }) => x + "," + y).join(" ")}
-          fill="none"
-          stroke={colors[0]}
-          strokeWidth="2"
-          vectorEffect="non-scaling-stroke"
-        />
-        {points.map(({ x, y }, index) => {
-          const period = periods[index]!
-          const description =
-            period.period + " · " + formatPayrollMoney(period.net)
-          return (
-            <ellipse
-              key={period.id}
-              cx={x}
-              cy={y}
-              rx="1.3"
-              ry="2"
-              fill={colors[0]}
-              tabIndex={0}
-              aria-label={description}
-            >
-              <title>{description}</title>
-            </ellipse>
-          )
-        })}
-      </svg>
-      <figcaption className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground">
-        <span>{periods[0]?.period}</span>
-        {periods.length > 1 && <span>{periods.at(-1)?.period}</span>}
-      </figcaption>
-      <ul className="m-0 mt-3 grid list-none grid-cols-2 gap-1 p-0 text-xs">
-        {periods.map(({ id, period, net }) => (
-          <li key={id} className="tabular-nums">
-            {period} · {formatPayrollMoney(net)}
-          </li>
-        ))}
-      </ul>
-    </figure>
+    <MonthlyComparison
+      rows={periods.map(({ period, net }) => ({
+        label: period,
+        first: Number(net),
+        second: 0,
+      }))}
+      series={["Net pay"]}
+      variant="finance"
+      formatValue={(value) => formatPayrollMoney(value.toFixed(2))}
+      formatAxis={(value) =>
+        `₱${new Intl.NumberFormat("en-PH", { notation: "compact", maximumFractionDigits: 1 }).format(value)}`
+      }
+    />
   )
 }
 
@@ -249,37 +196,68 @@ export function PayrollComposition({
   )
 }
 
-const grid =
-  "grid min-w-[600px] grid-cols-[2fr_1fr_1fr_1fr_64px] items-center gap-3 px-4"
-
-const approvalsPath = "/module/payroll/approvals"
-const reconciliationPath = "/module/payroll/reconciliation"
-
 export function PayrollOverviewPage() {
   const account = usePortalAccount()
-  const canOpenApprovals = canAccessRoute(account, approvalsPath)
-  const canOpenReconciliation = canAccessRoute(account, reconciliationPath)
   const [range, setRange] = useState("6")
   const overview = useAsyncResource(
     (signal) =>
-      apiRequest<Overview>("/api/payroll/overview?periods=" + range, {
+      apiRequest<Overview>(`/api/payroll/overview?periods=${range}`, {
         signal,
       }),
     [range],
   )
+  const canReadReports = canAccessRoute(account, "/module/payroll/reports")
+  const summary = useAsyncResource(
+    (signal) =>
+      apiRequest<{ metrics: { label: string; value: string }[] }>(
+        `/api/payroll/reports?category=summary&periods=${range}&page=1`,
+        { signal },
+      ),
+    [range],
+    {
+      enabled: canReadReports,
+      fallbackError: "Couldn't load payroll report totals.",
+    },
+  )
   const data = overview.loading || overview.error ? undefined : overview.data
+  const run = data?.currentRun
+  const metrics =
+    summary.loading || summary.error ? undefined : summary.data?.metrics
+  const metric = (label: string) =>
+    metrics?.find((item) => item.label === label)?.value
+  const payoutColors: Record<string, string> = {
+    SUCCEEDED: colors[0]!,
+    PENDING: colors[2]!,
+    FAILED: colors[3]!,
+    BLOCKED: colors[4]!,
+    NO_PAYMENT: colors[1]!,
+  }
   const payouts = Object.entries(data?.payoutCounts ?? {}).map(
-    ([status, value], index) => ({
+    ([status, value]) => ({
       label: payoutLabels[status] ?? humanizeEnum(status),
       value,
-      color: colors[index % colors.length]!,
+      color: payoutColors[status] ?? colors[4]!,
     }),
   )
-  const totalPayouts = payouts.reduce((sum, segment) => sum + segment.value, 0)
-  const maxExceptions = Math.max(
-    1,
-    ...(data?.exceptionCounts ?? []).map(({ count }) => count),
-  )
+  const totalPayouts = payouts.reduce((total, item) => total + item.value, 0)
+  const runApproved = run?.status === "APPROVED"
+  const stages = [
+    { label: "Draft", state: run ? "Recorded" : "Unavailable" },
+    {
+      label: "Approved",
+      state: runApproved
+        ? "Approved"
+        : run?.status === "PENDING_APPROVAL"
+          ? "Awaiting review"
+          : run?.status === "REJECTED"
+            ? "Rejected"
+            : "Not approved",
+    },
+    { label: "Disbursed", state: "See disbursements" },
+    { label: "Reconciled", state: "See reconciliation" },
+  ]
+  const money = (value: string | undefined) =>
+    value === undefined ? "Unavailable" : formatPayrollMoney(value)
   return (
     <main
       className={contentClass + " min-w-0 p-[clamp(16px,2.1vw,32px)]"}
@@ -287,7 +265,8 @@ export function PayrollOverviewPage() {
     >
       <PageHeader
         title="Payroll Overview"
-        description="Monitor payroll performance, disbursements, and reconciliation activity."
+        description="Monitor your current payroll cycle, processing activity, and payroll performance."
+        className="items-end border-b-0 pb-0 max-[560px]:pb-0"
         actions={
           <FilterSelect
             fitOptions
@@ -296,290 +275,302 @@ export function PayrollOverviewPage() {
             onChange={setRange}
             options={["3", "6", "12"].map((value) => ({
               value,
-              label: "Latest " + value + " payroll periods",
+              label: `Latest ${value} payroll periods`,
             }))}
           />
         }
       />
-      <div className="mt-5 grid min-w-0 gap-5">
+      <div className="mt-4 grid min-w-0 gap-4">
         {overview.error && (
           <SidePanelError message={overview.error} onRetry={overview.retry} />
         )}
+        {summary.error && (
+          <SidePanelError message={summary.error} onRetry={summary.retry} />
+        )}
         {data?.scope.from && (
           <p className="m-0 text-xs text-muted-foreground">
-            {formatPayrollDate(data.scope.from)} –{" "}
-            {formatPayrollDate(data.scope.to)} · {data.scope.periods} payroll
-            periods with runs
+            Reporting scope: {formatPayrollDate(data.scope.from)} –{" "}
+            {formatPayrollDate(data.scope.to)} · {data.scope.periods} periods
+            with runs
           </p>
         )}
+        <div className="grid min-w-0 items-stretch gap-4 lg:grid-cols-[3fr_2fr]">
+          <AnalyticsPanel title="Latest payroll run" loading={overview.loading}>
+            {run ? (
+              <div className="grid gap-4">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="m-0 text-base font-semibold">
+                      {run.reference} · {run.period}
+                    </p>
+                    <p className="m-0 mt-1 text-xs text-muted-foreground">
+                      Period ends {formatPayrollDate(run.periodEnd)} · Latest
+                      period with a run
+                    </p>
+                  </div>
+                  <Pill
+                    tone={
+                      runApproved
+                        ? "success"
+                        : run.status === "REJECTED"
+                          ? "danger"
+                          : "warning"
+                    }
+                  >
+                    {humanizeEnum(run.status)}
+                  </Pill>
+                </div>
+                <ol
+                  aria-label="Payroll lifecycle"
+                  className="m-0 grid list-none grid-cols-2 gap-3 p-0 sm:grid-cols-4"
+                >
+                  {stages.map((stage) => (
+                    <li
+                      key={stage.label}
+                      className="min-w-0 border-t-2 border-border pt-2"
+                    >
+                      <span className="block text-xs font-semibold">
+                        {stage.label}
+                      </span>
+                      <span className="block text-xs text-muted-foreground">
+                        {stage.state}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+                {run.calculation ? (
+                  <div>
+                    <p className="m-0 mb-2 text-xs text-muted-foreground">
+                      {runApproved
+                        ? "Approved calculation"
+                        : `Preliminary calculation · ${humanizeEnum(run.calculation.status)}`}
+                    </p>
+                    <dl className="m-0 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      {[
+                        ["Gross", money(run.calculation.gross)],
+                        ["Deductions", money(run.calculation.deductions)],
+                        ["Net", money(run.calculation.net)],
+                        ["Employees", String(run.calculation.employees)],
+                      ].map(([label, value]) => (
+                        <div key={label}>
+                          <dt className="text-xs text-muted-foreground">
+                            {label}
+                          </dt>
+                          <dd className="m-0 text-sm font-semibold tabular-nums">
+                            {value}
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
+                  </div>
+                ) : (
+                  <p className="m-0 text-xs text-muted-foreground">
+                    No calculation is available for this run.
+                  </p>
+                )}
+                <div className="flex flex-wrap gap-2">
+                  {run.status === "PENDING_APPROVAL" &&
+                    canAccessRoute(account, "/module/payroll/approvals") && (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href="/module/payroll/approvals">
+                          Review approvals
+                        </Link>
+                      </Button>
+                    )}
+                  {runApproved &&
+                    canAccessRoute(
+                      account,
+                      "/module/payroll/disbursements/batches",
+                    ) && (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href="/module/payroll/disbursements/batches">
+                          Open disbursements
+                        </Link>
+                      </Button>
+                    )}
+                  {canAccessRoute(account, "/module/payroll/runs") && (
+                    <Button asChild variant="outline" size="sm">
+                      <Link href="/module/payroll/runs">Open payroll runs</Link>
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <DataTableEmptyState>
+                {overview.error
+                  ? "Payroll run data is unavailable."
+                  : "No payroll run is available."}
+              </DataTableEmptyState>
+            )}
+          </AnalyticsPanel>
+          <AnalyticsPanel title="Needs attention" loading={overview.loading}>
+            <p className="m-0 mb-3 text-xs text-muted-foreground">
+              Items detected in the selected reporting periods; older issues may
+              not be shown.
+            </p>
+            {data?.attention.length ? (
+              <ul className="m-0 grid list-none divide-y divide-border p-0">
+                {data.attention.map((row) => {
+                  const approval = row.category === "APPROVAL"
+                  const path = approval
+                    ? "/module/payroll/approvals"
+                    : `/module/payroll/reconciliation/exceptions?run=${encodeURIComponent(row.runId)}`
+                  return (
+                    <li
+                      key={row.id}
+                      className="flex flex-wrap items-center gap-2 py-3"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="m-0 text-xs font-semibold">
+                          {approval ? row.item : humanizeEnum(row.item)}
+                        </p>
+                        <p className="m-0 text-xs text-muted-foreground">
+                          {row.period} · {humanizeEnum(row.category)}
+                        </p>
+                      </div>
+                      <Pill tone="warning">{humanizeEnum(row.status)}</Pill>
+                      {canAccessRoute(account, path.split("?")[0]!) && (
+                        <Button asChild variant="outline" size="sm">
+                          <Link href={path}>View</Link>
+                        </Button>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : (
+              <DataTableEmptyState>
+                {overview.error
+                  ? "Attention data is unavailable."
+                  : "No items require attention in this range."}
+              </DataTableEmptyState>
+            )}
+            {data && data.attention.length >= 10 && (
+              <p className="m-0 mt-2 text-xs text-muted-foreground">
+                Showing up to 10 items.
+              </p>
+            )}
+          </AnalyticsPanel>
+        </div>
         <KpiCards
           label="Payroll totals"
-          pending={overview.loading}
+          variant="grouped"
+          valueWeight="medium"
+          pending={overview.loading || (canReadReports && summary.loading)}
           unavailable={Boolean(overview.error)}
           showCharts={false}
-          className="grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+          className="sm:grid-cols-2 xl:grid-cols-4"
           metrics={[
             {
-              label: "Approved Payroll",
+              label: "Approved net payroll",
               value: 0,
-              formattedValue: formatPayrollMoney(data?.approvedNet),
-              description:
-                (data?.approvedRuns ?? 0) +
-                (data?.approvedRuns === 1 ? " approved run" : " approved runs"),
+              formattedValue: data ? money(data.approvedNet) : "Unavailable",
+              description: "Approved runs in reporting scope",
               icon: Banknote,
-              iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
+              iconClassName: "",
             },
             {
-              label: "Confirmed Paid",
+              label: "Deductions",
               value: 0,
-              formattedValue: formatPayrollMoney(data?.realConfirmedPaid),
-              description: "Real provider confirmations only",
+              formattedValue: money(metric("Deductions")),
+              description: "Approved runs in reporting scope",
               icon: Wallet,
-              iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
+              iconClassName: "",
             },
             {
-              label: "Pending Approvals",
-              value: data?.pendingApprovals ?? 0,
-              description: "Runs awaiting a decision",
+              label: "Employees covered",
+              value: 0,
+              formattedValue: metric("Employees represented") ?? "Unavailable",
+              description: "Unique employees in reporting scope",
               icon: ClipboardCheck,
-              iconClassName: "text-[color:var(--portal-selected-text,#274b9d)]",
+              iconClassName: "",
             },
             {
-              label: "Open Exceptions",
+              label: "Current discrepancies",
               value: data?.currentExceptions ?? 0,
-              description: "Current financial discrepancies",
+              formattedValue: data
+                ? String(data.currentExceptions)
+                : "Unavailable",
+              description: "Detected in reporting scope",
               icon: CircleAlert,
-              iconClassName: "text-[color:var(--portal-warning,#ae671e)]",
+              iconClassName: "",
             },
           ]}
         />
-        {(data || overview.loading) && (
-          <section
-            aria-label="Payroll analytics"
-            className="grid min-w-0 items-start gap-4 xl:grid-cols-2"
+        <section
+          aria-label="Payroll analytics"
+          className="grid min-w-0 items-stretch gap-4 lg:grid-cols-[3fr_2fr]"
+        >
+          <AnalyticsPanel title="Payroll by period" loading={overview.loading}>
+            {data?.trend.length ? (
+              <MonthlyComparison
+                rows={data.trend.map((period) => ({
+                  label: period.period,
+                  first: Number(period.gross),
+                  second: Number(period.deductions),
+                  third: Number(period.net),
+                }))}
+                series={["Gross", "Deductions", "Net"]}
+                variant="finance"
+                formatValue={(value) => formatPayrollMoney(value.toFixed(2))}
+                formatAxis={(value) =>
+                  `₱${new Intl.NumberFormat("en-PH", { notation: "compact", maximumFractionDigits: 1 }).format(value)}`
+                }
+              />
+            ) : (
+              <DataTableEmptyState>
+                {overview.error
+                  ? "Payroll chart data is unavailable."
+                  : "No approved payroll data in this range."}
+              </DataTableEmptyState>
+            )}
+          </AnalyticsPanel>
+          <AnalyticsPanel
+            title="Disbursement status"
+            loading={overview.loading}
           >
-            <AnalyticsPanel
-              title="Payroll Expenditure Trend"
-              loading={overview.loading}
-            >
-              {data?.trend.length ? (
-                <ExpenditureTrend periods={data.trend} />
-              ) : (
-                <DataTableEmptyState>
-                  No approved payroll data
-                  <p className="mt-1 mb-0">
-                    Approved payroll totals will appear here once payroll runs
-                    are approved.
-                  </p>
-                </DataTableEmptyState>
-              )}
-            </AnalyticsPanel>
-            <AnalyticsPanel
-              title="Payroll Composition"
-              loading={overview.loading}
-            >
-              {data?.trend.length ? (
-                <PayrollComposition periods={data.trend} />
-              ) : (
-                <DataTableEmptyState>
-                  No approved payroll to compare
-                </DataTableEmptyState>
-              )}
-            </AnalyticsPanel>
-            <AnalyticsPanel
-              title="Disbursement Status"
-              loading={overview.loading}
-            >
-              {totalPayouts ? (
-                <div className="grid items-center gap-5 @min-[350px]:grid-cols-[160px_minmax(0,1fr)]">
-                  <div className="relative justify-self-center">
-                    <KpiDonutChart
-                      size="dashboard"
-                      segments={payouts}
-                      label={totalPayouts + " unique payout records"}
-                    />
-                    <span className="pointer-events-none absolute inset-0 grid place-content-center text-center text-xl font-semibold">
-                      {totalPayouts}
-                      <span className="text-xs font-normal text-muted-foreground">
-                        payouts
-                      </span>
+            <p className="m-0 mb-3 text-xs text-muted-foreground">
+              Payout records by simulator outcome in the selected reporting
+              scope. Records without a simulator outcome are shown as blocked;
+              live provider settlement is not represented here.
+            </p>
+            {totalPayouts ? (
+              <div className="grid items-center gap-5 @min-[350px]:grid-cols-[160px_minmax(0,1fr)]">
+                <div className="relative justify-self-center">
+                  <KpiDonutChart
+                    size="dashboard"
+                    segments={payouts}
+                    label={`${totalPayouts} unique payout records`}
+                  />
+                  <span className="pointer-events-none absolute inset-0 grid place-content-center text-center text-xl font-semibold">
+                    {totalPayouts}
+                    <span className="text-xs font-normal text-muted-foreground">
+                      payouts
                     </span>
-                  </div>
-                  <ul className="m-0 grid list-none gap-2.5 p-0 text-xs">
-                    {payouts.map(({ label, value, color }) => (
-                      <li key={label} className="flex items-center gap-2">
-                        <span
-                          aria-hidden
-                          className="size-2 rounded-sm"
-                          style={{ backgroundColor: color }}
-                        />
-                        <span className="flex-1">{label}</span>
-                        <strong className="tabular-nums">{value}</strong>
-                      </li>
-                    ))}
-                  </ul>
-                  {Boolean(data?.payoutCounts.BLOCKED) && (
-                    <p className="m-0 flex flex-wrap items-center gap-2 text-xs text-muted-foreground @min-[350px]:col-span-2">
-                      <Pill tone="warning">
-                        {data?.payoutCounts.BLOCKED} blocked
-                      </Pill>
-                      These payout records have no simulator outcome.
-                    </p>
-                  )}
+                  </span>
                 </div>
-              ) : (
-                <DataTableEmptyState>
-                  No payout records in this range
-                </DataTableEmptyState>
-              )}
-            </AnalyticsPanel>
-            <AnalyticsPanel
-              title="Reconciliation Exception Breakdown"
-              loading={overview.loading}
-            >
-              {data?.exceptionCounts.length === 1 ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                  <span>{humanizeEnum(data.exceptionCounts[0]!.category)}</span>
-                  <Pill tone="warning">
-                    {data.exceptionCounts[0]!.count} current{" "}
-                    {data.exceptionCounts[0]!.count === 1
-                      ? "discrepancy"
-                      : "discrepancies"}
-                  </Pill>
-                </div>
-              ) : data?.exceptionCounts.length ? (
-                <ul className="m-0 grid list-none gap-3 p-0">
-                  {data.exceptionCounts.map(({ category, count }) => (
-                    <li key={category} className="grid gap-1.5">
-                      <div className="flex justify-between gap-2 text-xs">
-                        <span>{humanizeEnum(category)}</span>
-                        <strong>{count}</strong>
-                      </div>
-                      <div
-                        className="h-2 rounded-full bg-muted"
-                        title={humanizeEnum(category) + " · " + count}
-                      >
-                        <div
-                          className="h-full rounded-full bg-[var(--portal-brand,#274b9d)]"
-                          style={{ width: (count / maxExceptions) * 100 + "%" }}
-                        />
-                      </div>
+                <ul className="m-0 grid list-none gap-2.5 p-0 text-xs">
+                  {payouts.map(({ label, value, color }) => (
+                    <li key={label} className="flex items-center gap-2">
+                      <span
+                        aria-hidden
+                        className="size-2 rounded-sm"
+                        style={{ backgroundColor: color }}
+                      />
+                      <span className="flex-1">{label}</span>
+                      <strong className="tabular-nums">{value}</strong>
                     </li>
                   ))}
                 </ul>
-              ) : (
-                <DataTableEmptyState>
-                  No current discrepancies
-                  <p className="mt-1 mb-0">
-                    No reconciliation discrepancies were detected for the
-                    selected reporting scope.
-                  </p>
-                </DataTableEmptyState>
-              )}
-            </AnalyticsPanel>
-          </section>
-        )}
-        <section aria-label="Items Requiring Attention" className="min-w-0">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-            <h2 className="m-0 text-sm font-semibold">
-              Items Requiring Attention
-            </h2>
-            <div className="flex flex-wrap gap-2">
-              {canOpenApprovals && (
-                <Button asChild variant="outline">
-                  <Link href={approvalsPath}>Review approvals</Link>
-                </Button>
-              )}
-              {canOpenReconciliation && (
-                <Button asChild variant="outline">
-                  <Link href={reconciliationPath}>Open reconciliation</Link>
-                </Button>
-              )}
-            </div>
-          </div>
-          {overview.loading ? (
-            <Skeleton className="h-28 w-full" />
-          ) : data ? (
-            <ResponsiveDataTable
-              label="Items Requiring Attention"
-              className="overflow-x-auto"
-            >
-              <ResponsiveDataTableHeader rowClassName={grid}>
-                {["Item", "Reference", "Category", "Status", "Details"].map(
-                  (heading) => (
-                    <ResponsiveDataTableColumnHeader
-                      key={heading}
-                      className={
-                        heading === "Details" ? "text-center" : undefined
-                      }
-                    >
-                      {heading}
-                    </ResponsiveDataTableColumnHeader>
-                  ),
-                )}
-              </ResponsiveDataTableHeader>
-              <ResponsiveDataTableBody>
-                {data.attention.length === 0 ? (
-                  <DataTableEmptyRow colSpan={5}>
-                    No payroll items require attention in this range.
-                  </DataTableEmptyRow>
-                ) : (
-                  data.attention.map((row) => (
-                    <ResponsiveDataTableRow
-                      key={row.id}
-                      variant="directory"
-                      className={grid + " py-2 text-xs"}
-                    >
-                      <ResponsiveDataTableCell>
-                        {row.category === "APPROVAL"
-                          ? row.item
-                          : humanizeEnum(row.item)}
-                      </ResponsiveDataTableCell>
-                      <ResponsiveDataTableCell>
-                        {row.period}
-                      </ResponsiveDataTableCell>
-                      <ResponsiveDataTableCell>
-                        {humanizeEnum(row.category)}
-                      </ResponsiveDataTableCell>
-                      <ResponsiveDataTableCell>
-                        <Pill tone="warning">{humanizeEnum(row.status)}</Pill>
-                      </ResponsiveDataTableCell>
-                      <ResponsiveDataTableCell className="text-center">
-                        {(row.category === "APPROVAL"
-                          ? canOpenApprovals
-                          : canOpenReconciliation) && (
-                          <Button asChild variant="rowAction" size={null}>
-                            <Link
-                              href={
-                                row.category === "APPROVAL"
-                                  ? approvalsPath
-                                  : reconciliationPath +
-                                    "?run=" +
-                                    encodeURIComponent(row.runId)
-                              }
-                              aria-label={
-                                "View " +
-                                humanizeEnum(row.category) +
-                                " for " +
-                                row.period
-                              }
-                            >
-                              <Eye size={15} aria-hidden />
-                              <HoverTooltip>
-                                {row.category === "APPROVAL"
-                                  ? "View payroll approval"
-                                  : "View reconciliation details"}
-                              </HoverTooltip>
-                            </Link>
-                          </Button>
-                        )}
-                      </ResponsiveDataTableCell>
-                    </ResponsiveDataTableRow>
-                  ))
-                )}
-              </ResponsiveDataTableBody>
-            </ResponsiveDataTable>
-          ) : null}
+              </div>
+            ) : (
+              <DataTableEmptyState>
+                {overview.error
+                  ? "Payout data is unavailable."
+                  : "No payout records in this range."}
+              </DataTableEmptyState>
+            )}
+          </AnalyticsPanel>
         </section>
       </div>
     </main>

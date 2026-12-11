@@ -163,7 +163,7 @@ export type PayrollRunItemComponent = {
     remitted: string
   }
   id: string
-  componentType: "BASE_EARNING" | "ALLOWANCE" | "DEDUCTION"
+  componentType: "BASE_EARNING" | "ALLOWANCE" | "DEDUCTION" | "PREMIUM_EARNING"
   status: "CALCULATED" | "UNRESOLVED"
   sourceId: string | null
   name: string
@@ -233,7 +233,16 @@ export type PayrollRunItem = {
         totalAdditional: string
       }
       warnings: { code: string }[]
+      claimReview?: { status: string }
+      classifiedEarnings?: {
+        segmentId: string
+        status: string
+        unresolvedReasons: string[]
+      }[]
       segments: {
+        workDate: string
+        sessionId: string
+        night: boolean
         segmentId: string
         classification: string
         timeKind: "FIRST_HOURS" | "OVERTIME"

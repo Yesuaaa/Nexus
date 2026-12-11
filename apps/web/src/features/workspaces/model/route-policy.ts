@@ -278,6 +278,12 @@ export const routePolicies: readonly RoutePolicy[] = [
   },
   {
     id: "payroll-compensation",
+    match: { kind: "exact", path: "/module/payroll/compensation/overview" },
+    moduleId: payrollWorkspaceModuleId,
+    canAccess: canAccessPayroll,
+  },
+  {
+    id: "payroll-compensation",
     match: { kind: "exact", path: "/module/payroll/compensation" },
     moduleId: payrollWorkspaceModuleId,
     canAccess: canAccessPayroll,
@@ -902,6 +908,8 @@ export const payrollWorkspacePages = [
 ]
 
 function pageGrant(pathname: string) {
+  if (pathname.startsWith("/module/payroll/compensation/"))
+    return "payroll-compensation"
   if (pathname.startsWith("/module/payroll/disbursements/"))
     return "payroll-disbursements"
   if (pathname.startsWith("/module/payroll/reconciliation/"))
