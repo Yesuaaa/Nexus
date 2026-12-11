@@ -644,6 +644,74 @@ function sharedSeoWorkflow(): Workflow {
   }
 }
 
+for (const role of ["USER", "STAFF"] as const) {
+  for (const hasAgreement of [true, false]) {
+    test(`pending payment card faces the client in the ${role} view (${hasAgreement ? "agreement event" : "payment event"})`, async ({
+      page,
+    }) => {
+      const state = sharedFixture()
+      const workflow = sharedSeoWorkflow()
+      const createdAt = "2026-10-30T10:15:00Z"
+      workflow.state = "AGREEMENT_PAYMENT_PENDING"
+      workflow.checkoutMode = "xendit-test"
+      workflow.permissions.manage = role === "STAFF"
+      workflow.permissions.isClient = role === "USER"
+      workflow.payment = {
+        id: "seo-payment",
+        mandatory: true,
+        amount: "125.00",
+        currency: "PHP",
+        status: "PENDING",
+        proofFileId: null,
+        reference: null,
+      }
+      if (hasAgreement) {
+        workflow.approval = {
+          quotationId: "seo-quote",
+          amount: "125.00",
+          currency: "PHP",
+          approvedById: "client-1",
+          approvedAt: createdAt,
+        }
+        workflow.agreement = {
+          id: "seo-agreement",
+          mandatory: false,
+          status: "APPROVED",
+          documentFileId: null,
+          signedFileId: null,
+        }
+      }
+      workflow.events = [
+        {
+          id: "payment-card-event",
+          type: hasAgreement ? "AGREEMENT_CONFIRMED" : "PAYMENT_CREATED",
+          summary: "Payment requested",
+          entityId: hasAgreement ? "seo-agreement" : "seo-payment",
+          createdAt,
+          actor: { id: "client-1", fullName: "Mara Client" },
+        },
+      ]
+      state.workflowOverrides.set("seo", workflow)
+      await mock(page, state, role)
+      await page.goto("/messages?request=shared-design")
+
+      const card = page.getByRole("article").filter({
+        has: page.getByRole("heading", {
+          name: "Payment requirement",
+          exact: true,
+        }),
+      })
+      await expect(card).toBeVisible()
+      await expect(card).toHaveClass(
+        role === "USER" ? /\bmr-auto\b/ : /\bml-auto\b/,
+      )
+      const checkout = card.getByRole("button", { name: "Pay with Xendit" })
+      if (role === "USER") await expect(checkout).toBeVisible()
+      else await expect(checkout).toHaveCount(0)
+    })
+  }
+}
+
 test("booking controls identify the cancellation target and preserve its workflow history", async ({
   page,
 }) => {

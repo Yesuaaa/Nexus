@@ -86,6 +86,8 @@ The migration `20261031010000_request_workflow` adds workflow records, private f
 
 New conversation meetings record the scheduling user's ID so the shared timeline can align the card to the sender. Existing meetings without recorded attribution remain unattributed; a later change of department head does not change the sender. Requirement cards use their original request event and quotation cards use their creator rather than the actor of a later status update.
 
+Pending commencement payment requests appear as incoming cards for the client and outgoing cards for the department head, including when the client's quotation acceptance creates the request automatically.
+
 Exact invitation retries return the saved meeting even after the original start time passes. New invitations retain the original input fingerprint so these retries also work after rescheduling. An older invitation can be replayed against the stored schedule.
 
 Scheduling or confirming a reschedule checks the client's scheduled appointments across departments and the current department head's appointments across clients. Both calendars include scheduled meetings and consultations. Overlapping times return a conflict without sharing details about the other appointment. Back-to-back appointments are allowed. The API serializes schedule changes that share either participant.
