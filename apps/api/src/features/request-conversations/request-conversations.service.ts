@@ -19,6 +19,7 @@ import {
 } from "./conversation-meetings.validation.js"
 import { lockRows } from "../../shared/db/locks.js"
 import { afterReadMarker } from "../../shared/query/conversation-read.js"
+import { requireAvailableAppointmentTime } from "../projects/appointment-schedule.js"
 
 const archivedStatuses: ServiceRequestStatus[] = [
   "CLOSED",
@@ -712,6 +713,7 @@ export async function scheduleConversationMeeting(
     // Match workflow writes' booking-before-conversation lock order. This also
     // prevents a booking from being moved while its meeting link is created.
     await lockRows(tx, "ServiceRequest", bookingIds)
+    await lockRows(tx, "Department", conversation.departmentId, "share")
     const conversationId = await lockWritableConversation(
       tx,
       userId,
@@ -759,6 +761,13 @@ export async function scheduleConversationMeeting(
         400,
         "Choose services from this conversation",
       )
+    await requireAvailableAppointmentTime(tx, {
+      clientId: conversation.clientId,
+      headId: userId,
+      conversationId,
+      startsAt: data.startsAt,
+      endsAt: data.endsAt,
+    })
     const meeting = await tx.conversationMeeting.create({
       data: {
         ...data,
@@ -786,6 +795,10 @@ export async function updateConversationMeeting(
 ) {
   const command = parseMeetingAction(input)
   return getPrisma()!.$transaction(async (tx) => {
+    if (command.type === "RESCHEDULE") {
+      const { departmentId } = await resolveConversation(tx, userId, id)
+      await lockRows(tx, "Department", departmentId, "share")
+    }
     const conversationId = await lockWritableConversation(tx, userId, id)
     const conversation = await resolveConversation(tx, userId, conversationId)
     const meeting = await tx.conversationMeeting.findFirst({
@@ -826,6 +839,14 @@ export async function updateConversationMeeting(
         changes.rescheduleNote = command.note
         break
       case "RESCHEDULE":
+        await requireAvailableAppointmentTime(tx, {
+          clientId: conversation.clientId,
+          headId: userId,
+          conversationId,
+          startsAt: command.startsAt,
+          endsAt: command.endsAt,
+          exclude: { type: "meeting", id: meeting.id },
+        })
         changes.startsAt = command.startsAt
         changes.endsAt = command.endsAt
         changes.location = command.location

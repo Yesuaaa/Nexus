@@ -50,6 +50,8 @@ Superadmin opens the organization-wide request overview through **Service → Re
 
 Implemented: catalog/pricing/packages, public active-service discovery at `/api/services/available`, client requests/booked services, Head inbox, conversation-centered requirements/consultation/quotation/agreement/payment workflow, project workspaces/milestones/deliverables/review/change requests, workload, and administrative oversight.
 
+- Meeting and consultation creation and confirmed reschedules serialize by client and current head. Reuse `projects/appointment-schedule.ts` for writes that book either participant's time.
+
 Start with `apps/api/src/app.ts` and mounted controllers in `services`, `client-services`, `service-requests`, `request-inbox`, `request-workflow`, `projects`, `project-workspace`, `workload`, and conversation features. Trace corresponding web features/route entry points and API/PGlite/browser tests.
 
 - Catalog administration retains `services:read` / `services:manage`. Preserve server-side ownership, headship, assignment, state transitions, shared/client visibility, upload/download protections, and idempotency/receipt rules.
