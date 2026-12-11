@@ -6,7 +6,7 @@ export const iconButtonClass = `grid size-9 flex-none place-items-center rounded
 // Fills the viewport below the global topbar: 8px gaps + 60px topbar
 // (6px + 58px on phones).
 export const contentClass =
-  "mt-2 min-h-[calc(100dvh-84px)] rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background max-[767px]:mt-1.5 max-[767px]:min-h-[calc(100dvh-76px)]"
+  "mt-2 min-h-[calc(100dvh-var(--portal-topbar-height,60px)-24px)] rounded-[13px] border border-[color:var(--portal-border,#dedede)] bg-background max-[767px]:mt-1.5 max-[767px]:min-h-[calc(100dvh-var(--portal-topbar-height,58px)-18px)]"
 
 export const dashboardPageClass = "mt-2 min-w-0 max-[767px]:mt-1.5"
 export const dashboardGap = "gap-2 max-[767px]:gap-1.5"

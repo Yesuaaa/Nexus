@@ -47,7 +47,7 @@ import type { ShowcaseEntry } from "../model/showcase-projects"
 
 const columns = ["Project", "Order", "Status", "Homepage", "Actions"]
 const rowClass =
-  "grid grid-cols-[minmax(0,2fr)_3rem_5rem_minmax(0,1fr)_4rem] items-center gap-x-4 gap-y-2 text-xs @max-[560px]:grid-cols-2"
+  "grid grid-cols-[minmax(0,2fr)_3rem_5rem_minmax(0,1fr)_4rem] items-center gap-x-4 gap-y-2 text-xs @max-[1000px]:grid-cols-[minmax(0,1fr)_auto] @max-[1000px]:gap-x-3 @max-[1000px]:gap-y-2 @max-[1000px]:px-3 @max-[1000px]:py-2.5"
 function DraggableShowcaseRow({
   entry,
   disabled,
@@ -281,7 +281,8 @@ export function ProjectShowcasePage() {
         className="mt-5"
       >
         <ResponsiveDataTableHeader
-          rowClassName={cn(rowClass, "@max-[560px]:sr-only")}
+          className="@max-[1000px]:hidden"
+          rowClassName={rowClass}
         >
           {columns.map((column) => (
             <ResponsiveDataTableColumnHeader
@@ -304,7 +305,13 @@ export function ProjectShowcasePage() {
               label="showcase projects"
               rows={3}
               rowClassName={cn(rowClass, "px-4 py-4")}
-              cellClassNames={columns.map(() => "h-3")}
+              cellClassNames={[
+                "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+                "@max-[1000px]:col-start-1 @max-[1000px]:row-start-2",
+                "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1",
+                "@max-[1000px]:col-span-2 @max-[1000px]:row-start-3",
+                "@max-[1000px]:col-start-2 @max-[1000px]:row-start-2",
+              ]}
             />
           ) : projects.length === 0 ? (
             <DataTableEmptyRow colSpan={columns.length}>
@@ -346,7 +353,7 @@ export function ProjectShowcasePage() {
                 >
                   {(grip) => (
                     <>
-                      <ResponsiveDataTableCell className="flex min-w-0 items-center gap-2 wrap-break-word @max-[560px]:col-span-2">
+                      <ResponsiveDataTableCell className="flex min-w-0 items-center gap-2 wrap-anywhere @max-[1000px]:col-start-1 @max-[1000px]:row-start-1">
                         {grip}
                         <div className="min-w-0">
                           <p className="font-semibold">{entry.name}</p>
@@ -355,17 +362,17 @@ export function ProjectShowcasePage() {
                           </p>
                         </div>
                       </ResponsiveDataTableCell>
-                      <ResponsiveDataTableCell>
+                      <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-2">
                         <span
                           aria-hidden="true"
-                          className="hidden text-muted-foreground @max-[560px]:inline"
+                          className="hidden text-muted-foreground @max-[1000px]:inline"
                         >
                           Order:{" "}
                         </span>
                         <span className="inline-flex items-center gap-1">
                           {index + 1}
                           {!archived && (
-                            <span className="inline-flex flex-col">
+                            <span className="inline-flex flex-col @max-[1000px]:flex-row @max-[1000px]:gap-1">
                               <button
                                 type="button"
                                 aria-label={`Move ${entry.name} up`}
@@ -373,7 +380,7 @@ export function ProjectShowcasePage() {
                                 onClick={() =>
                                   void moveProject(index, index - 1)
                                 }
-                                className="cursor-pointer disabled:opacity-30"
+                                className="cursor-pointer disabled:opacity-30 @max-[1000px]:inline-grid @max-[1000px]:size-7 @max-[1000px]:place-items-center @max-[1000px]:rounded @max-[1000px]:border @max-[1000px]:border-border"
                               >
                                 <ChevronUp size={14} />
                               </button>
@@ -386,7 +393,7 @@ export function ProjectShowcasePage() {
                                 onClick={() =>
                                   void moveProject(index, index + 1)
                                 }
-                                className="cursor-pointer disabled:opacity-30"
+                                className="cursor-pointer disabled:opacity-30 @max-[1000px]:inline-grid @max-[1000px]:size-7 @max-[1000px]:place-items-center @max-[1000px]:rounded @max-[1000px]:border @max-[1000px]:border-border"
                               >
                                 <ChevronDown size={14} />
                               </button>
@@ -394,7 +401,7 @@ export function ProjectShowcasePage() {
                           )}
                         </span>
                       </ResponsiveDataTableCell>
-                      <ResponsiveDataTableCell>
+                      <ResponsiveDataTableCell className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end">
                         <Pill
                           tone={
                             entry.published && !archived ? "success" : "neutral"
@@ -407,10 +414,10 @@ export function ProjectShowcasePage() {
                               : "Draft"}
                         </Pill>
                       </ResponsiveDataTableCell>
-                      <ResponsiveDataTableCell>
+                      <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-3">
                         <span
                           aria-hidden="true"
-                          className="hidden text-muted-foreground @max-[560px]:inline"
+                          className="hidden text-muted-foreground @max-[1000px]:inline"
                         >
                           Homepage:{" "}
                         </span>
@@ -424,7 +431,7 @@ export function ProjectShowcasePage() {
                                 : "When published"
                               : "—"}
                       </ResponsiveDataTableCell>
-                      <ResponsiveDataTableCell className="flex justify-end">
+                      <ResponsiveDataTableCell className="flex justify-end @max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start">
                         <RowActionsMenu<
                           "edit" | "view" | "archive" | "restore" | "delete"
                         >

@@ -255,7 +255,7 @@ export function AnimatedSlotGridBody<T>({
   emptyContent,
   emptyHeight = 170,
   defaultRowHeight = 58,
-  autoRowHeight = false,
+  autoRowHeight = true,
   className,
   ariaBusy = false,
   onRowsSettled,

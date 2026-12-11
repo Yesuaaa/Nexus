@@ -27,4 +27,4 @@ export function useConversationRail() {
 }
 
 export const conversationRailClass =
-  "fixed inset-y-2 left-2 z-30 flex min-h-0 w-(--chat-sidebar-width) flex-col overflow-hidden rounded-[14px] border border-[color:var(--portal-border,#dedede)] bg-background transition-[width] duration-[240ms] max-[767px]:static max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-76px)] max-[767px]:w-auto motion-reduce:transition-none"
+  "fixed inset-y-2 left-2 z-30 flex min-h-0 w-(--chat-sidebar-width) flex-col overflow-hidden rounded-[14px] border border-[color:var(--portal-border,#dedede)] bg-background transition-[width] duration-[240ms] max-[767px]:static max-[767px]:mt-1.5 max-[767px]:h-[calc(100dvh-var(--portal-topbar-height,58px)-18px)] max-[767px]:w-auto motion-reduce:transition-none"

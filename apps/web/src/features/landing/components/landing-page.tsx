@@ -35,12 +35,12 @@ const sora = localFont({
 })
 
 const heroClass = [
-  "grid grid-cols-1 gap-3 pt-3 pb-5 min-[762px]:min-h-[max(35rem,calc(100svh-var(--landing-header-height)))] min-[762px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
+  "grid grid-cols-1 gap-3 pt-3 pb-5 min-[1025px]:min-h-[max(35rem,calc(100svh-var(--landing-header-height)))] min-[1025px]:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]",
   publicHorizontalPadding,
 ].join(" ")
 
 const heroCopyClass = [
-  "relative z-10 p-[clamp(24px,4vw,64px)]",
+  "relative z-10 p-[clamp(24px,4vw,64px)] max-[381px]:p-5",
   "[&_h1]:text-[clamp(30px,4.3vw,72px)] [&_h1]:leading-[1.08] [&_h1]:tracking-[-0.055em] [&_h1]:font-medium [&_h1]:text-balance",
   "[&>_p]:mt-5 [&>_p]:max-w-[460px] [&>_p]:text-(color:--landing-muted) [&>_p]:text-[clamp(14px,1.2vw,16px)] [&>_p]:leading-[1.65]",
 ].join(" ")
@@ -49,7 +49,7 @@ const heroPanelLinkClass =
   "group relative isolate flex items-end justify-between gap-4 overflow-hidden rounded-3xl p-6 text-white focus-visible:outline-2 focus-visible:outline-offset-[-5px] focus-visible:outline-white sm:p-8"
 
 export const buttonSecondaryClass = [
-  "relative isolate min-h-13 inline-flex items-center justify-center gap-6 [padding:14px_22px] [border:1px_solid_var(--landing-ink)] rounded-[4px] text-[13px] font-medium [transition:background_500ms_ease-in-out,color_500ms_ease-in-out] bg-transparent text-(color:--landing-ink)",
+  "relative isolate min-h-13 max-w-full shrink-0 inline-flex items-center justify-center gap-6 [padding:14px_22px] [border:1px_solid_var(--landing-ink)] rounded-[4px] text-[13px] font-medium whitespace-nowrap [transition:background_500ms_ease-in-out,color_500ms_ease-in-out] bg-transparent text-(color:--landing-ink)",
   "[&_svg]:shrink-0 [&_svg]:[transition:transform_500ms_ease-in-out]",
   "[&:hover_svg]:[transform:translateX(5px)]",
   "[&:focus-visible_svg]:[transform:translateX(5px)]",
@@ -63,6 +63,7 @@ const faqClass = [
   "[&_h2]:max-w-[330px] [&_h2]:text-[clamp(30px,3vw,42px)] [&_h2]:leading-[1.1] [&_h2]:tracking-[-1.5px]",
   "max-[1101px]:px-8",
   "max-[851px]:gap-12.5",
+  "max-[1025px]:grid-cols-1 max-[1025px]:gap-8.75 max-[1025px]:[&_h2]:max-w-none",
   "max-[761px]:grid-cols-1 max-[761px]:[padding:80px_24px] max-[761px]:gap-8.75",
   "max-[761px]:[&_h2]:max-w-[none]",
 ].join(" ")
@@ -180,12 +181,12 @@ export function LandingPage({
             </section>
           </PinnedHero>
 
-          <div className="relative z-10 border-t border-[#121214]/10 bg-(--landing-paper) shadow-[0_-4px_16px_rgb(7_15_31_/_6%)] [&>section:first-child]:border-t-0">
+          <div className="relative z-10 border-t border-[#121214]/10 bg-(--landing-paper) min-[1025px]:shadow-[0_-4px_16px_rgb(7_15_31_/_6%)] [&>section:first-child]:border-t-0">
             <ServiceMarquee />
 
             <section
               id="expertise"
-              className="mx-auto min-h-[100vh] max-w-[1360px] px-12 max-[1101px]:px-8 max-[761px]:px-6"
+              className="mx-auto max-w-[1360px] px-12 min-[1025px]:min-h-[100vh] max-[1101px]:px-8 max-[761px]:px-6"
               aria-label="Services"
             >
               <LandingServices />
