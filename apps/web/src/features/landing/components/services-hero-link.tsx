@@ -53,6 +53,7 @@ function startServicesHeroTransition(
     "[data-services-hero-navbar]",
   )
   if (
+    !window.matchMedia("(min-width: 1025px)").matches ||
     !origin ||
     !surface ||
     !navbar ||

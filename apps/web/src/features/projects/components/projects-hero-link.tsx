@@ -13,6 +13,7 @@ function startReturnTransition(link: HTMLAnchorElement | null) {
   )
   const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
   if (
+    !window.matchMedia("(min-width: 1025px)").matches ||
     !origin ||
     !navbar ||
     preference.matches ||
@@ -199,6 +200,7 @@ function startTransition(link: HTMLAnchorElement | null) {
   )
   const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
   if (
+    !window.matchMedia("(min-width: 1025px)").matches ||
     !origin ||
     !navbar ||
     preference.matches ||

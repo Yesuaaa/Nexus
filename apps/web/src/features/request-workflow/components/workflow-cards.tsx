@@ -401,10 +401,10 @@ export function RequirementRequestCard({
     workflow.permissions.isClient &&
     requirement.status === "REQUESTED"
   return (
-    <section className="my-3 w-full max-w-[390px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
-      <header className="flex items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
-        <h3 className="m-0 flex items-center gap-2 text-xs font-semibold">
-          <ClipboardCheck size={15} aria-hidden="true" />
+    <section className="my-3 w-full min-w-0 max-w-[390px] overflow-hidden rounded-2xl border border-[color:var(--portal-border,#dce3ee)] bg-[var(--portal-elevated,white)] shadow-[0_3px_12px_rgb(18_36_73_/_8%)]">
+      <header className="flex flex-wrap items-center justify-between gap-3 bg-[var(--portal-brand,#203f8c)] px-4 py-3 text-white">
+        <h3 className="m-0 flex min-w-0 items-center gap-2 text-xs font-semibold">
+          <ClipboardCheck size={15} className="shrink-0" aria-hidden="true" />
           Additional information
         </h3>
         <Pill
@@ -419,7 +419,7 @@ export function RequirementRequestCard({
           {humanizeEnum(requirement.status)}
         </Pill>
       </header>
-      <div className="flex flex-col gap-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
+      <div className="flex min-w-0 flex-col gap-3 p-4 text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
         <BookingReference
           serviceName={workflow.request.serviceName}
           reference={workflow.request.referenceNumber || workflow.request.id}

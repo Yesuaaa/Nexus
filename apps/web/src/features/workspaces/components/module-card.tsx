@@ -58,12 +58,12 @@ export function ModuleCard({
   const appearance = moduleRegistry[module.id]
   const Icon = moduleIcons[appearance.icon] ?? FolderKanban
   const cardClassName =
-    "group flex w-full max-w-[280px] flex-none flex-col rounded-2xl text-center no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#2f5bff)]"
+    "group flex w-full max-w-[280px] flex-none flex-col rounded-2xl text-center no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#2f5bff)] max-[1025px]:max-w-none max-[1025px]:flex-row max-[1025px]:items-center max-[1025px]:gap-4 max-[1025px]:border max-[1025px]:border-[color:var(--portal-border,#dedede)] max-[1025px]:p-3 max-[1025px]:text-left"
 
   const cardContent = (
     <>
       <span
-        className="relative flex aspect-square w-full flex-col overflow-hidden rounded-2xl p-8 transition-shadow group-hover:shadow-md group-focus-visible:shadow-md motion-reduce:transition-none max-[560px]:p-6"
+        className="relative flex aspect-square w-full flex-col overflow-hidden rounded-2xl p-8 transition-shadow group-hover:shadow-md group-focus-visible:shadow-md motion-reduce:transition-none max-[1025px]:size-20 max-[1025px]:shrink-0 max-[1025px]:p-4"
         style={{
           backgroundColor:
             "color-mix(in srgb, " +
@@ -81,14 +81,14 @@ export function ModuleCard({
         />
         <span className="relative flex h-full min-w-0 items-center justify-center">
           <Icon
-            className="size-20 shrink-0 overflow-visible sm:size-24"
+            className="size-20 shrink-0 overflow-visible sm:size-24 max-[1025px]:size-10"
             color="currentColor"
             strokeWidth={1.35}
             aria-hidden="true"
           />
         </span>
       </span>
-      <h2 className="mt-4 min-h-[65px] min-w-0 text-[clamp(20px,1.7vw,26px)] leading-[1.25] font-bold tracking-[-0.03em] text-[color:var(--portal-foreground,#172B4D)]">
+      <h2 className="mt-4 min-h-[65px] min-w-0 text-[clamp(20px,1.7vw,26px)] leading-[1.25] font-bold tracking-[-0.03em] text-[color:var(--portal-foreground,#172B4D)] max-[1025px]:mt-0 max-[1025px]:min-h-0 max-[1025px]:text-lg">
         <span ref={labelRef}>{module.title}</span>
       </h2>
     </>

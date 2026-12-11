@@ -25,15 +25,15 @@ import type { WorkspaceDirectoryState } from "../model/workspace-directory-state
 import { WorkspaceListRowActions } from "./workspace-list-row-actions"
 
 const grid =
-  "grid grid-cols-[minmax(140px,1.4fr)_minmax(100px,1fr)_minmax(120px,1.2fr)_minmax(90px,.8fr)_minmax(100px,.9fr)_112px] items-center gap-3.5 @max-[900px]:grid-cols-[minmax(0,1fr)_auto]"
+  "grid grid-cols-[minmax(140px,1.4fr)_minmax(100px,1fr)_minmax(120px,1.2fr)_minmax(90px,.8fr)_minmax(100px,.9fr)_112px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
 
 const cells = [
-  "min-w-0 @max-[900px]:col-start-1 @max-[900px]:row-start-1",
-  "min-w-0 @max-[900px]:col-span-2 @max-[900px]:row-start-2",
-  "min-w-0 @max-[900px]:col-span-2 @max-[900px]:row-start-3",
-  "min-w-0 @max-[900px]:col-span-2 @max-[900px]:row-start-4",
-  "min-w-0 @max-[900px]:col-span-2 @max-[900px]:row-start-5",
-  "@max-[900px]:col-start-2 @max-[900px]:row-start-1",
+  "min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+  "min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-2",
+  "min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-3",
+  "min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-4",
+  "min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-5",
+  "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1",
 ]
 
 type WorkspaceRow = ProjectWorkspaceSummary | WorkspaceDirectoryRow
@@ -45,7 +45,7 @@ function workspaceKey(workspace: WorkspaceRow, readOnly: boolean) {
 function rowClass(_workspace: WorkspaceRow, _index: number, isLast: boolean) {
   return cn(
     grid,
-    "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground transition-colors hover:bg-[var(--portal-hover,#e8eef2)] @max-[900px]:h-[210px] @max-[900px]:gap-y-2",
+    "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground transition-colors hover:bg-[var(--portal-hover,#e8eef2)] @max-[1000px]:h-auto @max-[1000px]:px-3 @max-[1000px]:py-2.5 @max-[1000px]:gap-y-2",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -100,7 +100,7 @@ export function WorkspaceListTable({
         aria-busy={loading}
       >
         <ResponsiveDataTableHeader
-          className="@max-[900px]:sr-only"
+          className="@max-[1000px]:sr-only"
           rowClassName={rowGrid}
         >
           {(departmentScopedDirectory
@@ -132,7 +132,7 @@ export function WorkspaceListTable({
               label="projects"
               rowClassName={cn(
                 rowGrid,
-                "h-[58px] px-4 py-[7px] @max-[900px]:h-[210px] @max-[900px]:gap-y-2",
+                "h-[58px] px-4 py-[7px] @max-[1000px]:h-auto @max-[1000px]:px-3 @max-[1000px]:py-2.5 @max-[1000px]:gap-y-2",
               )}
               cellClassNames={cells}
             />
@@ -194,7 +194,7 @@ export function WorkspaceListTable({
                     "truncate text-[color:var(--portal-secondary-text,#52627a)]",
                   )}
                 >
-                  <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[900px]:inline">
+                  <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                     Client
                   </span>
                   {("clientName" in workspace
@@ -203,7 +203,7 @@ export function WorkspaceListTable({
                 </ResponsiveDataTableCell>
                 <ResponsiveDataTableCell className={cells[2]}>
                   <div className="flex min-w-0 items-center gap-1.5 overflow-hidden">
-                    <span className="hidden shrink-0 text-[color:var(--portal-muted-foreground,#65718a)] @max-[900px]:inline">
+                    <span className="hidden shrink-0 text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                       {directory ? "Progress" : "Services"}
                     </span>
                     {"projectCount" in workspace ? (
@@ -249,7 +249,7 @@ export function WorkspaceListTable({
                   </div>
                 </ResponsiveDataTableCell>
                 <ResponsiveDataTableCell className={cells[3]}>
-                  <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[900px]:inline">
+                  <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                     Status
                   </span>
                   {"statuses" in workspace && workspace.statuses.length > 1 ? (
@@ -284,7 +284,7 @@ export function WorkspaceListTable({
                     "text-[color:var(--portal-secondary-text,#52627a)]",
                   )}
                 >
-                  <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[900px]:inline">
+                  <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                     Updated
                   </span>
                   <time dateTime={workspace.updatedAt}>

@@ -12,7 +12,7 @@ import {
   InlineBar,
   RowsSkeleton,
   Section,
-  tableClass,
+  paddedTableClass as tableClass,
 } from "@/components/ui/overview-panel"
 import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { cn } from "@/lib/utils"

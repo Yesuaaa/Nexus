@@ -46,7 +46,7 @@ import {
 import { defaultRange } from "../model/attendance"
 
 const grid =
-  "grid grid-cols-[minmax(140px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1.3fr)_80px] items-center gap-3.5 @max-[900px]:grid-cols-1"
+  "grid grid-cols-[minmax(140px,1fr)_minmax(120px,1fr)_minmax(140px,1fr)_minmax(160px,1.3fr)_80px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
 
 const snapshotFields = [
   ["type", "Request type"],
@@ -239,7 +239,7 @@ export function AttendanceAuditPage() {
         aria-busy={result.loading || searchPending}
       >
         <ResponsiveDataTableHeader
-          className="@max-[900px]:sr-only"
+          className="@max-[1000px]:sr-only"
           rowClassName={grid}
         >
           {["Recorded at (UTC)", "Actor", "Employee", "Change", "Actions"].map(
@@ -257,11 +257,11 @@ export function AttendanceAuditPage() {
               rows={5}
               rowClassName={`${grid} min-h-[58px] px-4 py-3`}
               cellClassNames={[
-                "",
-                "",
-                "",
-                "",
-                "@max-[900px]:justify-self-start",
+                "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+                "@max-[1000px]:col-span-2 @max-[1000px]:row-start-2",
+                "@max-[1000px]:col-span-2 @max-[1000px]:row-start-3",
+                "@max-[1000px]:col-span-2 @max-[1000px]:row-start-4",
+                "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end",
               ]}
               cellSkeletonClassNames={[
                 "h-3 w-28",
@@ -297,21 +297,21 @@ export function AttendanceAuditPage() {
                   " border-b border-[color:var(--portal-border,#eceef1)] px-4 py-3 text-xs last:border-b-0"
                 }
               >
-                <ResponsiveDataTableCell>
+                <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1">
                   {formatDateTime(event.createdAt, "UTC")}
                 </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
+                <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-2">
                   {actorName(event)}
                 </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
+                <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-3">
                   {affectedEmployeeName(event)}
                 </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
+                <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-4">
                   <p className="m-0 break-words font-medium text-[color:var(--portal-foreground,#182235)]">
                     {describeAuditChange(event)}
                   </p>
                 </ResponsiveDataTableCell>
-                <ResponsiveDataTableCell>
+                <ResponsiveDataTableCell className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:self-start @max-[1000px]:justify-self-end">
                   <Button
                     variant="outline"
                     size="panel"
