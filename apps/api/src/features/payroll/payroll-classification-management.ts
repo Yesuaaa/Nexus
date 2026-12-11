@@ -179,8 +179,9 @@ export async function assignEligibility(
   })
 }
 
-export async function listHolidays() {
-  const db = getPrisma()!
+export async function listHolidays(
+  db: Prisma.TransactionClient = getPrisma()!,
+) {
   const [revisions, coverage] = await Promise.all([
     db.payrollHolidayRevision.findMany({
       orderBy: [{ holidayId: "asc" }, { revision: "desc" }],
@@ -276,6 +277,7 @@ export async function resolveEmployeeInterval(
   employeeId: string,
   start: Date,
   end: Date,
+  db: Prisma.TransactionClient = getPrisma()!,
 ) {
   if (
     !isRecordId(employeeId) ||
@@ -285,7 +287,6 @@ export async function resolveEmployeeInterval(
     end.getTime() - start.getTime() > 7 * 86400000
   )
     fail(400, "Invalid employee or interval")
-  const db = getPrisma()!
   const employee = await db.employee.findUnique({
     where: { id: employeeId },
     select: { id: true, fullName: true },
@@ -318,7 +319,7 @@ export async function resolveEmployeeInterval(
       segments: [],
       review: "SCHEDULE_CLASSIFICATION_UNAVAILABLE",
     }
-  const { revisions, coverage } = await listHolidays()
+  const { revisions, coverage } = await listHolidays(db)
   const latest = new Map<string, (typeof revisions)[number]>()
   for (const row of revisions)
     if (!latest.has(row.holidayId)) latest.set(row.holidayId, row)
@@ -359,6 +360,13 @@ export async function resolveEmployeeInterval(
             ((row.scope === "NATIONAL" || row.scope === "REGIONAL") &&
               location.startsWith(`${row.locationCode}-`))),
       )
+      const coverageRecord = location
+        ? coverage.find(
+            (row) =>
+              row.year === workDate.getUTCFullYear() &&
+              row.locationCode === location,
+          )
+        : undefined
       const duplicateHoliday =
         new Set(
           holidays.map(
@@ -372,16 +380,16 @@ export async function resolveEmployeeInterval(
         legallyConfirmed: assignment?.profile.legallyConfirmed ?? false,
         isWorkingDay:
           snapshot?.isWorkingDay ?? scheduleDay?.isWorkingDay ?? null,
-        holidayCoverageConfirmed:
-          !!location &&
-          coverage.some(
-            (row) =>
-              row.year === workDate.getUTCFullYear() &&
-              row.locationCode === location,
-          ),
+        holidayCoverageConfirmed: !!coverageRecord,
+        holidayCoverageId: coverageRecord?.id ?? null,
+        holidayCoverageSource: coverageRecord?.source ?? null,
         holidays: holidays.map((row) => ({
           id: row.holidayId,
           name: row.name,
+          revisionId: row.id,
+          source: row.source,
+          scope: row.scope,
+          locationCode: row.locationCode,
           classification: duplicateHoliday
             ? "OTHER"
             : (row.classification as WorkClassificationInput["holidays"][number]["classification"]),

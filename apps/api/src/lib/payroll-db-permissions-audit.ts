@@ -226,6 +226,8 @@ export function payrollAppendOnlyTables() {
     ...new Set([
       "PayrollVerifiedSettlement",
       "PayrollReconciliationDecision",
+      "PayrollPremiumEvidence",
+      "PayrollPremiumClaim",
       ...readExpectedGuardMigration()
         .triggers.filter(
           ({ name }) =>

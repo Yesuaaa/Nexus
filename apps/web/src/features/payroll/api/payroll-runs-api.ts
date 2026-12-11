@@ -212,6 +212,33 @@ export type PayrollRunItem = {
     calculatedAt: string
   }
   components: PayrollRunItemComponent[]
+  premiumEvidence?: {
+    id: string
+    createdAt: string
+    evidence: {
+      status: "CALCULATED" | "NOT_APPLICABLE" | "REVIEW_REQUIRED"
+      totals: null | {
+        firstHoursAdditional: string
+        overtimeEarnings: string
+        nightDifferential: string
+        totalAdditional: string
+      }
+      warnings: { code: string }[]
+      segments: {
+        segmentId: string
+        classification: string
+        timeKind: "FIRST_HOURS" | "OVERTIME"
+        minutes: number
+        hourlyRate: string
+        multiplier: string
+        nightPercent: string
+        overtimeId: string | null
+        additionalPremium: string
+        overtimeEarnings: string
+        nightDifferential: string
+      }[]
+    }
+  } | null
   payslip: {
     id: string
     reference: string

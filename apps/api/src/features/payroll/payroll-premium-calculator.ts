@@ -38,6 +38,9 @@ export type PremiumDayEvidence = WorkClassificationInput & {
   date: DateKey
   assignmentId: string | null
   policyId: string | null
+  eligibilityProfileId?: string | null
+  eligibilityLegalReference?: string | null
+  locationCode?: string | null
 }
 export type PremiumSessionEvidence = Span & {
   id: string
@@ -55,6 +58,8 @@ export type PremiumOvertimeEvidence = Span & {
   sessionId: string | null
   status: string
   overtimeMinutes: number
+  reviewedById?: string | null
+  reviewedAt?: string | null
 }
 export type PremiumBaseCoverageEvidence = Span & {
   employeeId: string
@@ -541,7 +546,7 @@ export function calculatePremiumEntitlement(input: PremiumCalculationInput) {
           !!row.sourceReference?.trim() &&
           !!row.reason?.trim(),
       )
-      if (!isOvertime && coverage.length !== 1) {
+      if (coverage.length !== 1) {
         warn("BASE_PAY_COVERAGE_UNCONFIRMED", session.id)
         ms = next
         continue
@@ -681,16 +686,15 @@ export function calculatePremiumEntitlement(input: PremiumCalculationInput) {
         .mul(piece.durationMilliseconds)
         .div(3600000),
       entitlement = basic.mul(piece.multiplier)
-    const covered =
-      piece.timeKind === "FIRST_HOURS" && piece.coverageIncluded
-        ? basic
-        : new Decimal(0)
+    const covered = piece.coverageIncluded ? basic : new Decimal(0)
     const additional =
       piece.timeKind === "FIRST_HOURS"
         ? entitlement.minus(covered)
         : new Decimal(0)
     const overtimeEarning =
-      piece.timeKind === "OVERTIME" ? entitlement : new Decimal(0)
+      piece.timeKind === "OVERTIME"
+        ? entitlement.minus(covered)
+        : new Decimal(0)
     const differential = piece.night
       ? entitlement.mul(policy.nightPercent!).div(100)
       : new Decimal(0)

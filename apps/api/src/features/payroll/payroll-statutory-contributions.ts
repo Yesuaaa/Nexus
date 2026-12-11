@@ -7,6 +7,8 @@ import { paymentDate } from "../billing/billing-writes.js"
 import { writeWorkforceManagementChange } from "../employees/workforce-management-history.js"
 import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
 import { nominalMonthlyPeriod, semiMonthlyCutoff } from "./payroll-periods.js"
+import { manilaCalendarDay } from "../../shared/calendar-date.js"
+import { isRecordId } from "../../shared/validation.js"
 
 const zero = new Prisma.Decimal(0)
 const php = /^(?:0|[1-9]\d{0,11})(?:\.\d{1,2})?$/
@@ -154,6 +156,40 @@ export async function recordStatutoryBasis(
     philhealth: verifiedAmount("philhealth"),
     pagibig: verifiedAmount("pagibig"),
   }
+  const hourlyInput = input.hourlyEvidence
+  let hourlyCompensationId: string | null = null
+  let hourlyBasisEvidence: string | null = null
+  if (hourlyInput !== undefined) {
+    if (
+      !hourlyInput ||
+      typeof hourlyInput !== "object" ||
+      Array.isArray(hourlyInput)
+    )
+      fail(400, "Enter the reviewed hourly contribution evidence.")
+    const reviewed = hourlyInput as Record<string, unknown>
+    const reference =
+      typeof reviewed.reference === "string" ? reviewed.reference.trim() : ""
+    if (
+      !isRecordId(reviewed.compensationId) ||
+      reference.length < 5 ||
+      reference.length > 500 ||
+      reference.includes("\0") ||
+      reviewed.confirmedPhilhealthBasicExcludesPremiums !== true ||
+      reviewed.confirmedSssActualRemuneration !== true ||
+      reviewed.confirmedPagibigFundSalary !== true
+    )
+      fail(
+        400,
+        "Confirm each hourly agency basis and provide its evidence reference.",
+      )
+    if (new Date(nominal.endDate) >= manilaCalendarDay())
+      fail(
+        409,
+        "Hourly contribution bases require a completed contribution month.",
+      )
+    hourlyCompensationId = reviewed.compensationId
+    hourlyBasisEvidence = reference
+  }
   return getPrisma()!.$transaction(async (tx) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
     const employee = await tx.employee.findUnique({
@@ -166,6 +202,27 @@ export async function recordStatutoryBasis(
         409,
         "This statutory profile requires a standard full-time employee.",
       )
+    if (hourlyCompensationId) {
+      const hourly = await tx.employeeCompensation.findFirst({
+        where: {
+          id: hourlyCompensationId,
+          employeeId,
+          payType: "HOURLY",
+          currency: "PHP",
+          effectiveFrom: { lte: date },
+          OR: [
+            { effectiveTo: null },
+            { effectiveTo: { gte: new Date(nominal.endDate) } },
+          ],
+        },
+        select: { id: true },
+      })
+      if (!hourly)
+        fail(
+          409,
+          "Hourly evidence must identify a compensation version covering the full month.",
+        )
+    }
     if (
       await tx.payrollRunItem.findFirst({
         where: {
@@ -200,6 +257,8 @@ export async function recordStatutoryBasis(
         month: date,
         revision: (previous?.revision ?? 0) + 1,
         evidenceReference,
+        hourlyCompensationId,
+        hourlyBasisEvidence,
         createdById: auth.user.id,
       },
     })
@@ -322,6 +381,17 @@ async function contributionPlan(
   ])
   const [employed] = employment
   const [salary] = compensation
+  const verifiedHourly =
+    salary?.payType === "HOURLY" &&
+    basis.hourlyCompensationId === salary.id &&
+    Boolean(basis.hourlyBasisEvidence) &&
+    configuration.frequency === "MONTHLY" &&
+    monthEnd < manilaCalendarDay()
+  if (!finalPay && salary?.payType === "HOURLY" && !verifiedHourly)
+    return {
+      issue:
+        "Hourly contributions require reviewed agency bases for a completed full monthly payroll period.",
+    }
   if (
     !finalPay &&
     (employee?.employmentType !== "FULL_TIME" ||
@@ -332,11 +402,11 @@ async function contributionPlan(
       (employed.lastEmployedDate && employed.lastEmployedDate <= monthEnd) ||
       compensation.length !== 1 ||
       !salary ||
-      salary.payType !== "MONTHLY" ||
+      (salary.payType !== "MONTHLY" && !verifiedHourly) ||
       salary.currency !== "PHP" ||
       salary.effectiveFrom > monthStart ||
       (salary.effectiveTo && salary.effectiveTo < monthEnd) ||
-      !salary.baseRate.eq(basis.philhealth))
+      (salary.payType === "MONTHLY" && !salary.baseRate.eq(basis.philhealth)))
   )
     return {
       issue:
@@ -360,6 +430,12 @@ async function contributionPlan(
       statutorySource: statutoryTable.sources[share.agency],
       statutoryBasisId: basis.id,
       evidenceReference: basis.evidenceReference,
+      ...(verifiedHourly
+        ? {
+            hourlyCompensationId: basis.hourlyCompensationId!,
+            hourlyBasisEvidence: basis.hourlyBasisEvidence!,
+          }
+        : {}),
       configurationId: configuration.id,
       salaryId: salary.id,
       contributionBasis: share.basis.toFixed(2),
@@ -502,6 +578,7 @@ export async function revalidateStatutoryApproval(
   run: Run,
   revisionId: string,
   approve: boolean,
+  approverId?: string,
 ) {
   const items = await tx.payrollRunItem.findMany({
     where: { calculationId: revisionId },
@@ -513,6 +590,16 @@ export async function revalidateStatutoryApproval(
     items.map(({ employeeId }) => employeeId),
   )
   for (const item of items) {
+    const basis = bases.get(item.employeeId)
+    if (
+      approve &&
+      basis?.hourlyBasisEvidence &&
+      (!approverId || basis.createdById === approverId)
+    )
+      fail(
+        403,
+        "An independent administrator must approve the reviewed hourly contribution basis.",
+      )
     const lines = item.components.flatMap((line) => {
       const data = line.metadata
       return data &&
@@ -542,7 +629,7 @@ export async function revalidateStatutoryApproval(
       tx,
       run,
       item.employeeId,
-      bases.get(item.employeeId),
+      basis,
       item.components.some(
         (line) =>
           line.name === "Final pay review" &&

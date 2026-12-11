@@ -5,11 +5,29 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { FilterSelect } from "@/components/ui/filter-select"
 import { FormInput } from "@/components/ui/form-input"
+import { SearchField } from "@/components/ui/search-field"
+import {
+  TablePaginationFooter,
+  pageRange,
+} from "@/components/ui/table-pagination-footer"
+import {
+  ResponsiveDataTable,
+  ResponsiveDataTableHeader,
+  ResponsiveDataTableBody,
+  ResponsiveDataTableRow,
+  ResponsiveDataTableCell,
+  ResponsiveDataTableColumnHeader,
+} from "@/components/ui/responsive-data-table"
 import { Pill } from "@/components/ui/pill"
 import {
   SidePanelSection,
   DetailList,
   DetailItem,
+  SidePanel,
+  SidePanelHeader,
+  SidePanelBody,
+  SidePanelFooter,
+  SidePanelButton,
 } from "@/components/ui/side-panel"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -79,6 +97,8 @@ export function PayrollDestinations({
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const [historyId, setHistoryId] = useState("")
+  const [selectedId, setSelectedId] = useState("")
+  const [page, setPage] = useState(1)
   const path = admin
     ? "/api/payroll/disbursements/destinations"
     : "/api/staff/my-payroll/destinations"
@@ -98,6 +118,7 @@ export function PayrollDestinations({
         .toLowerCase()
         .includes(search.toLowerCase()),
   )
+  const currentPage = Math.min(page, Math.max(1, Math.ceil(items.length / 10)))
   async function change(url: string, body: object) {
     setBusy(true)
     setError("")
@@ -121,16 +142,22 @@ export function PayrollDestinations({
       </p>
       {admin ? (
         <div className="flex flex-wrap gap-2">
-          <FormInput
-            aria-label="Search employees"
+          <SearchField
+            label="Search employees"
             value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setPage(1)
+            }}
             placeholder="Search employees"
           />
           <FilterSelect
             label="Destination status"
             value={status}
-            onChange={setStatus}
+            onChange={(value) => {
+              setStatus(value)
+              setPage(1)
+            }}
             options={[
               { value: "", label: "All statuses" },
               ...["DRAFT", "PENDING", "APPROVED", "REJECTED", "INACTIVE"].map(
@@ -161,119 +188,238 @@ export function PayrollDestinations({
       {(resource.error || error) && <Alert>{error || resource.error}</Alert>}
       {resource.loading && <p>Loading payment details…</p>}
       {!resource.loading && !items.length && <p>No destinations found.</p>}
-      {items.map((item) => (
-        <div key={item.id} className="grid gap-2">
-          <DetailList>
-            {admin && (
-              <DetailItem label="Employee">
-                {item.employee?.fullName ?? item.employeeId}
-              </DetailItem>
-            )}
-            <DetailItem label="Destination">
-              {item.channel === "PH_BPI" ? "BPI" : "GCash"} · {item.masked}
-            </DetailItem>
-            <DetailItem label="Account holder">{item.holderName}</DetailItem>
-            <DetailItem label="Status">
-              <Pill
-                tone={
-                  item.status === "APPROVED"
-                    ? "success"
-                    : item.status === "REJECTED"
-                      ? "danger"
-                      : "neutral"
-                }
-              >
-                {item.status}
-              </Pill>
-            </DetailItem>
-            <DetailItem label="Submitted by">
-              {item.submitterName ?? item.submittedBy}
-            </DetailItem>
-            {item.reviewedBy && (
-              <DetailItem label="Reviewed by">
-                {item.reviewerName ?? item.reviewedBy}
-              </DetailItem>
-            )}
-            {item.reviewedAt && (
-              <DetailItem label="Reviewed at">
-                {new Date(item.reviewedAt).toLocaleString()}
-              </DetailItem>
-            )}
-            {item.reason && (
-              <DetailItem label="Reason">{item.reason}</DetailItem>
-            )}
-          </DetailList>
-          {!admin && item.status === "DRAFT" && (
-            <Button
-              disabled={busy}
-              onClick={() => void change(`${path}/${item.id}/submit`, {})}
-            >
-              Submit for approval
-            </Button>
-          )}
-          {!admin && ["DRAFT", "PENDING", "APPROVED"].includes(item.status) && (
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => void change(`${path}/${item.id}/withdraw`, {})}
-            >
-              Withdraw destination
-            </Button>
-          )}
-          {admin && (
-            <div>
-              <Button
-                variant="outline"
-                onClick={() =>
-                  setHistoryId(historyId === item.id ? "" : item.id)
-                }
-              >
-                {historyId === item.id ? "Hide history" : "View history"}
-              </Button>
-              {historyId === item.id && <DestinationHistory id={item.id} />}
-            </div>
-          )}
-          {admin && canManage && item.status === "PENDING" && (
-            <div className="grid gap-2">
-              <FormInput
-                aria-label={`Rejection reason for ${item.employee?.fullName ?? "employee"}`}
-                value={reasons[item.id] ?? ""}
-                onChange={(event) =>
-                  setReasons((current) => ({
-                    ...current,
-                    [item.id]: event.target.value,
-                  }))
-                }
-                placeholder="Rejection reason"
-              />
-              <div className="flex gap-2">
+      {admin && items.length > 0 && (
+        <ResponsiveDataTable label="Payout destinations">
+          <ResponsiveDataTableHeader
+            className="@max-[820px]:sr-only"
+            rowClassName="grid grid-cols-[minmax(140px,1.4fr)_minmax(110px,1fr)_minmax(110px,1fr)_minmax(100px,1fr)_minmax(100px,1fr)_80px] items-center gap-4 px-4"
+          >
+            {[
+              "Employee",
+              "Channel",
+              "Destination",
+              "Status",
+              "Reviewed",
+              "Details",
+            ].map((title) => (
+              <ResponsiveDataTableColumnHeader key={title}>
+                {title}
+              </ResponsiveDataTableColumnHeader>
+            ))}
+          </ResponsiveDataTableHeader>
+          <ResponsiveDataTableBody>
+            {items
+              .slice((currentPage - 1) * 10, currentPage * 10)
+              .map((item) => (
+                <ResponsiveDataTableRow
+                  key={item.id}
+                  variant="directory"
+                  className="grid grid-cols-[minmax(140px,1.4fr)_minmax(110px,1fr)_minmax(110px,1fr)_minmax(100px,1fr)_minmax(100px,1fr)_80px] items-center gap-4 @max-[820px]:grid-cols-2"
+                >
+                  <ResponsiveDataTableCell>
+                    {item.employee?.fullName ?? item.employeeId}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell>
+                    {item.channel === "PH_BPI" ? "BPI" : "GCash"}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell>
+                    {item.masked}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell>
+                    <Pill
+                      tone={
+                        item.status === "APPROVED"
+                          ? "success"
+                          : item.status === "REJECTED"
+                            ? "danger"
+                            : "neutral"
+                      }
+                    >
+                      {item.status}
+                    </Pill>
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell>
+                    {item.reviewedAt
+                      ? new Date(item.reviewedAt).toLocaleDateString()
+                      : "—"}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      aria-label={`View destination for ${item.employee?.fullName ?? item.employeeId}`}
+                      onClick={() => setSelectedId(item.id)}
+                    >
+                      Details
+                    </Button>
+                  </ResponsiveDataTableCell>
+                </ResponsiveDataTableRow>
+              ))}
+          </ResponsiveDataTableBody>
+        </ResponsiveDataTable>
+      )}
+      {admin && items.length > 0 && (
+        <TablePaginationFooter
+          {...pageRange(currentPage, 10, items.length)}
+          page={currentPage}
+          total={items.length}
+          totalPages={Math.ceil(items.length / 10)}
+          label="Payout destination pages"
+          onPageChange={setPage}
+          hidePaginationWhenSinglePage
+        />
+      )}
+      {items
+        .filter((item) => !admin || item.id === selectedId)
+        .map((item) => {
+          const details = (
+            <div key={item.id} className="grid gap-2">
+              <DetailList>
+                {admin && (
+                  <DetailItem label="Employee">
+                    {item.employee?.fullName ?? item.employeeId}
+                  </DetailItem>
+                )}
+                <DetailItem label="Destination">
+                  {item.channel === "PH_BPI" ? "BPI" : "GCash"} · {item.masked}
+                </DetailItem>
+                <DetailItem label="Account holder">
+                  {item.holderName}
+                </DetailItem>
+                <DetailItem label="Status">
+                  <Pill
+                    tone={
+                      item.status === "APPROVED"
+                        ? "success"
+                        : item.status === "REJECTED"
+                          ? "danger"
+                          : "neutral"
+                    }
+                  >
+                    {item.status}
+                  </Pill>
+                </DetailItem>
+                <DetailItem label="Submitted by">
+                  {item.submitterName ?? item.submittedBy}
+                </DetailItem>
+                {item.reviewedBy && (
+                  <DetailItem label="Reviewed by">
+                    {item.reviewerName ?? item.reviewedBy}
+                  </DetailItem>
+                )}
+                {item.reviewedAt && (
+                  <DetailItem label="Reviewed at">
+                    {new Date(item.reviewedAt).toLocaleString()}
+                  </DetailItem>
+                )}
+                {item.reason && (
+                  <DetailItem label="Reason">{item.reason}</DetailItem>
+                )}
+              </DetailList>
+              {!admin && item.status === "DRAFT" && (
                 <Button
                   disabled={busy}
-                  onClick={() =>
-                    void change(`${path}/${item.id}/decision`, {
-                      action: "APPROVE",
-                    })
-                  }
+                  onClick={() => void change(`${path}/${item.id}/submit`, {})}
                 >
-                  Approve
+                  Submit for approval
                 </Button>
-                <Button
-                  variant="outline"
-                  disabled={busy || (reasons[item.id] ?? "").trim().length < 5}
-                  onClick={() =>
-                    void change(`${path}/${item.id}/decision`, {
-                      action: "REJECT",
-                      reason: reasons[item.id] ?? "",
-                    })
-                  }
-                >
-                  Reject
-                </Button>
-              </div>
+              )}
+              {!admin &&
+                ["DRAFT", "PENDING", "APPROVED"].includes(item.status) && (
+                  <Button
+                    variant="outline"
+                    disabled={busy}
+                    onClick={() =>
+                      void change(`${path}/${item.id}/withdraw`, {})
+                    }
+                  >
+                    Withdraw destination
+                  </Button>
+                )}
+              {admin && (
+                <div>
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      setHistoryId(historyId === item.id ? "" : item.id)
+                    }
+                  >
+                    {historyId === item.id ? "Hide history" : "View history"}
+                  </Button>
+                  {historyId === item.id && <DestinationHistory id={item.id} />}
+                </div>
+              )}
+              {admin && canManage && item.status === "PENDING" && (
+                <div className="grid gap-2">
+                  <FormInput
+                    aria-label={`Rejection reason for ${item.employee?.fullName ?? "employee"}`}
+                    value={reasons[item.id] ?? ""}
+                    onChange={(event) =>
+                      setReasons((current) => ({
+                        ...current,
+                        [item.id]: event.target.value,
+                      }))
+                    }
+                    placeholder="Rejection reason"
+                  />
+                  <div className="flex gap-2">
+                    <Button
+                      disabled={busy}
+                      onClick={() =>
+                        void change(`${path}/${item.id}/decision`, {
+                          action: "APPROVE",
+                        })
+                      }
+                    >
+                      Approve
+                    </Button>
+                    <Button
+                      variant="outline"
+                      disabled={
+                        busy || (reasons[item.id] ?? "").trim().length < 5
+                      }
+                      onClick={() =>
+                        void change(`${path}/${item.id}/decision`, {
+                          action: "REJECT",
+                          reason: reasons[item.id] ?? "",
+                        })
+                      }
+                    >
+                      Reject
+                    </Button>
+                  </div>
+                </div>
+              )}
             </div>
-          )}
-        </div>
-      ))}
+          )
+          return admin ? (
+            <SidePanel
+              key={item.id}
+              open
+              onOpenChange={(open) => {
+                if (!open) setSelectedId("")
+              }}
+              busy={busy}
+            >
+              <SidePanelHeader
+                title="Payout destination details"
+                description={item.employee?.fullName ?? item.employeeId}
+              />
+              <SidePanelBody>{details}</SidePanelBody>
+              <SidePanelFooter>
+                <SidePanelButton
+                  variant="secondary"
+                  onClick={() => setSelectedId("")}
+                >
+                  Close
+                </SidePanelButton>
+              </SidePanelFooter>
+            </SidePanel>
+          ) : (
+            details
+          )
+        })}
     </SidePanelSection>
   )
 }

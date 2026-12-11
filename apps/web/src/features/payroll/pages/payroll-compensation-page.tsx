@@ -10,6 +10,12 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { DateInput } from "@/components/ui/date-input"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
   ClearFiltersButton,
@@ -29,6 +35,7 @@ import {
   DetailList,
   SidePanel,
   SidePanelBody,
+  SidePanelError,
   SidePanelButton,
   SidePanelFieldset,
   SidePanelFooter,
@@ -81,9 +88,14 @@ import {
   type RecurringDeductionRule,
   type CompensationConfigurationStatus,
 } from "../api/payroll-api"
-import { getCurrentPayrollPeriod } from "../api/payroll-runs-api"
+import {
+  getCurrentPayrollPeriod,
+  listPayrollRuns,
+  type PayrollRun,
+} from "../api/payroll-runs-api"
 import { EmployeeLoans } from "../components/payroll-runs/employee-loans"
 import { PayrollBenefitInstallments } from "../components/payroll-runs/payroll-benefit-installments"
+import { PayrollBenefitForm } from "../components/payroll-runs/payroll-benefit-form"
 import { formatPayrollMoney } from "../model/money"
 
 const payTypes: { value: PayrollPayType | ""; label: string }[] = [
@@ -628,6 +640,20 @@ function CompensationPanel({
     { fallbackError: "Couldn't load compensation details." },
   )
   const [editing, setEditing] = useState(false)
+  const [earningMode, setEarningMode] = useState(false)
+  const [earningSearch, setEarningSearch] = useState("")
+  const [earningPage, setEarningPage] = useState(1)
+  const [earningRun, setEarningRun] = useState<PayrollRun | null>(null)
+  const earningRuns = useAsyncResource(
+    (signal) =>
+      listPayrollRuns({
+        page: earningPage,
+        search: earningSearch.trim(),
+        signal,
+      }),
+    [earningPage, earningSearch],
+    { enabled: earningMode, fallbackError: "Couldn't load payroll runs." },
+  )
   const [discard, setDiscard] = useState(false)
   const [closeAfterDiscard, setCloseAfterDiscard] = useState(false)
   const originalDraft = useRef("")
@@ -883,7 +909,8 @@ function CompensationPanel({
         open
         onOpenChange={(open) => {
           if (!open && !pending) {
-            if (editing) cancelEdit(true)
+            if (earningMode) setEarningMode(false)
+            else if (editing) cancelEdit(true)
             else onClose()
           }
         }}
@@ -898,9 +925,11 @@ function CompensationPanel({
       >
         <SidePanelHeader
           title={
-            editing
-              ? "New compensation revision"
-              : (employee?.fullName ?? "Employee compensation")
+            earningMode
+              ? "Add one-time earning"
+              : editing
+                ? "New compensation revision"
+                : (employee?.fullName ?? "Employee compensation")
           }
           description={
             employee
@@ -934,6 +963,100 @@ function CompensationPanel({
               </Button>
             </Alert>
           </SidePanelBody>
+        ) : earningMode && employee ? (
+          <>
+            <SidePanelBody>
+              <p className="m-0 text-xs text-muted-foreground">
+                This evidence is saved to the selected payroll run separately
+                from the compensation revision. Recalculate the run to review
+                its result.
+              </p>
+              <SearchField
+                label="Search payroll runs"
+                placeholder="Search payroll period or reference…"
+                value={earningSearch}
+                onChange={(event) => {
+                  setEarningSearch(event.target.value)
+                  setEarningPage(1)
+                  setEarningRun(null)
+                }}
+              />
+              {earningRuns.error && (
+                <SidePanelError
+                  message={earningRuns.error}
+                  onRetry={earningRuns.retry}
+                />
+              )}
+              <FilterSelect
+                label="Applicable payroll run"
+                value={earningRun?.id ?? ""}
+                onChange={(id) =>
+                  setEarningRun(
+                    earningRuns.data?.rows.find((run) => run.id === id) ?? null,
+                  )
+                }
+                options={[
+                  { value: "", label: "Select a payroll run" },
+                  ...(earningRuns.data?.rows ?? [])
+                    .filter(
+                      (run) =>
+                        ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                          run.status,
+                        ) &&
+                        !run.transitionTargetRunId &&
+                        !run.period.isBenefitRelease,
+                    )
+                    .map((run) => ({
+                      value: run.id,
+                      label: `${run.reference ?? run.id} · ${run.period.cutoffLabel}`,
+                    })),
+                ]}
+              />
+              {earningRuns.data && (
+                <TablePaginationFooter
+                  {...pageRange(
+                    earningRuns.data.page,
+                    earningRuns.data.pageSize,
+                    earningRuns.data.total,
+                  )}
+                  page={earningRuns.data.page}
+                  total={earningRuns.data.total}
+                  totalPages={Math.ceil(
+                    earningRuns.data.total / earningRuns.data.pageSize,
+                  )}
+                  label="Payroll run pages"
+                  onPageChange={(page) => {
+                    setEarningPage(page)
+                    setEarningRun(null)
+                  }}
+                  hidePaginationWhenSinglePage
+                />
+              )}
+              {earningRun && (
+                <>
+                  <PayrollBenefitForm
+                    key={earningRun.id}
+                    runId={earningRun.id}
+                    employeeId={employeeId}
+                    year={earningRun.period.startDate.slice(0, 4)}
+                  />
+                  <PayrollBenefitInstallments employeeId={employeeId} />
+                  <p className="m-0 text-xs text-muted-foreground">
+                    The remaining 13th-month entitlement is calculated when the
+                    payroll run is recalculated.
+                  </p>
+                </>
+              )}
+            </SidePanelBody>
+            <SidePanelFooter>
+              <SidePanelButton
+                variant="secondary"
+                onClick={() => setEarningMode(false)}
+              >
+                Back to revision
+              </SidePanelButton>
+            </SidePanelFooter>
+          </>
         ) : editing && employee ? (
           <Form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
             <SidePanelBody>
@@ -1028,330 +1151,357 @@ function CompensationPanel({
                   />
                 </label>
               </SidePanelFieldset>
-              {(["ALLOWANCE", "RECURRING_DEDUCTION"] as const).map((type) => (
-                <SidePanelFieldset
-                  key={type}
-                  title={
-                    type === "ALLOWANCE"
-                      ? "Recurring allowances"
-                      : "Recurring deductions"
-                  }
-                  description={
-                    type === "ALLOWANCE"
-                      ? "Set how each fixed allowance is allocated and prorated."
-                      : "Configure collection and authorization for each fixed deduction."
-                  }
-                >
-                  {!components.some((component) => component.type === type) && (
-                    <p className="m-0 text-xs text-muted-foreground sm:col-span-2">
-                      {type === "ALLOWANCE"
-                        ? "No recurring allowances configured."
-                        : "No recurring deductions configured."}
-                    </p>
-                  )}
-                  {components.map(
-                    (component, index) =>
-                      component.type === type && (
-                        <div
-                          key={component.key}
-                          className="grid items-start gap-2 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(100px,.8fr)_36px]"
-                        >
-                          <label
-                            className="grid gap-1 text-[11px] font-medium"
-                            htmlFor={`component-name-${component.key}`}
+              <SidePanelSection
+                title="Compensation items"
+                action={
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button" variant="outline" size="sm">
+                        <Plus size={14} aria-hidden="true" />
+                        Add item
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onSelect={() => addComponent("ALLOWANCE")}
+                      >
+                        Allowance
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => addComponent("RECURRING_DEDUCTION")}
+                      >
+                        Deduction
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => setEarningMode(true)}>
+                        Additional earning
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                }
+              >
+                {(["ALLOWANCE", "RECURRING_DEDUCTION"] as const).map((type) => (
+                  <SidePanelFieldset
+                    key={type}
+                    title={
+                      type === "ALLOWANCE"
+                        ? "Recurring allowances"
+                        : "Recurring deductions"
+                    }
+                    description={
+                      type === "ALLOWANCE"
+                        ? "Set how each fixed allowance is allocated and prorated."
+                        : "Configure collection and authorization for each fixed deduction."
+                    }
+                  >
+                    {!components.some(
+                      (component) => component.type === type,
+                    ) && (
+                      <p className="m-0 text-xs text-muted-foreground sm:col-span-2">
+                        {type === "ALLOWANCE"
+                          ? "No recurring allowances configured."
+                          : "No recurring deductions configured."}
+                      </p>
+                    )}
+                    {components.map(
+                      (component, index) =>
+                        component.type === type && (
+                          <div
+                            key={component.key}
+                            className="grid items-start gap-2 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(100px,.8fr)_36px]"
                           >
-                            {component.type === "ALLOWANCE"
-                              ? "Allowance name"
-                              : "Deduction name"}
-                            <FormInput
-                              id={`component-name-${component.key}`}
-                              value={component.name}
-                              onChange={(event) =>
-                                updateComponent(index, {
-                                  name: event.target.value,
-                                })
+                            <label
+                              className="grid gap-1 text-[11px] font-medium"
+                              htmlFor={`component-name-${component.key}`}
+                            >
+                              {component.type === "ALLOWANCE"
+                                ? "Allowance name"
+                                : "Deduction name"}
+                              <FormInput
+                                id={`component-name-${component.key}`}
+                                value={component.name}
+                                onChange={(event) =>
+                                  updateComponent(index, {
+                                    name: event.target.value,
+                                  })
+                                }
+                                required
+                                pattern=".*\S.*"
+                                maxLength={80}
+                              />
+                            </label>
+                            <label
+                              className="grid gap-1 text-[11px] font-medium"
+                              htmlFor={`component-amount-${component.key}`}
+                            >
+                              {(component.allowanceBasis ??
+                                component.deductionRule?.basis) === "MONTHLY"
+                                ? "Amount (PHP per month)"
+                                : (component.allowanceBasis ??
+                                      component.deductionRule?.basis) ===
+                                    "PER_CUTOFF"
+                                  ? "Amount (PHP per cutoff)"
+                                  : "Amount (PHP)"}
+                              <MoneyInput
+                                id={`component-amount-${component.key}`}
+                                value={component.amount}
+                                onValueChange={(amount) =>
+                                  updateComponent(index, { amount })
+                                }
+                              />
+                            </label>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="size-9 justify-self-end p-0 sm:mt-5"
+                              aria-label={`Remove ${component.name || "component"}`}
+                              onClick={() =>
+                                setComponents((rows) =>
+                                  rows.filter(
+                                    (_, rowIndex) => rowIndex !== index,
+                                  ),
+                                )
                               }
-                              required
-                              pattern=".*\S.*"
-                              maxLength={80}
-                            />
-                          </label>
-                          <label
-                            className="grid gap-1 text-[11px] font-medium"
-                            htmlFor={`component-amount-${component.key}`}
-                          >
-                            {(component.allowanceBasis ??
-                              component.deductionRule?.basis) === "MONTHLY"
-                              ? "Amount (PHP per month)"
-                              : (component.allowanceBasis ??
-                                    component.deductionRule?.basis) ===
-                                  "PER_CUTOFF"
-                                ? "Amount (PHP per cutoff)"
-                                : "Amount (PHP)"}
-                            <MoneyInput
-                              id={`component-amount-${component.key}`}
-                              value={component.amount}
-                              onValueChange={(amount) =>
-                                updateComponent(index, { amount })
-                              }
-                            />
-                          </label>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="sm"
-                            className="size-9 justify-self-end p-0 sm:mt-5"
-                            aria-label={`Remove ${component.name || "component"}`}
-                            onClick={() =>
-                              setComponents((rows) =>
-                                rows.filter(
-                                  (_, rowIndex) => rowIndex !== index,
-                                ),
-                              )
-                            }
-                          >
-                            <X size={16} aria-hidden="true" />
-                          </Button>
-                          {component.type === "ALLOWANCE" && (
-                            <div className="grid gap-2 sm:col-span-3 sm:grid-cols-3">
-                              {(
-                                Object.keys(
-                                  allowanceOptions,
-                                ) as (keyof typeof allowanceOptions)[]
-                              ).map((field) => (
-                                <label
-                                  key={field}
-                                  className="grid min-w-0 gap-1 text-[11px] font-medium"
-                                  htmlFor={`${field}-${component.key}`}
-                                >
-                                  {allowanceLabels[field]}
-                                  <Select
-                                    value={component[field] ?? ""}
-                                    onValueChange={(value) =>
-                                      updateComponent(index, { [field]: value })
+                            >
+                              <X size={16} aria-hidden="true" />
+                            </Button>
+                            {component.type === "ALLOWANCE" && (
+                              <div className="grid gap-2 sm:col-span-3 sm:grid-cols-3">
+                                {(
+                                  Object.keys(
+                                    allowanceOptions,
+                                  ) as (keyof typeof allowanceOptions)[]
+                                ).map((field) => (
+                                  <label
+                                    key={field}
+                                    className="grid min-w-0 gap-1 text-[11px] font-medium"
+                                    htmlFor={`${field}-${component.key}`}
+                                  >
+                                    {allowanceLabels[field]}
+                                    <Select
+                                      value={component[field] ?? ""}
+                                      onValueChange={(value) =>
+                                        updateComponent(index, {
+                                          [field]: value,
+                                        })
+                                      }
+                                    >
+                                      <SelectTrigger
+                                        id={`${field}-${component.key}`}
+                                        aria-label={allowanceLabels[field]}
+                                      >
+                                        <SelectValue placeholder="Unclassified" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {allowanceOptions[field].map(
+                                          ([value, label]) => (
+                                            <SelectItem
+                                              key={value}
+                                              value={value}
+                                            >
+                                              {label}
+                                            </SelectItem>
+                                          ),
+                                        )}
+                                      </SelectContent>
+                                    </Select>
+                                  </label>
+                                ))}
+                              </div>
+                            )}
+                            {component.type === "RECURRING_DEDUCTION" && (
+                              <div className="grid gap-2 sm:col-span-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <Pill
+                                    tone={
+                                      component.deductionRule
+                                        ? deductionRuleSummary(
+                                            component.deductionRule,
+                                          ).startsWith("Incomplete")
+                                          ? "warning"
+                                          : "success"
+                                        : "neutral"
                                     }
                                   >
-                                    <SelectTrigger
-                                      id={`${field}-${component.key}`}
-                                      aria-label={allowanceLabels[field]}
-                                    >
-                                      <SelectValue placeholder="Unclassified" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                      {allowanceOptions[field].map(
-                                        ([value, label]) => (
-                                          <SelectItem key={value} value={value}>
-                                            {label}
-                                          </SelectItem>
-                                        ),
-                                      )}
-                                    </SelectContent>
-                                  </Select>
-                                </label>
-                              ))}
-                            </div>
-                          )}
-                          {component.type === "RECURRING_DEDUCTION" && (
-                            <div className="grid gap-2 sm:col-span-3">
-                              <div className="flex flex-wrap items-center justify-between gap-2">
-                                <Pill
-                                  tone={
-                                    component.deductionRule
+                                    {component.deductionRule
                                       ? deductionRuleSummary(
                                           component.deductionRule,
                                         ).startsWith("Incomplete")
-                                        ? "warning"
-                                        : "success"
-                                      : "neutral"
-                                  }
-                                >
-                                  {component.deductionRule
-                                    ? deductionRuleSummary(
-                                        component.deductionRule,
-                                      ).startsWith("Incomplete")
-                                      ? "Incomplete configuration"
-                                      : "Configured"
-                                    : "Unclassified deduction"}
-                                </Pill>
-                                {!component.deductionRule && (
-                                  <Button
-                                    type="button"
-                                    variant="outline"
-                                    size="sm"
-                                    onClick={() =>
-                                      updateDeduction(index, {
-                                        authorizedThrough: null,
-                                      })
-                                    }
-                                  >
-                                    Configure deduction
-                                  </Button>
-                                )}
-                              </div>
-                              {frequency === "MONTHLY" &&
-                                component.deductionRule?.basis &&
-                                (component.deductionRule.basis ===
-                                  "PER_CUTOFF" ||
-                                  (component.deductionRule.allocation &&
-                                    component.deductionRule.allocation !==
-                                      "BOTH_CUTOFFS")) && (
-                                  <Alert variant="text">
-                                    This deduction rule is incompatible with a
-                                    Monthly payroll run.
-                                  </Alert>
-                                )}
-                              {component.deductionRule ? (
-                                <div className="grid gap-2 sm:grid-cols-2">
-                                  {(
-                                    Object.keys(
-                                      deductionOptions,
-                                    ) as (keyof typeof deductionOptions)[]
-                                  ).map((field) => (
-                                    <label
-                                      key={field}
-                                      className="grid min-w-0 gap-1 text-[11px] font-medium"
+                                        ? "Incomplete configuration"
+                                        : "Configured"
+                                      : "Unclassified deduction"}
+                                  </Pill>
+                                  {!component.deductionRule && (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() =>
+                                        updateDeduction(index, {
+                                          authorizedThrough: null,
+                                        })
+                                      }
                                     >
-                                      {deductionLabels[field]}
-                                      <Select
-                                        value={
-                                          component.deductionRule?.[field] ?? ""
-                                        }
-                                        onValueChange={(value) =>
-                                          updateDeduction(index, {
-                                            [field]: value,
-                                          })
-                                        }
+                                      Configure deduction
+                                    </Button>
+                                  )}
+                                </div>
+                                {frequency === "MONTHLY" &&
+                                  component.deductionRule?.basis &&
+                                  (component.deductionRule.basis ===
+                                    "PER_CUTOFF" ||
+                                    (component.deductionRule.allocation &&
+                                      component.deductionRule.allocation !==
+                                        "BOTH_CUTOFFS")) && (
+                                    <Alert variant="text">
+                                      This deduction rule is incompatible with a
+                                      Monthly payroll run.
+                                    </Alert>
+                                  )}
+                                {component.deductionRule ? (
+                                  <div className="grid gap-2 sm:grid-cols-2">
+                                    {(
+                                      Object.keys(
+                                        deductionOptions,
+                                      ) as (keyof typeof deductionOptions)[]
+                                    ).map((field) => (
+                                      <label
+                                        key={field}
+                                        className="grid min-w-0 gap-1 text-[11px] font-medium"
                                       >
-                                        <SelectTrigger
-                                          aria-label={deductionLabels[field]}
+                                        {deductionLabels[field]}
+                                        <Select
+                                          value={
+                                            component.deductionRule?.[field] ??
+                                            ""
+                                          }
+                                          onValueChange={(value) =>
+                                            updateDeduction(index, {
+                                              [field]: value,
+                                            })
+                                          }
                                         >
-                                          <SelectValue placeholder="Choose a value" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          {deductionOptions[field].map(
-                                            ([value, label]) => (
-                                              <SelectItem
-                                                key={value}
-                                                value={value}
-                                              >
-                                                {label}
-                                              </SelectItem>
-                                            ),
-                                          )}
-                                        </SelectContent>
-                                      </Select>
-                                    </label>
-                                  ))}
-                                  {(
-                                    Object.keys(
-                                      deductionText,
-                                    ) as (keyof typeof deductionText)[]
-                                  ).map((field) => (
-                                    <label
-                                      key={field}
-                                      className="grid gap-1 text-[11px] font-medium"
-                                    >
-                                      {deductionText[field]}
-                                      <FormInput
-                                        maxLength={250}
+                                          <SelectTrigger
+                                            aria-label={deductionLabels[field]}
+                                          >
+                                            <SelectValue placeholder="Choose a value" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {deductionOptions[field].map(
+                                              ([value, label]) => (
+                                                <SelectItem
+                                                  key={value}
+                                                  value={value}
+                                                >
+                                                  {label}
+                                                </SelectItem>
+                                              ),
+                                            )}
+                                          </SelectContent>
+                                        </Select>
+                                      </label>
+                                    ))}
+                                    {(
+                                      Object.keys(
+                                        deductionText,
+                                      ) as (keyof typeof deductionText)[]
+                                    ).map((field) => (
+                                      <label
+                                        key={field}
+                                        className="grid gap-1 text-[11px] font-medium"
+                                      >
+                                        {deductionText[field]}
+                                        <FormInput
+                                          maxLength={250}
+                                          value={
+                                            component.deductionRule?.[field] ??
+                                            ""
+                                          }
+                                          onChange={(event) =>
+                                            updateDeduction(index, {
+                                              [field]: event.target.value,
+                                            })
+                                          }
+                                        />
+                                      </label>
+                                    ))}
+                                    <label className="grid gap-1 text-[11px] font-medium">
+                                      Authorization starts
+                                      <DateInput
                                         value={
-                                          component.deductionRule?.[field] ?? ""
+                                          component.deductionRule
+                                            .authorizedFrom ?? ""
                                         }
                                         onChange={(event) =>
                                           updateDeduction(index, {
-                                            [field]: event.target.value,
+                                            authorizedFrom: event.target.value,
                                           })
                                         }
                                       />
                                     </label>
-                                  ))}
-                                  <label className="grid gap-1 text-[11px] font-medium">
-                                    Authorization starts
-                                    <DateInput
-                                      value={
-                                        component.deductionRule
-                                          .authorizedFrom ?? ""
-                                      }
-                                      onChange={(event) =>
-                                        updateDeduction(index, {
-                                          authorizedFrom: event.target.value,
-                                        })
-                                      }
-                                    />
-                                  </label>
-                                  <label className="grid gap-1 text-[11px] font-medium">
-                                    Authorization ends
-                                    <DateInput
-                                      value={
-                                        component.deductionRule
-                                          .authorizedThrough ?? ""
-                                      }
-                                      onChange={(event) =>
-                                        updateDeduction(index, {
-                                          authorizedThrough:
-                                            event.target.value || null,
-                                        })
-                                      }
-                                    />
-                                  </label>
-                                  {(
-                                    Object.keys(
-                                      deductionPolicy,
-                                    ) as (keyof typeof deductionPolicy)[]
-                                  ).map((field) => (
-                                    <label
-                                      key={field}
-                                      className="grid gap-1 text-[11px] font-medium"
-                                    >
-                                      {deductionPolicy[field]}
-                                      <Select
+                                    <label className="grid gap-1 text-[11px] font-medium">
+                                      Authorization ends
+                                      <DateInput
                                         value={
-                                          component.deductionRule?.[
-                                            field
-                                          ]?.toString() ?? ""
+                                          component.deductionRule
+                                            .authorizedThrough ?? ""
                                         }
-                                        onValueChange={(value) =>
+                                        onChange={(event) =>
                                           updateDeduction(index, {
-                                            [field]: value === "true",
+                                            authorizedThrough:
+                                              event.target.value || null,
                                           })
                                         }
-                                      >
-                                        <SelectTrigger
-                                          aria-label={deductionPolicy[field]}
-                                        >
-                                          <SelectValue placeholder="Choose a policy" />
-                                        </SelectTrigger>
-                                        <SelectContent>
-                                          <SelectItem value="true">
-                                            Permitted
-                                          </SelectItem>
-                                          <SelectItem value="false">
-                                            Prohibited
-                                          </SelectItem>
-                                        </SelectContent>
-                                      </Select>
+                                      />
                                     </label>
-                                  ))}
-                                </div>
-                              ) : null}
-                            </div>
-                          )}
-                        </div>
-                      ),
-                  )}
-                  <div className="sm:col-span-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => addComponent(type)}
-                    >
-                      <Plus size={14} aria-hidden="true" />
-                      {type === "ALLOWANCE" ? "Add allowance" : "Add deduction"}
-                    </Button>
-                  </div>
-                </SidePanelFieldset>
-              ))}
+                                    {(
+                                      Object.keys(
+                                        deductionPolicy,
+                                      ) as (keyof typeof deductionPolicy)[]
+                                    ).map((field) => (
+                                      <label
+                                        key={field}
+                                        className="grid gap-1 text-[11px] font-medium"
+                                      >
+                                        {deductionPolicy[field]}
+                                        <Select
+                                          value={
+                                            component.deductionRule?.[
+                                              field
+                                            ]?.toString() ?? ""
+                                          }
+                                          onValueChange={(value) =>
+                                            updateDeduction(index, {
+                                              [field]: value === "true",
+                                            })
+                                          }
+                                        >
+                                          <SelectTrigger
+                                            aria-label={deductionPolicy[field]}
+                                          >
+                                            <SelectValue placeholder="Choose a policy" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="true">
+                                              Permitted
+                                            </SelectItem>
+                                            <SelectItem value="false">
+                                              Prohibited
+                                            </SelectItem>
+                                          </SelectContent>
+                                        </Select>
+                                      </label>
+                                    ))}
+                                  </div>
+                                ) : null}
+                              </div>
+                            )}
+                          </div>
+                        ),
+                    )}
+                  </SidePanelFieldset>
+                ))}
+              </SidePanelSection>
               {formError && (
                 <Alert role="alert" variant="text">
                   {formError}

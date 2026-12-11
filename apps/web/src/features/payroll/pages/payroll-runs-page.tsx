@@ -56,7 +56,6 @@ import {
   formatMoney,
 } from "../model/payroll-run-view"
 import { PayrollActionPanel } from "../components/payroll-runs/payroll-action-panel"
-import { DecemberBenefitReleasePanel } from "../components/payroll-runs/december-benefit-release-panel"
 import { PayrollRunDetailsPanel } from "../components/payroll-runs/payroll-run-details-panel"
 
 const runStatusTones = {
@@ -100,7 +99,6 @@ export function PayrollRunsPage({
     null,
   )
   const [refreshKey, setRefreshKey] = useState(0)
-  const [releaseOpen, setReleaseOpen] = useState(false)
   const query = search.trim()
   const list = usePaginatedList({
     params: { search: query, status, frequency },
@@ -174,12 +172,6 @@ export function PayrollRunsPage({
         actions={
           canCreate && !approvals ? (
             <>
-              <PageHeaderButton
-                type="button"
-                onClick={() => setReleaseOpen(true)}
-              >
-                December benefit release
-              </PageHeaderButton>
               <PageHeaderButton
                 type="button"
                 onClick={() => {
@@ -500,12 +492,6 @@ export function PayrollRunsPage({
         ) : null}
       </section>
 
-      {releaseOpen && canCreate && !approvals && (
-        <DecemberBenefitReleasePanel
-          onClose={() => setReleaseOpen(false)}
-          onCreated={onRunCreated}
-        />
-      )}
       <PayrollActionPanel
         key={panelMode ?? "closed"}
         mode={panelMode}

@@ -544,6 +544,44 @@ test("Payroll Runs shows known totals and keeps warning evidence in the employee
     },
   }
   const item = itemFor(blocked, 1)
+  await page.route(
+    `**/api/payroll/runs/${blocked.id}/items/${item.id}`,
+    (route) =>
+      route.fulfill({
+        json: {
+          ...item,
+          premiumEvidence: {
+            id: "synthetic-premium",
+            createdAt: "2026-12-01T00:00:00Z",
+            evidence: {
+              status: "CALCULATED",
+              warnings: [],
+              totals: {
+                firstHoursAdditional: "50.00",
+                overtimeEarnings: "125.00",
+                nightDifferential: "10.00",
+                totalAdditional: "185.00",
+              },
+              segments: [
+                {
+                  segmentId: "synthetic-segment",
+                  classification: "REGULAR_HOLIDAY",
+                  timeKind: "OVERTIME",
+                  minutes: 60,
+                  hourlyRate: "100.00",
+                  multiplier: "1.25",
+                  nightPercent: "10",
+                  overtimeId: "approved-overtime",
+                  additionalPremium: "0.00",
+                  overtimeEarnings: "125.00",
+                  nightDifferential: "10.00",
+                },
+              ],
+            },
+          },
+        },
+      }),
+  )
   const warning = {
     code: "FIXED_COMPONENT_ALLOCATION_UNSUPPORTED",
     message:
@@ -635,6 +673,14 @@ test("Payroll Runs shows known totals and keeps warning evidence in the employee
     name: "Morgan Payroll calculation breakdown",
   })
   await expect(breakdown).toBeFocused()
+  await expect(
+    breakdown.getByText(
+      /not included in payroll totals or confirmed payments/i,
+    ),
+  ).toBeVisible()
+  await expect(breakdown.getByText("₱125.00")).toBeVisible()
+  await breakdown.getByText("View evidence details").click()
+  await expect(breakdown.getByText("approved-overtime")).toBeVisible()
   await expect(
     breakdown.getByText("Calculation blocked", { exact: true }),
   ).toBeVisible()

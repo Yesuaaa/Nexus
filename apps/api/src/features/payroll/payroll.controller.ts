@@ -362,7 +362,7 @@ payrollRouter.get(
       observation === null ||
       !["", "CURRENT", "HISTORICAL"].includes(observation) ||
       source === null ||
-      !["", "LOCAL_SIMULATOR", "XENDIT_TEST"].includes(source) ||
+      !["", "LOCAL_SIMULATOR", "XENDIT_TEST", "UNKNOWN"].includes(source) ||
       lifecycle === null ||
       !["", "OPEN", "UNDER_REVIEW", "RESOLVED", "DISMISSED"].includes(lifecycle)
     )

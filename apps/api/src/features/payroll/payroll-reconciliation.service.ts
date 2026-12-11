@@ -559,8 +559,78 @@ export async function readReconciliation(
       const currentKeys = new Set(exceptions.map(key))
       const historyByKey = new Map(history.map((entry) => [key(entry), entry]))
       const employeeById = new Map(rows.map((row) => [row.payrollItemId, row]))
+      const evidence = [
+        ...exceptions,
+        ...history.map(
+          (entry) => entry.lastEvidence as (typeof exceptions)[number],
+        ),
+      ]
+      const attemptIds = [
+        ...new Set(
+          evidence.flatMap((entry) =>
+            typeof entry?.attemptId === "string" ? [entry.attemptId] : [],
+          ),
+        ),
+      ]
+      const uuidAttemptIds = attemptIds.filter((id) =>
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(
+          id,
+        ),
+      )
+      const legacyPayoutIds = [
+        ...new Set(
+          evidence.flatMap((entry) =>
+            !entry?.attemptId &&
+            typeof entry?.payoutId === "string" &&
+            "providerId" in entry &&
+            typeof entry.providerId === "string"
+              ? [entry.payoutId]
+              : [],
+          ),
+        ),
+      ]
+      const [simulatorAttempts, providerAttempts, providerPayouts] =
+        await Promise.all([
+          tx.payrollTransferAttempt.findMany({
+            where: { id: { in: attemptIds } },
+            select: { id: true, itemId: true },
+          }),
+          tx.payrollXenditAttempt.findMany({
+            where: { id: { in: uuidAttemptIds } },
+            select: { id: true, payout: { select: { itemId: true } } },
+          }),
+          tx.payrollXenditPayout.findMany({
+            where: { itemId: { in: legacyPayoutIds } },
+            select: { itemId: true, providerId: true },
+          }),
+        ])
+      const simulatorById = new Map(
+        simulatorAttempts.map((attempt) => [attempt.id, attempt.itemId]),
+      )
+      const providerById = new Map(
+        providerAttempts.map((attempt) => [attempt.id, attempt.payout.itemId]),
+      )
+      const providerByPayoutId = new Map(
+        providerPayouts.map((payout) => [payout.itemId, payout.providerId]),
+      )
       const withLabel = (entry: (typeof exceptions)[number]) => {
         const employee = employeeById.get(entry.payrollItemId)
+        const source =
+          entry.attemptId &&
+          entry.payoutId &&
+          simulatorById.get(entry.attemptId) === entry.payoutId
+            ? "LOCAL_SIMULATOR"
+            : entry.attemptId &&
+                entry.payoutId &&
+                providerById.get(entry.attemptId) === entry.payoutId
+              ? "XENDIT_TEST"
+              : !entry.attemptId &&
+                  entry.payoutId &&
+                  "providerId" in entry &&
+                  typeof entry.providerId === "string" &&
+                  providerByPayoutId.get(entry.payoutId) === entry.providerId
+                ? "XENDIT_TEST"
+                : "UNKNOWN"
         const difference =
           entry.expected !== null && entry.observed !== null
             ? new Prisma.Decimal(entry.observed)
@@ -578,6 +648,7 @@ export async function readReconciliation(
             "providerId" in entry && typeof entry.providerId === "string"
               ? entry.providerId
               : null,
+          source,
           expected: entry.expected,
           observed: entry.observed,
           difference,
@@ -633,6 +704,7 @@ export async function readReconciliation(
           (!filters.category || entry.category === filters.category) &&
           (!filters.observation || entry.observation === filters.observation) &&
           (!filters.lifecycle || entry.lifecycle === filters.lifecycle) &&
+          (!filters.source || entry.source === filters.source) &&
           searchable(
             entry.employeeName,
             entry.employeeNumber,

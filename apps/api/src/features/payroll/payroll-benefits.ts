@@ -20,7 +20,10 @@ type Input = {
   reference: string
   recordedById: string
   details: {
-    kind: "THIRTEENTH_MONTH" | "FIXED_BONUS"
+    kind: "THIRTEENTH_MONTH" | "FIXED_BONUS" | "OTHER_EARNINGS"
+    earningName?: string
+    taxTreatmentConfirmed?: boolean
+    notWorkPremium?: boolean
     taxClass: "ANNUAL_BENEFIT" | "SUPPLEMENTARY"
     earningYear: number
     evidence: string
@@ -74,12 +77,26 @@ export async function recordPayrollBenefit(
   const body = value as Record<string, unknown>
   const kind = body.kind
   const taxClass = body.taxClass
-  if (kind !== "THIRTEENTH_MONTH" && kind !== "FIXED_BONUS")
+  if (
+    kind !== "THIRTEENTH_MONTH" &&
+    kind !== "FIXED_BONUS" &&
+    kind !== "OTHER_EARNINGS"
+  )
     fail(400, "Choose an earning classification.")
   if (taxClass !== "ANNUAL_BENEFIT" && taxClass !== "SUPPLEMENTARY")
     fail(400, "Choose a supported tax classification.")
   if (kind === "THIRTEENTH_MONTH" && taxClass !== "ANNUAL_BENEFIT")
     fail(400, "13th month pay uses the annual benefits exemption.")
+  if (
+    kind === "OTHER_EARNINGS" &&
+    (taxClass !== "SUPPLEMENTARY" || body.taxTreatmentConfirmed !== true)
+  )
+    fail(400, "Confirm supplementary withholding treatment for other earnings.")
+  if (kind === "OTHER_EARNINGS" && body.notWorkPremium !== true)
+    fail(
+      400,
+      "Confirm this earning is not overtime, holiday premium, or night differential.",
+    )
   const earningYear = body.earningYear
   if (
     typeof earningYear !== "number" ||
@@ -123,6 +140,13 @@ export async function recordPayrollBenefit(
   }
   const details: Input["details"] = {
     kind,
+    ...(kind === "OTHER_EARNINGS"
+      ? {
+          earningName: text(body.earningName, "the earning name", 100),
+          taxTreatmentConfirmed: true,
+          notWorkPremium: true,
+        }
+      : {}),
     taxClass,
     earningYear,
     evidence: text(
@@ -160,8 +184,8 @@ export async function recordPayrollBenefit(
             100,
           ).toUpperCase(),
   }
-  if (kind === "FIXED_BONUS" && new Prisma.Decimal(details.amount).lte(0))
-    fail(400, "A fixed bonus must have a positive amount.")
+  if (kind !== "THIRTEENTH_MONTH" && new Prisma.Decimal(details.amount).lte(0))
+    fail(400, "A one-time earning must have a positive amount.")
   if (kind === "THIRTEENTH_MONTH" && details.correctsReference)
     fail(
       400,
@@ -292,7 +316,20 @@ async function benefitPlan(
     entitlement: details.amount,
     earningsSourceIds: null as string | null,
   }
-  if (kind === "FIXED_BONUS") return { amount: details.amount, metadata }
+  if (kind !== "THIRTEENTH_MONTH")
+    return {
+      amount: details.amount,
+      metadata: {
+        ...metadata,
+        ...(kind === "OTHER_EARNINGS"
+          ? {
+              earningName: details.earningName,
+              taxTreatmentConfirmed: details.taxTreatmentConfirmed,
+              notWorkPremium: details.notWorkPremium,
+            }
+          : {}),
+      },
+    }
 
   const yearStart = new Date(Date.UTC(earningYear, 0, 1))
   const employment = await tx.payrollEmploymentPeriod.findMany({
@@ -637,7 +674,9 @@ export async function applyPayrollBenefits(
             ? "13th month installment reconciliation"
             : input.details.kind === "THIRTEENTH_MONTH"
               ? "13th month pay"
-              : "Fixed one-time bonus",
+              : input.details.kind === "OTHER_EARNINGS"
+                ? input.details.earningName!
+                : "Fixed one-time bonus",
         amount: plan.amount,
         metadata: plan.metadata,
       })

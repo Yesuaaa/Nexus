@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
+import { randomUUID } from "node:crypto"
 import {
   actor,
   seedBatch,
@@ -104,6 +105,107 @@ test(
     assert.doesNotMatch(
       historyText,
       /private-do-not-return|private-hash|destinationId/,
+    )
+    const simulator = await prisma.payrollTransferAttempt.create({
+      data: {
+        itemId: batch.items[0]!.id,
+        idempotencyKey: randomUUID(),
+        outcome: "FAILED",
+        createdBy: admin.user.id,
+      },
+    })
+    const baseEvidence = {
+      payrollItemId: source.items[0]!.id,
+      payoutId: batch.items[0]!.id,
+      batchId: batch.id,
+      expected: "100.00",
+      observed: "0.00",
+    }
+    const observedAt = new Date("2026-12-01T00:00:00Z")
+    for (const [category, attemptId, subjectId] of [
+      ["FAILED_PAYOUT", simulator.id, "historic-simulator"],
+      ["REVERSED_PAYOUT", attempt.id, "historic-provider"],
+      ["MISSING_PAYOUT_RECORD", null, "historic-unknown"],
+    ] as const) {
+      const evidence = { ...baseEvidence, category, subjectId, attemptId }
+      await prisma.payrollReconciliationException.create({
+        data: {
+          calculationId: source.revision.id,
+          category,
+          subjectId,
+          firstEvidence: evidence,
+          lastEvidence: evidence,
+          firstDetectedAt: observedAt,
+          lastObservedAt: observedAt,
+          observed: false,
+        },
+      })
+    }
+    const mismatched = {
+      ...baseEvidence,
+      payoutId: "different-payout",
+      category: "DUPLICATE_PAYOUT",
+      subjectId: "historic-mismatched",
+      attemptId: attempt.id,
+    }
+    await prisma.payrollReconciliationException.create({
+      data: {
+        calculationId: source.revision.id,
+        category: mismatched.category,
+        subjectId: mismatched.subjectId,
+        firstEvidence: mismatched,
+        lastEvidence: mismatched,
+        firstDetectedAt: observedAt,
+        lastObservedAt: observedAt,
+        observed: false,
+      },
+    })
+    const exceptionsFor = async (query: string) =>
+      (
+        (await (await request(query)).json()) as {
+          exceptions: {
+            total: number
+            rows: { subjectId: string; source: string }[]
+          }
+        }
+      ).exceptions
+    const simulatorHistory = await exceptionsFor(
+      "observation=HISTORICAL&source=LOCAL_SIMULATOR",
+    )
+    assert.deepEqual(
+      simulatorHistory.rows.map(({ subjectId, source }) => [subjectId, source]),
+      [["historic-simulator", "LOCAL_SIMULATOR"]],
+    )
+    const providerHistory = await exceptionsFor(
+      "observation=HISTORICAL&source=XENDIT_TEST",
+    )
+    assert.deepEqual(
+      providerHistory.rows.map(({ subjectId, source }) => [subjectId, source]),
+      [["historic-provider", "XENDIT_TEST"]],
+    )
+    const unknownHistory = await exceptionsFor(
+      "observation=HISTORICAL&source=UNKNOWN",
+    )
+    assert.deepEqual(
+      unknownHistory.rows.map(({ subjectId }) => subjectId).sort(),
+      ["historic-mismatched", "historic-unknown"],
+    )
+    assert.equal(
+      (
+        await exceptionsFor(
+          "observation=HISTORICAL&source=XENDIT_TEST&category=FAILED_PAYOUT",
+        )
+      ).total,
+      0,
+    )
+    const providerCurrent = await exceptionsFor(
+      "observation=CURRENT&source=XENDIT_TEST",
+    )
+    assert.ok(
+      providerCurrent.rows.some(
+        (row) =>
+          row.source === "XENDIT_TEST" && row.subjectId === source.items[0]!.id,
+      ),
     )
     assert.equal(
       (

@@ -750,6 +750,20 @@ test(
       /authorized contribution review/,
     )
     await post(nextPath, { ...bonus, unchangedStatutoryBases: true }, 201)
+    const other = {
+      ...bonus,
+      kind: "OTHER_EARNINGS",
+      reference: "synthetic-other-award",
+      earningName: "Synthetic approved award",
+      amount: "350.00",
+      unchangedStatutoryBases: true,
+      taxTreatmentConfirmed: true,
+      notWorkPremium: true,
+    }
+    await post(nextPath, { ...other, taxTreatmentConfirmed: false }, 400)
+    await post(nextPath, { ...other, notWorkPremium: false }, 400)
+    await post(nextPath, { ...other, taxClass: "ANNUAL_BENEFIT" }, 400)
+    await post(nextPath, other, 201)
     await post(
       nextPath,
       {
@@ -794,6 +808,27 @@ test(
         .find((line) => line.name === "Fixed one-time bonus")
         ?.amount?.toFixed(2),
       "1000.00",
+    )
+    const otherLine = revised.items[0]?.components.find(
+      (line) => line.name === other.earningName,
+    )
+    assert.equal(otherLine?.amount?.toFixed(2), "350.00")
+    assert.equal(
+      (otherLine?.metadata as { benefitKind: string }).benefitKind,
+      "OTHER_EARNINGS",
+    )
+    assert.equal(
+      (otherLine?.metadata as { benefitTaxClass: string }).benefitTaxClass,
+      "SUPPLEMENTARY",
+    )
+    assert.equal(
+      (otherLine?.metadata as { taxTreatmentConfirmed: boolean })
+        .taxTreatmentConfirmed,
+      true,
+    )
+    assert.equal(
+      (otherLine?.metadata as { notWorkPremium: boolean }).notWorkPremium,
+      true,
     )
     const installment = revised.items[0]?.components.find(
       (line) => line.name === "13th month pay",
@@ -859,6 +894,8 @@ test(
       200,
       reviewer.headers,
     )
+    const later = await newRun("2027-01-01", "2027-01-31")
+    await post(`/runs/${later.id}/benefits/${employee.id}`, other, 409)
     await assert.rejects(
       prisma.$executeRaw`DELETE FROM "PayrollBenefitClaim"`,
       /append-only/,

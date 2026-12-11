@@ -165,7 +165,7 @@ test(
       ],
     })
     assert.equal(result.status, "CALCULATED")
-    assert.equal(result.totals?.totalAdditional, "125.00")
+    assert.equal(result.totals?.totalAdditional, "25.00")
     assert.equal(result.segments[1].sessionId, session.id)
     assert.equal(
       result.segments[0].scheduleAssignmentId,

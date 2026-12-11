@@ -198,13 +198,39 @@ export function getNavigationBreadcrumbs(
     if (pathname === "/module/payroll") {
       return sectionBreadcrumbs("Payroll", "/module/payroll", "Overview")
     }
+    const disbursementPage = pathname.match(
+      /^\/module\/payroll\/disbursements\/(batches|destinations)$/,
+    )?.[1]
+    if (disbursementPage) {
+      return [
+        { label: "Payroll", href: "/module/payroll" },
+        {
+          label: "Disbursements",
+          href: "/module/payroll/disbursements/batches",
+        },
+        {
+          label:
+            disbursementPage === "batches" ? "Batches" : "Payout Destinations",
+        },
+      ]
+    }
     const reconciliationPage = pathname.match(
       /^\/module\/payroll\/reconciliation\/(employees|exceptions)$/,
     )?.[1]
     if (reconciliationPage) {
+      const query = new URLSearchParams()
+      const run = searchParams?.get("run")
+      const revision = searchParams?.get("revision")
+      if (run) query.set("run", run)
+      if (revision) query.set("revision", revision)
       return [
         { label: "Payroll", href: "/module/payroll" },
-        { label: "Reconciliation", href: "/module/payroll/reconciliation" },
+        {
+          label: "Reconciliation",
+          href:
+            "/module/payroll/reconciliation/employees" +
+            (query.size ? `?${query}` : ""),
+        },
         {
           label:
             reconciliationPage === "employees" ? "Employees" : "Exceptions",

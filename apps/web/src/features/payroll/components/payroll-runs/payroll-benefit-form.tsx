@@ -22,9 +22,9 @@ export function PayrollBenefitForm({
   independent?: boolean
 }) {
   const [open, setOpen] = useState(false)
-  const [kind, setKind] = useState<"THIRTEENTH_MONTH" | "FIXED_BONUS">(
-    "THIRTEENTH_MONTH",
-  )
+  const [kind, setKind] = useState<
+    "THIRTEENTH_MONTH" | "FIXED_BONUS" | "OTHER_EARNINGS"
+  >("THIRTEENTH_MONTH")
   const [taxClass, setTaxClass] = useState<"ANNUAL_BENEFIT" | "SUPPLEMENTARY">(
     "ANNUAL_BENEFIT",
   )
@@ -47,7 +47,13 @@ export function PayrollBenefitForm({
           body: JSON.stringify({
             ...Object.fromEntries(data),
             kind,
-            taxClass: annual ? "ANNUAL_BENEFIT" : taxClass,
+            taxClass: annual
+              ? "ANNUAL_BENEFIT"
+              : kind === "OTHER_EARNINGS"
+                ? "SUPPLEMENTARY"
+                : taxClass,
+            taxTreatmentConfirmed: data.has("taxTreatmentConfirmed"),
+            notWorkPremium: data.has("notWorkPremium"),
             earningYear: Number(data.get("earningYear")),
             rankAndFile: data.has("rankAndFile"),
             minimumServiceVerified: data.has("minimumServiceVerified"),
@@ -88,7 +94,7 @@ export function PayrollBenefitForm({
   }
 
   return (
-    <SidePanelSection title="13th month pay and bonuses">
+    <SidePanelSection title="One-time earnings">
       {notice && <p role="status">{notice}</p>}
       {!open ? (
         <Button type="button" variant="outline" onClick={() => setOpen(true)}>
@@ -98,37 +104,67 @@ export function PayrollBenefitForm({
         <Form onSubmit={save} className="grid gap-3">
           {error && <Alert>{error}</Alert>}
           {!independent && (
-            <FilterSelect
-              label="Earning classification"
-              value={kind}
-              onChange={setKind}
-              options={[
-                { value: "THIRTEENTH_MONTH", label: "13th month pay" },
-                { value: "FIXED_BONUS", label: "Fixed one-time bonus" },
-              ]}
-            />
+            <div className="grid gap-1.5">
+              <span className="text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
+                Earning classification
+              </span>
+              <FilterSelect
+                label="Earning classification"
+                value={kind}
+                onChange={setKind}
+                options={[
+                  { value: "THIRTEENTH_MONTH", label: "13th month pay" },
+                  { value: "FIXED_BONUS", label: "Fixed one-time bonus" },
+                  { value: "OTHER_EARNINGS", label: "Other earnings" },
+                ]}
+              />
+            </div>
           )}
-          {!annual && (
-            <FilterSelect
-              label="Tax classification"
-              value={taxClass}
-              onChange={setTaxClass}
-              options={[
-                { value: "ANNUAL_BENEFIT", label: "Qualifying annual benefit" },
-                {
-                  value: "SUPPLEMENTARY",
-                  label: "Taxable supplementary compensation",
-                },
-              ]}
-            />
+          {kind === "FIXED_BONUS" && (
+            <div className="grid gap-1.5">
+              <span className="text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
+                Tax classification
+              </span>
+              <FilterSelect
+                label="Tax classification"
+                value={taxClass}
+                onChange={setTaxClass}
+                options={[
+                  {
+                    value: "ANNUAL_BENEFIT",
+                    label: "Qualifying annual benefit",
+                  },
+                  {
+                    value: "SUPPLEMENTARY",
+                    label: "Taxable supplementary compensation",
+                  },
+                ]}
+              />
+            </div>
+          )}
+          {kind === "OTHER_EARNINGS" && (
+            <>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
+                Earning name
+                <FormInput name="earningName" maxLength={100} required />
+              </label>
+              <label className="flex items-start gap-2 text-xs leading-5">
+                <Checkbox name="taxTreatmentConfirmed" required /> Confirm this
+                earning is supplementary compensation for withholding.
+              </label>
+              <label className="flex items-start gap-2 text-xs leading-5">
+                <Checkbox name="notWorkPremium" required /> Confirm this is not
+                overtime, holiday premium, or night differential.
+              </label>
+            </>
           )}
           {independent && (
             <>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 Expected payment date
                 <FormInput name="releasePaymentDate" type="date" required />
               </label>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 Verified opening annual benefits exemption used (PHP)
                 <FormInput
                   name="openingBenefitExemption"
@@ -136,13 +172,13 @@ export function PayrollBenefitForm({
                   required
                 />
               </label>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 Withholding evidence reference
                 <FormInput name="exemptionEvidence" required />
               </label>
             </>
           )}
-          <label>
+          <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
             Earning year
             <FormInput
               name="earningYear"
@@ -151,21 +187,21 @@ export function PayrollBenefitForm({
               required
             />
           </label>
-          <label>
+          <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
             Installment or award reference
             <FormInput name="reference" maxLength={100} required />
           </label>
           {annual ? (
             <>
-              <label>
+              <label className="flex items-start gap-2 text-xs leading-5">
                 <Checkbox name="rankAndFile" /> Verified rank-and-file
                 eligibility
               </label>
-              <label>
+              <label className="flex items-start gap-2 text-xs leading-5">
                 <Checkbox name="minimumServiceVerified" /> Verified qualifying
                 service and complete earnings history
               </label>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 Verified outside earnings (PHP)
                 <FormInput
                   name="externalEarnings"
@@ -174,7 +210,7 @@ export function PayrollBenefitForm({
                   required
                 />
               </label>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 Integrated earnings outside base pay (PHP)
                 <FormInput
                   name="integratedEarnings"
@@ -183,7 +219,7 @@ export function PayrollBenefitForm({
                   required
                 />
               </label>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 Prior external installments (PHP)
                 <FormInput
                   name="priorExternalInstallments"
@@ -192,52 +228,54 @@ export function PayrollBenefitForm({
                   required
                 />
               </label>
-              <label>
+              <label className="flex items-start gap-2 text-xs leading-5">
                 <Checkbox name="reconcilePriorInstallments" /> Reconcile prior
                 approved installments
               </label>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 December earnings verified through
                 <FormInput name="decemberEarnedThrough" type="date" />
               </label>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 Eligible December earnings after this cutoff (PHP)
                 <FormInput name="decemberEarnedAmount" inputMode="decimal" />
               </label>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 December earnings evidence reference
                 <FormInput name="decemberEarningsReference" maxLength={500} />
               </label>
             </>
           ) : (
             <>
-              <label>
-                Bonus amount (PHP)
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
+                {kind === "OTHER_EARNINGS"
+                  ? "Earning amount (PHP)"
+                  : "Bonus amount (PHP)"}
                 <FormInput name="amount" inputMode="decimal" required />
               </label>
-              <label>
+              <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
                 Approved award reference for an upward correction
                 <FormInput name="correctsReference" maxLength={100} />
               </label>
             </>
           )}
-          <label>
+          <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
             Supporting evidence
             <FormTextarea name="evidence" maxLength={1500} required />
           </label>
-          <label>
+          <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
             SSS treatment evidence
             <FormInput name="sssEvidence" maxLength={500} required />
           </label>
-          <label>
+          <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
             PhilHealth treatment evidence
             <FormInput name="philHealthEvidence" maxLength={500} required />
           </label>
-          <label>
+          <label className="grid gap-1.5 text-[11px] font-medium text-[color:var(--portal-secondary-text,#52627a)]">
             Pag-IBIG treatment evidence
             <FormInput name="pagIbigEvidence" maxLength={500} required />
           </label>
-          <label>
+          <label className="flex items-start gap-2 text-xs leading-5">
             <Checkbox name="unchangedStatutoryBases" /> Verified that all three
             statutory bases remain correct
           </label>

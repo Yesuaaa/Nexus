@@ -1,10 +1,6 @@
 "use client"
 
 import { ArrowLeft, ChevronRight, Eye } from "lucide-react"
-import { useState } from "react"
-import { FilterSelect } from "@/components/ui/filter-select"
-import { listPayrollCompensation } from "../../api/payroll-api"
-import { useAsyncResource } from "@/lib/use-async-resource"
 import { Button } from "@/components/ui/button"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { Pill } from "@/components/ui/pill"
@@ -56,62 +52,9 @@ export function RunEmployeesTab({
     runBodyRef,
   } = details
   const release = details.run.data?.period.isBenefitRelease
-  const editableRelease =
-    !!release &&
-    !approvals &&
-    details.canManage &&
-    ["DRAFT", "CALCULATED", "REJECTED"].includes(details.run.data?.status ?? "")
-  const [recipientSearch, setRecipientSearch] = useState("")
-  const [recipientId, setRecipientId] = useState("")
-  const recipients = useAsyncResource(
-    (signal) =>
-      listPayrollCompensation({
-        page: 1,
-        search: recipientSearch.trim(),
-        signal,
-      }),
-    [recipientSearch],
-    { enabled: editableRelease && recipientSearch.trim().length >= 2 },
-  )
 
   return (
     <>
-      {!selectedItem &&
-        editableRelease &&
-        details.runId &&
-        details.run.data && (
-          <SidePanelSection title="December benefit recipients">
-            <SearchField
-              label="Find an employee"
-              value={recipientSearch}
-              onChange={(event) => {
-                setRecipientSearch(event.currentTarget.value)
-                setRecipientId("")
-              }}
-            />
-            {recipients.error && <p role="alert">{recipients.error}</p>}
-            {!!recipients.data?.rows.length && (
-              <FilterSelect
-                label="Employee"
-                value={recipientId}
-                onChange={setRecipientId}
-                options={recipients.data.rows.map(({ employee }) => ({
-                  value: employee.id,
-                  label: `${employee.fullName} · ${employee.employeeId}`,
-                }))}
-              />
-            )}
-            {recipientId && (
-              <PayrollBenefitForm
-                key={recipientId}
-                runId={details.runId}
-                employeeId={recipientId}
-                year={details.run.data.period.startDate.slice(0, 4)}
-                independent
-              />
-            )}
-          </SidePanelSection>
-        )}
       {selectedItem && (
         <>
           <div>
@@ -131,7 +74,7 @@ export function RunEmployeesTab({
             role="group"
             aria-label={`${selectedItem.employeeName} calculation breakdown`}
           >
-            <PayrollItemBreakdown item={selectedItem} />
+            <PayrollItemBreakdown item={selectedItem} runId={details.runId} />
             {details.runId &&
               details.run.data?.status === "APPROVED" &&
               selectedItem.components.some(
@@ -161,13 +104,14 @@ export function RunEmployeesTab({
                       endDate={details.run.data.period.endDate}
                     />
                   )}
-                  <PayrollBenefitForm
-                    key={`benefit-${selectedItem.employeeId}`}
-                    runId={details.runId}
-                    employeeId={selectedItem.employeeId}
-                    year={details.run.data.period.startDate.slice(0, 4)}
-                    independent={release}
-                  />
+                  {!release && (
+                    <PayrollBenefitForm
+                      key={`benefit-${selectedItem.employeeId}`}
+                      runId={details.runId}
+                      employeeId={selectedItem.employeeId}
+                      year={details.run.data.period.startDate.slice(0, 4)}
+                    />
+                  )}
                 </>
               )}
           </div>

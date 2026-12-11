@@ -978,6 +978,7 @@ model Team {
 }
 
 model Employee {
+  premiumClaims PayrollPremiumClaim[]
   premiumEligibilityAssignments PayrollPremiumEligibilityAssignment[]
   payrollDestinations PayrollEmployeeDestination[]
   payrollDestinationEvents PayrollDestinationEvent[]
@@ -1122,6 +1123,7 @@ model EmployeeCompensation {
   createdBy     User                    @relation("CompensationCreator", fields: [createdById], references: [id], onDelete: Restrict)
   changeReason  String                  @db.VarChar(500)
   components    CompensationComponent[]
+  hourlyStatutoryBases PayrollStatutoryBasis[] @relation("HourlyStatutoryCompensation")
   createdAt     DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -1390,6 +1392,7 @@ model PayrollApprovalEvent {
 }
 
 model PayrollRunItem {
+  premiumEvidence        PayrollPremiumEvidence?
   verifiedSettlements    PayrollVerifiedSettlement[]
   payout                 PayrollDisbursementItem?
   id                     String                    @id @default(cuid())
@@ -1415,6 +1418,32 @@ model PayrollRunItem {
   @@unique([calculationId, employeeId], map: "payroll_run_item_calculation_employee_uq")
   @@index([calculationId, status], map: "payroll_run_item_status_idx")
   @@index([employeeId, calculationId], map: "payroll_run_item_employee_idx")
+}
+
+model PayrollPremiumEvidence {
+  id String @id @default(cuid())
+  itemId String @unique
+  item PayrollRunItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  evidence Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  claims PayrollPremiumClaim[]
+}
+
+model PayrollPremiumClaim {
+  id String @id @default(cuid())
+  evidenceId String
+  evidence PayrollPremiumEvidence @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  sessionId String
+  session AttendanceWorkSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  overtimeId String?
+  overtime AttendanceAdjustment? @relation(fields: [overtimeId], references: [id], onDelete: Restrict)
+  category String @db.VarChar(24)
+  startedAt DateTime @db.Timestamptz(3)
+  endedAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([employeeId, category, startedAt])
 }
 
 model PayrollVerifiedSettlement {
@@ -1570,6 +1599,9 @@ model PayrollStatutoryBasis {
   philhealth Decimal @db.Decimal(14, 2)
   pagibig Decimal @db.Decimal(14, 2)
   evidenceReference String @db.VarChar(250)
+  hourlyCompensationId String? @db.VarChar(80)
+  hourlyCompensation EmployeeCompensation? @relation("HourlyStatutoryCompensation", fields: [hourlyCompensationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  hourlyBasisEvidence String? @db.VarChar(500)
   createdById String
   createdAt DateTime @default(now()) @db.Timestamptz(3)
   obligations PayrollStatutoryObligation[]
@@ -2701,6 +2733,7 @@ model AttendanceWorkday {
 }
 
 model AttendanceWorkSession {
+  premiumClaims PayrollPremiumClaim[]
   suspendedAt DateTime?              @db.Timestamptz(3)
   adjustments AttendanceAdjustment[]
   id          String                 @id @default(cuid())
@@ -2764,6 +2797,7 @@ enum AttendanceAdjustmentStatus {
 }
 
 model AttendanceAdjustment {
+  premiumClaims PayrollPremiumClaim[]
   verifiedDepartmentId String?
   notifications        WorkflowNotification[]
   type                 String                     @default("CORRECTION") @db.VarChar(20)

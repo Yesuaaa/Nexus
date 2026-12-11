@@ -1,6 +1,7 @@
 "use client"
 
 import { Alert } from "@/components/ui/alert"
+import { useAsyncResource } from "@/lib/use-async-resource"
 import { Pill } from "@/components/ui/pill"
 import {
   DetailItem,
@@ -8,7 +9,10 @@ import {
   SidePanelSection,
 } from "@/components/ui/side-panel"
 import { formatPayrollDate } from "../../model/period-format"
-import type { PayrollRunItem } from "../../api/payroll-runs-api"
+import {
+  getPayrollRunItem,
+  type PayrollRunItem,
+} from "../../api/payroll-runs-api"
 import {
   itemStatusTone,
   itemStatusLabel,
@@ -16,7 +20,23 @@ import {
   groupCalculationIssues,
 } from "../../model/payroll-run-view"
 
-export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
+export function PayrollItemBreakdown({
+  item,
+  runId,
+}: {
+  item: PayrollRunItem
+  runId?: string | null
+}) {
+  const details = useAsyncResource(
+    (signal) => getPayrollRunItem(runId!, item.id, signal),
+    [runId, item.id],
+    {
+      enabled: Boolean(runId),
+      fallbackError: "Couldn't load premium evidence.",
+    },
+  )
+  const premium =
+    details.data?.id === item.id ? details.data.premiumEvidence?.evidence : null
   const components = item.components.map((component) => ({
     ...component,
     metadata: component.metadata ?? {},
@@ -83,6 +103,84 @@ export function PayrollItemBreakdown({ item }: { item: PayrollRunItem }) {
         <DetailItem label="Scheduled workdays">{expectedCount}</DetailItem>
         <DetailItem label="Recorded workdays">{recordedCount}</DetailItem>
       </DetailList>
+      {details.error && (
+        <p role="status" className="m-0 text-xs text-muted-foreground">
+          {details.error}
+        </p>
+      )}
+      {premium && premium.status !== "NOT_APPLICABLE" && (
+        <SidePanelSection title="Work premium evidence">
+          <p className="m-0 text-xs text-muted-foreground">
+            These are review estimates for overtime, holiday or rest-day
+            premium, and night differential. They are not included in payroll
+            totals or confirmed payments.
+          </p>
+          <DetailList>
+            <DetailItem label="Evidence status">
+              {premium.status === "CALCULATED"
+                ? "Calculated preview"
+                : "Review required"}
+            </DetailItem>
+            {premium.totals && (
+              <>
+                <DetailItem label="Overtime preview">
+                  {formatMoney(premium.totals.overtimeEarnings)}
+                </DetailItem>
+                <DetailItem label="Holiday or rest-day premium preview">
+                  {formatMoney(premium.totals.firstHoursAdditional)}
+                </DetailItem>
+                <DetailItem label="Night differential preview">
+                  {formatMoney(premium.totals.nightDifferential)}
+                </DetailItem>
+              </>
+            )}
+          </DetailList>
+          {premium.warnings.length > 0 && (
+            <p className="m-0 text-xs text-muted-foreground">
+              Review:{" "}
+              {premium.warnings
+                .map(({ code }) => code.replaceAll("_", " ").toLowerCase())
+                .join(" · ")}
+            </p>
+          )}
+          {premium.segments.length > 0 && (
+            <details>
+              <summary className="cursor-pointer text-xs font-medium">
+                View evidence details
+              </summary>
+              <div className="mt-3 grid gap-3">
+                {premium.segments.map((segment) => (
+                  <DetailList key={segment.segmentId}>
+                    <DetailItem label="Classification">
+                      {segment.classification.replaceAll("_", " ")} ·{" "}
+                      {segment.timeKind === "OVERTIME"
+                        ? "Overtime"
+                        : "First hours"}
+                    </DetailItem>
+                    <DetailItem label="Eligible time">
+                      {segment.minutes} minutes
+                    </DetailItem>
+                    <DetailItem label="Hourly rate">
+                      {formatMoney(segment.hourlyRate)}
+                    </DetailItem>
+                    <DetailItem label="Multiplier">
+                      {segment.multiplier}×
+                    </DetailItem>
+                    <DetailItem label="Night differential rate">
+                      {segment.nightPercent}%
+                    </DetailItem>
+                    {segment.overtimeId && (
+                      <DetailItem label="Approved overtime reference">
+                        {segment.overtimeId}
+                      </DetailItem>
+                    )}
+                  </DetailList>
+                ))}
+              </div>
+            </details>
+          )}
+        </SidePanelSection>
+      )}
       {warnings.length > 0 && (
         <div className="grid gap-2">
           <h4 className="m-0 text-xs font-semibold">Review warnings</h4>

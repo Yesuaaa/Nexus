@@ -28,6 +28,7 @@ import { useAsyncResource } from "@/lib/use-async-resource"
 import {
   getPayrollAdjustment,
   getPayrollRun,
+  getPayrollRunItem,
   listPayrollRunItems,
   listPayrollRuns,
   listVerifiedPayrollSettlements,
@@ -63,9 +64,11 @@ function salarySegments(
 export function PayrollTransitionReview({
   linkedRunId,
   onChanged,
+  scopedItemId,
 }: {
   linkedRunId: string
   onChanged: () => void
+  scopedItemId?: string
 }) {
   const account = usePortalAccount()
   const manage = canManagePayroll(account)
@@ -73,7 +76,10 @@ export function PayrollTransitionReview({
     manage && canUseAdminPage(account, "payroll-reconciliation", "edit")
   const canOpenApproval = canUseAdminPage(account, "payroll-approvals", "read")
   const [selected, setSelected] = useState("")
-  const [approvedSettlementMode, setApprovedSettlementMode] = useState(false)
+  const [approvedSettlementMode, setApprovedSettlementMode] = useState(
+    Boolean(scopedItemId),
+  )
+  const [showSettlementForm, setShowSettlementForm] = useState(false)
   const [runPage, setRunPage] = useState(1)
   const [itemPage, setItemPage] = useState(1)
   const [itemId, setItemId] = useState("")
@@ -92,6 +98,7 @@ export function PayrollTransitionReview({
         signal,
       }),
     [runPage, approvedSettlementMode],
+    { enabled: !scopedItemId },
   )
   const current = useAsyncResource(
     (signal) => getPayrollRun(id, signal),
@@ -137,14 +144,21 @@ export function PayrollTransitionReview({
   const items = useAsyncResource(
     (signal) => listPayrollRunItems(reviewId, { page: itemPage, signal }),
     [reviewId, itemPage, revision],
-    { enabled: Boolean(reviewId) },
+    { enabled: Boolean(reviewId) && !scopedItemId },
+  )
+  const scopedItem = useAsyncResource(
+    (signal) => getPayrollRunItem(reviewId, scopedItemId!, signal),
+    [reviewId, scopedItemId, revision],
+    { enabled: Boolean(reviewId && scopedItemId) },
   )
   const history = useAsyncResource(
     (signal) => listVerifiedPayrollSettlements(reviewId, signal),
     [reviewId, revision],
     { enabled: Boolean(reviewId) && detail?.status === "APPROVED" },
   )
-  const item = items.data?.rows.find((row) => row.id === itemId)
+  const item = scopedItemId
+    ? scopedItem.data
+    : items.data?.rows.find((row) => row.id === itemId)
   const itemBalance = detail?.obligationBalances?.find(
     (row) => row.itemId === item?.id,
   )
@@ -205,6 +219,7 @@ export function PayrollTransitionReview({
       })
       form.reset()
       setReverseId("")
+      if (scopedItemId) setShowSettlementForm(false)
       refresh()
       sileo.success({
         title: settlement.missedReleaseDeadline
@@ -233,48 +248,81 @@ export function PayrollTransitionReview({
     })
 
   return (
-    <SidePanelSection title="Payroll Transition Adjustments">
+    <SidePanelSection
+      title={
+        scopedItemId
+          ? "Verified external settlements"
+          : "Payroll Transition Adjustments"
+      }
+      action={
+        canVerify && scopedItemId && itemBalance && !showSettlementForm ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => setShowSettlementForm(true)}
+          >
+            Record settlement
+          </Button>
+        ) : undefined
+      }
+    >
       <div className="grid gap-3">
-        <label>
-          <Checkbox
-            checked={approvedSettlementMode}
-            onChange={(event) => {
-              setApprovedSettlementMode(event.currentTarget.checked)
-              setSelected("")
-              setRunPage(1)
-              setItemPage(1)
-              setItemId("")
-              setReverseId("")
-            }}
-          />{" "}
-          Approved payroll settlement
-        </label>
-        <FilterSelect
-          label={
-            approvedSettlementMode
-              ? "Approved payroll run"
-              : "Transition target or linked run"
-          }
-          value={id}
-          options={[{ value: "", label: "Select a payroll run" }, ...options]}
-          onChange={(value) => {
-            setSelected(value)
-            setItemId("")
-            setItemPage(1)
-            setReverseId("")
-          }}
-        />
-        {runs.data && runs.data.total > runs.data.pageSize && (
-          <TablePaginationFooter
-            {...pageRange(runPage, runs.data.pageSize, runs.data.total)}
-            page={runPage}
-            total={runs.data.total}
-            totalPages={Math.ceil(runs.data.total / runs.data.pageSize)}
-            label="Transition run options"
-            onPageChange={setRunPage}
-          />
+        {!scopedItemId && (
+          <>
+            <label>
+              <Checkbox
+                checked={approvedSettlementMode}
+                onChange={(event) => {
+                  setApprovedSettlementMode(event.currentTarget.checked)
+                  setSelected("")
+                  setRunPage(1)
+                  setItemPage(1)
+                  setItemId("")
+                  setReverseId("")
+                }}
+              />{" "}
+              Approved payroll settlement
+            </label>
+            <FilterSelect
+              label={
+                approvedSettlementMode
+                  ? "Approved payroll run"
+                  : "Transition target or linked run"
+              }
+              value={id}
+              options={[
+                { value: "", label: "Select a payroll run" },
+                ...options,
+              ]}
+              onChange={(value) => {
+                setSelected(value)
+                setItemId("")
+                setItemPage(1)
+                setReverseId("")
+              }}
+            />
+            {runs.data && runs.data.total > runs.data.pageSize && (
+              <TablePaginationFooter
+                {...pageRange(runPage, runs.data.pageSize, runs.data.total)}
+                page={runPage}
+                total={runs.data.total}
+                totalPages={Math.ceil(runs.data.total / runs.data.pageSize)}
+                label="Transition run options"
+                onPageChange={setRunPage}
+              />
+            )}
+          </>
         )}
-        {[runs, current, adjustment, target, review, items, history]
+        {[
+          ...(scopedItemId ? [] : [runs]),
+          current,
+          adjustment,
+          target,
+          review,
+          items,
+          scopedItem,
+          history,
+        ]
           .filter((resource) => resource.error)
           .map((resource, index) => (
             <SidePanelError
@@ -289,6 +337,7 @@ export function PayrollTransitionReview({
           target.loading ||
           review.loading ||
           items.loading ||
+          scopedItem.loading ||
           history.loading) && <MemberRowSkeleton />}
         {!adjustment.loading &&
           !adjustment.error &&
@@ -304,195 +353,235 @@ export function PayrollTransitionReview({
           )}
         {detail && (
           <>
-            <DetailList>
-              <DetailItem
-                label={
-                  detail.transitionTargetRunId ? "Adjustment" : "Payroll run"
-                }
-              >
-                {detail.reference ?? detail.id}
-              </DetailItem>
-              <DetailItem label="Status">
-                <Pill>{runStatusLabel(detail.status)}</Pill>
-              </DetailItem>
-              <DetailItem label="Actual coverage">
-                {formatPayrollDate(detail.period.startDate)} –{" "}
-                {formatPayrollDate(detail.period.endDate)}
-              </DetailItem>
-              {detail.transitionTargetRunId &&
-                (currentRun?.id === targetId ||
-                  target.data?.id === targetId) && (
-                  <>
-                    <DetailItem label="New schedule">
-                      {
-                        (currentRun?.id === targetId ? currentRun : target.data)
-                          ?.reference
-                      }{" "}
-                      ·{" "}
-                      {
-                        (currentRun?.id === targetId ? currentRun : target.data)
-                          ?.period.cutoffLabel
-                      }
-                    </DetailItem>
-                    <DetailItem label="Transition date">
-                      {formatPayrollDate(
-                        (currentRun?.id === targetId ? currentRun : target.data)
-                          ?.period.startDate,
-                      )}
-                    </DetailItem>
-                  </>
-                )}
-              <DetailItem label="Revision net pay">
-                {formatPayrollMoney(detail.latestCalculation?.netTotal)}
-              </DetailItem>
-              {detail.paymentScheduleOutstanding != null && (
-                <DetailItem label="Outstanding">
-                  {formatPayrollMoney(detail.paymentScheduleOutstanding)}
-                </DetailItem>
-              )}
-            </DetailList>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() => setPanel({ id: reviewId, approvals: false })}
-              >
-                View payroll run
-              </Button>
-              {detail.transitionTargetRunId && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setPanel({ id: targetId, approvals: false })}
-                >
-                  View linked target run
-                </Button>
-              )}
-              {canOpenApproval && detail.status === "PENDING_APPROVAL" && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setPanel({ id: reviewId, approvals: true })}
-                >
-                  Open approval
-                </Button>
-              )}
-            </div>
-            {!!items.data?.rows.length && (
-              <FilterSelect
-                label="Employee breakdown"
-                value={itemId}
-                options={[
-                  { value: "", label: "Select an employee" },
-                  ...items.data.rows.map((row) => ({
-                    value: row.id,
-                    label: row.employeeName,
-                  })),
-                ]}
-                onChange={(value) => {
-                  setItemId(value)
-                  setReverseId("")
-                }}
-              />
-            )}
-            {items.data && items.data.total > items.data.pageSize && (
-              <TablePaginationFooter
-                {...pageRange(itemPage, items.data.pageSize, items.data.total)}
-                page={itemPage}
-                total={items.data.total}
-                totalPages={Math.ceil(items.data.total / items.data.pageSize)}
-                label="Adjustment employees"
-                onPageChange={(page) => {
-                  setItemPage(page)
-                  setItemId("")
-                  setReverseId("")
-                }}
-              />
-            )}
-            {item && (
-              <DetailList>
-                <DetailItem label="Employee">{item.employeeName}</DetailItem>
-                {employment?.periods.map((entry) => (
+            {!scopedItemId && (
+              <>
+                <DetailList>
                   <DetailItem
-                    key={entry.id}
                     label={
-                      entry.verified
-                        ? "Verified employment"
-                        : "Employment pending verification"
+                      detail.transitionTargetRunId
+                        ? "Adjustment"
+                        : "Payroll run"
                     }
                   >
-                    {formatPayrollDate(entry.startDate)} –{" "}
-                    {entry.lastEmployedDate
-                      ? formatPayrollDate(entry.lastEmployedDate)
-                      : "Ongoing"}
+                    {detail.reference ?? detail.id}
                   </DetailItem>
-                ))}
-                {item.compensationSnapshot.map((entry) => (
-                  <DetailItem key={entry.id} label="Compensation version">
-                    {formatPayrollMoney(entry.baseRate)} ·{" "}
-                    {formatPayrollDate(entry.effectiveFrom)} · {entry.id}
+                  <DetailItem label="Status">
+                    <Pill>{runStatusLabel(detail.status)}</Pill>
                   </DetailItem>
-                ))}
-                {item.components
-                  .filter((line) => line.metadata.nominalStartDate)
-                  .map((line) => (
-                    <DetailItem key={line.id} label={line.name}>
-                      <div className="grid gap-1">
-                        <span>
-                          {formatPayrollMoney(line.amount)} ·{" "}
-                          {line.metadata.normalDays} normal calendar days ·{" "}
-                          {String(line.metadata.rounding)}
-                        </span>
-                        <span>
-                          {String(line.metadata.formula)
-                            .replaceAll("_", " ")
-                            .toLowerCase()}
-                        </span>
-                        {salarySegments(line.metadata.salarySegments).map(
-                          (segment) => (
-                            <span key={segment.startDate}>
-                              {formatPayrollDate(segment.startDate)} –{" "}
-                              {formatPayrollDate(segment.endDate)} ·{" "}
-                              {segment.days} eligible days
-                              {item.compensationSnapshot.find(
-                                ({ id }) => id === segment.versionId,
-                              )?.baseRate &&
-                                ` · ${formatPayrollMoney(item.compensationSnapshot.find(({ id }) => id === segment.versionId)!.baseRate)} per month`}
-                            </span>
-                          ),
-                        )}
-                      </div>
-                    </DetailItem>
-                  ))}
-                {evidence.map((entry) => (
-                  <DetailItem
-                    key={entry.itemId}
-                    label="Prior approved coverage"
-                  >
-                    {entry.coveredDays.join(", ")} ·{" "}
-                    {entry.state.replaceAll("_", " ").toLowerCase()}
+                  <DetailItem label="Actual coverage">
+                    {formatPayrollDate(detail.period.startDate)} –{" "}
+                    {formatPayrollDate(detail.period.endDate)}
                   </DetailItem>
-                ))}
-                {itemBalance && (
-                  <>
-                    <DetailItem label="Approved">
-                      {formatPayrollMoney(itemBalance.approved)}
-                    </DetailItem>
-                    <DetailItem label="Verified paid">
-                      {formatPayrollMoney(itemBalance.paid)}
-                    </DetailItem>
+                  {detail.transitionTargetRunId &&
+                    (currentRun?.id === targetId ||
+                      target.data?.id === targetId) && (
+                      <>
+                        <DetailItem label="New schedule">
+                          {
+                            (currentRun?.id === targetId
+                              ? currentRun
+                              : target.data
+                            )?.reference
+                          }{" "}
+                          ·{" "}
+                          {
+                            (currentRun?.id === targetId
+                              ? currentRun
+                              : target.data
+                            )?.period.cutoffLabel
+                          }
+                        </DetailItem>
+                        <DetailItem label="Transition date">
+                          {formatPayrollDate(
+                            (currentRun?.id === targetId
+                              ? currentRun
+                              : target.data
+                            )?.period.startDate,
+                          )}
+                        </DetailItem>
+                      </>
+                    )}
+                  <DetailItem label="Revision net pay">
+                    {formatPayrollMoney(detail.latestCalculation?.netTotal)}
+                  </DetailItem>
+                  {detail.paymentScheduleOutstanding != null && (
                     <DetailItem label="Outstanding">
-                      {formatPayrollMoney(itemBalance.outstanding)}
+                      {formatPayrollMoney(detail.paymentScheduleOutstanding)}
                     </DetailItem>
-                  </>
+                  )}
+                </DetailList>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setPanel({ id: reviewId, approvals: false })}
+                  >
+                    View payroll run
+                  </Button>
+                  {detail.transitionTargetRunId && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        setPanel({ id: targetId, approvals: false })
+                      }
+                    >
+                      View linked target run
+                    </Button>
+                  )}
+                  {canOpenApproval && detail.status === "PENDING_APPROVAL" && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        setPanel({ id: reviewId, approvals: true })
+                      }
+                    >
+                      Open approval
+                    </Button>
+                  )}
+                </div>
+                {!!items.data?.rows.length && (
+                  <FilterSelect
+                    label="Employee breakdown"
+                    value={itemId}
+                    options={[
+                      { value: "", label: "Select an employee" },
+                      ...items.data.rows.map((row) => ({
+                        value: row.id,
+                        label: row.employeeName,
+                      })),
+                    ]}
+                    onChange={(value) => {
+                      setItemId(value)
+                      setReverseId("")
+                    }}
+                  />
                 )}
-              </DetailList>
+                {items.data && items.data.total > items.data.pageSize && (
+                  <TablePaginationFooter
+                    {...pageRange(
+                      itemPage,
+                      items.data.pageSize,
+                      items.data.total,
+                    )}
+                    page={itemPage}
+                    total={items.data.total}
+                    totalPages={Math.ceil(
+                      items.data.total / items.data.pageSize,
+                    )}
+                    label="Adjustment employees"
+                    onPageChange={(page) => {
+                      setItemPage(page)
+                      setItemId("")
+                      setReverseId("")
+                    }}
+                  />
+                )}
+                {item && (
+                  <DetailList>
+                    <DetailItem label="Employee">
+                      {item.employeeName}
+                    </DetailItem>
+                    {employment?.periods.map((entry) => (
+                      <DetailItem
+                        key={entry.id}
+                        label={
+                          entry.verified
+                            ? "Verified employment"
+                            : "Employment pending verification"
+                        }
+                      >
+                        {formatPayrollDate(entry.startDate)} –{" "}
+                        {entry.lastEmployedDate
+                          ? formatPayrollDate(entry.lastEmployedDate)
+                          : "Ongoing"}
+                      </DetailItem>
+                    ))}
+                    {item.compensationSnapshot.map((entry) => (
+                      <DetailItem key={entry.id} label="Compensation version">
+                        {formatPayrollMoney(entry.baseRate)} ·{" "}
+                        {formatPayrollDate(entry.effectiveFrom)} · {entry.id}
+                      </DetailItem>
+                    ))}
+                    {item.components
+                      .filter((line) => line.metadata.nominalStartDate)
+                      .map((line) => (
+                        <DetailItem key={line.id} label={line.name}>
+                          <div className="grid gap-1">
+                            <span>
+                              {formatPayrollMoney(line.amount)} ·{" "}
+                              {line.metadata.normalDays} normal calendar days ·{" "}
+                              {String(line.metadata.rounding)}
+                            </span>
+                            <span>
+                              {String(line.metadata.formula)
+                                .replaceAll("_", " ")
+                                .toLowerCase()}
+                            </span>
+                            {salarySegments(line.metadata.salarySegments).map(
+                              (segment) => (
+                                <span key={segment.startDate}>
+                                  {formatPayrollDate(segment.startDate)} –{" "}
+                                  {formatPayrollDate(segment.endDate)} ·{" "}
+                                  {segment.days} eligible days
+                                  {item.compensationSnapshot.find(
+                                    ({ id }) => id === segment.versionId,
+                                  )?.baseRate &&
+                                    ` · ${formatPayrollMoney(item.compensationSnapshot.find(({ id }) => id === segment.versionId)!.baseRate)} per month`}
+                                </span>
+                              ),
+                            )}
+                          </div>
+                        </DetailItem>
+                      ))}
+                    {evidence.map((entry) => (
+                      <DetailItem
+                        key={entry.itemId}
+                        label="Prior approved coverage"
+                      >
+                        {entry.coveredDays.join(", ")} ·{" "}
+                        {entry.state.replaceAll("_", " ").toLowerCase()}
+                      </DetailItem>
+                    ))}
+                    {itemBalance && (
+                      <>
+                        <DetailItem label="Approved">
+                          {formatPayrollMoney(itemBalance.approved)}
+                        </DetailItem>
+                        <DetailItem label="Verified paid">
+                          {formatPayrollMoney(itemBalance.paid)}
+                        </DetailItem>
+                        <DetailItem label="Outstanding">
+                          {formatPayrollMoney(itemBalance.outstanding)}
+                        </DetailItem>
+                      </>
+                    )}
+                  </DetailList>
+                )}
+              </>
             )}
             {itemBalance && (
               <>
-                <h3 className="text-sm font-semibold">
-                  Verified settlement history
-                </h3>
+                {scopedItemId && (
+                  <>
+                    <DetailList>
+                      <DetailItem label="Outstanding after verified external settlements">
+                        {formatPayrollMoney(itemBalance.outstanding)}
+                      </DetailItem>
+                    </DetailList>
+                    <p className="text-xs text-muted-foreground">
+                      This balance reflects verified external settlement
+                      records; provider-confirmed payouts and simulated outcomes
+                      are shown separately.
+                    </p>
+                  </>
+                )}
+                {!scopedItemId && (
+                  <h3 className="text-sm font-semibold">
+                    Verified settlement history
+                  </h3>
+                )}
                 <p className="text-xs text-muted-foreground">
                   Evidence is attested by a reviewer. Converyn does not
                   independently confirm it with a bank or payment provider.
@@ -514,9 +603,9 @@ export function PayrollTransitionReview({
                     </DetailItem>
                   )}
                 </DetailList>
-                {canVerify && (
+                {canVerify && (!scopedItemId || showSettlementForm) && (
                   <form
-                    key={itemId}
+                    key={scopedItemId ?? itemId}
                     onSubmit={submit}
                     className="grid gap-3 sm:grid-cols-2"
                   >

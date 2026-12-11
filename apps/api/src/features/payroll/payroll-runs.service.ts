@@ -36,6 +36,11 @@ import {
 } from "./payroll-deduction-ledger.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import {
+  buildRunPremiumPreviews,
+  persistRunPremiumPreviews,
+  assertNoUnpaidPremiumPreviews,
+} from "./payroll-premium-snapshot.js"
+import {
   allowanceClaimSlots,
   readAllowanceTransitionCoverage,
   revalidateAllowanceApproval,
@@ -1062,6 +1067,7 @@ export const payrollRunsService = {
         )
       if (action !== "reject") {
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+        await assertNoUnpaidPremiumPreviews(tx, revision.id)
         await revalidateFinalPay(
           tx,
           run,
@@ -1080,6 +1086,7 @@ export const payrollRunsService = {
             run,
             revision.id,
             action === "approve",
+            action === "approve" ? auth.user.id : undefined,
           )
         await revalidateWithholdingApproval(
           tx,
@@ -1785,7 +1792,12 @@ export const payrollRunsService = {
       include: itemInclude,
     })
     if (!item) fail(404, "Payroll run item not found")
-    return itemView(item)
+    const premiumEvidence =
+      await getPrisma()!.payrollPremiumEvidence.findUnique({
+        where: { itemId: item.id },
+        select: { id: true, createdAt: true, evidence: true },
+      })
+    return { ...itemView(item), premiumEvidence }
   },
 
   async calculateRun(auth: AuthContext, runId: string) {
@@ -2182,6 +2194,46 @@ export const payrollRunsService = {
             )
           if (!results.length)
             fail(409, "No uncovered eligible monthly salary dates remain")
+
+          // Allocate snapshot identities before financial finalization so the
+          // premium engine can use the existing base result exactly once.
+          const calculationId = randomUUID()
+          const itemIds = new Map(
+            results.map((item) => [item.employee.id, randomUUID()]),
+          )
+          const componentIds = new Map<object, string>()
+          const baseItems = results.map((item) => {
+            const components = item.components.map((component) => {
+              const id = randomUUID()
+              componentIds.set(component, id)
+              return { ...component, id }
+            })
+            return JSON.parse(
+              JSON.stringify({
+                id: itemIds.get(item.employee.id)!,
+                employeeId: item.employee.id,
+                status: item.status,
+                grossAmount: item.grossAmount,
+                compensationSnapshot: item.compensationSnapshot,
+                attendanceSnapshot: item.attendanceSnapshot,
+                warnings: item.warnings,
+                blocks: item.blocks,
+                components,
+              }),
+            )
+          }) as Parameters<typeof buildRunPremiumPreviews>[6]
+          const premiumPreviews = await buildRunPremiumPreviews(
+            tx,
+            calculationId,
+            runId,
+            revision,
+            dateKey(run.period.startDate),
+            dateKey(run.period.endDate),
+            baseItems,
+          )
+
+          // Premium previews remain non-payable; downstream financial stages
+          // continue to consume the unmodified payroll results.
           await applyPayrollBenefits(tx, run, results)
           await applyFinalPay(tx, run, finalEvidence, results)
           const statutoryTableVersion = benefitRelease
@@ -2259,6 +2311,7 @@ export const payrollRunsService = {
           )
           const calculation = await tx.payrollRunCalculation.create({
             data: {
+              id: calculationId,
               runId,
               revision,
               status,
@@ -2320,6 +2373,7 @@ export const payrollRunsService = {
           if (results.length > 0) {
             const savedItems = await tx.payrollRunItem.createManyAndReturn({
               data: results.map((item) => ({
+                id: itemIds.get(item.employee.id)!,
                 calculationId: calculation.id,
                 employeeId: item.employee.id,
                 employeeNumberSnapshot: item.employee.employeeNumber,
@@ -2339,13 +2393,14 @@ export const payrollRunsService = {
               })),
               select: { id: true, employeeId: true },
             })
-            const itemIds = new Map(
+            const savedItemIds = new Map(
               savedItems.map(({ id, employeeId }) => [employeeId, id]),
             )
             const components = results.flatMap((item) => {
-              const itemId = itemIds.get(item.employee.id)
+              const itemId = savedItemIds.get(item.employee.id)
               if (!itemId) throw new Error("Payroll result was not persisted")
               return item.components.map((component) => ({
+                id: componentIds.get(component) ?? randomUUID(),
                 itemId,
                 componentType: component.componentType,
                 status: component.status,
@@ -2358,6 +2413,7 @@ export const payrollRunsService = {
             if (components.length > 0) {
               await tx.payrollRunItemComponent.createMany({ data: components })
             }
+            await persistRunPremiumPreviews(tx, premiumPreviews)
           }
           await writeWorkforceManagementChange(tx, operation, {
             action: previousCalculationId

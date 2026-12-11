@@ -3,6 +3,10 @@ import { attendanceWorkDate } from "../attendance/attendance.validation.js"
 export type WorkHoliday = {
   id: string
   name?: string
+  revisionId?: string
+  source?: string
+  scope?: string
+  locationCode?: string
   classification:
     | "REGULAR"
     | "SPECIAL_NON_WORKING"
@@ -16,6 +20,8 @@ export type WorkClassificationInput = {
   legallyConfirmed: boolean
   isWorkingDay: boolean | null
   holidayCoverageConfirmed: boolean
+  holidayCoverageId?: string | null
+  holidayCoverageSource?: string | null
   holidays: WorkHoliday[]
 }
 
@@ -26,6 +32,8 @@ export function classifyWork(input: WorkClassificationInput) {
     restDay,
     eligibility: input.eligibility,
     holidays: input.holidays,
+    holidayCoverageId: input.holidayCoverageId ?? null,
+    holidayCoverageSource: input.holidayCoverageSource ?? null,
   }
   if (!input.legallyConfirmed || input.eligibility === "UNCONFIRMED")
     return { ...base, classification: "ELIGIBILITY_REVIEW_REQUIRED" as const }

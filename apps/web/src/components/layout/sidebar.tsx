@@ -242,10 +242,6 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
         label: "Approvals",
       },
       {
-        href: "/module/payroll/disbursements",
-        label: "Disbursements",
-      },
-      {
         href: "/module/payroll/payslips",
         label: "Payslips & History",
       },
@@ -254,14 +250,26 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
     subgroups: [
       {
         kind: "group",
-        label: "Reconciliation",
+        label: "Disbursements",
         visible,
         links: [
           {
-            href: "/module/payroll/reconciliation",
-            label: "Overview",
-            ariaLabel: "Reconciliation Overview",
+            href: "/module/payroll/disbursements/batches",
+            label: "Batches",
+            ariaLabel: "Disbursement Batches",
           },
+          {
+            href: "/module/payroll/disbursements/destinations",
+            label: "Payout Destinations",
+            ariaLabel: "Disbursement Payout Destinations",
+          },
+        ],
+      },
+      {
+        kind: "group",
+        label: "Reconciliation",
+        visible,
+        links: [
           {
             href: "/module/payroll/reconciliation/employees",
             label: "Employees",
@@ -283,11 +291,6 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
             href: "/module/payroll/settings/schedule",
             label: "Schedule",
             ariaLabel: "Payroll settings Schedule",
-          },
-          {
-            href: "/module/payroll/settings/overtime-premium",
-            label: "Overtime & Premium Pay",
-            ariaLabel: "Payroll settings Overtime and Premium Pay",
           },
           {
             href: "/module/payroll/settings/payslips",
@@ -869,13 +872,16 @@ export function Sidebar({
         ? searchParams.get("run")
         : null
       if (selectedRun) {
+        const reconciliationQuery = new URLSearchParams({ run: selectedRun })
+        const revision = searchParams.get("revision")
+        if (revision) reconciliationQuery.set("revision", revision)
         const reconciliation = group.subgroups?.find(
           (item) => item.label === "Reconciliation",
         )
         if (reconciliation)
           reconciliation.links = reconciliation.links.map((link) => ({
             ...link,
-            navigationHref: `${link.href}?${new URLSearchParams({ run: selectedRun })}`,
+            navigationHref: `${link.href}?${reconciliationQuery}`,
           }))
       }
       group.links = group.links.filter((link) =>

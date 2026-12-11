@@ -64,8 +64,6 @@ import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { sileo } from "@/lib/toast"
-import { PremiumPaySettings } from "../components/premium-pay-settings"
-import { WorkClassificationSettings } from "../components/work-classification-settings"
 import {
   createPayrollConfigurationVersion,
   getPayrollSettings,
@@ -97,10 +95,6 @@ export const payrollSettingsSections = {
   schedule: {
     label: "Schedule",
     description: "Manage payroll schedules and effective dates.",
-  },
-  "overtime-premium": {
-    label: "Overtime & Premium Pay",
-    description: "Review and maintain effective-dated premium pay policies.",
   },
   payslips: {
     label: "Payslips",
@@ -366,10 +360,6 @@ export function PayrollSettingsPage({
           )}
         </TabsContent>
         <PayrollPreferenceTabs canManage={canManage} />
-        <TabsContent value="Overtime & Premium Pay">
-          <PremiumPaySettings canManage={canManage} />
-          <WorkClassificationSettings canManage={canManage} />
-        </TabsContent>
         <TabsContent value="Readiness">
           <PayrollReadiness
             onOpenSchedule={() =>

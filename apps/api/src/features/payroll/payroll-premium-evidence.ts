@@ -1,4 +1,5 @@
 import { getPrisma } from "../../lib/db.js"
+import type { Prisma } from "../../generated/prisma/client.js"
 import { resolveEmployeeInterval } from "./payroll-classification-management.js"
 import {
   calculatePremiumEntitlement,
@@ -8,12 +9,15 @@ import {
 } from "./payroll-premium-calculator.js"
 
 /** The caller supplies documented base-pay coverage; no coverage is inferred from pay type. */
-export async function calculateEmployeePremiumEvidence(input: {
-  employeeId: string
-  periodStart: Date
-  periodEnd: Date
-  baseCoverageEvidence: PremiumBaseCoverageEvidence[]
-}) {
+export async function loadEmployeePremiumInput(
+  input: {
+    employeeId: string
+    periodStart: Date
+    periodEnd: Date
+    baseCoverageEvidence: PremiumBaseCoverageEvidence[]
+  },
+  db: Prisma.TransactionClient = getPrisma()!,
+) {
   const review = (code: string) => ({
     employeeId: input.employeeId,
     status: "REVIEW_REQUIRED" as const,
@@ -28,7 +32,6 @@ export async function calculateEmployeePremiumEvidence(input: {
     input.periodStart >= input.periodEnd
   )
     return review("INVALID_PERIOD")
-  const db = getPrisma()!
   const lookback = new Date(input.periodStart.getTime() - 7 * 86400000)
   const candidates = await db.attendanceWorkSession.findMany({
     where: {
@@ -79,6 +82,7 @@ export async function calculateEmployeePremiumEvidence(input: {
       input.employeeId,
       session.startedAt,
       session.endedAt!,
+      db,
     )
     if (resolved.review) return review(resolved.review)
     for (const segment of resolved.segments) {
@@ -90,11 +94,15 @@ export async function calculateEmployeePremiumEvidence(input: {
         date: segment.workDate,
         assignmentId: assignment?.id ?? null,
         policyId: assignment?.profile.policyId ?? null,
+        eligibilityProfileId: assignment?.profile.id ?? null,
+        eligibilityLegalReference: assignment?.profile.legalReference ?? null,
+        locationCode: assignment?.locationCode ?? null,
         eligibility: segment.eligibility,
         legallyConfirmed: assignment?.profile.legallyConfirmed ?? false,
         isWorkingDay: segment.restDay === null ? null : !segment.restDay,
-        holidayCoverageConfirmed:
-          segment.classification !== "HOLIDAY_COVERAGE_UNCONFIRMED",
+        holidayCoverageConfirmed: !!segment.holidayCoverageId,
+        holidayCoverageId: segment.holidayCoverageId,
+        holidayCoverageSource: segment.holidayCoverageSource,
         holidays: segment.holidays,
       }
       const previous = days.get(segment.workDate)
@@ -200,8 +208,19 @@ export async function calculateEmployeePremiumEvidence(input: {
       start: row.proposedStartedAt.toISOString(),
       end: row.proposedEndedAt.toISOString(),
       overtimeMinutes: row.overtimeMinutes,
+      reviewedById: row.reviewedById,
+      reviewedAt: row.reviewedAt?.toISOString() ?? null,
     })),
     baseCoverageEvidence: input.baseCoverageEvidence,
   }
-  return calculatePremiumEntitlement(evidence)
+  return { status: "LOADED" as const, evidence }
+}
+
+export async function calculateEmployeePremiumEvidence(
+  input: Parameters<typeof loadEmployeePremiumInput>[0],
+) {
+  const loaded = await loadEmployeePremiumInput(input)
+  return loaded.status === "LOADED"
+    ? calculatePremiumEntitlement(loaded.evidence)
+    : loaded
 }

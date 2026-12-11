@@ -202,6 +202,119 @@ function barrier() {
   return { waiting, release }
 }
 
+test("one-time benefit evidence uses the selected payroll run and preserves the revision draft", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  const item = row(1, "Synthetic employee", false)
+  const hits = await mock(page, [item])
+  await page.route("**/api/payroll/runs?**", (route) =>
+    route.fulfill({
+      json: {
+        rows: [
+          {
+            id: "draft-run",
+            reference: "PR-1",
+            status: "DRAFT",
+            period: {
+              cutoffLabel: "December 1–15, 2026",
+              startDate: "2026-12-01",
+              isBenefitRelease: false,
+            },
+          },
+        ],
+        page: 1,
+        pageSize: 10,
+        total: 1,
+      },
+    }),
+  )
+  let saved: unknown
+  await page.route(
+    "**/api/payroll/runs/draft-run/benefits/pg034-employee-1",
+    (route) => {
+      saved = route.request().postDataJSON()
+      return route.fulfill({ json: {} })
+    },
+  )
+  await page.goto(routePath)
+  await startEdit(page, item)
+  await page.getByLabel("Reason for change").fill("Preserve this draft")
+  await page.getByRole("button", { name: "Add item" }).click()
+  await page.getByRole("menuitem", { name: "Additional earning" }).click()
+  await choose(page, "Applicable payroll run", "PR-1 · December 1–15, 2026")
+  await page.getByRole("button", { name: "Record benefit evidence" }).click()
+  await expect(page.getByText("Earning year", { exact: true })).toHaveCSS(
+    "font-size",
+    "11px",
+  )
+  await expect(
+    page.getByLabel("Prior external installments (PHP)"),
+  ).toBeVisible()
+  await expect(
+    page.getByLabel(
+      "Verified qualifying service and complete earnings history",
+    ),
+  ).toBeVisible()
+  await choose(page, "Earning classification", "Fixed one-time bonus")
+  await page.getByLabel("Installment or award reference").fill("TEST-BONUS-1")
+  await page.getByLabel("Bonus amount (PHP)").fill("1000")
+  await page.getByLabel("Supporting evidence").fill("Synthetic approved bonus")
+  await page.getByLabel("SSS treatment evidence").fill("Synthetic")
+  await page.getByLabel("PhilHealth treatment evidence").fill("Synthetic")
+  await page.getByLabel("Pag-IBIG treatment evidence").fill("Synthetic")
+  await page
+    .getByLabel("Verified that all three statutory bases remain correct")
+    .check()
+  await page.getByRole("button", { name: "Save evidence" }).click()
+  await expect
+    .poll(() => saved)
+    .toMatchObject({
+      kind: "FIXED_BONUS",
+      reference: "TEST-BONUS-1",
+      amount: "1000",
+    })
+  saved = undefined
+  await page.getByRole("button", { name: "Record benefit evidence" }).click()
+  await choose(page, "Earning classification", "Other earnings")
+  await page.getByLabel("Earning name").fill("Synthetic approved award")
+  await page
+    .getByLabel(
+      "Confirm this earning is supplementary compensation for withholding.",
+    )
+    .check()
+  await page
+    .getByLabel(
+      "Confirm this is not overtime, holiday premium, or night differential.",
+    )
+    .check()
+  await page.getByLabel("Installment or award reference").fill("TEST-OTHER-1")
+  await page.getByLabel("Earning amount (PHP)").fill("350")
+  await page.getByLabel("Supporting evidence").fill("Synthetic approved award")
+  await page.getByLabel("SSS treatment evidence").fill("Synthetic")
+  await page.getByLabel("PhilHealth treatment evidence").fill("Synthetic")
+  await page.getByLabel("Pag-IBIG treatment evidence").fill("Synthetic")
+  await page
+    .getByLabel("Verified that all three statutory bases remain correct")
+    .check()
+  await page.getByRole("button", { name: "Save evidence" }).click()
+  await expect
+    .poll(() => saved)
+    .toMatchObject({
+      kind: "OTHER_EARNINGS",
+      taxClass: "SUPPLEMENTARY",
+      taxTreatmentConfirmed: true,
+      notWorkPremium: true,
+      earningName: "Synthetic approved award",
+      amount: "350",
+    })
+  await page.getByRole("button", { name: "Back to revision" }).click()
+  await expect(page.getByLabel("Reason for change")).toHaveValue(
+    "Preserve this draft",
+  )
+  expect(hits.filter((hit) => hit.method === "POST")).toHaveLength(0)
+})
+
 for (const appearance of ["light", "dark"] as const) {
   test(`recurring component entries in ${appearance} mode`, async ({
     page,
@@ -228,8 +341,10 @@ for (const appearance of ["light", "dark"] as const) {
       deductions.getByText("No recurring deductions configured."),
     ).toBeVisible()
     await expect(drawer.getByLabel("Deduction name")).toHaveCount(0)
-    await allowances.getByRole("button", { name: "Add allowance" }).click()
-    await allowances.getByRole("button", { name: "Add allowance" }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Allowance", exact: true }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Allowance", exact: true }).click()
     await allowances.getByLabel("Allowance name").nth(0).fill("First allowance")
     await allowances
       .getByLabel("Allowance name")
@@ -241,8 +356,10 @@ for (const appearance of ["light", "dark"] as const) {
     await expect(allowances.getByLabel("Allowance name")).toHaveValue(
       "Second allowance",
     )
-    await deductions.getByRole("button", { name: "Add deduction" }).click()
-    await deductions.getByRole("button", { name: "Add deduction" }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
     await deductions.getByLabel("Deduction name").nth(0).fill("First deduction")
     await deductions
       .getByLabel("Deduction name")
@@ -805,8 +922,9 @@ for (const { kind, width } of widths) {
         max: width >= 640 ? "640px" : "none",
         overflow: false,
       })
-      await panel(page)
-        .getByRole("button", { name: "Add allowance", exact: true })
+      await page.getByRole("button", { name: "Add item" }).click()
+      await page
+        .getByRole("menuitem", { name: "Allowance", exact: true })
         .click()
       const allowanceNames = panel(page).getByLabel("Allowance name", {
         exact: true,
@@ -861,7 +979,10 @@ for (const kind of ["invalid form", "component cap"] as const) {
         await expect(confirmation(page)).toHaveCount(0)
       }
       await page.getByLabel("Reason for change").fill("abc")
-      await page.getByRole("button", { name: "Add allowance" }).click()
+      await page.getByRole("button", { name: "Add item" }).click()
+      await page
+        .getByRole("menuitem", { name: "Allowance", exact: true })
+        .click()
       await page.getByLabel("Allowance name").fill(" ")
       await review(page).click()
       await expect(page.getByLabel("Allowance name")).toBeFocused()
@@ -878,7 +999,10 @@ for (const kind of ["invalid form", "component cap"] as const) {
     } else {
       await page.getByLabel("Reason for change").fill("r".repeat(500))
       for (let index = 1; index <= 30; index++) {
-        await page.getByRole("button", { name: "Add deduction" }).click()
+        await page.getByRole("button", { name: "Add item" }).click()
+        await page
+          .getByRole("menuitem", { name: "Deduction", exact: true })
+          .click()
         await page
           .getByLabel("Deduction name")
           .last()
@@ -890,7 +1014,10 @@ for (const kind of ["invalid form", "component cap"] as const) {
       await confirmation(page)
         .getByRole("button", { name: "Back to edit" })
         .click()
-      await page.getByRole("button", { name: "Add allowance" }).click()
+      await page.getByRole("button", { name: "Add item" }).click()
+      await page
+        .getByRole("menuitem", { name: "Allowance", exact: true })
+        .click()
       await page.getByLabel("Allowance name").fill("Extra synthetic component")
       await page
         .getByRole("group", { name: /Recurring allowances/ })

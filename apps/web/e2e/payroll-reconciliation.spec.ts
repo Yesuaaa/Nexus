@@ -154,7 +154,8 @@ test("Admin records zero-net withholding evidence and reverses it in mobile reco
     },
   )
   await page.goto("/module/payroll/reconciliation?run=deduction-run")
-  await page.getByRole("button", { name: "Open deduction collections" }).click()
+  await page.getByRole("button", { name: "Payroll tools" }).click()
+  await page.getByRole("menuitem", { name: "Deduction collections" }).click()
   await page.getByRole("combobox", { name: "Deduction installment" }).click()
   await page.getByRole("option", { name: "Morgan Payroll · Equipment" }).click()
   await page.getByRole("button", { name: "Add verified evidence" }).click()
@@ -225,7 +226,9 @@ test("Admin records zero-net withholding evidence and reverses it in mobile reco
   await expect(
     page.getByRole("button", { name: "Reverse collection-1" }),
   ).toHaveCount(0)
-  await page.getByRole("button", { name: "Open payroll remittances" }).click()
+  await page.getByRole("button", { name: "Close panel" }).click()
+  await page.getByRole("button", { name: "Payroll tools" }).click()
+  await page.getByRole("menuitem", { name: "Payroll remittances" }).click()
   await page.getByRole("combobox", { name: "Remittance obligation" }).click()
   await page.getByRole("option", { name: "SSS", exact: true }).click()
   await expect(page.getByText("₱2,780.00", { exact: true })).toBeVisible()

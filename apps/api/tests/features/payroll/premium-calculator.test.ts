@@ -90,10 +90,20 @@ function fixture(): PremiumCalculationInput {
         sessionId: "session",
         compensationId: "compensation",
         start: "2099-01-01T00:00:00.000Z",
-        end: "2099-01-03T00:00:00.000Z",
+        end: "2099-01-01T15:00:00.000Z",
         covered: true,
         sourceReference: "synthetic-base",
         reason: "Verified synthetic coverage",
+      },
+      {
+        employeeId: "synthetic",
+        sessionId: "session",
+        compensationId: "compensation",
+        start: "2099-01-01T15:00:00.000Z",
+        end: "2099-01-03T00:00:00.000Z",
+        covered: false,
+        sourceReference: "synthetic-base",
+        reason: "Verified synthetic exclusion",
       },
     ],
   }
@@ -121,6 +131,22 @@ test("splits holiday and night boundaries while preserving overtime threshold", 
   assert.equal(result.totals?.nightDifferential, "48.50")
   assert.equal(result.totals?.totalAdditional, "433.50")
   assert.deepEqual(calculatePremiumEntitlement(input), result)
+})
+
+test("subtracts basic pay already included for overtime", () => {
+  const input = fixture()
+  input.baseCoverageEvidence[1].covered = true
+  const result = calculatePremiumEntitlement(input)
+  assert.equal(result.status, "CALCULATED")
+  assert.equal(result.totals?.baseAlreadyCovered, "400.00")
+  assert.equal(result.totals?.overtimeEarnings, "185.00")
+  assert.equal(result.totals?.nightDifferential, "48.50")
+  assert.equal(result.totals?.totalAdditional, "233.50")
+  input.baseCoverageEvidence.pop()
+  assert.equal(
+    calculatePremiumEntitlement(input).warnings[0].code,
+    "BASE_PAY_COVERAGE_UNCONFIRMED",
+  )
 })
 
 test("does not calculate without approval, base coverage or eligibility", () => {
@@ -204,6 +230,10 @@ test("retains shift threshold across sessions and a cutoff", () => {
     { ...input.sessions[0], id: "part-two", start: "2099-01-01T14:00:00.000Z" },
   ]
   input.overtime[0].sessionId = "part-two"
+  input.baseCoverageEvidence = input.baseCoverageEvidence.map((row) => ({
+    ...row,
+    sessionId: "part-two",
+  }))
   input.periodStart = "2099-01-01T15:00:00.000Z"
   const result = calculatePremiumEntitlement(input)
   assert.equal(result.status, "CALCULATED")
@@ -339,6 +369,13 @@ test("resolves policy and compensation revisions at the local date boundary", ()
     effectiveTo: null,
     baseRate: "200",
   })
+  input.baseCoverageEvidence[1].end = "2099-01-01T16:00:00.000Z"
+  input.baseCoverageEvidence.push({
+    ...input.baseCoverageEvidence[1],
+    compensationId: "next-compensation",
+    start: "2099-01-01T16:00:00.000Z",
+    end: "2099-01-03T00:00:00.000Z",
+  })
   const result = calculatePremiumEntitlement(input)
   assert.equal(result.status, "CALCULATED")
   assert.equal(result.segments.at(-1)?.policyId, "next-policy")
@@ -371,6 +408,8 @@ test("preserves millisecond attendance and the approved whole-minute overtime li
   input.overtime[0].start = "2099-01-01T14:00:00.250Z"
   input.overtime[0].end = input.sessions[0].end
   input.overtime[0].overtimeMinutes = 60
+  input.baseCoverageEvidence[0].end = input.overtime[0].start
+  input.baseCoverageEvidence[1].start = input.overtime[0].start
   const result = calculatePremiumEntitlement(input)
   assert.equal(result.status, "CALCULATED")
   assert.equal(
@@ -417,6 +456,8 @@ test("uses a confirmed rest-day threshold for first hours and overtime", () => {
   input.overtime[0].start = "2099-01-01T14:00:00.000Z"
   input.overtime[0].end = input.sessions[0].end
   input.overtime[0].overtimeMinutes = 60
+  input.baseCoverageEvidence[0].end = input.overtime[0].start
+  input.baseCoverageEvidence[1].start = input.overtime[0].start
   input.policies[0].rules.push({
     classification: "REST_DAY",
     firstHours: "1.5",

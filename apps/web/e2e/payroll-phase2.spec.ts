@@ -204,7 +204,8 @@ test("Admin configures effective-dated recurring deduction controls on mobile", 
   await page
     .getByLabel("Reason for change")
     .fill("Synthetic deduction authorization")
-  await page.getByRole("button", { name: "Add deduction" }).click()
+  await page.getByRole("button", { name: "Add item" }).click()
+  await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
   await page.getByLabel("Deduction name").fill("Authorized equipment")
   await page.getByLabel("Amount (PHP)", { exact: true }).fill("1500")
   await page.getByRole("button", { name: "Configure deduction" }).click()
@@ -602,7 +603,8 @@ test("Admin creates effective-dated compensation and payroll schedule revisions"
   await expect(page.getByLabel("Amount (PHP)", { exact: true })).toHaveValue(
     "1,250.5",
   )
-  await page.getByRole("button", { name: "Add deduction" }).click()
+  await page.getByRole("button", { name: "Add item" }).click()
+  await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
   await page.getByLabel("Deduction name").fill("Equipment")
   const deduction = page.getByLabel("Amount (PHP)", { exact: true }).last()
   await deduction.fill("1500")

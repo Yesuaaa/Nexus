@@ -220,7 +220,8 @@ test("records and reverses a verified agency remittance through the real backend
     sessionStorage.setItem("nexus.auth.refreshToken", pair.refreshToken)
   }, reviewer)
   await page.goto("/module/payroll/reconciliation?run=" + runId)
-  await page.getByRole("button", { name: "Open payroll remittances" }).click()
+  await page.getByRole("button", { name: "Payroll tools" }).click()
+  await page.getByRole("menuitem", { name: "Payroll remittances" }).click()
   await page.getByRole("combobox", { name: "Remittance obligation" }).click()
   await page.getByRole("option", { name: "SSS", exact: true }).click()
   await expect(
@@ -271,7 +272,8 @@ test("records and reverses a verified agency remittance through the real backend
   ).toBeVisible()
   expect(recorded.id).toBeTruthy()
   await page.goto("/module/payroll/reconciliation?run=" + runId)
-  await page.getByRole("button", { name: "Open transition review" }).click()
+  await page.getByRole("button", { name: "Payroll tools" }).click()
+  await page.getByRole("menuitem", { name: "Transition review" }).click()
   await page
     .getByRole("checkbox", { name: "Approved payroll settlement" })
     .check()
