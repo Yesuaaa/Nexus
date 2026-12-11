@@ -5,6 +5,13 @@ export function isPayrollSimulatorEnabled() {
   )
 }
 
+export function allowsPayrollWithoutPremiumReview() {
+  return (
+    isPayrollSimulatorEnabled() &&
+    process.env.PAYROLL_SIMULATOR_SKIP_PREMIUM_REVIEW === "true"
+  )
+}
+
 export function isDecemberDemoLoginFixture(
   runReference: string,
   employeeNumber: string,
