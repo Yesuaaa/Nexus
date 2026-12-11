@@ -1129,7 +1129,16 @@ export const payrollRunsService = {
         let premiumClaims: ReconciledPremiumClaim[] = []
         if (action !== "reject") {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
-          if (action === "approve") {
+          const skipPremiumReview =
+            allowsPayrollWithoutPremiumReview() &&
+            !(await tx.payrollRunItem.findFirst({
+              where: {
+                calculationId: revision.id,
+                components: { some: { componentType: "PREMIUM_EARNING" } },
+              },
+              select: { id: true },
+            }))
+          if (!skipPremiumReview && action === "approve") {
             try {
               premiumClaims = await loadReconciledPremiumClaims(tx, revision.id)
             } catch {
@@ -1139,12 +1148,17 @@ export const payrollRunsService = {
               )
             }
           }
-          await assertNoUnpaidPremiumPreviews(tx, revision.id, {
-            baseOnly: Boolean(
-              run.period.isBenefitRelease || run.transitionTargetRunId,
-            ),
-          })
-          if (!run.period.isBenefitRelease && !run.transitionTargetRunId)
+          if (!skipPremiumReview)
+            await assertNoUnpaidPremiumPreviews(tx, revision.id, {
+              baseOnly: Boolean(
+                run.period.isBenefitRelease || run.transitionTargetRunId,
+              ),
+            })
+          if (
+            !skipPremiumReview &&
+            !run.period.isBenefitRelease &&
+            !run.transitionTargetRunId
+          )
             await assertPremiumSnapshotsFresh(tx, {
               runId,
               calculationId: revision.id,
@@ -3151,4 +3165,7 @@ export const payrollRunsService = {
     }
   },
 }
-import { isDecemberDemoLoginFixture } from "./payroll-simulator.js"
+import {
+  allowsPayrollWithoutPremiumReview,
+  isDecemberDemoLoginFixture,
+} from "./payroll-simulator.js"

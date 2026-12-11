@@ -11,9 +11,7 @@ import {
 import { useRef, useState } from "react"
 import Link from "next/link"
 import {
-  Banknote,
   ChevronDown,
-  ClipboardList,
   Download,
   Eye,
   X,
@@ -28,7 +26,6 @@ import {
   filterBarClass,
 } from "@/components/ui/filter-select"
 import { DateInput } from "@/components/ui/date-input"
-import { KpiCards } from "@/components/ui/kpi-cards"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { KpiDonutChart } from "@/components/ui/kpi-donut-chart"
 import { Pill } from "@/components/ui/pill"
@@ -54,7 +51,7 @@ import {
   pageRange,
   TablePaginationFooter,
 } from "@/components/ui/table-pagination-footer"
-import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs"
+import { FiguresRow } from "@/components/ui/overview-panel"
 import { useTableSearchQuery } from "@/components/ui/use-table-search-query"
 import {
   apiRequest,
@@ -82,7 +79,6 @@ const categories = {
   compensation: "Compensation & Deductions",
   disbursements: "Disbursements",
   reconciliation: "Reconciliation",
-  remittances: "Payroll Remittances",
 }
 type Category = keyof typeof categories
 type Row = { id: string; targetId: string; cells: string[] }
@@ -101,6 +97,70 @@ type Report = {
   total: number
   metrics: { label: string; value: string; money?: boolean }[]
   scope: { periods: number; from: string | null; to: string | null }
+}
+
+const reportHighlights = {
+  compensation: ["Approved gross", "Deductions", "Approved net", "Employees represented"],
+  disbursements: ["Payout records", "Simulated confirmed", "Failed", "Blocked"],
+  reconciliation: ["Current discrepancies", "Open reviews", "Resolved", "Recurring discrepancies"],
+} as const
+
+function CategoryFigures({ category, data }: { category: keyof typeof reportHighlights; data: Report }) {
+  const labels = reportHighlights[category]
+  const figure = (label: string) => {
+    const metric = data.metrics.find((item) => item.label === label)
+    return { label, value: metric?.money ? formatPayrollMoney(metric.value) : metric?.value ?? "—" }
+  }
+  const secondary = data.metrics.filter(({ label }) => !labels.some((name) => name === label))
+  return (
+    <>
+      <p className="m-0 text-sm">
+        {data.total ? `${data.total} ${data.total === 1 ? "record matches" : "records match"} this reporting scope.` : "No records match this reporting scope."}
+      </p>
+      <FiguresRow label={`${categories[category]} figures`} loading={false} items={[
+        figure(labels[0]), figure(labels[1]), figure(labels[2]), figure(labels[3]),
+      ]} />
+      {secondary.length > 0 && (
+        <dl className="m-0 flex flex-wrap gap-x-5 gap-y-2 text-xs">
+          {secondary.map(({ label }) => (
+            <div key={label} className="flex gap-2">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="m-0 font-medium tabular-nums">{figure(label).value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </>
+  )
+}
+
+function PayrollSummaryFigures({ data }: { data: Report }) {
+  const metrics = new Map(data.metrics.map(({ label, value }) => [label, value]))
+  const gross = metrics.get("Approved gross")
+  const deductions = metrics.get("Deductions")
+  const net = metrics.get("Approved net")
+  const runCount = metrics.get("Approved runs") ?? "0"
+  const employees = metrics.get("Employees represented")
+  const latest = data.trend?.at(-1)
+  const previous = data.trend?.at(-2)
+  const change = latest && previous && Number(previous.gross) > 0
+    ? 100 * (Number(latest.gross) - Number(previous.gross)) / Number(previous.gross)
+    : null
+  return (
+    <>
+      <p className="m-0 max-w-3xl text-sm">
+        {Number(runCount) > 0
+          ? <>{runCount} approved {runCount === "1" ? "run totals" : "runs total"} <strong>{formatPayrollMoney(gross)}</strong> gross and <strong>{formatPayrollMoney(net)}</strong> net in this reporting scope.</>
+          : "No approved payroll runs match this reporting scope."}
+      </p>
+      <FiguresRow label="Payroll summary figures" loading={false} items={[
+        { label: "Approved gross", value: formatPayrollMoney(gross), note: `${runCount} approved ${runCount === "1" ? "run" : "runs"}` },
+        { label: "Deductions", value: formatPayrollMoney(deductions), note: Number(gross) > 0 ? `${(100 * Number(deductions) / Number(gross)).toFixed(2)}% of gross` : undefined },
+        { label: "Approved net", value: formatPayrollMoney(net), note: employees ? `${employees} employees represented` : undefined },
+        { label: "Latest vs. previous gross", value: change === null ? "—" : `${change > 0 ? "+" : ""}${change.toFixed(1)}%`, note: latest && previous ? `${latest.period} compared with ${previous.period}` : undefined },
+      ]} />
+    </>
+  )
 }
 const money = new Set([
   "Gross pay",
@@ -132,7 +192,6 @@ const payoutSegments = [
 const statuses = {
   summary: [],
   compensation: [],
-  remittances: [],
   disbursements: ["SUCCEEDED", "PENDING", "FAILED", "BLOCKED", "NO_PAYMENT"],
   reconciliation: [
     "CURRENT",
@@ -182,7 +241,7 @@ export default function PayrollReportsPage() {
   const loading = resource.loading || pending
   const data = loading || resource.error ? undefined : resource.data
   const columnCount =
-    category === "reconciliation" || category === "remittances" ? 7 : 6
+    category === "reconciliation" ? 7 : 6
   const grid =
     columnCount === 7
       ? "grid min-w-[940px] grid-cols-[1fr_1.25fr_1fr_.75fr_.85fr_1fr_.7fr_64px] items-center gap-2 px-4"
@@ -195,7 +254,7 @@ export default function PayrollReportsPage() {
     ),
   }))
   const sourcePath =
-    category === "reconciliation" || category === "remittances"
+    category === "reconciliation"
       ? "/module/payroll/reconciliation"
       : category === "disbursements"
         ? "/module/payroll/disbursements"
@@ -232,11 +291,30 @@ export default function PayrollReportsPage() {
       className={contentClass + " min-w-0 p-[clamp(16px,2.1vw,32px)]"}
     >
       <PageHeader
-        title="Payroll Reports"
-        description="Analyze payroll expenditure, compensation, disbursements, and reconciliation records."
+        title={categories[category]}
+        description={{
+          summary: "Analyze approved payroll expenditure by period, from gross pay to take-home pay.",
+          compensation: "Review compensation and deductions across approved payroll periods.",
+          disbursements: "Review payout records and their outcomes across payroll periods.",
+          reconciliation: "Review payroll discrepancies and their resolution status.",
+        }[category]}
         actions={
-          canExport ? (
-            <DropdownMenu>
+          <>
+            <FilterSelect
+              fitOptions
+              label="Report category"
+              value={category}
+              options={Object.entries(categories).map(([value, label]) => ({ value, label }))}
+              onChange={(value) => {
+                if (!Object.hasOwn(categories, value)) return
+                setCategory(value as Category)
+                setSearch("")
+                setStatus("")
+                setPage(1)
+                setSelected(null)
+              }}
+            />
+            {canExport && <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button
                   type="button"
@@ -263,33 +341,11 @@ export default function PayrollReportsPage() {
                   Export Excel (.xlsx)
                 </DropdownMenuItem>
               </DropdownMenuContent>
-            </DropdownMenu>
-          ) : undefined
+            </DropdownMenu>}
+          </>
         }
       />
-      <Tabs
-        value={category}
-        onValueChange={(value) => {
-          if (!Object.hasOwn(categories, value)) return
-          setCategory(value as Category)
-          setStatus("")
-          setPage(1)
-          setSelected(null)
-        }}
-        className="mt-4 min-w-0"
-      >
-        <TabsList
-          variant="underline"
-          aria-label="Report categories"
-          className="max-sm:flex-wrap max-sm:gap-x-3 max-sm:gap-y-0"
-        >
-          {Object.entries(categories).map(([value, label]) => (
-            <TabsTrigger key={value} value={value} variant="underline">
-              {label}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent value={category} className="grid min-w-0 gap-4">
+      <div className="mt-4 grid min-w-0 gap-4">
           <div className={filterBarClass}>
             <SearchField
               label="Search report"
@@ -390,82 +446,19 @@ export default function PayrollReportsPage() {
                 : "No payroll periods match this scope."}
             </p>
           )}
-          {data &&
-            (category === "disbursements" ? (
-              <section
-                aria-label="Payout summary"
-                className="@container rounded-xl border border-border bg-card p-4"
-              >
-                <div className="mx-auto grid max-w-2xl items-center gap-5 @min-[420px]:grid-cols-[160px_minmax(0,1fr)]">
-                  {segments.some(({ value }) => value > 0) && (
-                    <KpiDonutChart
-                      label="Filtered payout outcomes"
-                      segments={segments}
-                      size="dashboard"
-                    />
-                  )}
-                  <dl
-                    className={
-                      segments.some(({ value }) => value > 0)
-                        ? "m-0 grid min-w-0 gap-2.5"
-                        : "col-span-full m-0 grid min-w-0 gap-2.5"
-                    }
-                  >
-                    {data.metrics.map((metric) => (
-                      <div
-                        key={metric.label}
-                        className="flex items-center justify-between gap-3 text-xs"
-                      >
-                        <dt className="flex items-center gap-2">
-                          {segments.find(({ label }) => label === metric.label)
-                            ?.color && (
-                            <span
-                              aria-hidden
-                              className="size-2 shrink-0 rounded-sm"
-                              style={{
-                                backgroundColor: segments.find(
-                                  ({ label }) => label === metric.label,
-                                )?.color,
-                              }}
-                            />
-                          )}
-                          {metric.label}
-                        </dt>
-                        <dd className="m-0 font-semibold tabular-nums">
-                          {metric.value}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                </div>
-              </section>
-            ) : (
-              <KpiCards
-                label="Report totals"
-                pending={false}
-                unavailable={false}
-                showCharts={false}
-                className="grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
-                metrics={data.metrics.map((metric) => ({
-                  label: metric.label,
-                  value: Number(metric.value),
-                  formattedValue: metric.money
-                    ? formatPayrollMoney(metric.value)
-                    : undefined,
-                  icon: metric.money ? Banknote : ClipboardList,
-                  iconClassName:
-                    "text-[color:var(--portal-selected-text,#274b9d)]",
-                  description:
-                    metric.money && !metric.value
-                      ? "Unavailable in this scope"
-                      : "Selected reporting scope",
-                }))}
-              />
-            ))}
+          {data && (category === "summary"
+            ? <PayrollSummaryFigures data={data} />
+            : <CategoryFigures category={category} data={data} />)}
+          {category === "disbursements" && segments.some(({ value }) => value > 0) && (
+            <section aria-label="Payout outcomes" className="min-w-0 border-y border-border py-4">
+              <h2 className="m-0 mb-3 text-sm font-semibold">Payout outcomes</h2>
+              <KpiDonutChart label="Filtered payout outcomes" segments={segments} size="dashboard" />
+            </section>
+          )}
           {Boolean(data?.trend?.length) &&
             (category === "summary" || category === "compensation") && (
               <section
-                className="min-w-0 rounded-xl border border-border bg-card p-4"
+                className="min-w-0 border-y border-border py-4"
                 aria-label={
                   category === "summary"
                     ? "Payroll Expenditure Trend"
@@ -484,6 +477,16 @@ export default function PayrollReportsPage() {
                 )}
               </section>
             )}
+          {(data || loading) && (
+            <h2 className="m-0 text-sm font-semibold">
+              {{
+                summary: "Payroll by period",
+                compensation: "Compensation by period",
+                disbursements: "Payout records",
+                reconciliation: "Reconciliation records",
+              }[category]}
+            </h2>
+          )}
           {(data || loading) && (
             <ResponsiveDataTable
               label={categories[category]}
@@ -604,17 +607,17 @@ export default function PayrollReportsPage() {
                   <Button asChild variant="outline">
                     <Link
                       href={
-                        category === "reconciliation" ||
-                        category === "remittances"
+                        category === "reconciliation"
                           ? sourcePath +
                             "?run=" +
                             encodeURIComponent(selected.targetId)
-                          : sourcePath
+                          : category === "disbursements"
+                            ? sourcePath + "?batch=" + encodeURIComponent(selected.targetId)
+                            : sourcePath
                       }
                     >
                       Open{" "}
-                      {category === "reconciliation" ||
-                      category === "remittances"
+                      {category === "reconciliation"
                         ? "Reconciliation"
                         : category === "disbursements"
                           ? "Disbursements"
@@ -625,8 +628,7 @@ export default function PayrollReportsPage() {
               </SidePanelFooter>
             </SidePanel>
           )}
-        </TabsContent>
-      </Tabs>
+      </div>
     </main>
   )
 }
