@@ -54,7 +54,7 @@ export type InternalConversationHistory = {
   canSubmitDeliverables?: boolean
   canShareDeliverables?: boolean
   canManageMeetings?: boolean
-  deliverables?: Pick<
+  deliverables?: (Pick<
     ProjectDeliverable,
     | "id"
     | "title"
@@ -62,7 +62,9 @@ export type InternalConversationHistory = {
     | "expectedFileType"
     | "deliveryStatus"
     | "clientReview"
-  >[]
+    | "canSendToClient"
+    | "workflowFileId"
+  > & { fileName?: string | null })[]
   archived?: boolean
   canSend: boolean
   messages: RequestMessage[]

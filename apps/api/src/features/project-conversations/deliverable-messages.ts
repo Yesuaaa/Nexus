@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto"
 import type { Prisma } from "../../generated/prisma/client.js"
 
+export const deliverableAttachmentMessage = "Attached a deliverable."
+
 export function readDeliverableCard(value: Prisma.JsonValue | null) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   if (
@@ -21,7 +23,7 @@ export function readDeliverableCard(value: Prisma.JsonValue | null) {
 }
 
 /** The workspace write and its chat card commit together. Files stay in WorkflowFile. */
-export function recordProjectDeliverableMessage(
+export async function recordProjectDeliverableMessage(
   tx: Prisma.TransactionClient,
   input: {
     projectId: string
@@ -34,27 +36,40 @@ export function recordProjectDeliverableMessage(
     note?: string
     uploadId?: string
     sha256?: string
+    internalConversationId?: string
   },
 ) {
+  const message = {
+    senderId: input.senderId,
+    clientMessageId: input.uploadId ?? randomUUID(),
+    body:
+      input.note ||
+      (input.kind === "submission"
+        ? deliverableAttachmentMessage
+        : "Shared a deliverable."),
+    deliverable: {
+      id: input.deliverableId,
+      title: input.title,
+      fileId: input.fileId,
+      fileName: input.fileName,
+      kind: input.kind,
+      ...(input.sha256 ? { sha256: input.sha256 } : {}),
+    },
+  }
+  if (input.internalConversationId) {
+    await tx.internalConversation.update({
+      where: { id: input.internalConversationId },
+      data: { updatedAt: new Date() },
+    })
+    return tx.internalMessage.create({
+      data: { ...message, conversationId: input.internalConversationId },
+    })
+  }
   return tx.projectMessage.create({
     data: {
+      ...message,
       projectId: input.projectId,
-      senderId: input.senderId,
-      clientMessageId: input.uploadId ?? randomUUID(),
-      body:
-        input.note ||
-        (input.kind === "submission"
-          ? "Submitted for review."
-          : "Shared a deliverable."),
       clientVisible: input.kind === "delivery",
-      deliverable: {
-        id: input.deliverableId,
-        title: input.title,
-        fileId: input.fileId,
-        fileName: input.fileName,
-        kind: input.kind,
-        ...(input.sha256 ? { sha256: input.sha256 } : {}),
-      },
     },
   })
 }

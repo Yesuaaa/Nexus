@@ -2028,7 +2028,7 @@ test("PG-054-T017 deliverable metadata and review", async (t) => {
     })
   for (const [variant, id, operation, status, body] of [
     ["V110", "other-milestone", "", 404, { title: "Foreign metadata" }],
-    ["V115", "deliver-approve", "send", 409, undefined],
+    ["V115", "deliver-approve", "send", 403, undefined],
   ] as const) {
     await t.test(variant, async () => {
       const before = await protectedSnapshot(f.db)
@@ -2316,7 +2316,7 @@ test("PG-054-T017 deliverable metadata and review", async (t) => {
     "V114",
     "deliver-approve",
     "send",
-    head,
+    uploader,
     "PROJECT_DELIVERABLE_SENT_TO_CLIENT",
     "DELIVERABLE_SHARED",
   )

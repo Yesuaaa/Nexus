@@ -20,7 +20,6 @@ export function ProjectDeliverableMessage({
 }) {
   const card = message.deliverable
   if (!card) return null
-  const status = card.kind === "submission" ? "IN_REVIEW" : "SENT_TO_CLIENT"
   return (
     <div className="w-[min(65vw,340px)] max-w-full space-y-3 rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,#f6f8fc)] p-3 text-[color:var(--portal-foreground,#182235)]">
       <div className="flex items-start gap-2">
@@ -33,8 +32,16 @@ export function ProjectDeliverableMessage({
           {card.title}
         </span>
       </div>
-      <Pill tone={deliverableStatusTone(status)}>
-        {deliverableStatusLabel(status)}
+      <Pill
+        tone={
+          card.kind === "submission"
+            ? "neutral"
+            : deliverableStatusTone("SENT_TO_CLIENT")
+        }
+      >
+        {card.kind === "submission"
+          ? "Attachment"
+          : deliverableStatusLabel("SENT_TO_CLIENT")}
       </Pill>
       <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
         {card.fileName}
@@ -46,7 +53,7 @@ export function ProjectDeliverableMessage({
       )}
       {card.kind === "submission" && (
         <p className="m-0 text-[10px] text-[color:var(--portal-secondary-text,#52627a)]">
-          Submitted for review · Visible to staff only
+          Visible to staff only
         </p>
       )}
       <Link

@@ -881,6 +881,7 @@ model InternalMessage {
   editedAt        DateTime?
   deletedAt       DateTime?
   purgeAt         DateTime?
+  deliverable     Json?
 
   @@unique([conversationId, senderId, clientMessageId])
   @@index([replyToId])

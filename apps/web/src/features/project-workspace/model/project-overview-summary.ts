@@ -108,9 +108,7 @@ export function summarizeProjectOverview(workspace: ProjectWorkspaceDetail) {
         (deliverable) => deliverable.deliveryStatus === "SENT_TO_CLIENT",
       ).length,
       pendingReview: deliverables.filter((deliverable) => {
-        const status =
-          currentSubmission(deliverable)?.status ?? deliverable.deliveryStatus
-        return status === "IN_REVIEW" || status === "ESCALATED"
+        return currentSubmission(deliverable)?.status === "ESCALATED"
       }).length,
       revisionRequired: deliverables.filter((deliverable) => {
         const status =
@@ -248,7 +246,7 @@ export function getProjectOverviewAttention(
         return status === "ESCALATED"
       }),
     )
-    // Without a team lead, the Department Head reviews every submission.
+    // Without a Team Lead, the Department Head reviews submitted notes.
     const unledStreams = departmentStreams.filter(
       (workstream) => !workstream.hasTeamLead,
     )
@@ -256,15 +254,6 @@ export function getProjectOverviewAttention(
       const revision = latestRevision(note)
       return revision?.status === "SUBMITTED" && revision.authorId !== actorId
     })
-    const deliverableReviews = deliverablesFor(unledStreams).filter(
-      (deliverable) => {
-        const submission = currentSubmission(deliverable)
-        return (
-          submission?.status === "IN_REVIEW" &&
-          submission.submittedById !== actorId
-        )
-      },
-    )
     const returnedDeliverables =
       deliverablesFor(departmentStreams).filter(isReturnedByClient)
     const requests = uniqueById(
@@ -300,15 +289,6 @@ export function getProjectOverviewAttention(
           (noteReviews.length === 1 ? "note" : "notes") +
           " awaiting your review",
         "notes",
-      )
-    if (deliverableReviews.length)
-      add(
-        "department-deliverable-reviews",
-        deliverableReviews.length +
-          " " +
-          (deliverableReviews.length === 1 ? "deliverable" : "deliverables") +
-          " awaiting your review",
-        "deliverables",
       )
     if (returnedDeliverables.length)
       add(
@@ -358,15 +338,6 @@ export function getProjectOverviewAttention(
         return revision?.status === "SUBMITTED" && revision.authorId !== actorId
       }),
     )
-    const deliverableReviews = reviewableStreams.flatMap((workstream) =>
-      (workstream.milestones ?? []).filter((deliverable) => {
-        const submission = currentSubmission(deliverable)
-        return (
-          submission?.status === "IN_REVIEW" &&
-          submission.submittedById !== actorId
-        )
-      }),
-    )
     if (noteReviews.length)
       add(
         "team-lead-note-reviews",
@@ -375,15 +346,6 @@ export function getProjectOverviewAttention(
           (noteReviews.length === 1 ? "note" : "notes") +
           " awaiting Team Lead review",
         "notes",
-      )
-    if (deliverableReviews.length)
-      add(
-        "team-lead-deliverable-reviews",
-        deliverableReviews.length +
-          " " +
-          (deliverableReviews.length === 1 ? "deliverable" : "deliverables") +
-          " awaiting Team Lead review",
-        "deliverables",
       )
     if (!counts.notes.available)
       add(
@@ -398,6 +360,18 @@ export function getProjectOverviewAttention(
         "deliverables",
       )
   }
+
+  const readyToSend = deliverablesFor(workstreams).filter(
+    ({ canSendToClient }) => canSendToClient,
+  ).length
+  if (readyToSend)
+    add(
+      "deliverables-ready-to-send",
+      readyToSend === 1
+        ? "1 deliverable ready to send"
+        : `${readyToSend} deliverables ready to send`,
+      "deliverables",
+    )
 
   const notesNeedingRevision = notesFor(workstreams).filter((note) => {
     const revision = latestRevision(note)

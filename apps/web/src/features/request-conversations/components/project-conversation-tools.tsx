@@ -44,10 +44,12 @@ const menuItemClass =
 export function ProjectConversationTools({
   history,
   isClient,
+  internalConversationId,
   onSubmitted,
 }: {
   history: InternalConversationHistory
   isClient: boolean
+  internalConversationId?: string
   onSubmitted: () => void
 }) {
   const [tool, setTool] = useState<"attach" | "share" | "meeting" | null>(null)
@@ -55,8 +57,17 @@ export function ProjectConversationTools({
   if (!history.project || !history.canSend || history.archived) return null
   const { id, workspaceId } = history.project
   const deliverables = history.deliverables ?? []
-  const approved = deliverables.filter(
-    (item) => item.deliveryStatus === "APPROVED",
+  const shareable = deliverables.flatMap(
+    ({ id, title, canSendToClient, workflowFileId, fileName }) =>
+      canSendToClient && workflowFileId
+        ? [
+            {
+              id,
+              label: fileName ? `${title} · ${fileName}` : title,
+              workflowFileId,
+            },
+          ]
+        : [],
   )
   return (
     <>
@@ -120,6 +131,7 @@ export function ProjectConversationTools({
         <ProjectDeliverableSubmissionDialog
           workspaceId={workspaceId}
           projectId={id}
+          internalConversationId={internalConversationId}
           deliverables={deliverables}
           onClose={() => setTool(null)}
           onSubmitted={onSubmitted}
@@ -127,10 +139,16 @@ export function ProjectConversationTools({
       )}
       {tool === "share" && history.canShareDeliverables && (
         <ShareDeliverableDialog
-          approved={approved}
+          shareable={shareable}
           onClose={() => setTool(null)}
-          onShare={async (deliverableId) => {
-            await sendProjectDeliverableToClient(workspaceId, id, deliverableId)
+          onShare={async (deliverableId, workflowFileId) => {
+            await sendProjectDeliverableToClient(
+              workspaceId,
+              id,
+              deliverableId,
+              workflowFileId,
+              internalConversationId,
+            )
             onSubmitted()
           }}
         />
@@ -150,21 +168,23 @@ export function ProjectConversationTools({
 }
 
 function ShareDeliverableDialog({
-  approved,
+  shareable,
   onClose,
   onShare,
 }: {
-  approved: { id: string; title: string }[]
+  shareable: { id: string; label: string; workflowFileId: string }[]
   onClose: () => void
-  onShare: (id: string) => Promise<void>
+  onShare: (id: string, workflowFileId: string) => Promise<void>
 }) {
-  const [selectedId, setSelectedId] = useState(
-    approved.length === 1 ? approved[0].id : "",
+  const [selectedFileId, setSelectedFileId] = useState(
+    shareable.length === 1 ? shareable[0].workflowFileId : "",
   )
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const inFlight = useRef(false)
-  const target = approved.find((item) => item.id === selectedId)
+  const target = shareable.find(
+    (item) => item.workflowFileId === selectedFileId,
+  )
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -174,7 +194,7 @@ function ShareDeliverableDialog({
     setBusy(true)
     setError("")
     try {
-      await onShare(target.id)
+      await onShare(target.id, target.workflowFileId)
       sileo.success({ title: "Deliverable shared with client" })
       onClose()
     } catch (reason) {
@@ -197,25 +217,28 @@ function ShareDeliverableDialog({
       <DialogContent showCloseButton={!busy} className="max-w-lg">
         <DialogTitle className="text-base">Share deliverable</DialogTitle>
         <DialogDescription>
-          Send an approved deliverable to the client in this chat.
+          Share a staff attachment with the client as a deliverable.
         </DialogDescription>
-        {approved.length > 0 ? (
+        {shareable.length > 0 ? (
           <Form className="space-y-4" onSubmit={(event) => void submit(event)}>
             <Select
-              value={target?.id ?? ""}
-              onValueChange={setSelectedId}
+              value={target?.workflowFileId ?? ""}
+              onValueChange={setSelectedFileId}
               disabled={busy}
             >
               <SelectTrigger
-                aria-label="Approved deliverable"
+                aria-label="Deliverable to share"
                 className="w-full"
               >
-                <SelectValue placeholder="Choose an approved deliverable" />
+                <SelectValue placeholder="Choose a deliverable" />
               </SelectTrigger>
               <SelectContent>
-                {approved.map((item) => (
-                  <SelectItem key={item.id} value={item.id}>
-                    {item.title}
+                {shareable.map((item) => (
+                  <SelectItem
+                    key={item.workflowFileId}
+                    value={item.workflowFileId}
+                  >
+                    {item.label}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -237,7 +260,7 @@ function ShareDeliverableDialog({
           </Form>
         ) : (
           <p className="text-xs text-muted-foreground">
-            There are no approved deliverables ready to share.
+            There are no deliverables ready to share.
           </p>
         )}
       </DialogContent>

@@ -12,7 +12,7 @@ configureRegressionTest()
 async function projectChat(
   page: Page,
   role: "USER" | "STAFF",
-  isDepartmentHead = false,
+  { isDepartmentHead = false, canRelease = false } = {},
 ) {
   await restoreSession(page, role, {
     account: { id: role === "USER" ? "client" : "staff" },
@@ -81,7 +81,7 @@ async function projectChat(
         state.messages.push({
           id: "submission-1",
           clientMessageId: input.uploadId,
-          body: input.note || "Submitted for review.",
+          body: input.note || "Attached a deliverable.",
           createdAt: new Date().toISOString(),
           sender: participants[1],
           editedAt: null,
@@ -207,9 +207,8 @@ async function projectChat(
         },
         archived: state.archived,
         canSend: !state.archived,
-        canSubmitDeliverables:
-          role === "STAFF" && !isDepartmentHead && !state.archived,
-        canShareDeliverables: isDepartmentHead && !state.archived,
+        canSubmitDeliverables: role === "STAFF" && !state.archived,
+        canShareDeliverables: canRelease && !state.archived,
         canManageMeetings: isDepartmentHead && !state.archived,
         deliverables: [
           {
@@ -217,11 +216,19 @@ async function projectChat(
             title: "Brand guide",
             description: "Prepare the brand guide.",
             expectedFileType: "Plain text",
-            deliveryStatus: isDepartmentHead
-              ? state.messages.some((message) => message.deliverable)
-                ? "SENT_TO_CLIENT"
-                : "APPROVED"
-              : state.messages.some((message) => message.deliverable)
+            workflowFileId: canRelease ? "file-1" : null,
+            canSendToClient:
+              canRelease &&
+              !state.archived &&
+              !state.messages.some(
+                (message) => message.deliverable?.kind === "delivery",
+              ),
+            deliveryStatus: state.messages.some(
+              (message) => message.deliverable?.kind === "delivery",
+            )
+              ? "SENT_TO_CLIENT"
+              : canRelease ||
+                  state.messages.some((message) => message.deliverable)
                 ? "IN_REVIEW"
                 : "NOT_SUBMITTED",
           },
@@ -726,7 +733,7 @@ for (const width of [1440, 390]) {
       .getByRole("textbox", { name: "Submission note (optional)" })
       .fill("Draft ready for review.")
     await dialog
-      .getByRole("button", { name: "Submit for review", exact: true })
+      .getByRole("button", { name: "Attach file", exact: true })
       .click()
     await expect(dialog.getByRole("alert")).toContainText(
       "Retry this submission",
@@ -735,7 +742,7 @@ for (const width of [1440, 390]) {
       dialog.getByRole("textbox", { name: "Submission note (optional)" }),
     ).toHaveValue("Draft ready for review.")
     await dialog
-      .getByRole("button", { name: "Submit for review", exact: true })
+      .getByRole("button", { name: "Attach file", exact: true })
       .click()
     await expect(dialog).toHaveCount(0)
     expect(state.uploads).toHaveLength(2)
@@ -816,14 +823,17 @@ test("client chats offer approved deliverable access without staff submission to
   ).toHaveAttribute("href", "/projects/project-1/deliverables/guide")
 })
 
-test("department head shares a deliverable and sends a consultation from the project tools", async ({
+test("assigned Team Lead shares a pending attachment from the project tools", async ({
   page,
 }) => {
-  const state = await projectChat(page, "STAFF", true)
+  const state = await projectChat(page, "STAFF", { canRelease: true })
   await page.route(
     "**/api/project-workspace/group%3Aworkspace-1/projects/project-1/deliverables/guide/send",
     async (route) => {
       expect(route.request().method()).toBe("POST")
+      expect(route.request().postDataJSON()).toEqual({
+        workflowFileId: "file-1",
+      })
       state.messages.push({
         ...state.messages[0],
         id: "shared-guide",
@@ -840,6 +850,25 @@ test("department head shares a deliverable and sends a consultation from the pro
       await route.fulfill({ json: { id: "workspace-1", workstreams: [] } })
     },
   )
+  await page.goto("/messages?project=project-1")
+  const tools = page.getByRole("button", { name: "Open project tools" })
+  const composer = page.getByRole("textbox", { name: "Message Website launch" })
+  await composer.fill("Keep this draft")
+  await tools.click()
+  await page
+    .getByRole("menuitem", { name: "Share deliverable", exact: true })
+    .click()
+  const share = page.getByRole("dialog", { name: "Share deliverable" })
+  await share.getByRole("button", { name: "Share with client" }).click()
+  await expect(page.getByText("final-guide.txt", { exact: true })).toBeVisible()
+  await expect(composer).toHaveValue("Keep this draft")
+  expect(state.sends).toBe(0)
+})
+
+test("department head sends a consultation from the project tools", async ({
+  page,
+}) => {
+  const state = await projectChat(page, "STAFF", { isDepartmentHead: true })
   await page.route(
     "**/api/project-conversations/project-1/meetings",
     async (route) => {
@@ -886,13 +915,9 @@ test("department head shares a deliverable and sends a consultation from the pro
   const composer = page.getByRole("textbox", { name: "Message Website launch" })
   await composer.fill("Keep this draft")
   await tools.click()
-  await page
-    .getByRole("menuitem", { name: "Share deliverable", exact: true })
-    .click()
-  const share = page.getByRole("dialog", { name: "Share deliverable" })
-  await share.getByRole("button", { name: "Share with client" }).click()
-  await expect(page.getByText("final-guide.txt", { exact: true })).toBeVisible()
-  await tools.click()
+  await expect(
+    page.getByRole("menuitem", { name: "Share deliverable", exact: true }),
+  ).toHaveCount(0)
   await page
     .getByRole("menuitem", { name: "Schedule consultation/meeting" })
     .click()

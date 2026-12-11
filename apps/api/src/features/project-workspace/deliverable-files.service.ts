@@ -4,10 +4,12 @@ import { getPrisma } from "../../lib/db.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { parseWorkflowUpload } from "../request-workflow/workflow.files.js"
 import {
+  deliverableAttachmentMessage,
   readDeliverableCard,
   recordProjectDeliverableMessage,
 } from "../project-conversations/deliverable-messages.js"
 import { lockRows } from "../../shared/db/locks.js"
+import { requireStaffProjectChat } from "../internal-conversations/project-staff-chat-access.js"
 import {
   deliverableInput,
   getDeliverableAccess,
@@ -23,7 +25,7 @@ export async function uploadProjectDeliverable(
   input: unknown,
 ) {
   const parsed = parseWorkflowUpload(input)
-  const noteValue = deliverableInput(input).note
+  const { note: noteValue, internalConversationId } = deliverableInput(input)
   if (
     noteValue !== undefined &&
     (typeof noteValue !== "string" ||
@@ -44,18 +46,20 @@ export async function uploadProjectDeliverable(
       deliverableId,
     )
     await lockRows(tx, "ServiceRequest", initial.project.requestId, "share")
+    await lockRows(tx, "User", userId, "share")
     await lockRows(tx, "Project", projectId)
-    const { project, milestone, isHead, request } = await getDeliverableAccess(
-      tx,
-      userId,
-      workspaceId,
-      projectId,
-      deliverableId,
-    )
-    if (isHead)
+    const { project, milestone, assignment, request } =
+      await getDeliverableAccess(
+        tx,
+        userId,
+        workspaceId,
+        projectId,
+        deliverableId,
+      )
+    if (!assignment)
       throw new ServiceRequestsError(
         403,
-        "Department Heads review deliverables; assigned staff upload them",
+        "Only assigned project staff can attach deliverables",
       )
     if (!request?.workflow || project.status === "CANCELLED")
       throw new ServiceRequestsError(409, "Deliverable uploads are unavailable")
@@ -68,24 +72,44 @@ export async function uploadProjectDeliverable(
         409,
         "Deliverable submissions are unavailable for this project",
       )
-    const existing = await tx.projectMessage.findUnique({
-      where: {
-        projectId_senderId_clientMessageId: {
-          projectId,
-          senderId: userId,
-          clientMessageId: parsed.uploadId,
-        },
-      },
-      select: { body: true, deliverable: true },
-    })
+    const staffChatId =
+      internalConversationId === undefined
+        ? undefined
+        : await requireStaffProjectChat(
+            tx,
+            userId,
+            projectId,
+            internalConversationId,
+          )
+    const messageKey = { senderId: userId, clientMessageId: parsed.uploadId }
+    const messageSelect = { body: true, deliverable: true }
+    const existing = staffChatId
+      ? await tx.internalMessage.findUnique({
+          where: {
+            conversationId_senderId_clientMessageId: {
+              conversationId: staffChatId,
+              ...messageKey,
+            },
+          },
+          select: messageSelect,
+        })
+      : await tx.projectMessage.findUnique({
+          where: {
+            projectId_senderId_clientMessageId: { projectId, ...messageKey },
+          },
+          select: messageSelect,
+        })
     if (existing) {
       const card = readDeliverableCard(existing.deliverable)
       const metadata = existing.deliverable
+      const sameBody =
+        existing.body === (note || deliverableAttachmentMessage) ||
+        (!note && existing.body === "Submitted for review.")
       if (
         !card ||
         card.id !== deliverableId ||
         card.fileName !== parsed.name ||
-        existing.body !== (note || "Submitted for review.") ||
+        !sameBody ||
         !metadata ||
         typeof metadata !== "object" ||
         Array.isArray(metadata) ||
@@ -97,6 +121,21 @@ export async function uploadProjectDeliverable(
         )
       return
     }
+    const existingUpload = await tx.workflowFile.findUnique({
+      where: {
+        requestId_uploaderId_uploadId: {
+          requestId: project.requestId!,
+          uploaderId: userId,
+          uploadId: parsed.uploadId,
+        },
+      },
+      select: { id: true },
+    })
+    if (existingUpload)
+      throw new ServiceRequestsError(
+        409,
+        "This upload ID was already used for another submission",
+      )
     await lockRows(tx, "ProjectMilestone", deliverableId)
     const current = await tx.projectMilestone.findUniqueOrThrow({
       where: { id: deliverableId },
@@ -120,7 +159,7 @@ export async function uploadProjectDeliverable(
     )
       throw new ServiceRequestsError(
         409,
-        "This deliverable is locked while it is being reviewed or after approval",
+        "Remove the pending attachment or wait for a revision request before replacing it",
       )
     const latestVersion = await tx.projectDeliverableSubmission.aggregate({
       where: { milestoneId: deliverableId },
@@ -170,7 +209,7 @@ export async function uploadProjectDeliverable(
       deliverableId,
       userId,
       "PROJECT_DELIVERABLE_UPLOADED",
-      `Submitted “${milestone.title}” for review.`,
+      `Attached a file to “${milestone.title}”.`,
     )
     await recordProjectDeliverableMessage(tx, {
       projectId,
@@ -183,6 +222,7 @@ export async function uploadProjectDeliverable(
       note,
       uploadId: parsed.uploadId,
       sha256: parsed.sha256,
+      internalConversationId: staffChatId,
     })
     await writeProjectLog(
       tx,
@@ -210,21 +250,30 @@ export async function removeProjectDeliverableAttachment(
   deliverableId: string,
 ) {
   await getPrisma()!.$transaction(async (tx) => {
-    const { project, milestone, isHead } = await getDeliverableAccess(
+    const initial = await getDeliverableAccess(
       tx,
       userId,
       workspaceId,
       projectId,
       deliverableId,
     )
-    if (isHead)
+    await lockRows(tx, "ServiceRequest", initial.project.requestId, "share")
+    await lockRows(tx, "User", userId, "share")
+    await lockRows(tx, "Project", projectId)
+    const { project, milestone, assignment } = await getDeliverableAccess(
+      tx,
+      userId,
+      workspaceId,
+      projectId,
+      deliverableId,
+    )
+    if (!assignment)
       throw new ServiceRequestsError(
         403,
-        "Department Heads review deliverables; assigned staff manage uploads",
+        "Only assigned project staff can remove deliverable attachments",
       )
     if (!milestone.workflowFileId)
       throw new ServiceRequestsError(409, "This deliverable has no attachment")
-    await lockRows(tx, "Project", project.id)
     await lockRows(tx, "ProjectMilestone", deliverableId)
     const current = await tx.projectMilestone.findUniqueOrThrow({
       where: { id: deliverableId },

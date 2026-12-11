@@ -101,6 +101,7 @@ export type ProjectDeliverableSubmission = {
 }
 
 export type ProjectDeliverable = ManagedProjectDeliverable & {
+  canSendToClient?: boolean
   clientReview?: ProjectDeliverableClientReview | null
   submissions?: ProjectDeliverableSubmission[]
 }
@@ -635,7 +636,11 @@ export async function uploadProjectDeliverable(
   projectId: string,
   deliverableId: string,
   file: File,
-  options: { uploadId?: string; note?: string } = {},
+  options: {
+    uploadId?: string
+    note?: string
+    internalConversationId?: string
+  } = {},
 ) {
   if (!file.size || file.size > 5 * 1024 * 1024)
     throw new Error("Choose a nonempty file up to 5 MB.")
@@ -672,6 +677,7 @@ export async function uploadProjectDeliverable(
       body: JSON.stringify({
         uploadId: options.uploadId ?? crypto.randomUUID(),
         ...(options.note ? { note: options.note } : {}),
+        internalConversationId: options.internalConversationId,
         name: file.name,
         mimeType,
         content,
@@ -725,10 +731,15 @@ export const sendProjectDeliverableToClient = (
   workspaceId: string,
   projectId: string,
   deliverableId: string,
+  workflowFileId: string,
+  internalConversationId?: string,
 ) =>
   apiRequest<ProjectWorkspaceDetail>(
     `${deliverablePath(workspaceId, projectId, deliverableId)}/send`,
-    { method: "POST" },
+    {
+      method: "POST",
+      body: JSON.stringify({ workflowFileId, internalConversationId }),
+    },
   )
 
 export async function downloadProjectDeliverableAttachment(

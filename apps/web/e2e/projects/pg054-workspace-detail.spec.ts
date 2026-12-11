@@ -1227,16 +1227,10 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
       })
       return route.fulfill({ status: 201, json: detail })
     }
-    if (pathname === deliveryPath + "/approve") {
-      Object.assign(deliverable, {
-        deliveryStatus: "APPROVED",
-        reviewedAt: timestamp,
-      })
-      return route.fulfill({ json: detail })
-    }
     if (pathname === deliveryPath + "/send") {
       Object.assign(deliverable, {
         deliveryStatus: "SENT_TO_CLIENT",
+        canSendToClient: false,
         sentToClientAt: timestamp,
       })
       return route.fulfill({ json: detail })
@@ -1266,7 +1260,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     await input.setInputFiles(file)
     const submission = page.getByRole("dialog", { name: "Submit deliverable" })
     await submission
-      .getByRole("button", { name: "Submit for review", exact: true })
+      .getByRole("button", { name: "Attach file", exact: true })
       .click()
     await expect(
       page.getByText("Synthetic attachment refused", { exact: true }),
@@ -1277,7 +1271,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     await expect(submission.getByText(file.name, { exact: true })).toBeVisible()
     await expect(
       submission.getByRole("button", {
-        name: "Submit for review",
+        name: "Attach file",
         exact: true,
       }),
     ).toBeEnabled()
@@ -1289,7 +1283,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
         name: "Submit deliverable",
       })
       await submission
-        .getByRole("button", { name: "Submit for review", exact: true })
+        .getByRole("button", { name: "Attach file", exact: true })
         .click()
       await Promise.race([
         held.waiting,
@@ -1300,7 +1294,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
           ),
         ),
       ])
-      const pending = submission.getByRole("button", { name: "Submitting…" })
+      const pending = submission.getByRole("button", { name: "Attaching…" })
       await expect(pending).toBeDisabled()
       await pending.press("Enter")
       expect(requests).toHaveLength(2)
@@ -1318,27 +1312,18 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     } finally {
       release.release()
     }
-    await expect(table.getByText("In review", { exact: true })).toBeVisible()
+    await expect(table.getByText("Attached", { exact: true })).toBeVisible()
   })
-  await test.step("V162 governed review and send", async () => {
-    stream.canUploadDeliverables = false
-    stream.isDepartmentHead = true
-    stream.hasTeamLead = false
+  await test.step("V162 sole assignee sends the attachment directly", async () => {
+    deliverable.canSendToClient = true
     await page.reload()
-    await page
-      .getByRole("button", { name: "Approve Synthetic deliverable" })
-      .click()
-    await expect(table.getByText("Approved", { exact: true })).toBeVisible()
     await page
       .getByRole("button", { name: "Send Synthetic deliverable to client" })
       .click()
     await expect(
       table.getByText("Sent to client", { exact: true }),
     ).toBeVisible()
-    expect(requests.slice(-2).map(({ path }) => path)).toEqual([
-      deliveryPath + "/approve",
-      deliveryPath + "/send",
-    ])
+    expect(requests.at(-1)?.path).toBe(deliveryPath + "/send")
   })
   await test.step("V163 restricted DTO", async () => {
     stream.isDepartmentHead = false
@@ -1346,7 +1331,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     detail.canManage = false
     Object.assign(deliverable, { deliveryStatus: "IN_REVIEW" })
     await page.reload()
-    await expect(table.getByText("In review", { exact: true })).toBeVisible()
+    await expect(table.getByText("Attached", { exact: true })).toBeVisible()
     await expect(
       page.getByRole("button", { name: "Approve Synthetic deliverable" }),
     ).toHaveCount(0)

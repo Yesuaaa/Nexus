@@ -1240,7 +1240,7 @@ test(
         assert.equal((await milestone()).deliveryStatus, "IN_REVIEW")
 
         const prematureSend = await request(`${path}/send`, head.id, "POST")
-        assert.equal(prematureSend.status, 409)
+        assert.equal(prematureSend.status, 403)
         assert.equal((await milestone()).deliveryStatus, "IN_REVIEW")
         assert.equal((await milestone()).workflowFile?.clientVisible, false)
 
@@ -1280,8 +1280,8 @@ test(
         assert.equal(approvedMilestone.deliveryStatus, "APPROVED")
         assert.equal(approvedMilestone.workflowFile?.clientVisible, false)
 
-        const staffSend = await request(`${path}/send`, staff.id, "POST")
-        assert.equal(staffSend.status, 403)
+        const headSend = await request(`${path}/send`, head.id, "POST")
+        assert.equal(headSend.status, 403)
         assert.equal((await milestone()).deliveryStatus, "APPROVED")
 
         const lockedRemove = await request(
@@ -1292,12 +1292,13 @@ test(
         assert.equal(lockedRemove.status, 409)
         assert.equal((await milestone()).deliveryStatus, "APPROVED")
 
-        const sent = await request(`${path}/send`, head.id, "POST")
+        const sent = await request(`${path}/send`, staff.id, "POST")
         assert.equal(sent.status, 200, await sent.clone().text())
         const sentMilestone = await milestone()
         assert.equal(sentMilestone.deliveryStatus, "SENT_TO_CLIENT")
         assert.equal(sentMilestone.workflowFile?.clientVisible, true)
         assert.ok(sentMilestone.sentToClientAt)
+        assert.equal(sentMilestone.sentToClientById, staff.id)
 
         const editSent = await request(path, head.id, "PATCH", {
           title: "Changed after sharing",

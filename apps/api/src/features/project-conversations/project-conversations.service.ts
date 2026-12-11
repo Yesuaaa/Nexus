@@ -8,6 +8,10 @@ import { readDeliverableCard } from "./deliverable-messages.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
 import { afterReadMarker } from "../../shared/query/conversation-read.js"
 import { projectWorkspaceIdentity } from "../project-workspace/workspace-identity.js"
+import {
+  canReleaseDeliverables,
+  projectChatDeliverables,
+} from "../project-workspace/deliverable-access.js"
 import { fail } from "../../shared/http-error.js"
 import {
   messageActionSelect,
@@ -122,6 +126,7 @@ const conversationSelect = {
     },
   },
   client: { select: { id: true, fullName: true, profileImagePath: true } },
+  _count: { select: { staff: true } },
   staff: {
     where: {
       employee: {
@@ -130,6 +135,7 @@ const conversationSelect = {
       },
     },
     select: {
+      isTeamLead: true,
       employee: {
         select: {
           profileImageUrl: true,
@@ -362,40 +368,26 @@ export async function getProjectConversation(
     const isClient = project.client.id === userId
     const isHead = project.request?.acceptedDepartment?.headId === userId
     const canSend = !chat.archived && chat.participants.length > 1
+    const assignment = project.staff.find(
+      ({ employee }) => employee.user?.id === userId,
+    )
     const canSubmitDeliverables =
-      !isClient &&
+      Boolean(assignment && project.request?.workflow) &&
       !chat.archived &&
-      ["IN_PROGRESS", "ON_HOLD"].includes(project.status) &&
+      ["IN_PROGRESS", "ON_HOLD"].includes(project.status)
+    const canShareDeliverables =
+      canSend &&
       Boolean(project.request?.workflow) &&
-      !isHead
-    const milestones = isClient
+      canReleaseDeliverables(assignment, project._count.staff)
+    const deliverables = isClient
       ? []
-      : await tx.projectMilestone.findMany({
-          where: { projectId },
-          select: {
-            id: true,
-            title: true,
-            description: true,
-            expectedFileType: true,
-            deliveryStatus: true,
-            workflowFile: {
-              select: {
-                clientDeliverableReviews: {
-                  where: { clientId: project.client.id },
-                  select: { status: true, note: true, createdAt: true },
-                },
-              },
-            },
-          },
-          orderBy: { displayOrder: "asc" },
-        })
-    const deliverables = milestones.map(({ workflowFile, ...milestone }) => ({
-      ...milestone,
-      clientReview:
-        (milestone.deliveryStatus === "SENT_TO_CLIENT" &&
-          workflowFile?.clientDeliverableReviews[0]) ||
-        null,
-    }))
+      : await projectChatDeliverables(
+          tx,
+          projectId,
+          project.client.id,
+          canShareDeliverables,
+          project._count.staff === 1,
+        )
     return {
       conversation: {
         fullName: chat.name,
@@ -416,8 +408,7 @@ export async function getProjectConversation(
       },
       archived: chat.archived,
       canSubmitDeliverables,
-      canShareDeliverables:
-        canSend && isHead && Boolean(project.request?.workflow),
+      canShareDeliverables,
       canManageMeetings:
         canSend && isHead && (await hasProjectConsultations(tx)),
       deliverables,

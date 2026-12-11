@@ -1,4 +1,8 @@
-import type { Prisma } from "../../generated/prisma/client.js"
+import type {
+  Prisma,
+  ProjectDeliverableStatus,
+  ProjectDeliverableSubmissionStatus,
+} from "../../generated/prisma/client.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import {
@@ -32,13 +36,79 @@ const projectDeliverableSelect = {
   },
 } satisfies Prisma.ProjectMilestoneSelect
 
+export function canReleaseDeliverables(
+  assignment: { isTeamLead: boolean } | null | undefined,
+  assignmentCount: number,
+) {
+  return Boolean(assignment && (assignmentCount === 1 || assignment.isTeamLead))
+}
+
+export function isDeliverableReadyToSend(
+  status: ProjectDeliverableStatus,
+  file: {
+    deliverableSubmission: { status: ProjectDeliverableSubmissionStatus } | null
+  } | null,
+  isSolo: boolean,
+) {
+  if (!file) return false
+  const submissionStatus = file.deliverableSubmission?.status
+  return (
+    (status === "APPROVED" &&
+      (!submissionStatus || submissionStatus === "APPROVED")) ||
+    (status === "IN_REVIEW" &&
+      (submissionStatus === "IN_REVIEW" ||
+        (isSolo && submissionStatus === "ESCALATED")))
+  )
+}
+
+export async function projectChatDeliverables(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  clientId: string,
+  canShare: boolean,
+  isSolo: boolean,
+) {
+  const milestones = await tx.projectMilestone.findMany({
+    where: { projectId },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      expectedFileType: true,
+      deliveryStatus: true,
+      workflowFileId: true,
+      workflowFile: {
+        select: {
+          name: true,
+          deliverableSubmission: { select: { status: true } },
+          clientDeliverableReviews: {
+            where: { clientId },
+            select: { status: true, note: true, createdAt: true },
+          },
+        },
+      },
+    },
+    orderBy: { displayOrder: "asc" },
+  })
+  return milestones.map(({ workflowFile, ...milestone }) => ({
+    ...milestone,
+    fileName: workflowFile?.name ?? null,
+    canSendToClient:
+      canShare &&
+      isDeliverableReadyToSend(milestone.deliveryStatus, workflowFile, isSolo),
+    clientReview:
+      (milestone.deliveryStatus === "SENT_TO_CLIENT" &&
+        workflowFile?.clientDeliverableReviews[0]) ||
+      null,
+  }))
+}
+
 export async function getDeliverableAccess(
   tx: Prisma.TransactionClient,
   userId: string,
   workspaceId: string,
   projectId: string,
   deliverableId: string,
-  headOnly = false,
 ) {
   const context = await getStaffContext(tx, userId)
   const project = await scopedProjectForEdit(
@@ -58,11 +128,6 @@ export async function getDeliverableAccess(
     request?.acceptedDepartmentId &&
     context.headDepartmentIds.includes(request.acceptedDepartmentId),
   )
-  if (headOnly && !isHead)
-    throw new ServiceRequestsError(
-      403,
-      "Only the department head can manage deliverables",
-    )
   const assignment = await tx.projectStaff.findFirst({
     where: {
       projectId: project.id,
@@ -84,8 +149,7 @@ export async function getDeliverableAccess(
       select: { id: true },
     }),
   )
-  const isAssignedStaff = isHead || Boolean(assignment)
-  if (!isHead && !isAssignedStaff)
+  if (!isHead && !assignment)
     throw new ServiceRequestsError(
       403,
       "Only assigned project staff can manage deliverable attachments",
@@ -101,6 +165,7 @@ export async function getDeliverableAccess(
     project,
     milestone,
     isHead,
+    assignment,
     isTeamLead: assignment?.isTeamLead === true,
     hasTeamLead,
     request,

@@ -1170,8 +1170,9 @@ test(
       ).map(({ event }) => event?.type)
 
     assert.equal((await upload("first")).status, 201)
-    assert.equal((await api(lead.id, `${path}/approve`, "POST")).status, 200)
-    assert.equal((await api(head.id, `${path}/send`, "POST")).status, 200)
+    assert.equal((await api(staff.id, `${path}/send`, "POST")).status, 403)
+    assert.equal((await api(head.id, `${path}/send`, "POST")).status, 403)
+    assert.equal((await api(lead.id, `${path}/send`, "POST")).status, 200)
     // Nothing to replace until the client answers.
     assert.equal((await upload("too-early")).status, 409)
 
@@ -1219,7 +1220,7 @@ test(
     assert.equal((await api(lead.id, `${path}/approve`, "POST")).status, 200)
     assert.deepEqual(await clientDeliverable(), reviewed)
 
-    assert.equal((await api(head.id, `${path}/send`, "POST")).status, 200)
+    assert.equal((await api(lead.id, `${path}/send`, "POST")).status, 200)
     const resent = await clientDeliverable()
     assert.equal(resent.name, "second.txt")
     assert.equal(resent.content, "second")

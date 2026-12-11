@@ -439,6 +439,7 @@ projectWorkspaceRouter.post(
         String(request.params.id),
         String(request.params.projectId),
         String(request.params.deliverableId),
+        request.body,
       ),
     )
   },

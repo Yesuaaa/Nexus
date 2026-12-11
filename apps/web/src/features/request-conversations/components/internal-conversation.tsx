@@ -445,10 +445,13 @@ function InternalConversationPanel({
                       }
                       sendError={sendError}
                       tools={
-                        kind === "project" ? (
+                        history.project ? (
                           <ProjectConversationTools
                             history={history}
                             isClient={account.role === "USER"}
+                            internalConversationId={
+                              kind === "internal" ? conversationId : undefined
+                            }
                             onSubmitted={() => {
                               followLatestRef.current = true
                               reload()
