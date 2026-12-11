@@ -6,6 +6,13 @@ import { ServiceRequestsError } from "../service-requests/service-requests.servi
 import { userImageUrl } from "../services/service-image-storage.js"
 import { lockRows } from "../../shared/db/locks.js"
 import { fail } from "../../shared/http-error.js"
+import { readDeliverableCard } from "../project-conversations/deliverable-messages.js"
+import {
+  canReleaseDeliverables,
+  projectChatDeliverables,
+} from "../project-workspace/deliverable-access.js"
+import { projectWorkspaceIdentity } from "../project-workspace/workspace-identity.js"
+import { staffProjectThreadScope } from "./project-staff-chat-access.js"
 import {
   messageActionSelect,
   messageChangeData,
@@ -19,9 +26,19 @@ const messageSelect = {
   body: true,
   clientMessageId: true,
   createdAt: true,
+  deliverable: true,
   ...messageActionSelect,
   sender: { select: { id: true, fullName: true } },
 } as const satisfies Prisma.InternalMessageSelect
+
+function messageDto({
+  deliverable,
+  ...message
+}: Prisma.InternalMessageGetPayload<{ select: typeof messageSelect }>) {
+  return deliverable
+    ? { ...message, deliverable: readDeliverableCard(deliverable) }
+    : message
+}
 
 type InternalUser = {
   id: string
@@ -108,17 +125,7 @@ function participantWhere(
         archivedName: { not: null },
         participants: { some: { userId, user: activeStaff } },
       },
-      {
-        project: {
-          clientId: { not: userId },
-          request: {
-            acceptedDepartment: { employees: { some: { userId } } },
-          },
-          staff: {
-            some: { employee: { status: "ACTIVE", user: activeStaff, userId } },
-          },
-        },
-      },
+      staffProjectThreadScope(userId),
     ],
   }
 }
@@ -240,6 +247,7 @@ async function threadAccess(
   tx: Prisma.TransactionClient,
   userId: string,
   conversationId: string,
+  includeDeliverables = false,
 ) {
   const thread = await visibleThread(tx, userId, conversationId)
   const group = groupDetails(thread)
@@ -250,7 +258,12 @@ async function threadAccess(
       canSend: contactCanReceive(participant),
     }
   }
+  const projectTools =
+    includeDeliverables && thread.kind === "PROJECT_STAFF" && thread.project
+      ? await staffProjectTools(tx, thread.project.id, userId, group.archived)
+      : {}
   return {
+    ...projectTools,
     group,
     conversation: {
       fullName: group.name,
@@ -261,6 +274,66 @@ async function threadAccess(
     },
     archived: group.archived,
     canSend: !group.archived,
+  }
+}
+
+async function staffProjectTools(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  userId: string,
+  archived: boolean,
+) {
+  const project = await tx.project.findUniqueOrThrow({
+    where: { id: projectId },
+    select: {
+      id: true,
+      name: true,
+      description: true,
+      status: true,
+      startDate: true,
+      workspaceGroupId: true,
+      clientId: true,
+      request: {
+        select: {
+          referenceNumber: true,
+          service: { select: { name: true } },
+          workflow: { select: { requestId: true } },
+        },
+      },
+      staff: {
+        where: { employee: { userId, status: "ACTIVE", user: activeStaff } },
+        select: { isTeamLead: true },
+      },
+      _count: { select: { staff: true } },
+    },
+  })
+  const canSubmitDeliverables =
+    !archived &&
+    Boolean(project.request?.workflow && project.staff[0]) &&
+    ["IN_PROGRESS", "ON_HOLD"].includes(project.status)
+  const canShareDeliverables =
+    canSubmitDeliverables &&
+    canReleaseDeliverables(project.staff[0], project._count.staff)
+  return {
+    project: {
+      id: project.id,
+      name: project.name,
+      description: project.description,
+      status: project.status,
+      startDate: project.startDate,
+      workspaceId: projectWorkspaceIdentity(project),
+      serviceName: project.request?.service.name ?? null,
+      referenceNumber: project.request?.referenceNumber ?? null,
+    },
+    canSubmitDeliverables: canSubmitDeliverables && project._count.staff > 1,
+    canShareDeliverables,
+    deliverables: await projectChatDeliverables(
+      tx,
+      project.id,
+      project.clientId,
+      canShareDeliverables,
+      project._count.staff === 1,
+    ),
   }
 }
 
@@ -388,7 +461,7 @@ export async function listInternalConversations(
         ...(group
           ? { group, participant: null }
           : { participant: participantDto(otherParticipant(row, userId)!) }),
-        lastMessage: messages[0] ?? null,
+        lastMessage: messages[0] ? messageDto(messages[0]) : null,
         unreadCount: counts.get(row.id) ?? 0,
       }
     })
@@ -441,7 +514,10 @@ async function listInternalMessages(
   })
   const hasMore = rows.length > 50
   const messages = rows.slice(0, 50).reverse()
-  return { messages, nextCursor: hasMore ? messages[0]!.id : null }
+  return {
+    messages: messages.map(messageDto),
+    nextCursor: hasMore ? messages[0]!.id : null,
+  }
 }
 
 export async function getInternalConversation(
@@ -451,7 +527,7 @@ export async function getInternalConversation(
 ) {
   return readTransaction(async (tx) => {
     await getInternalUser(userId, tx)
-    const access = await threadAccess(tx, userId, conversationId)
+    const access = await threadAccess(tx, userId, conversationId, true)
     const history = await listInternalMessages(tx, conversationId, before)
     return { ...access, ...history }
   })
@@ -523,10 +599,11 @@ export async function refreshInternalMessages(
     async (tx) => {
       await getInternalUser(userId, tx)
       await visibleThread(tx, userId, conversationId)
-      return tx.internalMessage.findMany({
+      const messages = await tx.internalMessage.findMany({
         where: { conversationId, id: { in: ids } },
         select: messageSelect,
       })
+      return messages.map(messageDto)
     },
     { isolationLevel: "RepeatableRead" },
   )
@@ -545,14 +622,18 @@ export async function changeInternalMessage(
       select: messageSelect,
     })
     if (!message) fail(404, "Message not found.")
+    if (message.deliverable)
+      fail(409, "Deliverable cards are managed in Project Workspace.")
     const data = messageChangeData(message, body)
     return data
-      ? tx.internalMessage.update({
-          where: { id: message.id },
-          data,
-          select: messageSelect,
-        })
-      : message
+      ? tx.internalMessage
+          .update({
+            where: { id: message.id },
+            data,
+            select: messageSelect,
+          })
+          .then(messageDto)
+      : messageDto(message)
   })
 }
 
@@ -576,17 +657,26 @@ export async function sendInternalMessage(
       select: messageSelect,
     })
     if (existing) {
-      if (existing.body !== body || existing.replyTo?.id !== replyToId)
+      if (
+        existing.deliverable ||
+        existing.body !== body ||
+        existing.replyTo?.id !== replyToId
+      )
         throw new ServiceRequestsError(
           409,
           "This message was already sent with different text. Refresh the conversation.",
         )
-      return existing
+      return messageDto(existing)
     }
     if (
       replyToId &&
       !(await tx.internalMessage.count({
-        where: { id: replyToId, conversationId, deletedAt: null },
+        where: {
+          id: replyToId,
+          conversationId,
+          deletedAt: null,
+          deliverable: { equals: Prisma.DbNull },
+        },
       }))
     )
       fail(400, "The message you're replying to is unavailable.")
@@ -594,7 +684,7 @@ export async function sendInternalMessage(
       where: { id: conversationId },
       data: { updatedAt: new Date() },
     })
-    return tx.internalMessage.create({
+    const message = await tx.internalMessage.create({
       data: {
         conversationId,
         senderId: userId,
@@ -604,5 +694,6 @@ export async function sendInternalMessage(
       },
       select: messageSelect,
     })
+    return messageDto(message)
   })
 }

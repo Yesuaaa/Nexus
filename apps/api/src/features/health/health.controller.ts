@@ -77,6 +77,7 @@ export function requireReadyDatabase(
       const readiness = await readSchemaReadiness()
       if (readiness.compatible && !isShuttingDown()) {
         response.locals.payrollSchemaReady = readiness.payroll
+        response.locals.workforceLogWindowsReady = readiness.workforceLogWindows
         next()
         return
       }

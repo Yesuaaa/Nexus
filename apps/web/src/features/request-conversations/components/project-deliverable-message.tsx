@@ -1,5 +1,10 @@
 import Link from "next/link"
+import { useRef, useState } from "react"
 import { FileText } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
+import { sendProjectDeliverableToClient } from "@/features/project-workspace/api/project-workspace-api"
+import { errorMessage } from "@/lib/error-message"
 import {
   deliverableStatusLabel,
   deliverableStatusTone,
@@ -13,14 +18,42 @@ export function ProjectDeliverableMessage({
   message,
   project,
   isClient,
+  shareSubmission,
 }: {
   message: RequestMessage
   project: ProjectConversationDetails
   isClient: boolean
+  shareSubmission?: { conversationId: string; onShared: () => void }
 }) {
+  const [confirm, setConfirm] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const pending = useRef(false)
   const card = message.deliverable
   if (!card) return null
-  const status = card.kind === "submission" ? "IN_REVIEW" : "SENT_TO_CLIENT"
+
+  async function share() {
+    if (!card || !shareSubmission || pending.current) return
+    pending.current = true
+    setBusy(true)
+    setError("")
+    try {
+      await sendProjectDeliverableToClient(
+        project.workspaceId,
+        project.id,
+        card.id,
+        card.fileId,
+        shareSubmission.conversationId,
+      )
+      setConfirm(false)
+      shareSubmission.onShared()
+    } catch (reason) {
+      setError(errorMessage(reason, "Couldn't share this deliverable."))
+    } finally {
+      pending.current = false
+      setBusy(false)
+    }
+  }
   return (
     <div className="w-[min(65vw,340px)] max-w-full space-y-3 rounded-xl border border-[color:var(--portal-border,#d8e1ef)] bg-[var(--portal-elevated,#f6f8fc)] p-3 text-[color:var(--portal-foreground,#182235)]">
       <div className="flex items-start gap-2">
@@ -33,12 +66,22 @@ export function ProjectDeliverableMessage({
           {card.title}
         </span>
       </div>
-      <Pill tone={deliverableStatusTone(status)}>
-        {deliverableStatusLabel(status)}
+      <Pill
+        tone={
+          card.kind === "submission"
+            ? "neutral"
+            : deliverableStatusTone("SENT_TO_CLIENT")
+        }
+      >
+        {card.kind === "submission"
+          ? "Attachment"
+          : deliverableStatusLabel("SENT_TO_CLIENT")}
       </Pill>
-      <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
-        {card.fileName}
-      </p>
+      {card.fileName && (
+        <p className="m-0 text-xs text-[color:var(--portal-secondary-text,#52627a)] [overflow-wrap:anywhere]">
+          {card.fileName}
+        </p>
+      )}
       {message.body && (
         <p className="m-0 text-xs leading-5 whitespace-pre-wrap [overflow-wrap:anywhere]">
           {message.body}
@@ -46,7 +89,7 @@ export function ProjectDeliverableMessage({
       )}
       {card.kind === "submission" && (
         <p className="m-0 text-[10px] text-[color:var(--portal-secondary-text,#52627a)]">
-          Submitted for review · Visible to staff only
+          Visible to staff only
         </p>
       )}
       <Link
@@ -59,6 +102,33 @@ export function ProjectDeliverableMessage({
       >
         View deliverable
       </Link>
+      {shareSubmission && (
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-2"
+          onClick={() => {
+            setError("")
+            setConfirm(true)
+          }}
+        >
+          Share with client
+        </Button>
+      )}
+      {confirm && (
+        <ConfirmationDialog
+          title="Share this deliverable?"
+          subject={card.title}
+          description="The client will be able to view this deliverable and its attached file."
+          confirmLabel="Share with client"
+          pendingLabel="Sharing…"
+          pending={busy}
+          destructive={false}
+          error={error}
+          onClose={() => setConfirm(false)}
+          onConfirm={() => void share()}
+        />
+      )}
     </div>
   )
 }

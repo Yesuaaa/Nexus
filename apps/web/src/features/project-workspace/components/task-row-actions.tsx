@@ -29,13 +29,14 @@ import {
 import {
   reloadAfterConflict,
   saveProjectPlan,
+  updateProjectTask,
   type ProjectTask,
   type ProjectWorkspaceDetail,
   type ProjectWorkspaceWorkstream,
 } from "../api/project-workspace-api"
 import { errorMessage } from "@/lib/error-message"
 import { sileo } from "@/lib/toast"
-import { mergeTaskEdits } from "../model/project-editing"
+import { canEditProjectPlan, mergeTaskEdits } from "../model/project-editing"
 
 export function TaskRowActions({
   workspaceId,
@@ -63,13 +64,28 @@ export function TaskRowActions({
   const [opened, setOpened] = useState(task)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
+  const canEditPlan = canEditProjectPlan(stream)
+  const editLabel = canEditPlan ? "Edit task" : "Update task status"
   const inputClass =
     "mt-2 h-9 w-full rounded-md border border-[color:var(--portal-border,#dfe4ec)] bg-background px-3 text-xs"
   async function save() {
-    if (!stream.plan || busy) return
+    if (!stream.plan || busy || viewOnly) return
     setBusy(true)
     setError("")
     try {
+      if (!canEditPlan) {
+        if (draft.status !== opened.status && draft.status !== task.status)
+          onUpdated(
+            await updateProjectTask(
+              workspaceId,
+              stream.id,
+              task.id,
+              draft.status,
+            ),
+          )
+        setMode(null)
+        return
+      }
       const plan = {
         phases: stream.plan.phases.map((phase) => ({
           ...phase,
@@ -89,7 +105,8 @@ export function TaskRowActions({
     } catch (reason) {
       const latest = await reloadAfterConflict(reason, workspaceId)
       const next = latest?.workstreams.find((item) => item.id === stream.id)
-      const planChanged = !!next && next.planVersion !== stream.planVersion
+      const planChanged =
+        canEditPlan && !!next && next.planVersion !== stream.planVersion
       const removed =
         planChanged &&
         !next.plan?.phases.some((phase) =>
@@ -154,7 +171,9 @@ export function TaskRowActions({
                     {
                       action: "edit" as const,
                       label: (
-                        <RowActionLabel icon={Pencil}>Edit task</RowActionLabel>
+                        <RowActionLabel icon={Pencil}>
+                          {editLabel}
+                        </RowActionLabel>
                       ),
                     },
                   ]),
@@ -173,6 +192,7 @@ export function TaskRowActions({
           stream={stream}
           onClose={() => setMode(null)}
           onEdit={viewOnly ? undefined : edit}
+          editLabel={editLabel}
           editDisabled={disabled}
         />
       )}
@@ -183,7 +203,7 @@ export function TaskRowActions({
         fallbackFocus={() => document.getElementById(`task-actions-${task.id}`)}
       >
         <ModalHeader
-          title="Edit task"
+          title={editLabel}
           description={`Update this task in ${stream.serviceName}.`}
           closeLabel="Close task editor"
           closeDisabled={busy}
@@ -199,77 +219,81 @@ export function TaskRowActions({
               disabled={busy}
               className="m-0 grid gap-4 border-0 p-0 sm:col-span-2 sm:grid-cols-2"
             >
-              <label className="block text-xs font-medium sm:col-span-2">
-                Task name
-                <FormInput
-                  required
-                  maxLength={180}
-                  value={draft.title}
-                  onChange={(event) =>
-                    setDraft({ ...draft, title: event.target.value })
-                  }
-                />
-              </label>
-              <label className="block text-xs font-medium">
-                Project role
-                <FormInput
-                  maxLength={80}
-                  value={draft.role}
-                  onChange={(event) =>
-                    setDraft({ ...draft, role: event.target.value })
-                  }
-                />
-              </label>
-              <label className="block text-xs font-medium">
-                Due date
-                <DateInput
-                  value={draft.dueDate ?? ""}
-                  min="0001-01-01"
-                  max="9999-12-31"
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      dueDate: event.currentTarget.value || null,
-                    })
-                  }
-                  className={inputClass}
-                />
-              </label>
-              <div>
-                <label
-                  className="mb-2 block text-xs font-medium"
-                  id={`assignee-${task.id}`}
-                >
-                  Assigned staff
-                </label>
-                <Select
-                  disabled={!stream.canAssign}
-                  value={draft.employeeId || "unassigned"}
-                  onValueChange={(value) =>
-                    setDraft({
-                      ...draft,
-                      employeeId: value === "unassigned" ? null : value,
-                    })
-                  }
-                >
-                  <SelectTrigger aria-labelledby={`assignee-${task.id}`}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="unassigned">Unassigned</SelectItem>
-                    {stream.staff?.map((person) => (
-                      <SelectItem key={person.id} value={person.id}>
-                        {person.fullName}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {!stream.canAssign && (
-                  <p className="mt-1 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
-                    Only the department head can change assignments.
-                  </p>
-                )}
-              </div>
+              {canEditPlan && (
+                <>
+                  <label className="block text-xs font-medium sm:col-span-2">
+                    Task name
+                    <FormInput
+                      required
+                      maxLength={180}
+                      value={draft.title}
+                      onChange={(event) =>
+                        setDraft({ ...draft, title: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="block text-xs font-medium">
+                    Project role
+                    <FormInput
+                      maxLength={80}
+                      value={draft.role}
+                      onChange={(event) =>
+                        setDraft({ ...draft, role: event.target.value })
+                      }
+                    />
+                  </label>
+                  <label className="block text-xs font-medium">
+                    Due date
+                    <DateInput
+                      value={draft.dueDate ?? ""}
+                      min="0001-01-01"
+                      max="9999-12-31"
+                      onChange={(event) =>
+                        setDraft({
+                          ...draft,
+                          dueDate: event.currentTarget.value || null,
+                        })
+                      }
+                      className={inputClass}
+                    />
+                  </label>
+                  <div>
+                    <label
+                      className="mb-2 block text-xs font-medium"
+                      id={`assignee-${task.id}`}
+                    >
+                      Assigned staff
+                    </label>
+                    <Select
+                      disabled={!stream.canAssign}
+                      value={draft.employeeId || "unassigned"}
+                      onValueChange={(value) =>
+                        setDraft({
+                          ...draft,
+                          employeeId: value === "unassigned" ? null : value,
+                        })
+                      }
+                    >
+                      <SelectTrigger aria-labelledby={`assignee-${task.id}`}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="unassigned">Unassigned</SelectItem>
+                        {stream.staff?.map((person) => (
+                          <SelectItem key={person.id} value={person.id}>
+                            {person.fullName}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {!stream.canAssign && (
+                      <p className="mt-1 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
+                        Only the department head can change assignments.
+                      </p>
+                    )}
+                  </div>
+                </>
+              )}
               <div>
                 <label
                   className="mb-2 block text-xs font-medium"

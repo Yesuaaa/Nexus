@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import type { ProjectWorkspaceDetail } from "../../src/features/project-workspace/api/project-workspace-api"
+import { dropBoardTask } from "./board-test-support"
 import {
   accountFor,
   configureRegressionTest,
@@ -57,6 +58,7 @@ function workspace(
         staff: [],
         canUploadDeliverables: eligible,
         canAssign: eligible,
+        isDepartmentHead: eligible,
       },
     ],
   }
@@ -668,32 +670,21 @@ test("PG-054-T026 scoped Board and task recovery", async ({ page }, info) => {
     })
   })
   const move = main.getByRole("button", {
-    name: "Change status for Synthetic active task",
+    name: "View Synthetic active task",
   })
   await test.step("V151 terminal controls", async () => {
     await expect(
-      main.getByRole("button", {
-        name: "Change status for Synthetic terminal task",
-      }),
-    ).toBeDisabled()
+      main.getByRole("article").filter({ hasText: "Synthetic terminal task" }),
+    ).toHaveAttribute("draggable", "false")
   })
-  await test.step("V148 V149 keyboard movement attempt and recovery", async () => {
-    await move.focus()
-    await page.keyboard.press("Enter")
-    const item = page.getByRole("menuitem", {
-      name: "In progress",
-      exact: true,
-    })
-    await expect(item).toBeVisible()
-    await item.press("Enter")
+  await test.step("V148 V149 task movement and recovery", async () => {
+    await dropBoardTask(move, lastColumn)
     await expect(main.getByRole("alert")).toContainText(
       "Synthetic task save failed",
     )
     await expect(firstColumn).toContainText("Synthetic active task")
-    await expect(move).toBeEnabled()
     failure = false
-    await move.click()
-    await item.click()
+    await dropBoardTask(move, lastColumn)
     await expect(lastColumn).toContainText("Synthetic active task")
     expect(writes.filter(({ method }) => method === "PATCH")).toEqual([
       {
@@ -912,13 +903,18 @@ test("PG-054-T025 measured responsive layout and keyboard", async ({
       },
     )
     const trigger = main.getByRole("button", {
-      name: "Change status for Synthetic active task",
+      name: "View Synthetic active task",
     })
+    const card = main.getByRole("article").filter({
+      has: page.getByRole("button", { name: "View Synthetic active task" }),
+    })
+    const inProgress = main.getByRole("region", {
+      name: "In progress",
+      exact: true,
+    })
+    const taskBoard = main.getByRole("region", { name: "Task board" })
     try {
-      await trigger.click()
-      await page
-        .getByRole("menuitem", { name: "In progress", exact: true })
-        .click()
+      await dropBoardTask(trigger, inProgress)
       await Promise.race([
         entered.waiting,
         new Promise<void>((_, reject) =>
@@ -928,13 +924,16 @@ test("PG-054-T025 measured responsive layout and keyboard", async ({
           ),
         ),
       ])
-      await expect(trigger).toBeDisabled()
-      await trigger.press("Enter")
+      await expect(card).toHaveAttribute("draggable", "false")
+      await expect(taskBoard).toHaveAttribute("aria-busy", "true")
+      await expect(main.getByText(/Saving task status/)).toHaveCount(0)
+      await dropBoardTask(trigger, inProgress)
       expect(writes).toBe(1)
     } finally {
       released.release()
     }
-    await expect(trigger).toBeEnabled()
+    await expect(card).toHaveAttribute("draggable", "true")
+    await expect(taskBoard).toHaveAttribute("aria-busy", "false")
     await info.attach("V146", {
       body: JSON.stringify({ writes, disabledDuringResponse: true }),
       contentType: "application/json",
@@ -1227,16 +1226,10 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
       })
       return route.fulfill({ status: 201, json: detail })
     }
-    if (pathname === deliveryPath + "/approve") {
-      Object.assign(deliverable, {
-        deliveryStatus: "APPROVED",
-        reviewedAt: timestamp,
-      })
-      return route.fulfill({ json: detail })
-    }
     if (pathname === deliveryPath + "/send") {
       Object.assign(deliverable, {
         deliveryStatus: "SENT_TO_CLIENT",
+        canSendToClient: false,
         sentToClientAt: timestamp,
       })
       return route.fulfill({ json: detail })
@@ -1266,7 +1259,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     await input.setInputFiles(file)
     const submission = page.getByRole("dialog", { name: "Submit deliverable" })
     await submission
-      .getByRole("button", { name: "Submit for review", exact: true })
+      .getByRole("button", { name: "Attach file", exact: true })
       .click()
     await expect(
       page.getByText("Synthetic attachment refused", { exact: true }),
@@ -1277,7 +1270,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     await expect(submission.getByText(file.name, { exact: true })).toBeVisible()
     await expect(
       submission.getByRole("button", {
-        name: "Submit for review",
+        name: "Attach file",
         exact: true,
       }),
     ).toBeEnabled()
@@ -1289,7 +1282,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
         name: "Submit deliverable",
       })
       await submission
-        .getByRole("button", { name: "Submit for review", exact: true })
+        .getByRole("button", { name: "Attach file", exact: true })
         .click()
       await Promise.race([
         held.waiting,
@@ -1300,7 +1293,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
           ),
         ),
       ])
-      const pending = submission.getByRole("button", { name: "Submitting…" })
+      const pending = submission.getByRole("button", { name: "Attaching…" })
       await expect(pending).toBeDisabled()
       await pending.press("Enter")
       expect(requests).toHaveLength(2)
@@ -1318,27 +1311,18 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     } finally {
       release.release()
     }
-    await expect(table.getByText("In review", { exact: true })).toBeVisible()
+    await expect(table.getByText("Attached", { exact: true })).toBeVisible()
   })
-  await test.step("V162 governed review and send", async () => {
-    stream.canUploadDeliverables = false
-    stream.isDepartmentHead = true
-    stream.hasTeamLead = false
+  await test.step("V162 sole assignee sends the attachment directly", async () => {
+    deliverable.canSendToClient = true
     await page.reload()
-    await page
-      .getByRole("button", { name: "Approve Synthetic deliverable" })
-      .click()
-    await expect(table.getByText("Approved", { exact: true })).toBeVisible()
     await page
       .getByRole("button", { name: "Send Synthetic deliverable to client" })
       .click()
     await expect(
       table.getByText("Sent to client", { exact: true }),
     ).toBeVisible()
-    expect(requests.slice(-2).map(({ path }) => path)).toEqual([
-      deliveryPath + "/approve",
-      deliveryPath + "/send",
-    ])
+    expect(requests.at(-1)?.path).toBe(deliveryPath + "/send")
   })
   await test.step("V163 restricted DTO", async () => {
     stream.isDepartmentHead = false
@@ -1346,7 +1330,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     detail.canManage = false
     Object.assign(deliverable, { deliveryStatus: "IN_REVIEW" })
     await page.reload()
-    await expect(table.getByText("In review", { exact: true })).toBeVisible()
+    await expect(table.getByText("Attached", { exact: true })).toBeVisible()
     await expect(
       page.getByRole("button", { name: "Approve Synthetic deliverable" }),
     ).toHaveCount(0)

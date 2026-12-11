@@ -23,6 +23,7 @@ import {
 import { ProjectSummary } from "../components/project-summary"
 import { ProjectSummarySkeleton } from "../components/project-summary-skeleton"
 import { WorkspaceOverview } from "../components/workspace-overview"
+import { WorkspacePlanSummary } from "../components/workspace-plan-summary"
 import { WorkspaceBoard } from "../components/workspace-board"
 import { WorkspaceNotes } from "../components/workspace-notes"
 import { WorkspaceRequests } from "../components/workspace-requests"
@@ -62,6 +63,7 @@ import {
 } from "../api/project-workspace-api"
 import {
   completionBlocker,
+  canEditProjectPlan,
   isProjectEnded,
   openClientItems,
 } from "../model/project-editing"
@@ -167,8 +169,12 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
     planVersion?: string
     plan: ProjectWorkPlan
   } | null>(null)
+  const editingStream = workspace?.workstreams.find(
+    (stream) => stream.id === editing?.projectId,
+  )
+  const canSavePlan = editingStream && canEditProjectPlan(editingStream)
   async function savePlan() {
-    if (!editing || busy) return
+    if (!editing || !canSavePlan || busy) return
     setBusy(true)
     try {
       updateWorkspaceAndNotify(
@@ -186,7 +192,7 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
       if (
         stream &&
         stream.planVersion !== editing.planVersion &&
-        !isProjectEnded(stream.status)
+        canEditProjectPlan(stream)
       ) {
         setEditing({
           ...editing,
@@ -391,40 +397,43 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
               />
             )}
             {tab === "work" &&
-              (editing ? (
-                <OverviewPanel
-                  title={`Edit plan · ${editing.name}`}
-                  description="Rename phases and tasks, add work, or remove items. Removing a phase also removes its tasks when you save."
-                >
-                  <PlanEditor
-                    plan={editing.plan}
-                    onChange={(plan) =>
-                      setEditing((current) =>
-                        current ? { ...current, plan } : null,
-                      )
-                    }
-                    disabled={busy}
-                  />
-                  <div className="mt-4 flex justify-end gap-2">
-                    <Button
-                      variant="outline"
+              (editing && canSavePlan ? (
+                <div className="grid min-w-0 gap-5">
+                  <WorkspacePlanSummary workstreams={workspace.workstreams} />
+                  <OverviewPanel
+                    title={`Edit plan · ${editing.name}`}
+                    description="Rename phases and tasks, add work, or remove items. Removing a phase also removes its tasks when you save."
+                  >
+                    <PlanEditor
+                      plan={editing.plan}
+                      onChange={(plan) =>
+                        setEditing((current) =>
+                          current ? { ...current, plan } : null,
+                        )
+                      }
                       disabled={busy}
-                      onClick={() => {
-                        setEditing(null)
-                        setError("")
-                      }}
-                    >
-                      Discard changes
-                    </Button>
-                    <Button
-                      variant="brand"
-                      disabled={busy}
-                      onClick={() => void savePlan()}
-                    >
-                      {busy ? "Saving…" : "Save plan"}
-                    </Button>
-                  </div>
-                </OverviewPanel>
+                    />
+                    <div className="mt-4 flex justify-end gap-2">
+                      <Button
+                        variant="outline"
+                        disabled={busy}
+                        onClick={() => {
+                          setEditing(null)
+                          setError("")
+                        }}
+                      >
+                        Discard changes
+                      </Button>
+                      <Button
+                        variant="brand"
+                        disabled={busy}
+                        onClick={() => void savePlan()}
+                      >
+                        {busy ? "Saving…" : "Save plan"}
+                      </Button>
+                    </div>
+                  </OverviewPanel>
+                </div>
               ) : workView === "board" ? (
                 <WorkspaceBoard
                   viewSwitcher={workViewSelector}

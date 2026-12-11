@@ -265,6 +265,149 @@ test("Internal Messages separates current groups from read-only archives", async
   )
 })
 
+test("project staff chat attaches a file and lets the assigned Team Lead share it", async ({
+  page,
+}) => {
+  await internalChat(page, "STAFF")
+  const group = {
+    kind: "PROJECT_STAFF",
+    name: "Launch Project",
+    archived: false,
+  }
+  const project = { id: "project-1", workspaceId: "group:workspace-1" }
+  const deliverable = {
+    id: "guide",
+    title: "Brand guide",
+    deliveryStatus: "NOT_SUBMITTED",
+    workflowFileId: null as string | null,
+    fileName: null as string | null,
+  }
+  let isLead = false
+  const messages: RequestMessage[] = []
+  await page.route("**/api/internal-conversations**", (route) => {
+    const { pathname } = new URL(route.request().url())
+    if (pathname === "/api/internal-conversations")
+      return route.fulfill({
+        json: {
+          conversations: [
+            {
+              id: "staff-project",
+              group,
+              participant: null,
+              unreadCount: 0,
+              lastMessage: messages.at(-1) ?? null,
+            },
+          ],
+          nextCursor: null,
+          unreadCount: 0,
+        },
+      })
+    if (pathname === "/api/internal-conversations/staff-project")
+      return route.fulfill({
+        json: {
+          group,
+          project,
+          conversation: { fullName: group.name },
+          canSend: true,
+          canSubmitDeliverables: true,
+          canShareDeliverables: isLead,
+          deliverables: [
+            {
+              ...deliverable,
+              canSendToClient:
+                isLead && deliverable.deliveryStatus === "IN_REVIEW",
+            },
+          ],
+          messages,
+          nextCursor: null,
+        },
+      })
+    if (pathname.endsWith("/read"))
+      return route.fulfill({
+        json: { ok: true, unreadCount: 0, conversationUnreadCount: 0 },
+      })
+    if (pathname.endsWith("/events"))
+      return route.fulfill({
+        contentType: "text/event-stream",
+        body: ": ready\n\n",
+      })
+    return route.fallback()
+  })
+  const delivery =
+    "**/api/project-workspace/group%3Aworkspace-1/projects/project-1/deliverables/guide"
+  await page.route(delivery + "/attachment", async (route) => {
+    const { name, internalConversationId, uploadId } = route
+      .request()
+      .postDataJSON() as {
+      name: string
+      internalConversationId: string
+      uploadId: string
+    }
+    expect(internalConversationId).toBe("staff-project")
+    Object.assign(deliverable, {
+      deliveryStatus: "IN_REVIEW",
+      workflowFileId: "file-1",
+      fileName: name,
+    })
+    messages.push({
+      id: "attachment-1",
+      clientMessageId: uploadId,
+      body: "Attached a deliverable.",
+      sender: { id: "sender-1", fullName: "Sam Staff" },
+      createdAt: new Date().toISOString(),
+      editedAt: null,
+      deletedAt: null,
+      purgeAt: null,
+      deliverable: {
+        id: "guide",
+        title: "Brand guide",
+        fileName: name,
+        fileId: "file-1",
+        kind: "submission",
+      },
+    })
+    await route.fulfill({ status: 201, json: {} })
+  })
+  await page.route(delivery + "/send", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      workflowFileId: "file-1",
+      internalConversationId: "staff-project",
+    })
+    deliverable.deliveryStatus = "SENT_TO_CLIENT"
+    await route.fulfill({ json: {} })
+  })
+  await page.goto("/messages?mode=internal")
+  await page.getByRole("link", { name: "Launch Project" }).click()
+  const tools = page.getByRole("button", { name: "Open project tools" })
+  await tools.click()
+  await expect(
+    page.getByRole("menuitem", { name: "Share deliverable" }),
+  ).toHaveCount(0)
+  await page.getByRole("menuitem", { name: "Submit deliverable file" }).click()
+  await page.locator('input[type="file"]').setInputFiles({
+    name: "guide.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Brand guide"),
+  })
+  await page.getByRole("button", { name: "Attach file", exact: true }).click()
+  const chat = page.getByRole("log", { name: "Internal conversation messages" })
+  await expect(chat.getByText("guide.txt", { exact: true })).toBeVisible()
+  await expect(
+    chat.getByText("Visible to staff only", { exact: true }),
+  ).toBeVisible()
+  isLead = true
+  await page.reload()
+  await chat.getByRole("button", { name: "Share with client" }).click()
+  const confirm = page.getByRole("dialog", { name: "Share this deliverable?" })
+  await expect(confirm.getByText("Brand guide", { exact: true })).toBeVisible()
+  await confirm.getByRole("button", { name: "Share with client" }).click()
+  await expect(confirm).toHaveCount(0)
+  expect(deliverable.deliveryStatus).toBe("SENT_TO_CLIENT")
+  await expect(
+    chat.getByText("Visible to staff only", { exact: true }),
+  ).toBeVisible()
+})
+
 for (const width of [1440, 390]) {
   test(`internal conversation search filters colleagues and retains the open thread at ${width}px`, async ({
     page,

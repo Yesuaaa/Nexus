@@ -7,12 +7,15 @@ import { databasePoolConfig, getPrisma } from "../dist/lib/db.js"
 import {
   applyAuthEmailMigration,
   authEmailMigration,
-  authEmailMigrationRecorded,
 } from "./auth-email-release.mjs"
 import {
   hostedDatabaseTarget,
   isLocalMigrationTarget,
 } from "./migration-targets.mjs"
+import {
+  RuntimePermissionsError,
+  verifyHostedRuntimePermissions,
+} from "./runtime-permissions.mjs"
 
 const run = promisify(execFile)
 
@@ -75,7 +78,8 @@ async function deployAuthEmailMigration(directUrl, env, runtimeOid) {
   const client = releaseConnection(directUrl)
   try {
     await client.connect()
-    if (await authEmailMigrationRecorded(client)) return
+    const recorded = await verifyHostedRuntimePermissions(client, runtimeOid)
+    if (recorded) return
   } finally {
     await client.end()
   }
@@ -164,6 +168,10 @@ async function deploy() {
     if (hosted) await deployAuthEmailMigration(directUrl, env, runtimeOid)
     await runPrisma(env, ["deploy"], hosted)
   } catch (error) {
+    if (error instanceof RuntimePermissionsError) {
+      console.error(`Migration preflight failed. ${error.message}`)
+      return 1
+    }
     const stderr = stripVTControlCharacters(error?.stderr ?? "")
     const code = /^Error:\s*(P\d{4})\b/m.exec(stderr)?.[1]
     const sqlstate = /^[0-9A-Z]{5}$/.test(error?.code ?? "")
@@ -175,13 +183,40 @@ async function deploy() {
     return 1
   }
 
+  if (hosted) {
+    const client = releaseConnection(runtimeUrl)
+    try {
+      await client.connect()
+      const {
+        rows: [identity],
+      } = await client.query("SELECT current_user::regrole::oid::text AS oid")
+      if (identity?.oid !== runtimeOid) {
+        throw new RuntimePermissionsError(
+          "The API database role changed during the release. Verify DATABASE_URL before continuing.",
+        )
+      }
+      await verifyHostedRuntimePermissions(client, runtimeOid, {
+        fullyMigrated: true,
+      })
+    } catch (error) {
+      const message =
+        error instanceof RuntimePermissionsError
+          ? error.message
+          : "The runtime connection could not verify hosted database permissions."
+      console.error(`Migration postflight failed. ${message}`)
+      return 1
+    } finally {
+      await client.end()
+    }
+  }
+
   if (!(await checkSchemaReadiness(true))) {
     console.error(
       "Migration postflight failed. The runtime connection could not verify the release schema and migration ledger.",
     )
     return 1
   }
-  console.log("Prisma migrations deployed and runtime schema verified.")
+  console.log("Prisma migrations deployed and runtime verification passed.")
   return 0
 }
 

@@ -42,6 +42,11 @@ workforceComplianceLogsRouter.get("/", async (request, response) => {
     )
   )
     fail(403, "Workforce Compliance log access is required")
+  if (response.locals.workforceLogWindowsReady === false)
+    fail(
+      503,
+      "Workforce Compliance logs are temporarily unavailable during the database upgrade",
+    )
 
   const query: Record<string, string> = {}
   for (const [key, value] of Object.entries(request.query)) {

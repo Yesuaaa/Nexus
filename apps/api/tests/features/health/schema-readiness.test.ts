@@ -1,8 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { createHash } from "node:crypto"
+import { createHash, randomUUID } from "node:crypto"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
-import { checkSchemaReadiness } from "../../../src/features/health/schema-readiness.js"
+import {
+  checkSchemaReadiness,
+  workforceLogWindowMigration,
+} from "../../../src/features/health/schema-readiness.js"
 import { payrollReleaseMigrations } from "../../../src/features/health/payroll-schema-release.js"
 import {
   invoiceSettlementMigration,
@@ -206,9 +209,11 @@ test("core traffic remains ready while the payroll release is applied", async (t
   const staged = (name: string) =>
     payrollReleaseMigrations.has(name) ||
     name === projectConsultationMigration ||
+    name === workforceLogWindowMigration ||
     name === invoiceSettlementMigration
+  let clock = new Date("2026-12-11T09:00:00+08:00")
   const { db, prisma, origin } = await startPgliteApp(t, {
-    app: { requireReadyDatabase: true },
+    app: { requireReadyDatabase: true, attendanceClock: () => clock },
     async migrate(database) {
       await applyMigrations(database, (name) => !staged(name))
       await recordAppliedMigrations(database)
@@ -227,6 +232,114 @@ test("core traffic remains ready while the payroll release is applied", async (t
   })
   const headers = {
     authorization: `Bearer ${(await issueSession(client)).token}`,
+  }
+  const staff = await prisma.user.create({
+    data: {
+      email: "staged-attendance@example.test",
+      role: "STAFF",
+      passwordHash: "fixture",
+    },
+  })
+  const reviewer = await prisma.user.create({
+    data: {
+      email: "staged-reviewer@example.test",
+      role: "SUPERADMIN",
+      passwordHash: "fixture",
+    },
+  })
+  const employee = await prisma.employee.create({
+    data: {
+      employeeId: "EXP-STAGED-ATT",
+      fullName: "Test Staff",
+      userId: staff.id,
+    },
+  })
+  const policy = await prisma.attendancePolicy.create({
+    data: {
+      name: "Staged attendance policy",
+      timeZone: "Asia/Manila",
+      days: {
+        create: Array.from({ length: 7 }, (_, weekday) => ({
+          weekday,
+          isWorkingDay: true,
+          requiredMinutes: 480,
+        })),
+      },
+    },
+  })
+  await prisma.attendancePolicyAssignment.create({
+    data: {
+      employeeId: employee.id,
+      policyId: policy.id,
+      effectiveFrom: new Date("2026-01-01"),
+    },
+  })
+  const staffToken = (await issueSession(staff)).token
+  const reviewerToken = (await issueSession(reviewer)).token
+  const workforceLogs = () =>
+    fetch(`${origin}/api/workforce-compliance-logs`, {
+      headers: { authorization: `Bearer ${reviewerToken}` },
+    })
+  async function punchAndReview() {
+    async function post(
+      route: string,
+      body: object,
+      token: string,
+      status: number,
+    ) {
+      const response = await fetch(`${origin}/api/attendance/${route}`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${token}`,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(body),
+      })
+      assert.equal(response.status, status, await response.clone().text())
+      return response
+    }
+    const startedAt = clock.toISOString()
+    const clockIn = await post("me/clock-in", {}, staffToken, 201)
+    const { workday } = (await clockIn.json()) as {
+      workday: { activeSessionId: string }
+    }
+    clock = new Date(clock.getTime() + 60 * 60 * 1000)
+    await post(
+      "me/clock-out",
+      { sessionId: workday.activeSessionId },
+      staffToken,
+      200,
+    )
+    clock = new Date(clock.getTime() + 60 * 60 * 1000)
+    const endedAt = new Date(clock.getTime() - 30 * 60 * 1000).toISOString()
+    const correction = await post(
+      "adjustments",
+      {
+        requestKey: randomUUID(),
+        sessionId: workday.activeSessionId,
+        startedAt,
+        endedAt,
+        reason: "Correct recorded time",
+      },
+      staffToken,
+      201,
+    )
+    const { adjustment } = (await correction.json()) as {
+      adjustment: { id: string }
+    }
+    await post(
+      `adjustments/${adjustment.id}/review`,
+      {
+        decision: "APPROVED",
+        note: "Confirmed actual time",
+      },
+      reviewerToken,
+      200,
+    )
+    const session = await prisma.attendanceWorkSession.findUniqueOrThrow({
+      where: { id: workday.activeSessionId },
+    })
+    assert.equal(session.endedAt?.toISOString(), endedAt)
   }
 
   async function assertCoreReady() {
@@ -257,6 +370,8 @@ test("core traffic remains ready while the payroll release is applied", async (t
 
   await assertCoreReady()
   await assertPayrollPaused()
+  assert.equal((await workforceLogs()).status, 503)
+  await punchAndReview()
   assert.equal(await checkSchemaReadiness(true), false)
 
   const migrations = (await migrationNames()).filter(staged)
@@ -290,6 +405,9 @@ test("core traffic remains ready while the payroll release is applied", async (t
   }
   await assertCoreReady()
   assert.equal(await checkSchemaReadiness(true), true)
+  assert.equal((await workforceLogs()).status, 200)
+  clock = new Date("2026-12-12T09:00:00+08:00")
+  await punchAndReview()
   assert.equal((await fetch(`${origin}/api/payroll/overview`)).status, 401)
   await db.exec(
     'ALTER TABLE public."PayrollTaxInput" RENAME COLUMN "details" TO "invalid"',

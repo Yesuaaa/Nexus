@@ -35,12 +35,14 @@ import { errorMessage } from "@/lib/error-message"
 export function ProjectDeliverableSubmissionDialog({
   workspaceId,
   projectId,
+  internalConversationId,
   deliverables,
   onClose,
   onSubmitted,
 }: {
   workspaceId: string
   projectId: string
+  internalConversationId?: string
   deliverables: Pick<
     ProjectDeliverable,
     | "id"
@@ -77,8 +79,9 @@ export function ProjectDeliverableSubmissionDialog({
       await uploadProjectDeliverable(workspaceId, projectId, target, file, {
         uploadId: pendingId.current,
         note: note.trim(),
+        internalConversationId,
       })
-      sileo.success({ title: "Deliverable submitted for review" })
+      sileo.success({ title: "Deliverable attached" })
       onSubmitted()
       onClose()
     } catch (reason) {
@@ -107,14 +110,13 @@ export function ProjectDeliverableSubmissionDialog({
       >
         <DialogTitle className="pr-5 text-base">Submit deliverable</DialogTitle>
         <DialogDescription className="text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
-          Save an attachment to an existing workspace deliverable. It stays
-          private to staff until the department head approves and shares it with
-          the client.
+          Attach a file to an existing workspace deliverable. It stays private
+          to project staff until the sole assignee or assigned Team Lead sends
+          it.
         </DialogDescription>
         {!eligible.length ? (
           <p className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-            No deliverables are available for submission. Items awaiting review
-            or already approved are locked.
+            No deliverables are available for a new attachment.
           </p>
         ) : (
           <Form onSubmit={(event) => void submit(event)} className="space-y-4">
@@ -227,7 +229,7 @@ export function ProjectDeliverableSubmissionDialog({
                 disabled={busy || !selected || !file}
                 className="text-xs"
               >
-                {busy ? "Submitting…" : "Submit for review"}
+                {busy ? "Attaching…" : "Attach file"}
               </Button>
             </DialogFooter>
           </Form>

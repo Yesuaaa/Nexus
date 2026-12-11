@@ -109,6 +109,7 @@ function workspace({
         ],
         canUploadDeliverables: true,
         canAssign,
+        isDepartmentHead: canManage,
       },
     ],
   }
@@ -183,75 +184,87 @@ test("[P15-002] clients cannot access a workspace detail route or request its da
   expect(workspaceReads).toEqual([])
 })
 
-test("[P15-003] the plan editor adds a phase and task through a saved plan", async ({
-  page,
-}) => {
-  await restoreDepartmentHead(page)
-  let current = workspace()
-  const savedPayload: {
-    plan: ProjectWorkPlan
-    expectedUpdatedAt: string
-  }[] = []
+for (const role of ["Department Head", "Team Lead"] as const) {
+  test(`[P15-003] the ${role} sees the work summary and can save a new phase and task`, async ({
+    page,
+  }) => {
+    const isDepartmentHead = role === "Department Head"
+    if (isDepartmentHead) await restoreDepartmentHead(page)
+    else await restoreSession(page, "STAFF")
+    let current = workspace({
+      canManage: isDepartmentHead,
+      canAssign: isDepartmentHead,
+    })
+    current.workstreams[0]!.isTeamLead = !isDepartmentHead
+    const savedPayload: {
+      plan: ProjectWorkPlan
+      expectedUpdatedAt: string
+    }[] = []
 
-  await page.route(
-    `**/api/project-workspace/${workspaceId}**`,
-    async (route) => {
-      const request = route.request()
-      const path = new URL(request.url()).pathname
-      if (
-        request.method() === "GET" &&
-        path === `/api/project-workspace/${workspaceId}`
-      )
-        return route.fulfill({ json: current })
-      if (
-        request.method() === "PUT" &&
-        path ===
-          `/api/project-workspace/${workspaceId}/projects/${projectId}/plan`
-      ) {
-        savedPayload.push(
-          request.postDataJSON() as {
-            plan: ProjectWorkPlan
-            expectedUpdatedAt: string
-          },
+    await page.route(
+      `**/api/project-workspace/${workspaceId}**`,
+      async (route) => {
+        const request = route.request()
+        const path = new URL(request.url()).pathname
+        if (
+          request.method() === "GET" &&
+          path === `/api/project-workspace/${workspaceId}`
         )
-        current = withSavedPlan(
-          current,
-          savedPayload[0]!.plan,
-          "2026-11-11T08:00:00.000Z",
-        )
-        return route.fulfill({ json: current })
-      }
-      return route.fallback()
-    },
-  )
+          return route.fulfill({ json: current })
+        if (
+          request.method() === "PUT" &&
+          path ===
+            `/api/project-workspace/${workspaceId}/projects/${projectId}/plan`
+        ) {
+          savedPayload.push(
+            request.postDataJSON() as {
+              plan: ProjectWorkPlan
+              expectedUpdatedAt: string
+            },
+          )
+          current = withSavedPlan(
+            current,
+            savedPayload[0]!.plan,
+            "2026-11-11T08:00:00.000Z",
+          )
+          return route.fulfill({ json: current })
+        }
+        return route.fallback()
+      },
+    )
 
-  await page.goto(`/project-workspace/${workspaceId}`)
-  await page.getByRole("tab", { name: "Work", exact: true }).click()
-  await page.getByRole("button", { name: "Edit project plan" }).click()
-  await page.getByRole("button", { name: "+ Add phase" }).click()
-  await page.getByLabel("Phase 2 name").fill("Quality review")
-  const phaseEditor = page
-    .locator("main section")
-    .filter({ has: page.getByLabel("Phase 2 name") })
-    .last()
-  await phaseEditor.getByRole("button", { name: "+ Add task" }).click()
-  await page.getByLabel("Task name").last().fill("Review the launch")
-  await page.getByRole("button", { name: "Save plan" }).click()
+    await page.goto(`/project-workspace/${workspaceId}`)
+    await page.getByRole("link", { name: "Work", exact: true }).click()
+    await page.getByRole("button", { name: "Edit project plan" }).click()
+    const summary = page.getByRole("region", { name: "Work plan summary" })
+    await expect(summary).toContainText("Tasks complete")
+    await expect(summary).toContainText("Phases complete")
+    await expect(summary).toContainText("Next deliverable")
+    await page.getByRole("button", { name: "+ Add phase" }).click()
+    await page.getByLabel("Phase 2 name").fill("Quality review")
+    const phaseEditor = page
+      .locator("main section")
+      .filter({ has: page.getByLabel("Phase 2 name") })
+      .last()
+    await phaseEditor.getByRole("button", { name: "+ Add task" }).click()
+    await page.getByLabel("Task name").last().fill("Review the launch")
+    await page.getByRole("button", { name: "Save plan" }).click()
 
-  const addedPhase = page
-    .locator("details")
-    .filter({ hasText: "Quality review" })
-  await expect(addedPhase.locator("summary")).toBeVisible()
-  await addedPhase.locator("summary").click()
-  await expect(
-    addedPhase.getByRole("row").filter({ hasText: "Review the launch" }),
-  ).toBeVisible()
-  expect(savedPayload[0]?.expectedUpdatedAt).toBe(timestamp)
-  expect(savedPayload[0]?.plan.phases[1]?.title).toBe("Quality review")
-  expect(savedPayload[0]?.plan.phases[1]?.tasks[0]?.title).toBe(
-    "Review the launch",
-  )
-})
+    const addedPhase = page
+      .locator("details")
+      .filter({ hasText: "Quality review" })
+    await expect(addedPhase.locator("summary")).toBeVisible()
+    await addedPhase.locator("summary").click()
+    await expect(
+      addedPhase.getByRole("row").filter({ hasText: "Review the launch" }),
+    ).toBeVisible()
+    expect(savedPayload[0]?.expectedUpdatedAt).toBe(timestamp)
+    expect(savedPayload[0]?.plan.phases[1]?.title).toBe("Quality review")
+    expect(savedPayload[0]?.plan.phases[1]?.tasks[0]?.title).toBe(
+      "Review the launch",
+    )
+  })
+}
 
 test("[P15-004] a department head can assign a task to an approved project member", async ({
   page,

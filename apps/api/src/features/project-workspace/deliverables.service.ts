@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import {
   auditLabel,
   projectAuditStatus,
@@ -8,15 +9,22 @@ import { getPrisma } from "../../lib/db.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { recordProjectDeliverableMessage } from "../project-conversations/deliverable-messages.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
+import { isUuidV4 } from "../../shared/validation.js"
+import { parseWorkflowUpload } from "../request-workflow/workflow.files.js"
+import { requireStaffProjectChat } from "../internal-conversations/project-staff-chat-access.js"
 import {
+  canReleaseDeliverables,
   deliverableInput,
   getDeliverableAccess,
+  getProjectDeliverableAccess,
+  isDeliverableReadyToSend,
   recordDeliverableEvent,
 } from "./deliverable-access.js"
 import { getProjectWorkspace } from "./workspace-details.service.js"
 import {
   getStaffContext,
   lockAndRevalidateProjectForEdit,
+  scopedProjectForEdit,
   terminalProjectStatuses,
 } from "./workspace-access.js"
 
@@ -67,7 +75,6 @@ export async function updateProjectDeliverable(
       workspaceId,
       projectId,
       deliverableId,
-      true,
     )
     if (!isHead)
       throw new ServiceRequestsError(
@@ -263,83 +270,265 @@ export async function reviewProjectDeliverable(
   return getProjectWorkspace(userId, workspaceId)
 }
 
+function newDeliverable(body: Record<string, unknown>) {
+  const { title, description, uploadId, attachment } = body
+  if (typeof title !== "string" || !title.trim() || title.trim().length > 300)
+    throw new ServiceRequestsError(
+      400,
+      "Use a deliverable title up to 300 characters",
+    )
+  if (typeof description !== "string" || description.length > 4000)
+    throw new ServiceRequestsError(
+      400,
+      "Keep the description within 4,000 characters",
+    )
+  if (!isUuidV4(uploadId))
+    throw new ServiceRequestsError(400, "Use a valid delivery ID")
+  const file =
+    attachment === undefined
+      ? null
+      : parseWorkflowUpload({ ...deliverableInput(attachment), uploadId })
+  const fields = {
+    title: title.trim(),
+    description: description.trim() || null,
+  }
+  const deliveryHash = createHash("sha256")
+    .update(JSON.stringify([fields, file?.name, file?.mimeType, file?.sha256]))
+    .digest("hex")
+  return { ...fields, uploadId, file, deliveryHash }
+}
+
+async function createDeliveryMilestone(
+  tx: Prisma.TransactionClient,
+  projectId: string,
+  requestId: string,
+  userId: string,
+  draft: ReturnType<typeof newDeliverable>,
+) {
+  const order = await tx.projectMilestone.aggregate({
+    where: { projectId },
+    _max: { displayOrder: true },
+  })
+  const workflowFile = draft.file
+    ? await tx.workflowFile.create({
+        data: {
+          ...draft.file,
+          requestId,
+          uploaderId: userId,
+          clientVisible: false,
+        },
+        select: { id: true },
+      })
+    : null
+  const milestone = await tx.projectMilestone.create({
+    data: {
+      title: draft.title,
+      description: draft.description,
+      projectId,
+      displayOrder: (order._max.displayOrder ?? -1) + 1,
+      workflowFileId: workflowFile?.id,
+      deliveryStatus: workflowFile ? "IN_REVIEW" : "NOT_SUBMITTED",
+    },
+    select: { id: true },
+  })
+  if (workflowFile)
+    await tx.projectDeliverableSubmission.create({
+      data: {
+        milestoneId: milestone.id,
+        workflowFileId: workflowFile.id,
+        submittedById: userId,
+        version: 1,
+        status: "IN_REVIEW",
+      },
+    })
+  return milestone.id
+}
+
 export async function sendProjectDeliverableToClient(
   userId: string,
   workspaceId: string,
   projectId: string,
-  deliverableId: string,
+  existingDeliverableId: string | null,
+  input?: unknown,
 ) {
+  const body = input === undefined ? {} : deliverableInput(input)
+  const { workflowFileId: expectedFileId, internalConversationId } = body
+  const draft = existingDeliverableId === null ? newDeliverable(body) : null
+  if (
+    expectedFileId !== undefined &&
+    expectedFileId !== null &&
+    (typeof expectedFileId !== "string" || !expectedFileId)
+  )
+    throw new ServiceRequestsError(400, "Choose a valid deliverable attachment")
   await getPrisma()!.$transaction(async (tx) => {
-    const initial = await getDeliverableAccess(
+    const initial = await scopedProjectForEdit(
       tx,
-      userId,
+      await getStaffContext(tx, userId),
       workspaceId,
       projectId,
-      deliverableId,
-      true,
     )
-    await lockServiceRequest(tx, initial.project.requestId)
+    await lockServiceRequest(tx, initial.requestId)
+    await lockRows(tx, "User", userId, "share")
     await lockRows(tx, "Project", projectId)
-    const { project, request } = await getDeliverableAccess(
+    const { project, request, assignment } = await getProjectDeliverableAccess(
       tx,
       userId,
       workspaceId,
       projectId,
-      deliverableId,
-      true,
     )
+    if (
+      existingDeliverableId &&
+      !(await tx.projectMilestone.findFirst({
+        where: { id: existingDeliverableId, projectId },
+        select: { id: true },
+      }))
+    )
+      throw new ServiceRequestsError(404, "Project deliverable not found")
+    const assignmentCount = await tx.projectStaff.count({
+      where: { projectId },
+    })
+    if (!canReleaseDeliverables(assignment, assignmentCount))
+      throw new ServiceRequestsError(
+        403,
+        "Only the sole assignee or assigned Team Lead can send deliverables",
+      )
+    if (internalConversationId !== undefined)
+      await requireStaffProjectChat(
+        tx,
+        userId,
+        projectId,
+        internalConversationId,
+      )
     if (!request?.workflow)
       throw new ServiceRequestsError(409, "This project has no client workflow")
-    const lockedStatus = await tx.project.findUniqueOrThrow({
-      where: { id: projectId },
-      select: { status: true },
-    })
-    if (terminalProjectStatuses.includes(lockedStatus.status))
+    if (terminalProjectStatuses.includes(project.status))
       throw new ServiceRequestsError(
         409,
         "Archived projects cannot share new deliverables",
       )
+    if (project.status === "PLANNED")
+      throw new ServiceRequestsError(
+        409,
+        "Start the project before sending a deliverable",
+      )
+    if (draft) {
+      const existing = await tx.projectMessage.findUnique({
+        where: {
+          projectId_senderId_clientMessageId: {
+            projectId,
+            senderId: userId,
+            clientMessageId: draft.uploadId,
+          },
+        },
+        select: { deliverable: true },
+      })
+      if (existing) {
+        const card = existing.deliverable
+        if (
+          !card ||
+          typeof card !== "object" ||
+          Array.isArray(card) ||
+          card.deliveryHash !== draft.deliveryHash
+        )
+          throw new ServiceRequestsError(
+            409,
+            "This delivery ID is already in use",
+          )
+        return
+      }
+    }
+    const deliverableId = draft
+      ? await createDeliveryMilestone(
+          tx,
+          projectId,
+          project.requestId!,
+          userId,
+          draft,
+        )
+      : existingDeliverableId!
     await lockRows(tx, "ProjectMilestone", deliverableId)
     const current = await tx.projectMilestone.findUniqueOrThrow({
       where: { id: deliverableId },
-      select: { title: true, deliveryStatus: true, workflowFileId: true },
+      select: {
+        title: true,
+        deliveryStatus: true,
+        recordSentAt: true,
+        workflowFile: {
+          select: {
+            id: true,
+            name: true,
+            deliverableSubmission: { select: { id: true, status: true } },
+          },
+        },
+      },
     })
-    if (current.deliveryStatus !== "APPROVED" || !current.workflowFileId)
+    const file = current.workflowFile
+    if (expectedFileId !== undefined && expectedFileId !== (file?.id ?? null))
       throw new ServiceRequestsError(
         409,
-        "Approve the deliverable before sending it to the client",
+        "The deliverable attachment changed. Refresh before sending it.",
       )
-    await tx.workflowFile.update({
-      where: { id: current.workflowFileId },
-      data: { clientVisible: true },
-    })
-    await tx.projectDeliverableSubmission.updateMany({
-      where: {
-        milestoneId: deliverableId,
-        workflowFileId: current.workflowFileId,
-        status: "APPROVED",
-      },
-      data: { status: "SENT_TO_CLIENT" },
-    })
-    const sharedFile = await tx.workflowFile.findUniqueOrThrow({
-      where: { id: current.workflowFileId },
-      select: { name: true },
-    })
+    const recordNeedsRevision =
+      !file &&
+      current.recordSentAt &&
+      current.deliveryStatus === "SENT_TO_CLIENT"
+        ? !!(await tx.projectDeliverableClientReview.findFirst({
+            where: {
+              milestoneId: deliverableId,
+              clientId: project.clientId,
+              recordSentAt: current.recordSentAt,
+              status: "REVISION_REQUESTED",
+            },
+            select: { id: true },
+          }))
+        : false
+    if (
+      !isDeliverableReadyToSend(
+        current.deliveryStatus,
+        file,
+        assignmentCount === 1,
+        recordNeedsRevision,
+      )
+    )
+      throw new ServiceRequestsError(
+        409,
+        "This deliverable is no longer available to send",
+      )
+    if (file)
+      await tx.workflowFile.update({
+        where: { id: file.id },
+        data: { clientVisible: true },
+      })
+    if (file?.deliverableSubmission)
+      await tx.projectDeliverableSubmission.update({
+        where: {
+          id: file.deliverableSubmission.id,
+          milestoneId: deliverableId,
+        },
+        data: { status: "SENT_TO_CLIENT" },
+      })
     await recordProjectDeliverableMessage(tx, {
       projectId,
       senderId: userId,
       deliverableId,
       title: current.title,
-      fileId: current.workflowFileId,
-      fileName: sharedFile.name,
+      fileId: file?.id ?? null,
+      fileName: file?.name ?? null,
       kind: "delivery",
+      note: draft?.description ?? undefined,
+      uploadId: draft?.uploadId,
+      deliveryHash: draft?.deliveryHash,
     })
+    const sentAt = new Date(
+      Math.max(Date.now(), (current.recordSentAt?.getTime() ?? 0) + 1),
+    )
     await tx.projectMilestone.update({
       where: { id: deliverableId },
       data: {
         deliveryStatus: "SENT_TO_CLIENT",
         sentToClientById: userId,
-        sentToClientAt: new Date(),
+        sentToClientAt: sentAt,
+        recordSentAt: file ? null : sentAt,
       },
     })
     await tx.project.update({
@@ -349,7 +538,7 @@ export async function sendProjectDeliverableToClient(
     await recordDeliverableEvent(
       tx,
       project.requestId!,
-      current.workflowFileId,
+      file?.id ?? deliverableId,
       userId,
       "PROJECT_DELIVERABLE_SENT_TO_CLIENT",
       `A project deliverable was shared with you: “${current.title}”.`,

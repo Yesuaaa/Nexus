@@ -8,6 +8,7 @@ import type {
   ProjectStatus,
   ProjectTaskStatus,
 } from "@/features/project-management/model/project-contracts"
+import { prepareDocumentUpload } from "@/lib/file-base64"
 import {
   serializeWorkspaceDirectoryState,
   type WorkspaceDirectoryState,
@@ -101,6 +102,7 @@ export type ProjectDeliverableSubmission = {
 }
 
 export type ProjectDeliverable = ManagedProjectDeliverable & {
+  canSendToClient?: boolean
   clientReview?: ProjectDeliverableClientReview | null
   submissions?: ProjectDeliverableSubmission[]
 }
@@ -539,12 +541,15 @@ export const updateProjectTask = (
     { method: "PATCH", body: JSON.stringify({ status, columnId }) },
   )
 
+const deliverablesPath = (workspaceId: string, projectId: string) =>
+  `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/deliverables`
+
 const deliverablePath = (
   workspaceId: string,
   projectId: string,
   deliverableId: string,
 ) =>
-  `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/deliverables/${encodeURIComponent(deliverableId)}`
+  `${deliverablesPath(workspaceId, projectId)}/${encodeURIComponent(deliverableId)}`
 
 const notePath = (workspaceId: string, projectId: string) =>
   `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/notes`
@@ -635,7 +640,11 @@ export async function uploadProjectDeliverable(
   projectId: string,
   deliverableId: string,
   file: File,
-  options: { uploadId?: string; note?: string } = {},
+  options: {
+    uploadId?: string
+    note?: string
+    internalConversationId?: string
+  } = {},
 ) {
   if (!file.size || file.size > 5 * 1024 * 1024)
     throw new Error("Choose a nonempty file up to 5 MB.")
@@ -672,6 +681,7 @@ export async function uploadProjectDeliverable(
       body: JSON.stringify({
         uploadId: options.uploadId ?? crypto.randomUUID(),
         ...(options.note ? { note: options.note } : {}),
+        internalConversationId: options.internalConversationId,
         name: file.name,
         mimeType,
         content,
@@ -721,14 +731,38 @@ export const escalateProjectDeliverable = (
     { method: "POST" },
   )
 
+export async function createAndShareProjectDeliverable(
+  workspaceId: string,
+  projectId: string,
+  input: {
+    title: string
+    description: string
+    uploadId: string
+    file: File | null
+    internalConversationId?: string
+  },
+) {
+  const { file, ...details } = input
+  const attachment = file ? await prepareDocumentUpload(file) : undefined
+  return apiRequest<ProjectWorkspaceDetail>(
+    deliverablesPath(workspaceId, projectId),
+    { method: "POST", body: JSON.stringify({ ...details, attachment }) },
+  )
+}
+
 export const sendProjectDeliverableToClient = (
   workspaceId: string,
   projectId: string,
   deliverableId: string,
+  workflowFileId: string | null,
+  internalConversationId?: string,
 ) =>
   apiRequest<ProjectWorkspaceDetail>(
     `${deliverablePath(workspaceId, projectId, deliverableId)}/send`,
-    { method: "POST" },
+    {
+      method: "POST",
+      body: JSON.stringify({ workflowFileId, internalConversationId }),
+    },
   )
 
 export async function downloadProjectDeliverableAttachment(

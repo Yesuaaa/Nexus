@@ -21,7 +21,7 @@ type DeliveryStatus =
 
 const timestamp = "2026-11-10T08:00:00.000Z"
 
-test("[NEX-009] assigned staff upload and department head review deliverables before client sharing", async ({
+test("[NEX-009] a sole assignee can share a deliverable from the workspace", async ({
   page,
 }) => {
   await restoreSession(page, "STAFF", { account: { id: "nex009-staff" } })
@@ -52,6 +52,9 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
       description: "Final brand direction for client review.",
       expectedFileType: "Plain text",
       deliveryStatus,
+      canSendToClient:
+        actor === "STAFF" &&
+        ["NOT_SUBMITTED", "IN_REVIEW", "APPROVED"].includes(deliveryStatus),
       clientReview,
       rejectionReason,
       reviewedAt:
@@ -268,7 +271,7 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
   ).toHaveCount(0)
   await expect(
     page.getByRole("button", { name: "Send Brand guide to client" }),
-  ).toHaveCount(0)
+  ).toBeVisible()
 
   await page
     .getByRole("button", { name: "View details for Brand guide" })
@@ -282,14 +285,14 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
     mimeType: "text/plain",
     buffer: Buffer.from("draft brand guide"),
   })
-  await page.getByRole("button", { name: "Submit for review" }).click()
-  await expect(table.getByText("In review", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Attach file", exact: true }).click()
+  await expect(table.getByText("Attached", { exact: true })).toBeVisible()
   expect(uploadedFileCount).toBe(1)
   expect(rejectionReasons).toHaveLength(0)
 
   actor = "HEAD"
   await page.goto("/project-workspace/workspace-1?tab=deliverables")
-  await expect(table.getByText("In review", { exact: true })).toBeVisible()
+  await expect(table.getByText("Attached", { exact: true })).toBeVisible()
   await expect(
     page.getByRole("button", { name: "Approve Brand guide" }),
   ).toBeVisible()
@@ -334,8 +337,8 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
     mimeType: "text/plain",
     buffer: Buffer.from("revised brand guide"),
   })
-  await page.getByRole("button", { name: "Submit for review" }).click()
-  await expect(table.getByText("In review", { exact: true })).toBeVisible()
+  await page.getByRole("button", { name: "Attach file", exact: true }).click()
+  await expect(table.getByText("Attached", { exact: true })).toBeVisible()
   await expect(page.getByText("Please revise the contrast.")).toHaveCount(0)
   expect(uploadedFileCount).toBe(2)
 
@@ -351,6 +354,11 @@ test("[NEX-009] assigned staff upload and department head review deliverables be
   await expect(
     page.getByRole("button", { name: "Upload attachment" }),
   ).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "Send Brand guide to client" }),
+  ).toHaveCount(0)
+  actor = "STAFF"
+  await page.goto("/project-workspace/workspace-1?tab=deliverables")
   await page.getByRole("button", { name: "Send Brand guide to client" }).click()
   await expect(table.getByText("Sent to client", { exact: true })).toBeVisible()
   await page

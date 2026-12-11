@@ -21,6 +21,8 @@ import {
   listProjectConversations,
   markProjectConversationRead,
   sendProjectMessage,
+  sendProjectAttachment,
+  getProjectAttachment,
   changeProjectMessage,
   refreshProjectMessages,
   scheduleProjectMeeting,
@@ -41,6 +43,7 @@ export function createProjectConversationsRouter(
   })
   router.param("id", recordIdParam("Invalid project ID"))
   router.param("meetingId", recordIdParam("Invalid meeting ID"))
+  router.param("messageId", recordIdParam("Invalid message ID"))
   router.post(
     "/:id/typing",
     authRateLimit(60),
@@ -111,6 +114,36 @@ export function createProjectConversationsRouter(
     )
     response.status(201).json({ message })
   })
+  router.post(
+    "/:id/attachments",
+    authRateLimit(30),
+    async (request, response) => {
+      const message = await sendProjectAttachment(
+        request.auth!.user.id,
+        String(request.params.id),
+        request.body,
+      )
+      response.status(201).json({ message })
+    },
+  )
+  router.get(
+    "/:id/messages/:messageId/attachment",
+    async (request, response) => {
+      const file = await getProjectAttachment(
+        request.auth!.user.id,
+        String(request.params.id),
+        String(request.params.messageId),
+      )
+      response
+        .set({
+          "Content-Type": file.mimeType,
+          "Content-Length": String(file.size),
+          "X-Content-Type-Options": "nosniff",
+        })
+        .attachment(file.name)
+        .send(Buffer.from(file.data))
+    },
+  )
   router.post("/:id/meetings", authRateLimit(30), async (request, response) => {
     const meeting = await scheduleProjectMeeting(
       request.auth!.user.id,

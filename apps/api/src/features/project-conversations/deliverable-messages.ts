@@ -1,14 +1,21 @@
 import { randomUUID } from "node:crypto"
 import type { Prisma } from "../../generated/prisma/client.js"
 
+export const deliverableAttachmentMessage = "Attached a deliverable."
+
 export function readDeliverableCard(value: Prisma.JsonValue | null) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null
   if (
     typeof value.id !== "string" ||
     typeof value.title !== "string" ||
-    typeof value.fileName !== "string" ||
-    typeof value.fileId !== "string" ||
-    (value.kind !== "submission" && value.kind !== "delivery")
+    (value.kind !== "submission" && value.kind !== "delivery") ||
+    !(
+      (typeof value.fileName === "string" &&
+        typeof value.fileId === "string") ||
+      (value.kind === "delivery" &&
+        value.fileName === null &&
+        value.fileId === null)
+    )
   )
     return null
   return {
@@ -21,40 +28,55 @@ export function readDeliverableCard(value: Prisma.JsonValue | null) {
 }
 
 /** The workspace write and its chat card commit together. Files stay in WorkflowFile. */
-export function recordProjectDeliverableMessage(
+export async function recordProjectDeliverableMessage(
   tx: Prisma.TransactionClient,
   input: {
     projectId: string
     senderId: string
     deliverableId: string
     title: string
-    fileId: string
-    fileName: string
-    kind: "submission" | "delivery"
     note?: string
     uploadId?: string
     sha256?: string
-  },
+    deliveryHash?: string
+    internalConversationId?: string
+  } & (
+    | { kind: "submission"; fileId: string; fileName: string }
+    | { kind: "delivery"; fileId: string | null; fileName: string | null }
+  ),
 ) {
+  const message = {
+    senderId: input.senderId,
+    clientMessageId: input.uploadId ?? randomUUID(),
+    body:
+      input.note ||
+      (input.kind === "submission"
+        ? deliverableAttachmentMessage
+        : "Shared a deliverable."),
+    deliverable: {
+      id: input.deliverableId,
+      title: input.title,
+      fileId: input.fileId,
+      fileName: input.fileName,
+      kind: input.kind,
+      ...(input.sha256 ? { sha256: input.sha256 } : {}),
+      ...(input.deliveryHash ? { deliveryHash: input.deliveryHash } : {}),
+    },
+  }
+  if (input.internalConversationId) {
+    await tx.internalConversation.update({
+      where: { id: input.internalConversationId },
+      data: { updatedAt: new Date() },
+    })
+    return tx.internalMessage.create({
+      data: { ...message, conversationId: input.internalConversationId },
+    })
+  }
   return tx.projectMessage.create({
     data: {
+      ...message,
       projectId: input.projectId,
-      senderId: input.senderId,
-      clientMessageId: input.uploadId ?? randomUUID(),
-      body:
-        input.note ||
-        (input.kind === "submission"
-          ? "Submitted for review."
-          : "Shared a deliverable."),
       clientVisible: input.kind === "delivery",
-      deliverable: {
-        id: input.deliverableId,
-        title: input.title,
-        fileId: input.fileId,
-        fileName: input.fileName,
-        kind: input.kind,
-        ...(input.sha256 ? { sha256: input.sha256 } : {}),
-      },
     },
   })
 }

@@ -640,7 +640,7 @@ test(
       3,
     )
     await t.test(
-      "workspace submissions publish scoped deliverable cards without bypassing review",
+      "project staff attach privately and only the sole assignee or Team Lead can deliver",
       async () => {
         const booking = await prisma.serviceRequest.create({
           data: {
@@ -697,12 +697,16 @@ test(
             deliverable: { id: string; kind: string; fileName: string } | null
           }[]
           canSubmitDeliverables: boolean
+          canShareDeliverables: boolean
+          deliverables: { id: string; canSendToClient: boolean }[]
           archived: boolean
         }
         const historyFor = async (who: { token: string }) =>
           (await (await call(who, `/${work.id}`)).json()) as DeliverableHistory
         assert.equal((await historyFor(client)).canSubmitDeliverables, false)
-        assert.equal((await historyFor(staff)).canSubmitDeliverables, true)
+        assert.equal((await historyFor(client)).canShareDeliverables, false)
+        assert.equal((await historyFor(staff)).canSubmitDeliverables, false)
+        assert.equal((await historyFor(staff)).canShareDeliverables, true)
         for (const who of [client, outsider, head])
           assert.ok(
             [403, 404].includes(
@@ -766,6 +770,11 @@ test(
           1,
         )
         const staffHistory = await historyFor(staff)
+        assert.equal(
+          staffHistory.deliverables.find(({ id }) => id === milestone.id)
+            ?.canSendToClient,
+          true,
+        )
         assert.equal(staffHistory.messages.length, 1)
         assert.equal(staffHistory.messages[0].deliverable?.id, milestone.id)
         assert.equal(staffHistory.messages[0].deliverable?.kind, "submission")
@@ -871,10 +880,9 @@ test(
           })
         assert.equal((await download()).status, 404)
         assert.equal((await act(staff, `${milestone.id}/approve`)).status, 403)
-        assert.equal((await act(head, `${milestone.id}/send`)).status, 409)
-        assert.equal((await act(head, `${milestone.id}/approve`)).status, 200)
+        assert.equal((await act(head, `${milestone.id}/send`)).status, 403)
         assert.equal((await historyFor(client)).messages.length, 0)
-        assert.equal((await act(head, `${milestone.id}/send`)).status, 200)
+        assert.equal((await act(staff, `${milestone.id}/send`)).status, 200)
         const delivered = await historyFor(client)
         assert.equal(delivered.messages.length, 1)
         assert.equal(delivered.messages[0].deliverable?.kind, "delivery")
@@ -890,6 +898,145 @@ test(
         )
         assert.equal((await download()).status, 200)
         assert.equal(await (await download()).text(), "Brand guide")
+        const teamMilestone = work.milestones[1]
+        const teamAssignment = await prisma.projectStaff.create({
+          data: {
+            projectId: work.id,
+            employeeId: teammateEmployee.id,
+            approvedById: head.id,
+          },
+        })
+        const teamChat = await prisma.internalConversation.findUniqueOrThrow({
+          where: { projectId: work.id },
+        })
+        const internalCall = (
+          who: { token: string },
+          suffix = "",
+          body?: unknown,
+        ) =>
+          fetch(`${base}/internal-conversations/${teamChat.id}${suffix}`, {
+            headers: {
+              authorization: `Bearer ${who.token}`,
+              "content-type": "application/json",
+            },
+            ...(body === undefined
+              ? {}
+              : { method: "POST", body: JSON.stringify(body) }),
+          })
+        const teamHistoryFor = async (who: { token: string }) => {
+          const response = await internalCall(who)
+          assert.equal(response.status, 200, await response.clone().text())
+          return (await response.json()) as DeliverableHistory
+        }
+        assert.equal((await historyFor(staff)).canShareDeliverables, false)
+        assert.equal((await teamHistoryFor(staff)).canSubmitDeliverables, true)
+        assert.equal(
+          (await teamHistoryFor(teammate)).canSubmitDeliverables,
+          true,
+        )
+        assert.equal(
+          (await teamHistoryFor(teammate)).canShareDeliverables,
+          false,
+        )
+        assert.equal((await internalCall(client)).status, 403)
+        assert.equal((await internalCall(outsider)).status, 404)
+        const teamUpload = {
+          ...upload,
+          uploadId: randomUUID(),
+          internalConversationId: teamChat.id,
+        }
+        assert.equal(
+          (
+            await act(staff, `${teamMilestone.id}/attachment`, {
+              ...teamUpload,
+              internalConversationId: staffChat.id,
+            })
+          ).status,
+          404,
+        )
+        assert.equal(
+          (await act(staff, `${teamMilestone.id}/attachment`, teamUpload))
+            .status,
+          201,
+        )
+        assert.equal(
+          (await act(staff, `${teamMilestone.id}/attachment`, teamUpload))
+            .status,
+          201,
+        )
+        const teamHistory = await teamHistoryFor(teammate)
+        assert.equal(teamHistory.messages.length, 1)
+        assert.equal(teamHistory.messages[0].deliverable?.kind, "submission")
+        assert.equal(
+          teamHistory.messages[0].deliverable?.fileName,
+          teamUpload.name,
+        )
+        assert.equal((await historyFor(teammate)).messages.length, 2)
+        assert.equal(
+          (
+            await internalCall(teammate, "/messages", {
+              body: "Reply to attachment",
+              clientMessageId: randomUUID(),
+              replyToId: teamHistory.messages[0].id,
+            })
+          ).status,
+          400,
+        )
+        assert.equal((await historyFor(client)).messages.length, 1)
+        assert.equal((await act(staff, `${teamMilestone.id}/send`)).status, 403)
+        assert.equal((await act(head, `${teamMilestone.id}/send`)).status, 403)
+        await prisma.projectStaff.update({
+          where: { id: teamAssignment.id },
+          data: { isTeamLead: true },
+        })
+        assert.equal(
+          (await teamHistoryFor(teammate)).canShareDeliverables,
+          true,
+        )
+        assert.equal(
+          (await teamHistoryFor(teammate)).deliverables.find(
+            ({ id }) => id === teamMilestone.id,
+          )?.canSendToClient,
+          true,
+        )
+        assert.equal(
+          (
+            await act(teammate, `${teamMilestone.id}/send`, {
+              workflowFileId: saved.workflowFileId,
+              internalConversationId: teamChat.id,
+            })
+          ).status,
+          409,
+        )
+        assert.equal((await historyFor(client)).messages.length, 1)
+        assert.deepEqual(
+          (
+            await Promise.all([
+              act(teammate, `${teamMilestone.id}/send`, {
+                internalConversationId: teamChat.id,
+              }),
+              act(teammate, `${teamMilestone.id}/send`, {
+                internalConversationId: teamChat.id,
+              }),
+            ])
+          )
+            .map(({ status }) => status)
+            .sort(),
+          [200, 409],
+        )
+        const sent = await prisma.projectMilestone.findUniqueOrThrow({
+          where: { id: teamMilestone.id },
+          include: {
+            workflowFile: { include: { deliverableSubmission: true } },
+          },
+        })
+        assert.equal(sent.sentToClientById, teammate.id)
+        assert.equal(sent.reviewedById, null)
+        assert.equal(sent.workflowFile?.uploaderId, staff.id)
+        assert.equal(
+          sent.workflowFile?.deliverableSubmission?.status,
+          "SENT_TO_CLIENT",
+        )
         await prisma.project.update({
           where: { id: work.id },
           data: { status: "COMPLETED" },
@@ -904,15 +1051,113 @@ test(
           409,
         )
         assert.equal((await historyFor(staff)).canSubmitDeliverables, false)
-        assert.equal((await historyFor(client)).messages.length, 1)
+        assert.equal((await teamHistoryFor(staff)).canShareDeliverables, false)
+        assert.equal((await teamHistoryFor(staff)).messages.length, 1)
+        assert.equal((await historyFor(client)).messages.length, 2)
         assert.equal((await historyFor(client)).archived, true)
         assert.equal(
           await prisma.projectMessage.count({ where: { projectId: work.id } }),
-          2,
+          3,
         )
         assert.equal(
           await prisma.workflowFile.count({ where: { requestId: booking.id } }),
-          1,
+          2,
+        )
+      },
+    )
+    await t.test(
+      "one-to-one project attachments are ordinary files visible to both chat participants",
+      async () => {
+        const booking = await prisma.serviceRequest.create({
+          data: {
+            clientId: client.id,
+            serviceId: service.id,
+            title: "Shared files",
+            acceptedDepartmentId: department.id,
+          },
+        })
+        const work = await prisma.project.create({
+          data: {
+            name: "Shared files",
+            requestId: booking.id,
+            clientId: client.id,
+            startDate: new Date(),
+            status: "IN_PROGRESS",
+            staff: {
+              create: { employeeId: employee.id, approvedById: head.id },
+            },
+            milestones: { create: { title: "Independent deliverable" } },
+          },
+        })
+        const path = `/${work.id}`
+        const history = (await (await call(staff, path)).json()) as {
+          canAttachFiles: boolean
+        }
+        assert.equal(history.canAttachFiles, true)
+        const data = {
+          uploadId: randomUUID(),
+          name: "reference.txt",
+          mimeType: "text/plain",
+          content: Buffer.from("Reference only").toString("base64"),
+        }
+        for (const sender of [staff, client]) {
+          const payload = { ...data, uploadId: randomUUID() }
+          const upload = () =>
+            call(sender, path + "/attachments", "POST", payload)
+          const response = await upload()
+          assert.equal(response.status, 201, await response.clone().text())
+          const { message } = (await response.json()) as {
+            message: { id: string; deliverable: null; attachment: unknown }
+          }
+          assert.equal(message.deliverable, null)
+          assert.deepEqual(message.attachment, {
+            name: data.name,
+            mimeType: data.mimeType,
+            size: 14,
+          })
+          assert.deepEqual(await (await upload()).json(), { message })
+          const receiver = sender === staff ? client : staff
+          const recipientHistory = (await (
+            await call(receiver, path)
+          ).json()) as { messages: { id: string; attachment: unknown }[] }
+          assert.deepEqual(
+            recipientHistory.messages.find(({ id }) => id === message.id)
+              ?.attachment,
+            message.attachment,
+          )
+          const file = await call(
+            receiver,
+            path + `/messages/${message.id}/attachment`,
+          )
+          assert.equal(file.status, 200)
+          assert.equal(await file.text(), "Reference only")
+          assert.equal(
+            (await call(outsider, path + `/messages/${message.id}/attachment`))
+              .status,
+            404,
+          )
+        }
+        assert.equal(
+          await prisma.projectMessageAttachment.count({
+            where: { message: { projectId: work.id } },
+          }),
+          2,
+        )
+        const milestone = await prisma.projectMilestone.findFirstOrThrow({
+          where: { projectId: work.id },
+        })
+        assert.equal(milestone.deliveryStatus, "NOT_SUBMITTED")
+        assert.equal(milestone.workflowFileId, null)
+        await prisma.projectStaff.create({
+          data: {
+            projectId: work.id,
+            employeeId: teammateEmployee.id,
+            approvedById: head.id,
+          },
+        })
+        assert.equal(
+          (await call(staff, path + "/attachments", "POST", data)).status,
+          409,
         )
       },
     )

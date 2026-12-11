@@ -17,6 +17,8 @@ import {
 } from "./payroll-schema-release.js"
 
 export const databaseProbeOptions = { maxWait: 2_500, timeout: 3_500 }
+export const workforceLogWindowMigration =
+  "20261209110000_workforce_log_windows"
 
 const migrationsDirectory = new URL(
   "../../../prisma/migrations/",
@@ -40,10 +42,16 @@ const enums = JSON.stringify(
 )
 
 type Fingerprint = { count: number; digest: string }
-type Readiness = { compatible: boolean; full: boolean; payroll: boolean }
+type Readiness = {
+  compatible: boolean
+  full: boolean
+  payroll: boolean
+  workforceLogWindows: boolean
+}
 const stagedMigrations = new Set([
   projectConsultationMigration,
   invoiceSettlementMigration,
+  workforceLogWindowMigration,
   ...payrollReleaseMigrations,
 ])
 let expectedMigrations:
@@ -99,7 +107,12 @@ function releaseMigrations() {
 }
 
 async function verifySchema(): Promise<Readiness> {
-  const unavailable = { compatible: false, full: false, payroll: false }
+  const unavailable = {
+    compatible: false,
+    full: false,
+    payroll: false,
+    workforceLogWindows: false,
+  }
   try {
     const prisma = getPrisma()
     if (!prisma) return unavailable
@@ -124,7 +137,8 @@ async function verifySchema(): Promise<Readiness> {
                  count(DISTINCT migration_name) FILTER (WHERE checksum = staged.expected_checksum) AS staged_count,
                  count(DISTINCT migration_name) FILTER (WHERE staged.payroll AND finished_at IS NOT NULL) AS payroll_count,
                  count(*) FILTER (WHERE migration_name = ${projectConsultationMigration} AND finished_at IS NOT NULL) > 0 AS consultations_applied,
-                 count(*) FILTER (WHERE migration_name = ${invoiceSettlementMigration} AND finished_at IS NOT NULL) > 0 AS invoice_settlement_applied
+                 count(*) FILTER (WHERE migration_name = ${invoiceSettlementMigration} AND finished_at IS NOT NULL) > 0 AS invoice_settlement_applied,
+                 count(*) FILTER (WHERE migration_name = ${workforceLogWindowMigration} AND finished_at IS NOT NULL) > 0 AS log_windows_applied
           FROM (
             SELECT migration_name, checksum, finished_at
             FROM public._prisma_migrations
@@ -137,7 +151,7 @@ async function verifySchema(): Promise<Readiness> {
                    AND base_digest = ${expected.base.digest}
                    AND count = base_count + staged_count AS base,
                  payroll_count = ${expected.payrollCount} AS payroll,
-                 consultations_applied, invoice_settlement_applied
+                 consultations_applied, invoice_settlement_applied, log_windows_applied
           FROM ledger
         )
         SELECT (
@@ -159,6 +173,7 @@ async function verifySchema(): Promise<Readiness> {
                 AND attribute.attnum > 0 AND NOT attribute.attisdropped
               WHERE attribute.attnum IS NULL
                 AND (model.name <> 'ProjectConsultation' OR release.consultations_applied)
+                AND (model.name <> 'WorkforceLogWindow' OR release.log_windows_applied)
                 AND (release.payroll OR (NOT model.payroll_model AND NOT (model.payroll_columns ? expected_column.name)))
           )
           AND (NOT release.invoice_settlement_applied OR (
@@ -183,7 +198,8 @@ async function verifySchema(): Promise<Readiness> {
           )
         ) IS TRUE AS compatible,
         release.full IS TRUE AS full,
-        release.payroll AS payroll
+        release.payroll AS payroll,
+        release.log_windows_applied AS "workforceLogWindows"
         FROM release
       `
       return result

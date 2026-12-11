@@ -21,6 +21,8 @@ Supporting context: `docs/filestructure.md`, `docs/modularization.md`, `docs/ses
 
 The explicitly staged Payroll migrations allow core API traffic to use the earlier schema. Payroll routes, payroll summaries, and Cash Planning require the complete Payroll schema and its access-control migrations. Hosted releases use the verified dedicated API runtime role for private payroll and compensation tables. See the [Supabase release procedure](../../../../docs/prismaGuide.md#releasing-to-supabase) for deployment order.
 
+Hosted releases verify that the configured API role matches the installed Auth Email, Project Chats consultation, and Workforce Logs window policies before running migrations. After migration, the release verifies those policies and table permissions using the runtime connection.
+
 ## Commands and test mechanics
 
 | Purpose             | Command / evidence                                                                                                                                                                                                                                                                                          |

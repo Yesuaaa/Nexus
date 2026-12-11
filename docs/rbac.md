@@ -120,10 +120,10 @@ All active portal roles may open `/calendar`. Clients receive only their own cal
 
 ### Project Workspace
 
-- The current Department Head can view active and archived projects for their department. Other active STAFF accounts can view and update work-plan tasks only in project workspaces where they are assigned through the project team.
+- The current Department Head can view active and archived projects for their department. Other active STAFF accounts can view and update task progress in project workspaces where they are assigned through the project team. Only the project's Department Head or active assigned Team Lead can edit the project plan or add tasks. Changes to task assignments require the Department Head.
 - Only the current Department Head for a project's department can set up or rename its workspace, cancel active projects, and approve staff assignments. Cancelled and completed projects appear in the Archive view and are excluded from active workload totals. Assignment continues through the existing STAFF_PROJECT workflow action.
 - Clients retain their existing project view; the internal workspace is unavailable to USER, ADMIN, and SUPERADMIN accounts.
-- Only active staff assigned to a workstream can upload or remove its deliverable attachment. The Department Head can edit deliverable requirements, approve or reject submissions (a rejection reason is required), and send approved files to the client. Submitted files remain staff-only until sent; clients can access files after that action.
+- Every active staff member assigned to a workstream can upload or remove its deliverable attachment. The sole assignee can send a deliverable directly to the client. When multiple staff are assigned, only the assigned Team Lead can send deliverables. The Team Lead can review a teammate's attachment or escalate it to the Department Head for review. The Department Head can also edit deliverable requirements. A rejection requires a reason.
 
 ### Project conversations
 
@@ -131,8 +131,10 @@ All active portal roles may open `/calendar`. Clients receive only their own cal
 - Project chats share the Messages conversation list with client booking chats, ordered by recent activity, and link from client project details and assigned staff workspaces. They use the existing message panel and conversation row design, support paginated history, message retry IDs, participant names, and per-account unread counts. Completed project chats appear in the list's Archive view.
 - Completing or cancelling a project automatically moves its conversation to **Archive** and prevents sending while retaining readable history for authorized participants. An on-hold project retains its chat. Archiving follows the project status rather than an individual task checkbox, so completing one task does not close the team's project conversation.
 - `/api/project-conversations` checks the owning client or current staff assignment for every list, history, read, and send request. Booking conversations between clients and Department Heads remain separate.
-- Assigned staff can submit a file and optional note to an existing deliverable from project chat, using the workspace upload endpoint and the same file validation. The workspace submission and staff-only chat card commit atomically. Retry upload IDs do not create duplicate files or cards. Private submission cards are excluded from client history, previews, cursors, and unread counts.
-- Department Heads retain deliverable review and client-sharing permissions. Sharing an approved deliverable publishes a separate client-visible card linking to the existing deliverable. Clients cannot submit work through the staff tool. Archived projects reject new submissions; existing delivery cards remain readable.
+- In a one-to-one project chat, either participant can send and download regular file messages. This access follows current chat membership. File messages are excluded from deliverable reviews and completion checks.
+- Assigned team members can submit a file and optional note to an existing deliverable in their project staff chat. The workspace submission and staff-only chat card commit atomically. Retry upload IDs do not create duplicate files or cards. Private submission cards are excluded from client history, previews, cursors, and unread counts.
+- Members of an Internal Messages project staff thread can post deliverable attachments directly there. The workspace validates the thread's booking and current membership. The attachment card stays in Internal Messages and counts as an unread message for other members.
+- The sole assignee or assigned Team Lead can share a deliverable with the client from project chat or the workspace. Files are optional. Sharing publishes a client-visible card linking to the deliverable and any current attachment. The original attachment card stays staff-only. Archived projects retain readable delivery cards.
 
 ## Inquiry access
 

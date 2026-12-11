@@ -25,6 +25,7 @@ import {
 import { ProjectConversationContext } from "./project-conversation-context"
 import { ProjectConversationTools } from "./project-conversation-tools"
 import { ProjectDeliverableMessage } from "./project-deliverable-message"
+import { ProjectAttachmentMessage } from "./project-attachment"
 import { ConversationMeetingCard } from "./conversation-meetings"
 import { updateProjectMeeting } from "../api/project-conversations-api"
 import {
@@ -347,6 +348,7 @@ function InternalConversationPanel({
                     )
                   )}
                   {timeline.map((message, index) => {
+                    const deliverableCard = message.deliverable
                     const own = message.sender.id === account.id
                     const previous = timeline[index - 1]
                     const next = timeline[index + 1]
@@ -406,11 +408,31 @@ function InternalConversationPanel({
                                 }}
                                 onRefresh={reload}
                               />
-                            ) : message.deliverable && history.project ? (
+                            ) : message.attachment && history.project ? (
+                              <ProjectAttachmentMessage
+                                projectId={history.project.id}
+                                messageId={message.id}
+                                name={message.attachment.name}
+                              />
+                            ) : deliverableCard && history.project ? (
                               <ProjectDeliverableMessage
                                 message={message}
                                 project={history.project}
                                 isClient={account.role === "USER"}
+                                shareSubmission={
+                                  kind === "internal" &&
+                                  history.canShareDeliverables &&
+                                  deliverableCard.kind === "submission" &&
+                                  history.deliverables?.some(
+                                    (item) =>
+                                      item.id === deliverableCard.id &&
+                                      item.workflowFileId ===
+                                        deliverableCard.fileId &&
+                                      item.canSendToClient,
+                                  )
+                                    ? { conversationId, onShared: reload }
+                                    : undefined
+                                }
                               />
                             ) : undefined,
                           )}
@@ -445,10 +467,13 @@ function InternalConversationPanel({
                       }
                       sendError={sendError}
                       tools={
-                        kind === "project" ? (
+                        history.project ? (
                           <ProjectConversationTools
                             history={history}
                             isClient={account.role === "USER"}
+                            internalConversationId={
+                              kind === "internal" ? conversationId : undefined
+                            }
                             onSubmitted={() => {
                               followLatestRef.current = true
                               reload()

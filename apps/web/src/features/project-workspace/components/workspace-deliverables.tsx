@@ -159,7 +159,7 @@ function submissionStatusLabel(
 ) {
   switch (status) {
     case "IN_REVIEW":
-      return "In review"
+      return "Attached"
     case "ESCALATED":
       return "Head review"
     case "REJECTED":
@@ -425,9 +425,8 @@ function DeliverableDetailsPanel({
     !ended &&
     row.stream.isTeamLead &&
     currentSubmission?.status === "IN_REVIEW"
-  // Department Heads review files; the API takes uploads from other staff only.
-  const managesFile =
-    row.stream.canUploadDeliverables && !row.stream.isDepartmentHead && !ended
+  const managesFile = row.stream.canUploadDeliverables && !ended
+  const canSend = row.deliverable.canSendToClient && !ended
   const canUpload =
     managesFile &&
     acceptsSubmissions(row.stream.status) &&
@@ -628,33 +627,25 @@ function DeliverableDetailsPanel({
           <span className="mr-auto text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
             Read-only project inspection.
           </span>
-        ) : canReview ? (
+        ) : canReview || canEscalate || canSend || canUpload || canRemove ? (
           <div className="flex w-full flex-wrap justify-end gap-2">
             {canEscalate && (
               <Button variant="outline" disabled={busy} onClick={onEscalate}>
                 Escalate to Department Head
               </Button>
             )}
-            <Button variant="danger" disabled={busy} onClick={onReject}>
-              <X size={14} aria-hidden="true" />
-              Reject
-            </Button>
-            <Button variant="brand" disabled={busy} onClick={onApprove}>
-              <Check size={14} aria-hidden="true" />
-              Approve
-            </Button>
-          </div>
-        ) : row.stream.canAssign &&
-          !ended &&
-          row.deliverable.deliveryStatus === "APPROVED" ? (
-          <div className="flex w-full justify-end">
-            <Button variant="brand" disabled={busy} onClick={onSend}>
-              <Send size={14} aria-hidden="true" />
-              Send to client
-            </Button>
-          </div>
-        ) : canUpload || canRemove ? (
-          <div className="flex w-full justify-end gap-2">
+            {canReview && (
+              <>
+                <Button variant="danger" disabled={busy} onClick={onReject}>
+                  <X size={14} aria-hidden="true" />
+                  Reject
+                </Button>
+                <Button variant="brand" disabled={busy} onClick={onApprove}>
+                  <Check size={14} aria-hidden="true" />
+                  Approve
+                </Button>
+              </>
+            )}
             {canRemove && (
               <Button variant="danger" disabled={busy} onClick={onRemove}>
                 <Trash2 size={14} aria-hidden="true" />
@@ -667,6 +658,12 @@ function DeliverableDetailsPanel({
                 {row.deliverable.workflowFile
                   ? "Replace attachment"
                   : "Upload attachment"}
+              </Button>
+            )}
+            {canSend && (
+              <Button variant="brand" disabled={busy} onClick={onSend}>
+                <Send size={14} aria-hidden="true" />
+                Send to client
               </Button>
             )}
           </div>
@@ -936,6 +933,7 @@ export function WorkspaceDeliverables({
         workspace.id,
         row.stream.id,
         row.deliverable.id,
+        row.deliverable.workflowFileId,
       ),
       "Deliverable shared with client",
     )
@@ -1118,9 +1116,9 @@ export function WorkspaceDeliverables({
                       <ArrowUpRight size={16} aria-hidden="true" />
                     </ActionIcon>
                   )}
-                  {stream.canAssign &&
+                  {!administrativeReadOnly &&
                     !ended &&
-                    deliverable.deliveryStatus === "APPROVED" && (
+                    deliverable.canSendToClient && (
                       <ActionIcon
                         label={`Send ${deliverable.title} to client`}
                         variant="brand"

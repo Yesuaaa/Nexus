@@ -178,14 +178,14 @@ test(
       })
       async function blockedWrite(path: string, method: string, body: unknown) {
         await holder.query("BEGIN")
-        await holder.query('LOCK TABLE "PayrollPremiumPolicy" IN SHARE MODE')
+        await holder.query('LOCK TABLE "AttendancePolicy" IN SHARE MODE')
         const pending = request(path, method, body)
         try {
           let waiting = false
           for (let attempt = 0; attempt < 40 && !waiting; attempt++) {
             await new Promise((resolve) => setTimeout(resolve, 50))
             const result = await pool.query(
-              "SELECT 1 FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query LIKE '%LOCK TABLE %PayrollPremiumPolicy%ROW EXCLUSIVE%' LIMIT 1",
+              "SELECT 1 FROM pg_stat_activity WHERE pid <> pg_backend_pid() AND wait_event_type = 'Lock' AND query LIKE '%LOCK TABLE %AttendancePolicy%ROW EXCLUSIVE%' LIMIT 1",
             )
             waiting = result.rowCount === 1
           }
@@ -201,7 +201,7 @@ test(
         )
       }
       await holder.query("BEGIN")
-      await holder.query('LOCK TABLE "PayrollPremiumPolicy" IN SHARE MODE')
+      await holder.query('LOCK TABLE "AttendancePolicy" IN SHARE MODE')
       let profileResponse: Response | undefined
       try {
         profileResponse = await Promise.race([
