@@ -84,6 +84,12 @@ Log in with JSON such as `{"email":"person@example.com","password":"a long passw
 
 Admins can change Staff and User accounts between those two roles. Superadmins can assign any role. Nobody can change their own role through the API. Role changes take effect on existing sessions at the next request. Keep bearer tokens out of browser persistent storage when possible, and serve deployed clients and the API over HTTPS. The API has a per-process login attempt limit; use a shared rate limiter if running multiple API replicas.
 
+### Seed the local service catalog
+
+Set `LOCAL_SERVICE_SEED_DATABASE_URL` in `apps/api/.env` to your local `nexus_dev` PostgreSQL connection. Run `pnpm --filter @nexus/api exec tsx prisma/seed/seed-local-services.ts` from the repository root after migrations and Prisma client generation.
+
+This adds Production, ProductionA, and Product Photography to the Production department. Reruns preserve services with matching slugs. The two catalog images use the existing service storage paths and require access to the corresponding image objects.
+
 ## Docker
 
 The default Docker Compose setup runs Next.js, the API, and a local PostgreSQL 16 service. The API waits for PostgreSQL to accept connections and applies pending migrations before starting. The database persists in a named volume and is published to `127.0.0.1:5433` for host-run Prisma commands. The same local setup applies on every Git branch.
