@@ -73,7 +73,7 @@ Read records under `docs/features/`: `client-service-requests.md`, `department-r
 
 Department placement writes reuse the authenticated management operation in the transaction-local attendance audit context. The transfer trigger groups the department ID change with any verification resets for active correction and overtime reviews. See `docs/features/workforce-compliance-logs.md`.
 
-Workforce Logs text search keeps the original ordered group membership in short-lived, session-bound paging windows. Each response resolves current display names. See the Workforce Logs contract for window limits and refresh behavior.
+Workforce Logs text search keeps the original ordered group membership in ten-minute, session-bound PostgreSQL windows that work across API replicas. Each response resolves current display names. See the Workforce Logs contract for window limits and refresh behavior.
 
 Workforce Logs text search accepts literal area codes and their spaced names, including `time-logs` and `Time Logs`.
 

@@ -16,6 +16,7 @@ import {
 } from "../../../src/features/auth/auth.service.js"
 import {
   applyMigrations,
+  readMigration,
   startPgliteApp,
   startPgliteDatabase,
 } from "../../support/pglite-app.js"
@@ -27,10 +28,10 @@ type ReleaseClient = {
   query: (sql: string, params?: unknown[]) => Promise<{ rows: unknown[] }>
 }
 
-function authEmailReleaseScript() {
+function releaseScript(name: string) {
   let directory = process.cwd()
   while (true) {
-    const script = resolve(directory, "scripts/auth-email-release.mjs")
+    const script = resolve(directory, "scripts", name)
     if (existsSync(script)) return pathToFileURL(script).href
     const parent = dirname(directory)
     if (parent === directory)
@@ -38,6 +39,125 @@ function authEmailReleaseScript() {
     directory = parent
   }
 }
+
+test("hosted release checks the runtime role before and after installing project consultations", async (t) => {
+  const {
+    verifyHostedRuntimePermissions,
+  }: {
+    verifyHostedRuntimePermissions: (
+      client: ReleaseClient,
+      roleOid: string,
+      options?: { fullyMigrated: boolean },
+    ) => Promise<boolean>
+  } = await import(releaseScript("runtime-permissions.mjs"))
+
+  await startPgliteDatabase(t, {
+    async migrate(db) {
+      const client = {
+        query: (sql: string, params?: unknown[]) => db.query(sql, params),
+      }
+      await db.exec(`
+        CREATE ROLE nexus_api LOGIN;
+        CREATE ROLE replacement_api LOGIN;
+      `)
+      const oidFor = async (role: string) => {
+        const {
+          rows: [identity],
+        } = await db.query<{ oid: string }>(
+          "SELECT oid::text AS oid FROM pg_roles WHERE rolname = $1",
+          [role],
+        )
+        return identity.oid
+      }
+      const runtime = await oidFor("nexus_api")
+      const replacement = await oidFor("replacement_api")
+      assert.equal(await verifyHostedRuntimePermissions(client, runtime), false)
+
+      await applyMigrations(db, (name) => name < runtimePoliciesMigration)
+      await db.exec("CREATE ROLE authenticator LOGIN")
+      await db.query("SELECT set_config('application_name', $1, false)", [
+        `nexus-release-auth:${runtime}`,
+      ])
+      await db.exec(await readMigration(runtimePoliciesMigration))
+      await db.exec(`
+        CREATE TABLE public._prisma_migrations (
+          migration_name text, finished_at timestamptz, rolled_back_at timestamptz
+        );
+      `)
+      await db.query(
+        "INSERT INTO public._prisma_migrations VALUES ($1, now(), NULL)",
+        [runtimePoliciesMigration],
+      )
+      assert.equal(await verifyHostedRuntimePermissions(client, runtime), true)
+      await assert.rejects(
+        verifyHostedRuntimePermissions(client, replacement),
+        /does not match the installed auth email permissions/,
+      )
+      await assert.rejects(
+        verifyHostedRuntimePermissions(client, runtime, {
+          fullyMigrated: true,
+        }),
+        /lacks the required project consultation permissions/,
+      )
+
+      await db.exec(
+        await readMigration("20261211100000_project_chat_consultations"),
+      )
+      await db.exec(await readMigration("20261209110000_workforce_log_windows"))
+      assert.equal(
+        await verifyHostedRuntimePermissions(client, runtime, {
+          fullyMigrated: true,
+        }),
+        true,
+      )
+
+      // Grants on the table do not give a replacement role access through RLS.
+      await db.exec(`
+        ALTER POLICY auth_email_api_runtime
+          ON public."RegistrationEmailChallenge" TO replacement_api;
+        ALTER POLICY auth_email_api_runtime
+          ON public."PasswordResetChallenge" TO replacement_api;
+        GRANT SELECT, INSERT, UPDATE, DELETE
+          ON public."RegistrationEmailChallenge", public."PasswordResetChallenge" TO replacement_api;
+        GRANT SELECT, INSERT, UPDATE ON public."ProjectConsultation" TO replacement_api;
+      `)
+      await assert.rejects(
+        verifyHostedRuntimePermissions(client, replacement),
+        /lacks the required project consultation permissions/,
+      )
+      await db.exec(`
+        ALTER POLICY project_consultation_runtime
+          ON public."ProjectConsultation" TO replacement_api;
+        REVOKE UPDATE ON public."ProjectConsultation" FROM replacement_api;
+      `)
+      await assert.rejects(
+        verifyHostedRuntimePermissions(client, replacement, {
+          fullyMigrated: true,
+        }),
+        /lacks the required project consultation permissions/,
+      )
+      await db.exec(
+        'GRANT UPDATE ON public."ProjectConsultation" TO replacement_api',
+      )
+      await assert.rejects(
+        verifyHostedRuntimePermissions(client, replacement, {
+          fullyMigrated: true,
+        }),
+        /lacks the required Workforce Logs permissions/,
+      )
+      await db.exec(`
+        ALTER POLICY workforce_log_window_runtime ON public."WorkforceLogWindow" TO replacement_api;
+        GRANT SELECT, INSERT, DELETE ON public."WorkforceLogWindow" TO replacement_api;
+      `)
+      assert.equal(
+        await verifyHostedRuntimePermissions(client, replacement, {
+          fullyMigrated: true,
+        }),
+        true,
+      )
+    },
+  })
+})
 
 test("the auth email migration preserves an existing verification timestamp", async (t) => {
   const migration = "20261209000000_auth_email_challenges"
@@ -139,7 +259,7 @@ test(
           authEmailMigrationRecorded: (
             client: ReleaseClient,
           ) => Promise<boolean>
-        } = await import(authEmailReleaseScript())
+        } = await import(releaseScript("auth-email-release.mjs"))
         const {
           rows: [runtime],
         } = await db.query<{ oid: string }>(`

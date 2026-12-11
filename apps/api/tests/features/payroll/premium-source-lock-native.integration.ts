@@ -27,13 +27,11 @@ test(
         /\/\.test-build\/phase426c1-disposable$/,
       )
       await pool.query(
-        'CREATE TABLE "PayrollPremiumPolicy" (id text PRIMARY KEY, version integer NOT NULL); INSERT INTO "PayrollPremiumPolicy" VALUES (\'policy\', 1)',
+        'CREATE TABLE "AttendancePolicy" (id text PRIMARY KEY); CREATE TABLE "PayrollPremiumPolicy" (id text PRIMARY KEY, version integer NOT NULL); INSERT INTO "PayrollPremiumPolicy" VALUES (\'policy\', 1)',
       )
 
       await writer.query("BEGIN")
-      await writer.query(
-        'LOCK TABLE "PayrollPremiumPolicy" IN ROW EXCLUSIVE MODE',
-      )
+      await writer.query('LOCK TABLE "AttendancePolicy" IN ROW EXCLUSIVE MODE')
       await writer.query(
         'UPDATE "PayrollPremiumPolicy" SET version = 2 WHERE id = $1',
         ["policy"],

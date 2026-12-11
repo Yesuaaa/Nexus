@@ -2835,6 +2835,19 @@ model AttendanceAudit {
   @@index([operationId])
 }
 
+model WorkforceLogWindow {
+  id             String   @id @default(uuid()) @db.Uuid
+  scope          String
+  asOf           DateTime @db.Timestamptz(3)
+  from           DateTime @db.Timestamptz(3)
+  to             DateTime @db.Timestamptz(3)
+  sourceSnapshot String
+  matchingIds    String[] @default([])
+  expiresAt      DateTime @default(dbgenerated("(clock_timestamp() + '00:10:00'::interval)")) @db.Timestamptz(3)
+
+  @@index([expiresAt])
+}
+
 enum AttendanceAdjustmentStatus {
   PENDING
   VERIFIED
