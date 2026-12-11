@@ -19,20 +19,16 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import { Form } from "@/components/ui/form"
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select"
-import { sendProjectDeliverableToClient } from "@/features/project-workspace/api/project-workspace-api"
+import { FormInput, FormTextarea } from "@/components/ui/form-input"
+import { attachmentAccept } from "@/features/request-workflow/components/attachment-preview"
+import { createAndShareProjectDeliverable } from "@/features/project-workspace/api/project-workspace-api"
 import { ProjectDeliverableSubmissionDialog } from "@/features/project-workspace/components/project-deliverable-submission-dialog"
 import { errorMessage } from "@/lib/error-message"
 import { sileo } from "@/lib/toast"
 import type { InternalConversationHistory } from "../api/internal-conversations-api"
 import { scheduleProjectMeeting } from "../api/project-conversations-api"
 import { ScheduleConversationMeeting } from "./conversation-meetings"
+import { ProjectAttachmentDialog } from "./project-attachment"
 import {
   ConversationToolsContent,
   ConversationToolsIcon,
@@ -52,23 +48,13 @@ export function ProjectConversationTools({
   internalConversationId?: string
   onSubmitted: () => void
 }) {
-  const [tool, setTool] = useState<"attach" | "share" | "meeting" | null>(null)
+  const [tool, setTool] = useState<
+    "attach" | "submit" | "share" | "meeting" | null
+  >(null)
   const [menuOpen, setMenuOpen] = useState(false)
   if (!history.project || !history.canSend || history.archived) return null
   const { id, workspaceId } = history.project
   const deliverables = history.deliverables ?? []
-  const shareable = deliverables.flatMap(
-    ({ id, title, canSendToClient, workflowFileId, fileName }) =>
-      canSendToClient && workflowFileId
-        ? [
-            {
-              id,
-              label: fileName ? `${title} · ${fileName}` : title,
-              workflowFileId,
-            },
-          ]
-        : [],
-  )
   return (
     <>
       <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
@@ -98,13 +84,22 @@ export function ProjectConversationTools({
               Open project
             </Link>
           </DropdownMenuItem>
-          {history.canSubmitDeliverables && (
+          {history.canAttachFiles && (
             <DropdownMenuItem
               onSelect={() => setTool("attach")}
               className={menuItemClass}
             >
               <Paperclip aria-hidden="true" />
               Attach file
+            </DropdownMenuItem>
+          )}
+          {internalConversationId && history.canSubmitDeliverables && (
+            <DropdownMenuItem
+              onSelect={() => setTool("submit")}
+              className={menuItemClass}
+            >
+              <Paperclip aria-hidden="true" />
+              Submit deliverable file
             </DropdownMenuItem>
           )}
           {history.canShareDeliverables && (
@@ -127,28 +122,33 @@ export function ProjectConversationTools({
           )}
         </ConversationToolsContent>
       </DropdownMenu>
-      {tool === "attach" && history.canSubmitDeliverables && (
-        <ProjectDeliverableSubmissionDialog
-          workspaceId={workspaceId}
+      {tool === "attach" && history.canAttachFiles && (
+        <ProjectAttachmentDialog
           projectId={id}
-          internalConversationId={internalConversationId}
-          deliverables={deliverables}
           onClose={() => setTool(null)}
-          onSubmitted={onSubmitted}
+          onSent={onSubmitted}
         />
       )}
+      {tool === "submit" &&
+        internalConversationId &&
+        history.canSubmitDeliverables && (
+          <ProjectDeliverableSubmissionDialog
+            workspaceId={workspaceId}
+            projectId={id}
+            internalConversationId={internalConversationId}
+            deliverables={deliverables}
+            onClose={() => setTool(null)}
+            onSubmitted={onSubmitted}
+          />
+        )}
       {tool === "share" && history.canShareDeliverables && (
         <ShareDeliverableDialog
-          shareable={shareable}
           onClose={() => setTool(null)}
-          onShare={async (deliverableId, workflowFileId) => {
-            await sendProjectDeliverableToClient(
-              workspaceId,
-              id,
-              deliverableId,
-              workflowFileId,
+          onShare={async (draft) => {
+            await createAndShareProjectDeliverable(workspaceId, id, {
+              ...draft,
               internalConversationId,
-            )
+            })
             onSubmitted()
           }}
         />
@@ -168,33 +168,40 @@ export function ProjectConversationTools({
 }
 
 function ShareDeliverableDialog({
-  shareable,
   onClose,
   onShare,
 }: {
-  shareable: { id: string; label: string; workflowFileId: string }[]
   onClose: () => void
-  onShare: (id: string, workflowFileId: string) => Promise<void>
+  onShare: (draft: {
+    title: string
+    description: string
+    file: File | null
+    uploadId: string
+  }) => Promise<void>
 }) {
-  const [selectedFileId, setSelectedFileId] = useState(
-    shareable.length === 1 ? shareable[0].workflowFileId : "",
-  )
+  const [title, setTitle] = useState("")
+  const [description, setDescription] = useState("")
+  const [file, setFile] = useState<File | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const inFlight = useRef(false)
-  const target = shareable.find(
-    (item) => item.workflowFileId === selectedFileId,
-  )
+  const uploadId = useRef<string | null>(null)
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     event.stopPropagation()
-    if (inFlight.current || !target) return
+    if (inFlight.current || !title.trim()) return
     inFlight.current = true
     setBusy(true)
     setError("")
     try {
-      await onShare(target.id, target.workflowFileId)
+      uploadId.current ??= crypto.randomUUID()
+      await onShare({
+        title: title.trim(),
+        description: description.trim(),
+        file,
+        uploadId: uploadId.current,
+      })
       sileo.success({ title: "Deliverable shared with client" })
       onClose()
     } catch (reason) {
@@ -217,52 +224,66 @@ function ShareDeliverableDialog({
       <DialogContent showCloseButton={!busy} className="max-w-lg">
         <DialogTitle className="text-base">Share deliverable</DialogTitle>
         <DialogDescription>
-          Share a staff attachment with the client as a deliverable.
+          Create a deliverable and send it to the client.
         </DialogDescription>
-        {shareable.length > 0 ? (
-          <Form className="space-y-4" onSubmit={(event) => void submit(event)}>
-            <Select
-              value={target?.workflowFileId ?? ""}
-              onValueChange={setSelectedFileId}
+        <Form className="space-y-4" onSubmit={(event) => void submit(event)}>
+          <label className="grid gap-2 text-xs font-medium">
+            Title
+            <FormInput
+              required
+              maxLength={300}
+              value={title}
+              disabled={busy}
+              onChange={(event) => {
+                setTitle(event.target.value)
+                uploadId.current = null
+              }}
+            />
+          </label>
+          <label className="grid gap-2 text-xs font-medium">
+            Description
+            <FormTextarea
+              rows={4}
+              maxLength={4000}
+              value={description}
+              disabled={busy}
+              onChange={(event) => {
+                setDescription(event.target.value)
+                uploadId.current = null
+              }}
+            />
+          </label>
+          <label className="grid gap-2 text-xs font-medium">
+            File (optional)
+            <FormInput
+              type="file"
+              accept={attachmentAccept}
+              disabled={busy}
+              onChange={(event) => {
+                setFile(event.target.files?.[0] ?? null)
+                uploadId.current = null
+              }}
+            />
+          </label>
+          {error && <Alert variant="text">{error}</Alert>}
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={onClose}
               disabled={busy}
             >
-              <SelectTrigger
-                aria-label="Deliverable to share"
-                className="w-full"
-              >
-                <SelectValue placeholder="Choose a deliverable" />
-              </SelectTrigger>
-              <SelectContent>
-                {shareable.map((item) => (
-                  <SelectItem
-                    key={item.workflowFileId}
-                    value={item.workflowFileId}
-                  >
-                    {item.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {error && <Alert variant="text">{error}</Alert>}
-            <DialogFooter>
-              <Button
-                type="button"
-                variant="outline"
-                onClick={onClose}
-                disabled={busy}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" variant="brand" disabled={busy || !target}>
-                {busy ? "Sharing…" : "Share with client"}
-              </Button>
-            </DialogFooter>
-          </Form>
-        ) : (
-          <p className="text-xs text-muted-foreground">
-            There are no deliverables ready to share.
-          </p>
-        )}
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="brand"
+              disabled={busy || !title.trim()}
+            >
+              {busy ? "Sharing…" : "Share with client"}
+            </Button>
+          </DialogFooter>
+        </Form>
       </DialogContent>
     </Dialog>
   )

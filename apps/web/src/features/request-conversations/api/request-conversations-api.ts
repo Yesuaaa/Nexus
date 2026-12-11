@@ -16,11 +16,12 @@ export type RequestMessage = {
   replyTo?: Pick<RequestMessage, "id" | "body" | "deletedAt" | "sender"> | null
   canReply?: boolean
   meeting?: ConversationMeeting | null
+  attachment?: { name: string; mimeType: string; size: number }
   deliverable?: {
     id: string
     title: string
-    fileName: string
-    fileId: string
+    fileName: string | null
+    fileId: string | null
     kind: "submission" | "delivery"
   } | null
   booking?: {

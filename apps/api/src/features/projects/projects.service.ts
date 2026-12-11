@@ -15,6 +15,7 @@ import { finishLoggedRequest } from "../service-operation-logs/request-status-lo
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { requireSettledInvoiceCheckouts } from "../request-workflow/workflow-cancellation.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
+import { sentDeliverableWhere } from "./deliverable-reviews.js"
 
 export const clientProjectScope = (
   userId: string,
@@ -41,17 +42,17 @@ const clientDeliverableWhere = (
   userId: string,
 ): Prisma.ProjectMilestoneWhereInput => ({
   OR: [
-    {
-      deliveryStatus: "SENT_TO_CLIENT",
-      workflowFile: { clientVisible: true },
-    },
+    sentDeliverableWhere,
     {
       deliveryStatus: { not: "SENT_TO_CLIENT" },
       clientReviews: {
         some: {
           clientId: userId,
           status: "REVISION_REQUESTED",
-          workflowFile: { clientVisible: true },
+          OR: [
+            { workflowFile: { clientVisible: true } },
+            { workflowFileId: null, recordSentAt: { not: null } },
+          ],
         },
       },
     },
@@ -211,13 +212,20 @@ export async function getProject(userId: string, id: string) {
               sentToClientAt: true,
               workflowFile: { select: deliverableFileSelect },
               clientReviews: {
-                where: { clientId: userId },
-                orderBy: { createdAt: "desc" },
+                where: {
+                  clientId: userId,
+                  OR: [
+                    { workflowFile: { clientVisible: true } },
+                    { workflowFileId: null, recordSentAt: { not: null } },
+                  ],
+                },
+                orderBy: [{ createdAt: "desc" }, { id: "desc" }],
                 take: 1,
                 select: {
                   status: true,
                   note: true,
                   workflowFileId: true,
+                  recordSentAt: true,
                   createdAt: true,
                   workflowFile: { select: deliverableFileSelect },
                 },
@@ -234,9 +242,9 @@ export async function getProject(userId: string, id: string) {
               ? workflowFile
               : (clientReviews[0]?.workflowFile ?? null),
           clientReviews: clientReviews.map(
-            ({ workflowFile: _reviewedFile, ...review }) => {
+            ({ workflowFile: _reviewedFile, recordSentAt, ...review }) => {
               void _reviewedFile
-              return review
+              return recordSentAt ? { ...review, recordSentAt } : review
             },
           ),
         }),
@@ -910,17 +918,30 @@ export async function reviewClientDeliverable(
       where: {
         id: milestoneId,
         projectId,
-        deliveryStatus: "SENT_TO_CLIENT",
-        workflowFile: { clientVisible: true },
+        ...sentDeliverableWhere,
       },
-      select: { id: true, workflowFileId: true, title: true },
+      select: {
+        id: true,
+        workflowFileId: true,
+        recordSentAt: true,
+        title: true,
+      },
     })
-    if (!milestone?.workflowFileId)
+    if (!milestone)
       throw new ServiceRequestsError(404, "Shared deliverable not found")
+    if (
+      value.recordSentAt !== undefined &&
+      value.recordSentAt !== milestone.recordSentAt?.toISOString()
+    )
+      throw new ServiceRequestsError(
+        409,
+        "This deliverable was sent again. Refresh before reviewing it.",
+      )
     const review = await tx.projectDeliverableClientReview.createMany({
       data: {
         milestoneId,
         workflowFileId: milestone.workflowFileId,
+        recordSentAt: milestone.workflowFileId ? null : milestone.recordSentAt,
         clientId: userId,
         status: decision,
         note: note || null,
@@ -979,7 +1000,7 @@ export async function getClientDeliverableFile(
         workflowFileId: true,
         clientReviews: {
           where: { clientId: userId },
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: 1,
           select: { workflowFileId: true },
         },

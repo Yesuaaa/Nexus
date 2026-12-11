@@ -8,6 +8,7 @@ import type {
   ProjectStatus,
   ProjectTaskStatus,
 } from "@/features/project-management/model/project-contracts"
+import { prepareDocumentUpload } from "@/lib/file-base64"
 import {
   serializeWorkspaceDirectoryState,
   type WorkspaceDirectoryState,
@@ -540,12 +541,15 @@ export const updateProjectTask = (
     { method: "PATCH", body: JSON.stringify({ status, columnId }) },
   )
 
+const deliverablesPath = (workspaceId: string, projectId: string) =>
+  `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/deliverables`
+
 const deliverablePath = (
   workspaceId: string,
   projectId: string,
   deliverableId: string,
 ) =>
-  `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/deliverables/${encodeURIComponent(deliverableId)}`
+  `${deliverablesPath(workspaceId, projectId)}/${encodeURIComponent(deliverableId)}`
 
 const notePath = (workspaceId: string, projectId: string) =>
   `/api/project-workspace/${encodeURIComponent(workspaceId)}/projects/${encodeURIComponent(projectId)}/notes`
@@ -727,11 +731,30 @@ export const escalateProjectDeliverable = (
     { method: "POST" },
   )
 
+export async function createAndShareProjectDeliverable(
+  workspaceId: string,
+  projectId: string,
+  input: {
+    title: string
+    description: string
+    uploadId: string
+    file: File | null
+    internalConversationId?: string
+  },
+) {
+  const { file, ...details } = input
+  const attachment = file ? await prepareDocumentUpload(file) : undefined
+  return apiRequest<ProjectWorkspaceDetail>(
+    deliverablesPath(workspaceId, projectId),
+    { method: "POST", body: JSON.stringify({ ...details, attachment }) },
+  )
+}
+
 export const sendProjectDeliverableToClient = (
   workspaceId: string,
   projectId: string,
   deliverableId: string,
-  workflowFileId: string,
+  workflowFileId: string | null,
   internalConversationId?: string,
 ) =>
   apiRequest<ProjectWorkspaceDetail>(

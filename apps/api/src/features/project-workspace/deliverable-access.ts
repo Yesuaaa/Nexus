@@ -6,6 +6,10 @@ import type {
 import { activeStaff } from "../../shared/query/accounts.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import {
+  currentRecordReview,
+  recordReviewSelect,
+} from "../projects/deliverable-reviews.js"
+import {
   getStaffContext,
   scopedProjectForEdit,
   type StaffContext,
@@ -49,8 +53,13 @@ export function isDeliverableReadyToSend(
     deliverableSubmission: { status: ProjectDeliverableSubmissionStatus } | null
   } | null,
   isSolo: boolean,
+  recordNeedsRevision = false,
 ) {
-  if (!file) return false
+  if (!file)
+    return (
+      status === "NOT_SUBMITTED" ||
+      (status === "SENT_TO_CLIENT" && recordNeedsRevision)
+    )
   const submissionStatus = file.deliverableSubmission?.status
   return (
     (status === "APPROVED" &&
@@ -77,6 +86,11 @@ export async function projectChatDeliverables(
       expectedFileType: true,
       deliveryStatus: true,
       workflowFileId: true,
+      recordSentAt: true,
+      clientReviews: {
+        where: { clientId, recordSentAt: { not: null } },
+        select: recordReviewSelect,
+      },
       workflowFile: {
         select: {
           name: true,
@@ -90,25 +104,45 @@ export async function projectChatDeliverables(
     },
     orderBy: { displayOrder: "asc" },
   })
-  return milestones.map(({ workflowFile, ...milestone }) => ({
-    ...milestone,
-    fileName: workflowFile?.name ?? null,
-    canSendToClient:
-      canShare &&
-      isDeliverableReadyToSend(milestone.deliveryStatus, workflowFile, isSolo),
-    clientReview:
-      (milestone.deliveryStatus === "SENT_TO_CLIENT" &&
-        workflowFile?.clientDeliverableReviews[0]) ||
-      null,
-  }))
+  return milestones.map(
+    ({ workflowFile, clientReviews, recordSentAt, ...milestone }) => {
+      const recordReview = currentRecordReview(
+        recordSentAt,
+        clientId,
+        clientReviews,
+      )
+      const review = workflowFile
+        ? workflowFile.clientDeliverableReviews[0]
+        : recordReview
+      return {
+        ...milestone,
+        fileName: workflowFile?.name ?? null,
+        canSendToClient:
+          canShare &&
+          isDeliverableReadyToSend(
+            milestone.deliveryStatus,
+            workflowFile,
+            isSolo,
+            recordReview?.status === "REVISION_REQUESTED",
+          ),
+        clientReview:
+          milestone.deliveryStatus === "SENT_TO_CLIENT" && review
+            ? {
+                status: review.status,
+                note: review.note,
+                createdAt: review.createdAt,
+              }
+            : null,
+      }
+    },
+  )
 }
 
-export async function getDeliverableAccess(
+export async function getProjectDeliverableAccess(
   tx: Prisma.TransactionClient,
   userId: string,
   workspaceId: string,
   projectId: string,
-  deliverableId: string,
 ) {
   const context = await getStaffContext(tx, userId)
   const project = await scopedProjectForEdit(
@@ -154,16 +188,9 @@ export async function getDeliverableAccess(
       403,
       "Only assigned project staff can manage deliverable attachments",
     )
-  const milestone = await tx.projectMilestone.findFirst({
-    where: { id: deliverableId, projectId: project.id },
-    select: projectDeliverableSelect,
-  })
-  if (!milestone)
-    throw new ServiceRequestsError(404, "Project deliverable not found")
   return {
     context,
     project,
-    milestone,
     isHead,
     assignment,
     isTeamLead: assignment?.isTeamLead === true,
@@ -172,6 +199,27 @@ export async function getDeliverableAccess(
   }
 }
 
+export async function getDeliverableAccess(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  workspaceId: string,
+  projectId: string,
+  deliverableId: string,
+) {
+  const access = await getProjectDeliverableAccess(
+    tx,
+    userId,
+    workspaceId,
+    projectId,
+  )
+  const milestone = await tx.projectMilestone.findFirst({
+    where: { id: deliverableId, projectId },
+    select: projectDeliverableSelect,
+  })
+  if (!milestone)
+    throw new ServiceRequestsError(404, "Project deliverable not found")
+  return { ...access, milestone }
+}
 export function recordDeliverableEvent(
   tx: Prisma.TransactionClient,
   requestId: string,

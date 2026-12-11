@@ -1,6 +1,11 @@
 import { ChangePasswordForm } from "@/features/accounts/components/change-password-form"
 import { updateAccount } from "@/features/accounts/api/accounts-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import {
+  canUseAdminPage,
+  hasPermission,
+  Permissions,
+} from "@/features/auth/model/permissions"
 import { FormInput } from "@/components/ui/form-input"
 import { formFieldClass } from "@/components/ui/form-control-styles"
 import { Form } from "@/components/ui/form"
@@ -30,6 +35,7 @@ import { cn } from "@/lib/utils"
 import { useDepartments } from "@/features/departments/hooks/use-departments"
 import {
   createEmployee,
+  changeEmployeePassword,
   createEmployeeProfile,
   getEmployee,
   listTeamOptions,
@@ -127,9 +133,14 @@ export function EmployeeFormPanel({
     employee?.accountRole ?? "STAFF",
   )
   const [changingPassword, setChangingPassword] = useState(false)
-  // A Superadmin manages the role and password of everyone else's login.
+  const canResetStaffPassword =
+    actor.role === "ADMIN" &&
+    employee?.accountRole === "STAFF" &&
+    hasPermission(actor, Permissions.EMPLOYEES_MANAGE) &&
+    canUseAdminPage(actor, "employees", "edit")
+  // Role changes remain restricted to Superadmins.
   const managedAccount =
-    canCreateAdmin &&
+    (canCreateAdmin || canResetStaffPassword) &&
     employee?.hasAccount &&
     employee.accountRole &&
     employee.accountId &&
@@ -172,7 +183,7 @@ export function EmployeeFormPanel({
     ? employee.hasEmployeeRecord !== false
     : false
   const roleChanged = Boolean(
-    managedAccount && accountRole !== employee?.accountRole,
+    canCreateAdmin && managedAccount && accountRole !== employee?.accountRole,
   )
   const editingAccountOnly =
     managedAccount &&
@@ -361,6 +372,11 @@ export function EmployeeFormPanel({
         <ChangePasswordForm
           account={managedAccount}
           onClose={() => setChangingPassword(false)}
+          onChangePassword={
+            canResetStaffPassword && employee
+              ? (password) => changeEmployeePassword(employee.id, password)
+              : undefined
+          }
         />
       ) : (
         <Form
@@ -752,7 +768,7 @@ export function EmployeeFormPanel({
                     onValueChange={(value: EmployeeAccountRole | "USER") =>
                       setAccountRole(value)
                     }
-                    disabled={pending}
+                    disabled={pending || !canCreateAdmin}
                   >
                     <SelectTrigger
                       aria-label="Account role"

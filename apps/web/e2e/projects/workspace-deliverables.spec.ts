@@ -54,7 +54,7 @@ test("[NEX-009] a sole assignee can share a deliverable from the workspace", asy
       deliveryStatus,
       canSendToClient:
         actor === "STAFF" &&
-        (deliveryStatus === "IN_REVIEW" || deliveryStatus === "APPROVED"),
+        ["NOT_SUBMITTED", "IN_REVIEW", "APPROVED"].includes(deliveryStatus),
       clientReview,
       rejectionReason,
       reviewedAt:
@@ -271,7 +271,7 @@ test("[NEX-009] a sole assignee can share a deliverable from the workspace", asy
   ).toHaveCount(0)
   await expect(
     page.getByRole("button", { name: "Send Brand guide to client" }),
-  ).toHaveCount(0)
+  ).toBeVisible()
 
   await page
     .getByRole("button", { name: "View details for Brand guide" })

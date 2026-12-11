@@ -1,4 +1,4 @@
-import { readFileBase64 } from "@/lib/file-base64"
+import { prepareDocumentUpload } from "@/lib/file-base64"
 import {
   apiRequest,
   apiStreamRequest,
@@ -42,32 +42,13 @@ export async function uploadWorkflowFile(
   uploadId: string,
   contextual = false,
 ) {
-  if (!file.size || file.size > 5 * 1024 * 1024)
-    throw new Error("Choose a nonempty file up to 5 MB.")
-  const types: Record<string, string> = {
-    pdf: "application/pdf",
-    png: "image/png",
-    jpg: "image/jpeg",
-    jpeg: "image/jpeg",
-    txt: "text/plain",
-    doc: "application/msword",
-    docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  }
-  const mimeType =
-    file.type || types[file.name.split(".").at(-1)?.toLowerCase() || ""]
-  if (!mimeType || !Object.values(types).includes(mimeType))
-    throw new Error(
-      "Choose a PDF, Word document, PNG, JPEG, or plain text file.",
-    )
-  const content = await readFileBase64(file)
+  const attachment = await prepareDocumentUpload(file)
   const result = await apiRequest<{ file: WorkflowFile }>(`${path(id)}/files`, {
     method: "POST",
     body: JSON.stringify({
       uploadId,
       contextual,
-      name: file.name,
-      mimeType,
-      content,
+      ...attachment,
     }),
   })
   return result.file

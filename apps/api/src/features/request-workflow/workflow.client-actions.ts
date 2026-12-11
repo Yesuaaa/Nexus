@@ -1,4 +1,8 @@
 import { clientProjectScope } from "../projects/projects.service.js"
+import {
+  currentRecordReview,
+  recordReviewSelect,
+} from "../projects/deliverable-reviews.js"
 import type { Prisma } from "../../generated/prisma/client.js"
 import { readTransaction } from "../../lib/database-read.js"
 import { activeAccount, activeStaff } from "../../shared/query/accounts.js"
@@ -293,22 +297,40 @@ export function listClientOutstandingActions(clientId: string, page: number) {
           status: { not: "CANCELLED" },
         },
         deliveryStatus: "SENT_TO_CLIENT",
-        workflowFile: {
-          clientVisible: true,
-          clientDeliverableReviews: { none: { clientId } },
-        },
+        OR: [
+          {
+            workflowFile: {
+              clientVisible: true,
+              clientDeliverableReviews: { none: { clientId } },
+            },
+          },
+          { workflowFileId: null, recordSentAt: { not: null } },
+        ],
       },
       orderBy: [{ sentToClientAt: "desc" }, { id: "desc" }],
       select: {
         id: true,
         title: true,
         workflowFileId: true,
+        recordSentAt: true,
+        clientReviews: {
+          where: { clientId, recordSentAt: { not: null } },
+          select: recordReviewSelect,
+        },
         project: { select: { id: true, name: true, requestId: true } },
       },
     })
     for (const deliverable of deliverables) {
+      if (
+        currentRecordReview(
+          deliverable.recordSentAt,
+          clientId,
+          deliverable.clientReviews,
+        )
+      )
+        continue
       actions.push({
-        id: "deliverable:" + deliverable.workflowFileId,
+        id: "deliverable:" + (deliverable.workflowFileId ?? deliverable.id),
         requestId: deliverable.project.requestId,
         reference: null,
         service: deliverable.project.name,

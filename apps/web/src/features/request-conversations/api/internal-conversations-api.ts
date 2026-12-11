@@ -51,6 +51,7 @@ export type InternalConversationHistory = {
     imageUrl?: string | null
   }[]
   project?: ProjectConversationDetails
+  canAttachFiles?: boolean
   canSubmitDeliverables?: boolean
   canShareDeliverables?: boolean
   canManageMeetings?: boolean

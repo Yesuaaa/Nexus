@@ -174,6 +174,20 @@ export function createApp(
       /^\/api\/project-workspace\/[^/]+\/projects\/[^/]+\/deliverables\/[^/]+\/reject(?:\?.*)?$/.test(
         path,
       )
+    const isProjectMessageUpload =
+      request.method === "POST" &&
+      /^\/api\/project-conversations\/[^/?]+\/attachments(?:\?.*)?$/.test(path)
+    const isNewDeliverable =
+      request.method === "POST" &&
+      /^\/api\/project-workspace\/[^/?]+\/projects\/[^/?]+\/deliverables(?:\?.*)?$/.test(
+        path,
+      )
+    if (isProjectMessageUpload || isNewDeliverable)
+      return requireAuth(request, response, (error?: unknown) =>
+        error
+          ? next(error)
+          : express.json({ limit: "7mb" })(request, response, next),
+      )
     if (isDeliverableUpload)
       return express.json({ limit: "7mb" })(request, response, next)
     if (isDeliverableRejection)

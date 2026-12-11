@@ -9,6 +9,10 @@ import { getPrisma } from "../../lib/db.js"
 import { lockRows } from "../../shared/db/locks.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import { readBookingSettlements } from "../billing/booking-collections.js"
+import {
+  currentRecordReview,
+  recordReviewSelect,
+} from "../projects/deliverable-reviews.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { readWorkPlan } from "./templates.js"
 import {
@@ -305,6 +309,11 @@ export async function updateProjectWorkspaceStatus(
             select: {
               id: true,
               deliveryStatus: true,
+              recordSentAt: true,
+              clientReviews: {
+                where: { recordSentAt: { not: null } },
+                select: recordReviewSelect,
+              },
               workflowFile: {
                 select: {
                   clientVisible: true,
@@ -344,13 +353,20 @@ export async function updateProjectWorkspaceStatus(
         )
       if (
         projects.some((project) =>
-          project.milestones.some(({ id, workflowFile }) =>
-            workflowFile?.clientDeliverableReviews.some(
-              ({ milestoneId, clientId, status }) =>
-                milestoneId === id &&
-                clientId === project.clientId &&
-                status === "REVISION_REQUESTED",
-            ),
+          project.milestones.some(
+            ({ id, workflowFile, recordSentAt, clientReviews }) =>
+              workflowFile
+                ? workflowFile.clientDeliverableReviews.some(
+                    ({ milestoneId, clientId, status }) =>
+                      milestoneId === id &&
+                      clientId === project.clientId &&
+                      status === "REVISION_REQUESTED",
+                  )
+                : currentRecordReview(
+                    recordSentAt,
+                    project.clientId,
+                    clientReviews,
+                  )?.status === "REVISION_REQUESTED",
           ),
         )
       )
@@ -380,14 +396,20 @@ export async function updateProjectWorkspaceStatus(
       if (
         projects.some((project) =>
           project.milestones.some(
-            ({ id, workflowFile }) =>
-              !workflowFile?.clientVisible ||
-              !workflowFile.clientDeliverableReviews.some(
-                ({ milestoneId, clientId, status }) =>
-                  milestoneId === id &&
-                  clientId === project.clientId &&
-                  status === "APPROVED",
-              ),
+            ({ id, workflowFile, recordSentAt, clientReviews }) =>
+              workflowFile
+                ? !workflowFile.clientVisible ||
+                  !workflowFile.clientDeliverableReviews.some(
+                    ({ milestoneId, clientId, status }) =>
+                      milestoneId === id &&
+                      clientId === project.clientId &&
+                      status === "APPROVED",
+                  )
+                : currentRecordReview(
+                    recordSentAt,
+                    project.clientId,
+                    clientReviews,
+                  )?.status !== "APPROVED",
           ),
         )
       )
