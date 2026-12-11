@@ -2945,6 +2945,70 @@ for (const width of [1440, 390]) {
   })
 }
 
+test("project activation footer covers the bottom of the staff list in Messages", async ({
+  page,
+}) => {
+  const state = sharedFixture()
+  const workflow = sharedSeoWorkflow()
+  workflow.state = "READY_FOR_ACTIVATION"
+  workflow.permissions = {
+    ...workflow.permissions,
+    manage: true,
+    isClient: false,
+  }
+  workflow.approval = {
+    quotationId: "seo-quote",
+    amount: "1500.00",
+    currency: "PHP",
+    approvedById: "client-1",
+    approvedAt: "2026-10-30T09:00:00Z",
+  }
+  workflow.internal = {
+    staff: Array.from({ length: 24 }, (_, index) => ({
+      id: `employee-${index}`,
+      fullName: `Employee ${index + 1}`,
+      position: "Designer",
+      status: "ACTIVE",
+      skills: [],
+      activeProjectCount: 0,
+      assigned: index === 0,
+    })),
+    approvers: [],
+    quotationApproverId: null,
+    paymentVerifierId: null,
+    events: [],
+  }
+  state.workflowOverrides.set("seo", workflow)
+  await mock(page, state, "STAFF")
+  await page.goto("/messages?request=shared-design")
+  const chat = page.getByRole("region", { name: "Request conversation" })
+  await chat.getByRole("button", { name: "Open request actions" }).click()
+  await page.getByRole("menuitem", { name: "Project activation" }).click()
+  await chat.getByRole("radio", { name: "SEO SR-102" }).check()
+  await chat.getByRole("button", { name: "Continue", exact: true }).click()
+  const sheet = chat.getByRole("region", {
+    name: "Activate project",
+    exact: true,
+  })
+  const cancel = sheet.getByRole("button", { name: "Cancel", exact: true })
+  await expect(cancel).toBeInViewport()
+  await sheet.evaluate((element) => {
+    element.scrollTop = 240
+  })
+  await expect
+    .poll(() =>
+      cancel.evaluate((button) => {
+        const sheet = button.closest("section")!
+        const { left, bottom } = sheet.getBoundingClientRect()
+        const bottomSurface = document.elementFromPoint(left + 24, bottom - 5)
+        return sheet.scrollTop > 0 && bottomSurface === button.parentElement
+      }),
+    )
+    .toBe(true)
+  await cancel.click()
+  await expect(sheet).toBeHidden()
+})
+
 test("pagination and head handoff retain direct conversation entries", async ({
   page,
 }) => {

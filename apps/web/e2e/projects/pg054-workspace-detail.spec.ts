@@ -153,10 +153,35 @@ test("workspace Messages opens solo chats and offers both channels for teams", a
   stream.staff.push({ ...employee, id: "employee-2", fullName: "Second Staff" })
   stream.staffChatId = "staff-chat-1"
   await page.reload()
-  await expect(
-    page.getByRole("link", { name: "Staff-only project chat" }),
-  ).toBeVisible()
-  await page.getByRole("link", { name: "Client-staff chat" }).click()
+  const chatOptions = page.getByRole("region", { name: "Project chat options" })
+  const staffOption = page.getByRole("link", {
+    name: "Staff-only project chat",
+  })
+  const clientOption = page.getByRole("link", { name: "Client-staff chat" })
+  await expect(staffOption).toBeVisible()
+  await expect(clientOption).toBeVisible()
+  await expect(staffOption).toHaveCSS("border-top-width", "0px")
+  await expect(clientOption).toHaveCSS("border-top-width", "0px")
+  await expect(staffOption).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(clientOption).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  const [staffBox, clientBox, mainBox, optionsBox] = await Promise.all([
+    staffOption.boundingBox(),
+    clientOption.boundingBox(),
+    page.getByRole("main").boundingBox(),
+    chatOptions.boundingBox(),
+  ])
+  expect(optionsBox!.width).toBeCloseTo(mainBox!.width - 2, 0)
+  expect(optionsBox!.height).toBeCloseTo(mainBox!.height - 2, 0)
+  expect(staffBox!.y).toBeCloseTo(clientBox!.y, 0)
+  expect((staffBox!.x + clientBox!.x + clientBox!.width) / 2).toBeCloseTo(
+    mainBox!.x + mainBox!.width / 2,
+    0,
+  )
+  expect(staffBox!.y + staffBox!.height / 2).toBeCloseTo(
+    mainBox!.y + mainBox!.height / 2,
+    0,
+  )
+  await clientOption.click()
   await expect(
     page.getByRole("region", { name: "Project conversation", exact: true }),
   ).toBeVisible()

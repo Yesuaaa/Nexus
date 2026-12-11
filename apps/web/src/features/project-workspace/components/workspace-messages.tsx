@@ -5,6 +5,7 @@ import { MessageSquare, UsersRound } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
 import { WorkspaceSelectionCard } from "@/features/workspaces/components/module-card"
+import { ConversationSurface } from "@/features/request-conversations/components/conversation-ui"
 import { InternalConversation } from "@/features/request-conversations/components/internal-conversation"
 import { projectConversationTransport } from "@/features/request-conversations/api/project-conversations-api"
 import type { ProjectWorkspaceWorkstream } from "../api/project-workspace-api"
@@ -59,30 +60,39 @@ export function WorkspaceMessages({
         </nav>
       )}
       {isTeam && !choice ? (
-        <div className="flex flex-wrap justify-center gap-5 p-4">
-          <WorkspaceSelectionCard
-            title="Staff-only project chat"
-            icon={UsersRound}
-            background="#EEE5FF"
-            accent="#6945A0"
-            href={`${messagesHref(stream.id)}&chat=staff`}
-            unavailable={
-              stream.staffChatId ? undefined : "Staff chat unavailable"
-            }
-            label={
-              stream.staffChatId
-                ? "Staff-only project chat"
-                : "Staff-only project chat unavailable"
-            }
-          />
-          <WorkspaceSelectionCard
-            title="Client-staff chat"
-            icon={MessageSquare}
-            background="#E1EDFF"
-            accent="#315C9B"
-            href={`${messagesHref(stream.id)}&chat=client`}
-          />
-        </div>
+        <ConversationSurface
+          label="Project chat options"
+          className="m-0 max-[767px]:m-0"
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto">
+            <div className="mx-auto flex min-h-full w-full max-w-[640px] flex-wrap content-center justify-center gap-5 p-4">
+              <WorkspaceSelectionCard
+                borderless
+                title="Staff-only project chat"
+                icon={UsersRound}
+                background="#EEE5FF"
+                accent="#6945A0"
+                href={`${messagesHref(stream.id)}&chat=staff`}
+                unavailable={
+                  stream.staffChatId ? undefined : "Staff chat unavailable"
+                }
+                label={
+                  stream.staffChatId
+                    ? "Staff-only project chat"
+                    : "Staff-only project chat unavailable"
+                }
+              />
+              <WorkspaceSelectionCard
+                borderless
+                title="Client-staff chat"
+                icon={MessageSquare}
+                background="#E1EDFF"
+                accent="#315C9B"
+                href={`${messagesHref(stream.id)}&chat=client`}
+              />
+            </div>
+          </div>
+        </ConversationSurface>
       ) : (
         <InternalConversation
           conversationId={staffOnly || stream.id}

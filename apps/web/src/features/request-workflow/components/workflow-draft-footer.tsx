@@ -22,8 +22,12 @@ export function WorkflowDraftFooter({
         // Cover the frame's horizontal and bottom padding while fields scroll
         // behind the sticky actions. Keep the divider and buttons inset.
         sticky &&
-          "sticky bottom-0 z-10 bg-[var(--portal-elevated,white)] before:pointer-events-none before:absolute before:-inset-x-4 before:-bottom-3 before:top-0 before:-z-10 before:bg-[var(--portal-elevated,white)]",
-        fullBleed && "-mx-4 -mb-3 px-4 pb-3 before:hidden",
+          "sticky bottom-0 z-10 bg-[var(--portal-elevated,white)] before:absolute before:-bottom-3 before:top-0 before:-z-10 before:bg-[var(--portal-elevated,white)]",
+        sticky &&
+          (fullBleed
+            ? "before:inset-x-0"
+            : "before:pointer-events-none before:-inset-x-4"),
+        fullBleed && "-mx-4 -mb-3 px-4 pb-3",
       )}
     >
       {children}

@@ -12,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { useHoverLabel } from "@/components/ui/use-hover-label"
+import { cn } from "@/lib/utils"
 import type { WorkspaceModule } from "../../dashboard/model/workspace-modules"
 import {
   moduleRegistry,
@@ -76,6 +77,7 @@ export function WorkspaceSelectionCard({
   href,
   label = title,
   active = false,
+  borderless = false,
   unavailable,
 }: {
   title: string
@@ -85,6 +87,7 @@ export function WorkspaceSelectionCard({
   href: string
   label?: string
   active?: boolean
+  borderless?: boolean
   unavailable?: string
 }) {
   const {
@@ -92,8 +95,11 @@ export function WorkspaceSelectionCard({
     show: showHoverLabel,
     restore: restoreHoverLabel,
   } = useHoverLabel(title, unavailable ?? "")
-  const cardClassName =
-    "group flex w-full max-w-[280px] flex-none flex-col rounded-2xl text-center no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#2f5bff)] max-[1025px]:max-w-none max-[1025px]:flex-row max-[1025px]:items-center max-[1025px]:gap-4 max-[1025px]:border max-[1025px]:border-[color:var(--portal-border,#dedede)] max-[1025px]:p-3 max-[1025px]:text-left"
+  const cardClassName = cn(
+    "group flex w-full max-w-[280px] flex-none flex-col rounded-2xl text-center no-underline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[color:var(--portal-ring,#2f5bff)] max-[1025px]:max-w-none max-[1025px]:flex-row max-[1025px]:items-center max-[1025px]:gap-4 max-[1025px]:p-3 max-[1025px]:text-left",
+    !borderless &&
+      "max-[1025px]:border max-[1025px]:border-[color:var(--portal-border,#dedede)]",
+  )
 
   const cardContent = (
     <>
@@ -123,7 +129,14 @@ export function WorkspaceSelectionCard({
           />
         </span>
       </span>
-      <h2 className="mt-4 min-h-[65px] min-w-0 text-[clamp(20px,1.7vw,26px)] leading-[1.25] font-bold tracking-[-0.03em] text-[color:var(--portal-foreground,#172B4D)] max-[1025px]:mt-0 max-[1025px]:min-h-0 max-[1025px]:text-lg">
+      <h2
+        className={cn(
+          "min-w-0 leading-[1.25] font-bold tracking-[-0.03em] text-[color:var(--portal-foreground,#172B4D)] max-[1025px]:mt-0 max-[1025px]:min-h-0 max-[1025px]:text-lg",
+          borderless
+            ? "mt-3 mb-1 text-xl max-[1025px]:mb-0"
+            : "mt-4 min-h-[65px] text-[clamp(20px,1.7vw,26px)]",
+        )}
+      >
         <span ref={labelRef}>{title}</span>
       </h2>
     </>
