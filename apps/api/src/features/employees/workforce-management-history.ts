@@ -177,22 +177,8 @@ type WorkforceField =
   | "requireSimulationConfirmation"
 
 type ActionSubjects = Record<PayrollApprovalAuditAction, "PAYROLL_RUN"> & {
-  CREATED: Exclude<
-    Subject,
-    | "COMPENSATION"
-    | "PAYROLL_CONFIGURATION"
-    | "PAYROLL_PERIOD"
-    | "PAYROLL_RUN"
-    | "PAYROLL_REQUEST"
-  >
-  PROFILE_UPDATED: Exclude<
-    Subject,
-    | "COMPENSATION"
-    | "PAYROLL_CONFIGURATION"
-    | "PAYROLL_PERIOD"
-    | "PAYROLL_RUN"
-    | "PAYROLL_REQUEST"
-  >
+  CREATED: "EMPLOYEE" | "DEPARTMENT" | "TEAM"
+  PROFILE_UPDATED: "EMPLOYEE" | "DEPARTMENT" | "TEAM"
   STATUS_CHANGED: "EMPLOYEE"
   ASSIGNMENT_CHANGED: "EMPLOYEE" | "DEPARTMENT"
   HEAD_CHANGED: "DEPARTMENT"
@@ -200,7 +186,11 @@ type ActionSubjects = Record<PayrollApprovalAuditAction, "PAYROLL_RUN"> & {
   LEAD_CHANGED: "TEAM"
   TITLE_CLEARED: "EMPLOYEE" | "DEPARTMENT"
   DELETED: "DEPARTMENT" | "TEAM"
-  VERSION_CREATED: "COMPENSATION" | "PAYROLL_CONFIGURATION"
+  VERSION_CREATED:
+    | "COMPENSATION"
+    | "PAYROLL_CONFIGURATION"
+    | "PAYROLL_EMPLOYMENT_PERIOD"
+    | "PAYROLL_VERIFIED_SETTLEMENT"
   PAYROLL_PERIOD_CREATED: "PAYROLL_PERIOD"
   PAYROLL_DOCUMENT_ACTIVITY: "PAYROLL_RUN" | "PAYROLL_REQUEST"
   PAYROLL_PAYMENT_SCHEDULE_CHANGED: "PAYROLL_RUN"
@@ -391,7 +381,9 @@ export async function writeWorkforceManagementChange(
     case Action.VERSION_CREATED:
       if (
         input.subjectType !== "COMPENSATION" &&
-        input.subjectType !== "PAYROLL_CONFIGURATION"
+        input.subjectType !== "PAYROLL_CONFIGURATION" &&
+        input.subjectType !== "PAYROLL_EMPLOYMENT_PERIOD" &&
+        input.subjectType !== "PAYROLL_VERIFIED_SETTLEMENT"
       )
         throw new Error("Version history requires a payroll subject")
       fields = ["previousVersionId", "versionId", "reason"]

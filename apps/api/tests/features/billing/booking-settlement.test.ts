@@ -912,8 +912,17 @@ function mockLiveCommencement(t: TestContext, amount: number) {
 }
 
 test("invoice issuance splits a fully paid commencement credit across invoices", async (t) => {
-  const { post, prisma, origin, path, client, issueInvoice, request } =
-    await booking(t, "PHP", "30000.00")
+  const {
+    post,
+    prisma,
+    origin,
+    path,
+    client,
+    issueInvoice,
+    request,
+    base,
+    admin,
+  } = await booking(t, "PHP", "30000.00")
   const capture = mockLiveCommencement(t, 30000)
   const checkout = await fetch(`${path()}/xendit/checkout`, {
     method: "POST",
@@ -944,7 +953,24 @@ test("invoice issuance splits a fully paid commencement credit across invoices",
     assert.equal(invoice.workflowPaymentId, null)
     assert.equal(invoice.payments.length, 1)
     assert.ok(invoice.payments[0]!.amount.eq(invoice.total))
+    const acknowledgment = await fetch(
+      `${base}/billing/invoices/${invoice.id}/payments/${invoice.payments[0]!.id}/acknowledgment`,
+      { headers: admin.headers },
+    )
+    assert.equal(acknowledgment.status, 404)
   }
+  const payment = await prisma.workflowPayment.findUniqueOrThrow({
+    where: { requestId: request.id },
+  })
+  const originalAcknowledgment = await fetch(
+    `${base}/billing/payments/${payment.id}/evidence/acknowledgment`,
+    { headers: admin.headers },
+  )
+  assert.equal(
+    originalAcknowledgment.status,
+    200,
+    await originalAcknowledgment.clone().text(),
+  )
   const overview = await billingOverview()
   assert.equal(overview.totals.collected, "30000.00")
   assert.equal(overview.totals.outstanding, "0.00")

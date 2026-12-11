@@ -12,6 +12,7 @@ import {
   allocateInvoiceReceivables,
   readBookingPayableBalances,
 } from "./booking-collections.js"
+import { payrollRemittanceObligations } from "../payroll/payroll-agency-obligations.js"
 
 const zero = new Prisma.Decimal(0)
 const day = (date: Date) => date.toISOString().slice(0, 10)
@@ -19,6 +20,7 @@ const dayMs = 86400000
 export const planningTypes = [
   "Client invoice",
   "Approved payroll",
+  "Payroll remittance",
   "Vendor bill",
 ]
 export const planningDirections = ["Inflow", "Outflow"]
@@ -30,7 +32,7 @@ export const planningStatuses = [
 ]
 export const planningSortKeys = ["expectedDate", "amount", "reference"]
 export const planningBasis =
-  "Collections use expected dates when set and invoice due dates otherwise. The remaining accepted booking balance is assigned to invoices by earliest collection date. Payroll outflows use expected payment dates from approved payroll schedules. Vendor bills use outstanding verified balances by due date. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
+  "Collections use expected dates when set and contractual invoice due dates otherwise. The remaining agreed booking balance is assigned to invoices by earliest collection date. Net payroll uses expected payment dates from approved payroll schedules. Payroll remittances are listed as unscheduled. Vendor bills use outstanding verified balances by due date. Overdue and unscheduled balances are outside the dated projection. Simulator activity is excluded."
 
 type Activity = {
   id: string
@@ -80,7 +82,7 @@ export async function billingCashPlanning({
   const effectiveFrom = day(start < today ? today : start)
   const effectiveTo = day(end)
   const cutoff = end < today ? today : end
-  const [{ invoices, bookingBalances }, payroll, vendorBills] =
+  const [{ invoices, bookingBalances }, payroll, vendorBills, remittances] =
     await Promise.all([
       readTransaction(async (tx) => {
         const invoices = await tx.invoice.findMany({
@@ -133,6 +135,9 @@ export async function billingCashPlanning({
         asOf: observedOn,
       }),
       outstandingVendorBills(),
+      readTransaction((tx) =>
+        payrollRemittanceObligations(tx, { asOf: today }),
+      ),
     ])
   const records: Activity[] = []
   let expected = zero
@@ -140,6 +145,7 @@ export async function billingCashPlanning({
   let unscheduled = zero
   let scheduled = zero
   let payrollOverdue = zero
+  let remittanceUnscheduled = zero
   let vendorScheduled = zero
   let vendorOverdue = zero
   let vendorUnscheduled = zero
@@ -228,6 +234,28 @@ export async function billingCashPlanning({
       schedulingBasis: date
         ? "Payroll payment schedule"
         : "No expected payment date",
+    })
+  }
+
+  for (const entry of remittances) {
+    if (!entry.outstanding.gt(0)) continue
+    remittanceUnscheduled = remittanceUnscheduled.plus(entry.outstanding)
+    records.push({
+      id: entry.id,
+      date: "",
+      reference: entry.run.reference,
+      description:
+        entry.category === "EXTERNAL_LOAN"
+          ? `${entry.recipient} (external loan)`
+          : entry.recipient,
+      type: "Payroll remittance",
+      direction: "Outflow",
+      amount: entry.outstanding,
+      verifiedSettlements: entry.paid.toFixed(2),
+      status: "Unscheduled",
+      included: false,
+      cutoff: day(entry.run.period.endDate),
+      schedulingBasis: "No verified remittance schedule",
     })
   }
 
@@ -401,6 +429,14 @@ export async function billingCashPlanning({
         label: "Unscheduled payroll obligations",
         value: unscheduled.toFixed(2),
       },
+      ...(remittances.length
+        ? [
+            {
+              label: "Unscheduled payroll remittances",
+              value: remittanceUnscheduled.toFixed(2),
+            },
+          ]
+        : []),
     ],
   }
 }

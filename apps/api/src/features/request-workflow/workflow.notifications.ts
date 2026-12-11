@@ -175,6 +175,11 @@ async function notificationScope(
 ): Promise<Prisma.WorkflowNotificationWhereInput> {
   const visibility: Prisma.WorkflowNotificationWhereInput[] = [
     {
+      type: "PAYROLL_DESTINATION_DECIDED",
+      payrollDestinationId: { not: null },
+      user: activeAccount,
+    },
+    {
       leaveRequest: {
         requestedById: userId,
         requestedBy: activeAccount,

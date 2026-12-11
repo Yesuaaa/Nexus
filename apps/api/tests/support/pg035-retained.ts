@@ -38,7 +38,7 @@ export async function verifyRetainedDisbursements(
       console.log("PG-035 additive " + id + " passed")
     } catch (error) {
       errors.push(new Error("PG-035 additive " + id, { cause: error }))
-      console.log("PG-035 additive " + id + " failed")
+      console.log("PG-035 additive " + id + " failed", error)
     }
   }
 
@@ -188,7 +188,7 @@ export async function verifyRetainedDisbursements(
           [
             run.id,
             409,
-            "The approved snapshot contains invalid payout amounts",
+            "The approved snapshot contains invalid payable amounts",
           ] as const,
       ),
     ] as const

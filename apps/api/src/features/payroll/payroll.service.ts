@@ -1,3 +1,5 @@
+import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
+import { randomUUID } from "node:crypto"
 import {
   CompensationComponentType,
   EmployeeStatus,
@@ -39,6 +41,12 @@ const compensationSelect = {
       name: true,
       amount: true,
       calculationType: true,
+      allowanceBasis: true,
+      allowanceAllocation: true,
+      allowanceProration: true,
+      allowanceLineageId: true,
+      deductionRule: true,
+      deductionLineageId: true,
     },
     orderBy: [{ type: "asc" }, { name: "asc" }],
   },
@@ -77,8 +85,38 @@ function mapComponent(component: {
   name: string
   amount: Prisma.Decimal
   calculationType: "FIXED"
+  allowanceBasis:
+    CompensationVersionInput["components"][number]["allowanceBasis"] | null
+  allowanceAllocation:
+    CompensationVersionInput["components"][number]["allowanceAllocation"] | null
+  allowanceProration:
+    CompensationVersionInput["components"][number]["allowanceProration"] | null
+  allowanceLineageId: string | null
+  deductionRule: Prisma.JsonValue
+  deductionLineageId: string | null
 }) {
-  return { ...component, amount: component.amount.toFixed(2) }
+  const {
+    allowanceBasis,
+    allowanceAllocation,
+    allowanceProration,
+    allowanceLineageId,
+    deductionRule,
+    deductionLineageId,
+    ...fixed
+  } = component
+  return {
+    ...fixed,
+    amount: component.amount.toFixed(2),
+    ...(deductionRule !== null ? { deductionRule, deductionLineageId } : {}),
+    ...(allowanceBasis
+      ? {
+          allowanceBasis,
+          allowanceAllocation,
+          allowanceProration,
+          allowanceLineageId,
+        }
+      : {}),
+  }
 }
 
 function mapCompensation<
@@ -318,6 +356,8 @@ export const payrollService = {
     const prisma = getPrisma()!
     const operation = payrollOperation(auth)
     return prisma.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848221, hashtext(${employeeId}))`
       const employee = await tx.employee.findUnique({
         where: { id: employeeId },
@@ -333,6 +373,48 @@ export const payrollService = {
       })
       if (previous && input.effectiveFrom <= previous.effectiveFrom)
         fail(409, "A compensation version already exists on or after this date")
+      const requestedLineages = input.components.flatMap(
+        ({ allowanceLineageId }) =>
+          allowanceLineageId ? [allowanceLineageId] : [],
+      )
+      if (new Set(requestedLineages).size !== requestedLineages.length)
+        fail(400, "An allowance can only appear once in a compensation version")
+      if (
+        requestedLineages.length &&
+        (!previous ||
+          (await tx.compensationComponent.count({
+            where: {
+              compensationId: previous.id,
+              type: "ALLOWANCE",
+              allowanceLineageId: { in: requestedLineages },
+            },
+          })) !== requestedLineages.length)
+      )
+        fail(
+          409,
+          "Reload the latest compensation version before carrying forward allowances",
+        )
+      const deductionLineages = input.components.flatMap(
+        ({ deductionLineageId }) =>
+          deductionLineageId ? [deductionLineageId] : [],
+      )
+      if (new Set(deductionLineages).size !== deductionLineages.length)
+        fail(400, "A deduction can only appear once in a compensation version")
+      if (
+        deductionLineages.length &&
+        (!previous ||
+          (await tx.compensationComponent.count({
+            where: {
+              compensationId: previous.id,
+              type: "RECURRING_DEDUCTION",
+              deductionLineageId: { in: deductionLineages },
+            },
+          })) !== deductionLineages.length)
+      )
+        fail(
+          409,
+          "Reload the latest compensation version before carrying forward deductions",
+        )
       if (previous)
         await tx.employeeCompensation.update({
           where: { id: previous.id },
@@ -350,6 +432,18 @@ export const payrollService = {
           components: {
             create: input.components.map((component) => ({
               ...component,
+              ...(component.deductionRule
+                ? {
+                    deductionLineageId:
+                      component.deductionLineageId ?? randomUUID(),
+                  }
+                : {}),
+              ...(component.allowanceBasis
+                ? {
+                    allowanceLineageId:
+                      component.allowanceLineageId ?? randomUUID(),
+                  }
+                : {}),
               calculationType: "FIXED",
             })),
           },
@@ -406,6 +500,7 @@ export const payrollService = {
     const prisma = getPrisma()!
     const operation = payrollOperation(auth)
     return prisma.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848222, 1)`
       const previous = await tx.payrollConfiguration.findFirst({
         orderBy: { effectiveFrom: "desc" },

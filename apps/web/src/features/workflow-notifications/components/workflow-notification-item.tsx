@@ -15,6 +15,7 @@ import { approvalNotificationHref } from "../model/notification-href"
 import type { WorkflowNotification } from "./workflow-notification-provider"
 
 function notificationHref({ entityId, requestId, type }: WorkflowNotification) {
+  if (type === "PAYROLL_DESTINATION_DECIDED") return "/my-payroll"
   if (entityId && type.startsWith("ATTENDANCE_")) {
     const section = type.startsWith("ATTENDANCE_OVERTIME_")
       ? "overtime"

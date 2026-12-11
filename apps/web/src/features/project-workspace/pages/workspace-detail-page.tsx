@@ -504,6 +504,7 @@ export function WorkspaceDetailPage({ id }: { id: string }) {
             subject={workspace.name}
             description="Every active service, its booking and its project chat will close. You can't reopen a completed workspace."
             confirmLabel="Mark complete"
+            destructive={false}
             pendingLabel="Completing…"
             pending={statusBusy}
             error={actionError}

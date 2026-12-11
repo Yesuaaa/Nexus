@@ -40,6 +40,32 @@ function daysInMonth(year: number, month: number): number {
   return new Date(Date.UTC(year, month, 0)).getUTCDate()
 }
 
+export function nominalMonthlyPeriod(startDate: string) {
+  const key = dateKey(startDate, "startDate")
+  const year = Number(key.slice(0, 4))
+  const month = Number(key.slice(5, 7))
+  return {
+    startDate: date(year, month, 1),
+    endDate: date(year, month, daysInMonth(year, month)),
+  }
+}
+
+export function semiMonthlyCutoff(startDate: string, firstCutoffDay: number) {
+  const key = dateKey(startDate, "startDate")
+  const year = Number(key.slice(0, 4))
+  const month = Number(key.slice(5, 7))
+  const first = Number(key.slice(8, 10)) <= firstCutoffDay
+  return {
+    first,
+    startDate: date(year, month, first ? 1 : firstCutoffDay + 1),
+    endDate: date(
+      year,
+      month,
+      first ? firstCutoffDay : daysInMonth(year, month),
+    ),
+  }
+}
+
 function clippedPeriod(
   configuration: PayrollPeriodConfiguration,
   periodStart: string,

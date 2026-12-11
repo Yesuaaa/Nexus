@@ -13,7 +13,11 @@ import {
   isDepartmentHeadTitle,
   leadershipCandidateWhere,
 } from "../departments/leadership.policy.js"
-import { lockRows, lockRowsReturning } from "../../shared/db/locks.js"
+import {
+  lockRows,
+  lockRowsReturning,
+  lockPayrollPremiumSources,
+} from "../../shared/db/locks.js"
 import {
   notifyPendingLeaveAfterHeadChange,
   notifyPendingLeaveAfterPlacement,
@@ -1125,6 +1129,7 @@ export async function setEmployeeLoginStatus(
   const operation = createManagementOperation(auth)
   await getPrisma()!.$transaction(
     async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       const employee = await directoryLogin(tx, employeeId)
       if (!employee) throw new EmployeeError(404, "Employee not found")
       if (!employee.user || employee.user.accountDeletedAt) {

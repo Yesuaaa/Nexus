@@ -2,20 +2,32 @@
 
 import { useId, useRef, useState, type FormEvent } from "react"
 import { useSearchParams } from "next/navigation"
-import { PageHeader } from "@/components/layout/page-header"
+import { Eye } from "lucide-react"
+import {
+  PageHeader,
+  PageHeaderButton,
+  PageHeaderPlusIcon,
+} from "@/components/layout/page-header"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { DateInput } from "@/components/ui/date-input"
 import { EmptyState } from "@/components/ui/empty-state"
-import { FilterSelect } from "@/components/ui/filter-select"
+import {
+  ClearFiltersButton,
+  FilterSelect,
+  filterBarClass,
+} from "@/components/ui/filter-select"
 import { Form } from "@/components/ui/form"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
+import { formFieldClass } from "@/components/ui/form-control-styles"
 import { MoneyInput } from "@/components/ui/money-input"
 import { Pill } from "@/components/ui/pill"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import {
+  DataTableEmptyRow,
+  DataTableErrorRow,
   ResponsiveDataTable,
   ResponsiveDataTableBody,
   ResponsiveDataTableCell,
@@ -24,6 +36,7 @@ import {
   ResponsiveDataTableRow,
 } from "@/components/ui/responsive-data-table"
 import { SearchField } from "@/components/ui/search-field"
+import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import {
   DetailItem,
   DetailList,
@@ -31,6 +44,7 @@ import {
   SidePanelBody,
   SidePanelButton,
   SidePanelFooter,
+  SidePanelFieldset,
   SidePanelHeader,
   SidePanelSection,
 } from "@/components/ui/side-panel"
@@ -58,13 +72,13 @@ import {
   saveBillingSubmission,
 } from "../model/expense-submission"
 import { keepTyped, staleSaveMessage } from "../model/stale-save"
-import { money } from "../model/format"
+import { day, money } from "../model/format"
+import { managementTableRowClass } from "../model/management-table-styles"
 import { ExpenseProjectPicker, type ExpenseProject } from "./expenses-page"
 
 const path = "/api/billing/vendor-bills"
 const fileTypes = "application/pdf,image/png,image/jpeg"
-const billGrid =
-  "grid min-w-0 grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-center gap-3 @max-[760px]:grid-cols-2"
+const billGrid = `${managementTableRowClass} min-w-0 grid-cols-[minmax(0,1.1fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.9fr)_3.5rem]`
 const columns = [
   "Reference",
   "Vendor",
@@ -263,6 +277,7 @@ function BillForm({
   return (
     <SidePanel
       open
+      layout="responsive"
       onOpenChange={(open) => {
         if (!open && !pending) onClose()
       }}
@@ -276,91 +291,117 @@ function BillForm({
         wrapDescription
       />
       <Form onSubmit={submit} className="flex min-h-0 flex-1 flex-col">
-        <SidePanelBody className="grid gap-3">
-          <label htmlFor={prefix + "vendor"}>Vendor</label>
-          <FormInput
-            id={prefix + "vendor"}
-            list={prefix + "vendors"}
-            value={vendor}
-            onChange={(event) => setVendor(event.target.value)}
-            required
-            maxLength={300}
-          />
-          <datalist id={prefix + "vendors"}>
-            {vendors.data?.map((item) => (
-              <option key={item.id} value={item.name} />
-            ))}
-          </datalist>
-          <label htmlFor={prefix + "reference"}>Vendor invoice reference</label>
-          <FormInput
-            id={prefix + "reference"}
-            value={reference}
-            onChange={(event) => setReference(event.target.value)}
-            required
-            maxLength={300}
-          />
-          <label htmlFor={prefix + "description"}>Description</label>
-          <FormTextarea
-            id={prefix + "description"}
-            value={description}
-            onChange={(event) => setDescription(event.target.value)}
-            required
-            maxLength={1000}
-          />
-          <label htmlFor={prefix + "category"}>Expense category</label>
-          <FormInput
-            id={prefix + "category"}
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-            required
-            maxLength={100}
-          />
-          <label htmlFor={prefix + "amount"}>Amount (PHP)</label>
-          <MoneyInput
-            id={prefix + "amount"}
-            value={amount}
-            onValueChange={setAmount}
-            requirePositive
-          />
-          <label htmlFor={prefix + "bill-date"}>Bill date</label>
-          <DateInput
-            id={prefix + "bill-date"}
-            value={billDate}
-            onChange={(event) => setBillDate(event.target.value)}
-            required
-          />
-          <label htmlFor={prefix + "due-date"}>Due date (optional)</label>
-          <DateInput
-            id={prefix + "due-date"}
-            value={dueDate}
-            onChange={(event) => setDueDate(event.target.value)}
-            min={billDate}
-          />
-          <ExpenseProjectPicker
-            project={project}
-            onChange={setProject}
-            endpoint={path + "/projects"}
-            label="Vendor bill project"
-          />
-          <label htmlFor={prefix + "file"}>Supplier invoice (optional)</label>
-          <FormInput
-            id={prefix + "file"}
-            type="file"
-            accept={fileTypes}
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          />
-          {bill?.document && (
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id={prefix + "remove"}
-                checked={removeDocument}
-                onChange={(event) => setRemoveDocument(event.target.checked)}
+        <SidePanelBody density="compact">
+          <SidePanelFieldset title="Supplier details">
+            <label className={formFieldClass} htmlFor={prefix + "vendor"}>
+              Vendor
+              <FormInput
+                id={prefix + "vendor"}
+                list={prefix + "vendors"}
+                value={vendor}
+                onChange={(event) => setVendor(event.target.value)}
+                required
+                maxLength={300}
               />
-              <label htmlFor={prefix + "remove"}>
-                Remove current invoice attachment
-              </label>
+            </label>
+            <datalist id={prefix + "vendors"}>
+              {vendors.data?.map((item) => (
+                <option key={item.id} value={item.name} />
+              ))}
+            </datalist>
+            <label className={formFieldClass} htmlFor={prefix + "reference"}>
+              Vendor invoice reference
+              <FormInput
+                id={prefix + "reference"}
+                value={reference}
+                onChange={(event) => setReference(event.target.value)}
+                required
+                maxLength={300}
+              />
+            </label>
+            <label
+              className={`${formFieldClass} sm:col-span-2`}
+              htmlFor={prefix + "description"}
+            >
+              Description
+              <FormTextarea
+                id={prefix + "description"}
+                value={description}
+                onChange={(event) => setDescription(event.target.value)}
+                required
+                maxLength={1000}
+              />
+            </label>
+            <label className={formFieldClass} htmlFor={prefix + "category"}>
+              Expense category
+              <FormInput
+                id={prefix + "category"}
+                value={category}
+                onChange={(event) => setCategory(event.target.value)}
+                required
+                maxLength={100}
+              />
+            </label>
+            <label className={formFieldClass} htmlFor={prefix + "amount"}>
+              Amount (PHP)
+              <MoneyInput
+                id={prefix + "amount"}
+                value={amount}
+                onValueChange={setAmount}
+                requirePositive
+              />
+            </label>
+            <label className={formFieldClass} htmlFor={prefix + "bill-date"}>
+              Bill date
+              <DateInput
+                id={prefix + "bill-date"}
+                value={billDate}
+                onChange={(event) => setBillDate(event.target.value)}
+                required
+              />
+            </label>
+            <label className={formFieldClass} htmlFor={prefix + "due-date"}>
+              Due date (optional)
+              <DateInput
+                id={prefix + "due-date"}
+                value={dueDate}
+                onChange={(event) => setDueDate(event.target.value)}
+                min={billDate}
+              />
+            </label>
+          </SidePanelFieldset>
+          <SidePanelFieldset title="Project and invoice">
+            <div className={formFieldClass}>
+              <span>Project (optional)</span>
+              <ExpenseProjectPicker
+                project={project}
+                onChange={setProject}
+                endpoint={path + "/projects"}
+                label="Vendor bill project"
+              />
             </div>
-          )}
+            <label className={formFieldClass} htmlFor={prefix + "file"}>
+              Supplier invoice (optional)
+              <FormInput
+                id={prefix + "file"}
+                type="file"
+                accept={fileTypes}
+                onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+              />
+            </label>
+            {bill?.document && (
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id={prefix + "remove"}
+                  checked={removeDocument}
+                  onChange={(event) => setRemoveDocument(event.target.checked)}
+                />
+                <label htmlFor={prefix + "remove"}>
+                  Remove current invoice attachment
+                </label>
+              </div>
+            )}
+          </SidePanelFieldset>
           {error && <Alert>{error}</Alert>}
         </SidePanelBody>
         <SidePanelFooter>
@@ -746,13 +787,13 @@ function BillDetails({
           wrapDescription
           closeDisabled={pending}
         />
-        <SidePanelBody>
+        <SidePanelBody density="compact">
           <DetailList layout="summary">
             <DetailItem label="Outstanding" emphasis>
               {bill.state === "OPEN" ? money(bill.outstanding) : "—"}
             </DetailItem>
             <DetailItem label="Due date">
-              {bill.dueDate ?? "Unscheduled"}
+              {bill.dueDate ? day(bill.dueDate) : "Unscheduled"}
             </DetailItem>
             <DetailItem label="Total">{money(bill.amount)}</DetailItem>
             <DetailItem label="Verified payments">
@@ -760,10 +801,10 @@ function BillDetails({
             </DetailItem>
           </DetailList>
           <SidePanelSection title="Bill details">
-            <DetailList layout="stacked">
+            <DetailList>
               <DetailItem label="Description">{bill.description}</DetailItem>
               <DetailItem label="Category">{bill.category}</DetailItem>
-              <DetailItem label="Bill date">{bill.billDate}</DetailItem>
+              <DetailItem label="Bill date">{day(bill.billDate)}</DetailItem>
               <DetailItem label="Project">
                 {bill.project?.name ?? "Unallocated"}
               </DetailItem>
@@ -825,21 +866,33 @@ function BillDetails({
                 No payments recorded.
               </p>
             ) : (
-              <ul aria-label="Vendor payment history" className="space-y-3">
+              <ul
+                aria-label="Vendor payment history"
+                className="m-0 grid list-none gap-4 p-0"
+              >
                 {bill.payments.map((payment) => (
-                  <li
-                    key={payment.id}
-                    className="space-y-2 border-b pb-3 text-sm"
-                  >
-                    <p>
-                      {money(payment.amount)} · {payment.paidOn} ·{" "}
-                      {payment.method}
-                    </p>
-                    <p className="break-all text-muted-foreground">
-                      {payment.reference}
-                    </p>
+                  <li key={payment.id} className="grid gap-3">
+                    <DetailList>
+                      <DetailItem label="Amount">
+                        {money(payment.amount)}
+                      </DetailItem>
+                      <DetailItem label="Paid on">
+                        {day(payment.paidOn)}
+                      </DetailItem>
+                      <DetailItem label="Method">{payment.method}</DetailItem>
+                      <DetailItem label="Reference">
+                        {payment.reference}
+                      </DetailItem>
+                      <DetailItem label="Status">
+                        <Pill tone={payment.reversal ? "neutral" : "success"}>
+                          {payment.reversal ? "Reversed" : "Recorded"}
+                        </Pill>
+                      </DetailItem>
+                    </DetailList>
                     {payment.reversal && (
-                      <p>Reversed: {payment.reversal.reason}</p>
+                      <p className="m-0 break-words text-xs text-muted-foreground">
+                        Reversed: {payment.reversal.reason}
+                      </p>
                     )}
                     <div className="flex flex-wrap gap-2">
                       {payment.evidence && (
@@ -940,7 +993,7 @@ export function VendorBillsPage({ description }: { description: string }) {
   const account = usePortalAccount()
   const searchParams = useSearchParams()
   const [search, setSearch] = useState(searchParams.get("search") ?? "")
-  const { query } = useTableSearchQuery(search)
+  const { query, pending: searchPending } = useTableSearchQuery(search)
   const [state, setState] = useState("")
   const [page, setPage] = useState(1)
   const [selected, setSelected] = useState<Bill | null>(null)
@@ -980,21 +1033,19 @@ export function VendorBillsPage({ description }: { description: string }) {
         description={description}
         actions={
           canCreate && (
-            <Button
-              variant="brand"
-              size="header"
+            <PageHeaderButton
               onClick={() => {
                 setSelected(null)
                 setPanel("draft")
               }}
             >
-              New vendor bill
-            </Button>
+              <PageHeaderPlusIcon /> New vendor bill
+            </PageHeaderButton>
           )
         }
       />
-      <div className="mt-5 space-y-3">
-        <div className="flex flex-wrap gap-2">
+      <section aria-label="Vendor bill records" className="mt-5 min-w-0">
+        <div className={`${filterBarClass} pb-4`}>
           <SearchField
             label="Search vendor bills"
             placeholder="Search vendor bills"
@@ -1006,6 +1057,7 @@ export function VendorBillsPage({ description }: { description: string }) {
             }}
           />
           <FilterSelect
+            fitOptions
             label="Bill state"
             value={state}
             options={[
@@ -1019,140 +1071,158 @@ export function VendorBillsPage({ description }: { description: string }) {
               setPage(1)
             }}
           />
+          {(search.trim() || state) && (
+            <ClearFiltersButton
+              onClear={() => {
+                setSearch("")
+                setState("")
+                setPage(1)
+              }}
+            />
+          )}
         </div>
-        {result.error ? (
-          <>
-            <Alert>{result.error}</Alert>
-            <Button variant="outline" onClick={result.retry}>
-              Try again
-            </Button>
-          </>
-        ) : !result.loading && !data?.rows.length ? (
-          <EmptyState
-            title="No vendor bills found"
-            description="Vendor bills appear here after they are recorded."
-          />
-        ) : (
-          <ResponsiveDataTable label="Vendor bills">
-            <ResponsiveDataTableHeader
-              className="@max-[760px]:hidden"
-              rowClassName={billGrid}
-            >
-              {columns.map((column) => (
-                <ResponsiveDataTableColumnHeader
-                  key={column}
-                  className={
-                    column === "Total" || column === "Outstanding"
-                      ? "text-right"
+        <ResponsiveDataTable
+          label="Vendor bills"
+          aria-busy={searchPending || result.loading}
+          className="text-xs"
+        >
+          <ResponsiveDataTableHeader
+            rowClassName={`${billGrid} max-[850px]:hidden`}
+          >
+            {columns.map((column) => (
+              <ResponsiveDataTableColumnHeader
+                key={column}
+                className={
+                  column === "Total" || column === "Outstanding"
+                    ? "text-right"
+                    : ["Status", "Actions"].includes(column)
+                      ? "text-center"
                       : undefined
-                  }
+                }
+              >
+                {column}
+              </ResponsiveDataTableColumnHeader>
+            ))}
+          </ResponsiveDataTableHeader>
+          <ResponsiveDataTableBody>
+            {searchPending || result.loading ? (
+              <DataTableSkeletonRows
+                label="vendor bills"
+                rowClassName={billGrid + " min-h-14 px-4 py-3"}
+                rows={5}
+                cellClassNames={columns.map(() => "")}
+              />
+            ) : result.error ? (
+              <DataTableErrorRow
+                message={result.error}
+                onRetry={result.retry}
+                colSpan={columns.length}
+              />
+            ) : !data?.rows.length ? (
+              <DataTableEmptyRow
+                colSpan={columns.length}
+                title="No vendor bills found"
+                description={
+                  query || state
+                    ? "Try a different search or filter."
+                    : "Vendor bills appear here after they are recorded."
+                }
+              />
+            ) : (
+              data?.rows.map((bill) => (
+                <ResponsiveDataTableRow
+                  key={bill.id}
+                  variant="directory"
+                  className={billGrid + " break-words"}
                 >
-                  {column}
-                </ResponsiveDataTableColumnHeader>
-              ))}
-            </ResponsiveDataTableHeader>
-            <ResponsiveDataTableBody>
-              {result.loading ? (
-                <DataTableSkeletonRows
-                  label="vendor bills"
-                  rowClassName={billGrid + " px-4"}
-                  rows={5}
-                  cellClassNames={columns.map(() => "")}
-                />
-              ) : (
-                data?.rows.map((bill) => (
-                  <ResponsiveDataTableRow
-                    key={bill.id}
-                    variant="directory"
-                    className={billGrid + " break-words text-xs"}
-                  >
-                    <ResponsiveDataTableCell>
-                      <span
-                        aria-hidden="true"
-                        className="hidden text-muted-foreground @max-[760px]:block"
-                      >
-                        Reference
-                      </span>
-                      {bill.reference}
-                    </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
-                      <span
-                        aria-hidden="true"
-                        className="hidden text-muted-foreground @max-[760px]:block"
-                      >
-                        Vendor
-                      </span>
-                      {bill.vendorName}
-                    </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
-                      <span
-                        aria-hidden="true"
-                        className="hidden text-muted-foreground @max-[760px]:block"
-                      >
-                        Invoice
-                      </span>
-                      {bill.invoiceReference}
-                    </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
-                      <span
-                        aria-hidden="true"
-                        className="hidden text-muted-foreground @max-[760px]:block"
-                      >
-                        Due date
-                      </span>
-                      {bill.dueDate ?? "Unscheduled"}
-                    </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell className="tabular-nums @min-[761px]:text-right">
-                      <span
-                        aria-hidden="true"
-                        className="hidden text-muted-foreground @max-[760px]:block"
-                      >
-                        Total
-                      </span>
-                      {money(bill.amount)}
-                    </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell className="tabular-nums @min-[761px]:text-right">
-                      <span
-                        aria-hidden="true"
-                        className="hidden text-muted-foreground @max-[760px]:block"
-                      >
-                        Outstanding
-                      </span>
-                      {bill.state === "OPEN" ? money(bill.outstanding) : "—"}
-                    </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
-                      <Pill
-                        tone={
-                          bill.planningStatus === "Overdue"
-                            ? "danger"
-                            : bill.status === "Paid"
-                              ? "success"
-                              : "neutral"
-                        }
-                      >
-                        {bill.status}
-                        {bill.planningStatus === "Overdue" ? " · Overdue" : ""}
-                      </Pill>
-                    </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        aria-label={"View " + bill.reference}
-                        onClick={() => {
-                          setSelected(bill)
-                          setPanel("detail")
-                        }}
-                      >
-                        View
-                      </Button>
-                    </ResponsiveDataTableCell>
-                  </ResponsiveDataTableRow>
-                ))
-              )}
-            </ResponsiveDataTableBody>
-          </ResponsiveDataTable>
-        )}
+                  <ResponsiveDataTableCell>
+                    <span
+                      aria-hidden="true"
+                      className="hidden text-muted-foreground max-[850px]:block"
+                    >
+                      Reference
+                    </span>
+                    {bill.reference}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell>
+                    <span
+                      aria-hidden="true"
+                      className="hidden text-muted-foreground max-[850px]:block"
+                    >
+                      Vendor
+                    </span>
+                    {bill.vendorName}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell>
+                    <span
+                      aria-hidden="true"
+                      className="hidden text-muted-foreground max-[850px]:block"
+                    >
+                      Invoice
+                    </span>
+                    {bill.invoiceReference}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell>
+                    <span
+                      aria-hidden="true"
+                      className="hidden text-muted-foreground max-[850px]:block"
+                    >
+                      Due date
+                    </span>
+                    {bill.dueDate ? day(bill.dueDate) : "Unscheduled"}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="tabular-nums min-[851px]:text-right">
+                    <span
+                      aria-hidden="true"
+                      className="hidden text-muted-foreground max-[850px]:block"
+                    >
+                      Total
+                    </span>
+                    {money(bill.amount)}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="tabular-nums min-[851px]:text-right">
+                    <span
+                      aria-hidden="true"
+                      className="hidden text-muted-foreground max-[850px]:block"
+                    >
+                      Outstanding
+                    </span>
+                    {bill.state === "OPEN" ? money(bill.outstanding) : "—"}
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="flex items-center justify-center max-[850px]:justify-start">
+                    <Pill
+                      tone={
+                        bill.planningStatus === "Overdue"
+                          ? "danger"
+                          : bill.status === "Paid"
+                            ? "success"
+                            : "neutral"
+                      }
+                    >
+                      {bill.status}
+                      {bill.planningStatus === "Overdue" ? " · Overdue" : ""}
+                    </Pill>
+                  </ResponsiveDataTableCell>
+                  <ResponsiveDataTableCell className="flex items-center justify-center max-[850px]:justify-start">
+                    <Button
+                      type="button"
+                      size={null}
+                      variant="rowAction"
+                      aria-label={"View " + bill.reference}
+                      onClick={() => {
+                        setSelected(bill)
+                        setPanel("detail")
+                      }}
+                    >
+                      <Eye size={14} aria-hidden="true" />
+                      <HoverTooltip>View details</HoverTooltip>
+                    </Button>
+                  </ResponsiveDataTableCell>
+                </ResponsiveDataTableRow>
+              ))
+            )}
+          </ResponsiveDataTableBody>
+        </ResponsiveDataTable>
         {data && !result.error && (
           <TablePaginationFooter
             {...pageRange(page, data.pageSize, data.total)}
@@ -1161,9 +1231,10 @@ export function VendorBillsPage({ description }: { description: string }) {
             totalPages={Math.ceil(data.total / data.pageSize)}
             label="Vendor bill pages"
             onPageChange={setPage}
+            disabled={searchPending || result.loading}
           />
         )}
-      </div>
+      </section>
       {panel === "draft" && (
         <BillForm
           bill={selected ?? undefined}

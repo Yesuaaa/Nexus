@@ -3,6 +3,7 @@ import type { PayrollFrequency, PayrollPayType } from "./payroll-api"
 export type { PayrollFrequency } from "./payroll-api"
 
 export type PayrollPeriod = {
+  isBenefitRelease?: boolean
   id: string
   configurationId: string
   startDate: string
@@ -89,6 +90,31 @@ export type PayrollLeftOutEmployee = {
 
 export type PayrollRun = {
   id: string
+  transitionTargetRunId?: string
+  obligationBalances?: {
+    itemId: string
+    approved: string
+    paid: string
+    outstanding: string
+    state: string
+  }[]
+  transitionReview?: {
+    employment?: {
+      employeeId: string
+      periods: {
+        id: string
+        startDate: string
+        lastEmployedDate: string | null
+        verified: boolean
+      }[]
+    }[]
+    transitionObligations?: {
+      itemId: string
+      employeeId: string
+      coveredDays: string[]
+      state: string
+    }[]
+  } | null
   reference?: string
   status: PayrollRunStatus
   calculationCount: number
@@ -97,6 +123,7 @@ export type PayrollRun = {
   updatedAt: string
   createdBy: { id: string; fullName: string | null; role: string }
   period: {
+    isBenefitRelease?: boolean
     id: string
     configurationId: string
     startDate: string
@@ -129,8 +156,14 @@ export type PayrollCalculationIssue = {
 }
 
 export type PayrollRunItemComponent = {
+  deduction?: {
+    approved: string
+    collected: string
+    outstanding: string
+    remitted: string
+  }
   id: string
-  componentType: "BASE_EARNING" | "ALLOWANCE" | "DEDUCTION"
+  componentType: "BASE_EARNING" | "ALLOWANCE" | "DEDUCTION" | "PREMIUM_EARNING"
   status: "CALCULATED" | "UNRESOLVED"
   sourceId: string | null
   name: string
@@ -188,6 +221,42 @@ export type PayrollRunItem = {
     calculatedAt: string
   }
   components: PayrollRunItemComponent[]
+  premiumEvidence?: {
+    id: string
+    createdAt: string
+    evidence: {
+      status: "CALCULATED" | "NOT_APPLICABLE" | "REVIEW_REQUIRED"
+      totals: null | {
+        firstHoursAdditional: string
+        overtimeEarnings: string
+        nightDifferential: string
+        totalAdditional: string
+      }
+      warnings: { code: string }[]
+      claimReview?: { status: string }
+      classifiedEarnings?: {
+        segmentId: string
+        status: string
+        unresolvedReasons: string[]
+      }[]
+      segments: {
+        workDate: string
+        sessionId: string
+        night: boolean
+        segmentId: string
+        classification: string
+        timeKind: "FIRST_HOURS" | "OVERTIME"
+        minutes: number
+        hourlyRate: string
+        multiplier: string
+        nightPercent: string
+        overtimeId: string | null
+        additionalPremium: string
+        overtimeEarnings: string
+        nightDifferential: string
+      }[]
+    }
+  } | null
   payslip: {
     id: string
     reference: string
@@ -289,10 +358,72 @@ export function createPayrollRun(periodId: string) {
   })
 }
 
+export function createDecemberBenefitRelease(verifiedThrough: string) {
+  return apiRequest<PayrollRun>("/api/payroll/runs/december-benefit-release", {
+    method: "POST",
+    body: JSON.stringify({ verifiedThrough }),
+  })
+}
+
 export function getPayrollRun(runId: string, signal?: AbortSignal) {
   return apiRequest<PayrollRun>(
     `/api/payroll/runs/${encodeURIComponent(runId)}`,
     { signal },
+  )
+}
+
+export type VerifiedPayrollSettlement = {
+  id: string
+  itemId: string
+  amount: string
+  paymentDate: string
+  method: string
+  reference: string
+  evidence: string
+  reversesId: string | null
+  verifiedAt: string
+  verifiedById: string
+  missedReleaseDeadline?: string
+}
+
+function reconciliationPath(runId: string, resource: string) {
+  return `/api/payroll/runs/${encodeURIComponent(runId)}/reconciliation/${resource}`
+}
+
+export function getPayrollAdjustment(runId: string, signal: AbortSignal) {
+  return apiRequest<PayrollRun | null>(
+    reconciliationPath(runId, "transition-adjustment"),
+    { signal },
+  )
+}
+
+export function preparePayrollAdjustment(runId: string) {
+  return apiRequest<PayrollRun>(
+    reconciliationPath(runId, "transition-adjustment"),
+    { method: "POST" },
+  )
+}
+
+export function listVerifiedPayrollSettlements(
+  runId: string,
+  signal: AbortSignal,
+) {
+  return apiRequest<{ rows: VerifiedPayrollSettlement[] }>(
+    reconciliationPath(runId, "verified-settlements"),
+    { signal },
+  )
+}
+
+export function recordVerifiedPayrollSettlement(
+  runId: string,
+  body: Record<string, string | boolean | null>,
+) {
+  return apiRequest<VerifiedPayrollSettlement>(
+    reconciliationPath(runId, "verified-settlements"),
+    {
+      method: "POST",
+      body: JSON.stringify(body),
+    },
   )
 }
 

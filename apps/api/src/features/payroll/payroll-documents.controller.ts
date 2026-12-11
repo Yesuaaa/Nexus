@@ -28,10 +28,12 @@ import {
 import { Permission } from "../auth/auth.permissions.js"
 import { renderPayslipPdf } from "./payslip-pdf.js"
 import { readPayrollPreferences } from "./payroll-preferences.js"
+import { staffDestinationsRouter } from "./payroll-destinations.controller.js"
 
 export const payrollDocumentsRouter = Router()
 export const staffPayrollRouter = Router()
 staffPayrollRouter.use(requireAuth, requireRole(Role.STAFF, Role.ADMIN))
+staffPayrollRouter.use(staffDestinationsRouter)
 function payrollActivity(
   tx: Prisma.TransactionClient,
   auth: AuthContext,
@@ -209,6 +211,7 @@ type ApprovedPayslipItem = {
     status: string
     name: string
     amount: Prisma.Decimal | null
+    metadata: Prisma.JsonValue
   }[]
 }
 
@@ -228,7 +231,12 @@ function assertRenderablePayslipItem(item: ApprovedPayslipItem) {
     !item.deductionsAmount ||
     !item.netAmount ||
     !item.components.some(
-      ({ componentType }) => componentType === "BASE_EARNING",
+      ({ componentType, name, metadata }) =>
+        componentType === "BASE_EARNING" ||
+        (name === "Final pay review" &&
+          metadata !== null &&
+          typeof metadata === "object" &&
+          "finalPayInputId" in metadata),
     ) ||
     item.components.some(
       ({ status, amount }) => status !== "CALCULATED" || amount === null,

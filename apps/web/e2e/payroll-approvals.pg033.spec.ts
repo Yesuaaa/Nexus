@@ -366,7 +366,9 @@ for (const failure of ["queue", "detail", "pre-commit"] as const) {
       ).toHaveCount(0)
       await dialog.getByRole("button", { name: "Cancel" }).click()
       await expect(
-        detail(page).getByText("Revision 1 Submitted", { exact: true }),
+        detail(page)
+          .getByRole("region", { name: "Approval history" })
+          .getByText("Submitted", { exact: true }),
       ).toBeVisible()
       await detail(page)
         .getByRole("button", { name: "Close", exact: true })
@@ -521,7 +523,9 @@ async function obsoleteScenario(
     await expect(employeeTable.getByRole("row")).toHaveCount(2)
     await detail(page).getByRole("tab", { name: "Approval" }).click()
     await expect(
-      detail(page).getByText("Revision 1 Submitted", { exact: true }),
+      detail(page)
+        .getByRole("region", { name: "Approval history" })
+        .getByText("Submitted", { exact: true }),
     ).toBeVisible()
     await expect(approve(detail(page))).toBeEnabled()
     await approve(detail(page)).click()

@@ -15,11 +15,13 @@ import {
   auditPayrollDatabasePermissions,
   createPayrollAuditClient,
   expectedPayrollGuardMigrationChecksum,
+  payrollAppendOnlyTables,
   type PayrollAuditQueryClient,
 } from "../../../src/lib/payroll-db-permissions-audit.js"
 import { isWriteConflict } from "../../../src/lib/errors.js"
 import { closeServer, listen } from "../../support/pglite-app.js"
 import { verifyPg036NativeRetention } from "../../support/pg036-native-retained.js"
+import { payrollActor, payrollRequest } from "../../support/pg033-payroll.js"
 import {
   account,
   domainState,
@@ -144,6 +146,14 @@ test(
             )
             await administrator.query(
               `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO "${auditReader}"`,
+            )
+            await administrator.query(
+              `REVOKE UPDATE, DELETE ON ${payrollAppendOnlyTables()
+                .map((table) => '"' + table + '"')
+                .join(", ")} FROM "${auditReader}"`,
+            )
+            await administrator.query(
+              `REVOKE DELETE ON "PayrollEmploymentPeriod", "PayrollDeductionCarryForward", "PayrollReconciliationException" FROM "${auditReader}"`,
             )
             await administrator.query(
               `GRANT SELECT ON public."_prisma_migrations" TO "${auditReader}"`,
@@ -1483,7 +1493,7 @@ test(
               process.env.PAYROLL_LOCAL_SIMULATOR = "false"
               assert.equal(livePayrollDisbursements.enabled, false)
               const preparedResponses = await compete(
-                848227,
+                848225,
                 ownershipRunLock![0]!.key,
                 () => [prepareBatch(), prepareBatch()],
               )
@@ -1748,8 +1758,19 @@ test(
                 firstAdmin.user.id,
                 secondAdmin.user.id,
                 "pg037-conflicting-keys",
+                undefined,
+                "approved",
+                false,
+                2198,
               )
               const subject = source.items[0]!
+              await prisma.employee.update({
+                where: { id: subject.employeeId },
+                data: {
+                  status: "INACTIVE",
+                  startDate: source.period.startDate,
+                },
+              })
               await prisma.payrollDisbursementBatch.create({
                 data: {
                   calculationId: source.calculation.id,
@@ -2955,5 +2976,124 @@ test(
       },
     )
     await runPermissionAuditTest()
+
+    await t.test(
+      "Employee loan changes serialize and leave immutable installment history",
+      async (loanTest) => {
+        const author = await payrollActor(prisma, "native-loan-author", "ADMIN")
+        const employee = await prisma.employee.create({
+          data: {
+            employeeId: "NATIVE-LOAN-01",
+            fullName: "Synthetic loan employee",
+            startDate: new Date("2035-01-01"),
+          },
+        })
+        const { server, origin } = await listen(createApp())
+        loanTest.after(() => closeServer(server))
+        const base = `${origin}/api`
+        const path = `/compensation/${employee.id}/loans`
+        assert.equal(
+          (
+            await payrollRequest(base, author.headers, path, {
+              kind: "COMPANY_ISSUED",
+              lender: "Synthetic employer",
+              reference: "NATIVE-AMENDMENT",
+              agreementReference: "AGR-01",
+              authorizationReference: "AUTH-01",
+              authorizedFrom: "2035-01-01",
+              authorizedThrough: "2035-03-31",
+              principal: "300.00",
+              contractualInterest: "0.00",
+              allowPartial: true,
+              installments: [{ dueDate: "2035-01-31", amount: "300.00" }],
+            })
+          ).status,
+          201,
+        )
+        const loan = await prisma.payrollEmployeeLoan.findFirstOrThrow({
+          where: { employeeId: employee.id },
+          include: { installments: true },
+        })
+        const requestChange = (evidenceReference: string) =>
+          payrollRequest(base, author.headers, `${path}/${loan.id}/changes`, {
+            kind: "AMENDMENT",
+            effectiveFrom: "2035-01-20",
+            evidenceReference,
+            authorizationReference: "AUTH-02",
+            confirmed: true,
+            reason: "Verified schedule amendment",
+            installments: [{ dueDate: "2035-02-10", amount: "300.00" }],
+          })
+        const requests = await Promise.all([
+          requestChange("DOC-01"),
+          requestChange("DOC-01"),
+        ])
+        assert.deepEqual(
+          requests.map(({ status }) => status).sort(),
+          [201, 409],
+        )
+        assert.equal(
+          await prisma.payrollLoanInstallmentReplacement.count({
+            where: { loanId: loan.id },
+          }),
+          1,
+        )
+        assert.equal(
+          await prisma.payrollLoanInstallment.count({
+            where: { loanId: loan.id },
+          }),
+          2,
+        )
+        await assert.rejects(
+          prisma.payrollLoanInstallmentReplacement.delete({
+            where: { installmentId: loan.installments[0]!.id },
+          }),
+          /immutable/,
+        )
+        const changes = `${path}/${loan.id}/changes`
+        const terms = {
+          effectiveFrom: "2035-01-20",
+          authorizationReference: "AUTH-02",
+          confirmed: true,
+          reason: "Verified lender documentation",
+        }
+        const adjustment = await payrollRequest(base, author.headers, changes, {
+          ...terms,
+          kind: "PRINCIPAL_ADJUSTMENT",
+          evidenceReference: "DOC-02",
+          direction: "DECREASE",
+          principalAdjustment: "25.00",
+          installments: [{ dueDate: "2035-02-10", amount: "275.00" }],
+        })
+        assert.equal(adjustment.status, 201)
+        const payoff = (amount: string) =>
+          payrollRequest(base, author.headers, changes, {
+            ...terms,
+            kind: "PAYOFF",
+            evidenceReference: "DOC-03",
+            installments: [{ dueDate: "2035-02-10", amount }],
+          })
+        assert.equal((await payoff("275.01")).status, 409)
+        assert.equal((await payoff("270.00")).status, 201)
+        assert.equal(
+          await prisma.payrollLoanInstallmentReplacement.count({
+            where: { loanId: loan.id },
+          }),
+          3,
+        )
+        const { json } = await payrollRequest(base, author.headers, path)
+        assert.deepEqual(
+          (
+            json as {
+              rows: { adjustedPrincipal: string; outstanding: string }[]
+            }
+          ).rows.map(({ adjustedPrincipal, outstanding }) => [
+            adjustedPrincipal,
+            outstanding,
+          ]),
+          [["275", "270"]],
+        )
+      },
+    )
   },
 )

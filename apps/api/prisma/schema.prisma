@@ -73,6 +73,8 @@ enum AccountManagementOrigin {
 }
 
 enum WorkforceManagementSubject {
+  PAYROLL_EMPLOYMENT_PERIOD
+  PAYROLL_VERIFIED_SETTLEMENT
   PAYROLL_REQUEST
   EMPLOYEE
   DEPARTMENT
@@ -165,6 +167,7 @@ enum PayrollRunItemComponentType {
   BASE_EARNING
   ALLOWANCE
   DEDUCTION
+  PREMIUM_EARNING
 }
 
 enum PayrollRunItemComponentStatus {
@@ -419,6 +422,11 @@ enum WorkflowConsultationStatus {
 }
 
 model User {
+  submittedPayrollDestinations PayrollEmployeeDestination[] @relation("PayrollDestinationSubmitter")
+  reviewedPayrollDestinations PayrollEmployeeDestination[] @relation("PayrollDestinationReviewer")
+  payrollDestinationEvents PayrollDestinationEvent[]
+  payrollFinalPayInputs PayrollFinalPayInput[]
+  payrollBenefitInputs PayrollBenefitInput[]
   recurringBillingClients RecurringInvoiceSchedule[] @relation("RecurringBillingClient")
   recurringBillingAuthors RecurringInvoiceSchedule[] @relation("RecurringBillingAuthor")
   reviewedServiceInquiries ServiceInquiry[] @relation("ServiceInquiryReviewer")
@@ -1005,6 +1013,22 @@ model Team {
 }
 
 model Employee {
+  premiumClaims PayrollPremiumClaim[]
+  premiumEligibilityAssignments PayrollPremiumEligibilityAssignment[]
+  payrollDestinations PayrollEmployeeDestination[]
+  payrollDestinationEvents PayrollDestinationEvent[]
+  payrollFinalPayInputs PayrollFinalPayInput[]
+  payrollFinalPayClaims PayrollFinalPayClaim[]
+  payrollBenefitInputs PayrollBenefitInput[]
+  payrollBenefitClaims PayrollBenefitClaim[]
+  payrollLoans PayrollEmployeeLoan[]
+  payrollStatutoryBases PayrollStatutoryBasis[]
+  payrollStatutoryObligations PayrollStatutoryObligation[]
+  payrollTaxInputs PayrollTaxInput[]
+  payrollTaxSnapshots PayrollTaxSnapshot[]
+  deductionSlots PayrollDeductionSlot[]
+  payrollAllowanceClaims PayrollAllowanceClaim[]
+  payrollEmploymentPeriods PayrollEmploymentPeriod[]
   attendanceAdjustments    AttendanceAdjustment[]
   attendanceAudit          AttendanceAudit[]
   attendanceAssignments    AttendancePolicyAssignment[]
@@ -1048,6 +1072,79 @@ model Employee {
   @@index([fullName])
 }
 
+model PayrollPremiumEligibilityProfile {
+  id String @id @default(cuid())
+  name String @db.VarChar(120)
+  eligibility String @db.VarChar(16)
+  legallyConfirmed Boolean @default(false)
+  legalReference String @db.VarChar(500)
+  policyId String?
+  policy PayrollPremiumPolicy? @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  createdBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  assignments PayrollPremiumEligibilityAssignment[]
+}
+
+model PayrollPremiumEligibilityAssignment {
+  id String @id @default(cuid())
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  profileId String
+  profile PayrollPremiumEligibilityProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  locationCode String @db.VarChar(80)
+  effectiveFrom DateTime @db.Date
+  reason String @db.VarChar(500)
+  createdBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([employeeId, effectiveFrom])
+  @@index([employeeId, effectiveFrom])
+}
+
+model PayrollHolidayRevision {
+  id String @id @default(cuid())
+  holidayId String
+  revision Int
+  name String @db.VarChar(120)
+  holidayDate DateTime @db.Date
+  classification String @db.VarChar(32)
+  description String @db.VarChar(1000)
+  scope String @db.VarChar(16)
+  locationCode String @db.VarChar(80)
+  source String @db.VarChar(500)
+  active Boolean @default(true)
+  reason String @db.VarChar(500)
+  createdBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([holidayId, revision])
+  @@index([holidayDate])
+}
+
+model PayrollHolidayCoverage {
+  id String @id @default(cuid())
+  year Int
+  locationCode String @db.VarChar(80)
+  source String @db.VarChar(500)
+  createdBy String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@unique([year, locationCode])
+}
+
+model PayrollEmploymentPeriod {
+  finalPayInputs PayrollFinalPayInput[]
+  id               String    @id @default(cuid())
+  employeeId       String
+  employee         Employee  @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  startDate        DateTime  @db.Date
+  lastEmployedDate DateTime? @db.Date
+  separationReason String?   @db.VarChar(500)
+  verifiedById     String?
+  verifiedAt       DateTime? @db.Timestamptz(3)
+  createdAt        DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([employeeId, startDate])
+}
+
 model EmployeeCompensation {
   id            String                  @id @default(cuid())
   employeeId    String
@@ -1061,6 +1158,7 @@ model EmployeeCompensation {
   createdBy     User                    @relation("CompensationCreator", fields: [createdById], references: [id], onDelete: Restrict)
   changeReason  String                  @db.VarChar(500)
   components    CompensationComponent[]
+  hourlyStatutoryBases PayrollStatutoryBasis[] @relation("HourlyStatutoryCompensation")
   createdAt     DateTime                @default(now()) @db.Timestamptz(3)
   updatedAt     DateTime                @updatedAt @db.Timestamptz(3)
 
@@ -1070,6 +1168,12 @@ model EmployeeCompensation {
 }
 
 model CompensationComponent {
+  deductionRule Json?
+  deductionLineageId String? @db.Uuid
+  allowanceBasis AllowanceAmountBasis?
+  allowanceAllocation AllowanceCutoffAllocation?
+  allowanceProration AllowanceProration?
+  allowanceLineageId String? @db.Uuid
   id              String                      @id @default(cuid())
   compensationId  String
   compensation    EmployeeCompensation        @relation(fields: [compensationId], references: [id], onDelete: Cascade)
@@ -1080,6 +1184,38 @@ model CompensationComponent {
   createdAt       DateTime                    @default(now()) @db.Timestamptz(3)
 
   @@index([compensationId, type], map: "compensation_component_type_idx")
+  @@unique([compensationId, allowanceLineageId])
+  @@unique([compensationId, deductionLineageId])
+}
+
+enum AllowanceAmountBasis {
+  MONTHLY
+  PER_CUTOFF
+}
+
+enum AllowanceCutoffAllocation {
+  BOTH_CUTOFFS
+  FIRST_CUTOFF_ONLY
+  SECOND_CUTOFF_ONLY
+}
+
+enum AllowanceProration {
+  PRORATABLE
+  NON_PRORATABLE
+}
+
+model PayrollAllowanceClaim {
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  lineageId String @db.Uuid
+  nominalMonth DateTime @db.Date
+  slot Int
+  calculationId String
+  calculation PayrollRunCalculation @relation(fields: [calculationId], references: [id], onDelete: Restrict)
+  entitlementDate DateTime @db.Date
+
+  @@id([employeeId, lineageId, nominalMonth, slot])
+  @@index([calculationId])
 }
 
 model PayrollPreferences {
@@ -1109,7 +1245,58 @@ model PayrollConfiguration {
   @@index([effectiveFrom, effectiveTo], map: "payroll_configuration_effective_idx")
 }
 
+model PayrollPremiumPolicy {
+  eligibilityProfiles PayrollPremiumEligibilityProfile[]
+  id                 String   @id @default(cuid())
+  previousId         String?
+  previous           PayrollPremiumPolicy? @relation("PremiumPolicyHistory", fields: [previousId], references: [id], onDelete: Restrict)
+  successors         PayrollPremiumPolicy[] @relation("PremiumPolicyHistory")
+  name               String   @db.VarChar(120)
+  effectiveFrom      DateTime @db.Date
+  reason             String   @db.VarChar(500)
+  enabled            Boolean  @default(false)
+  eligibilityGroups  String[]
+  eligibilityNotes   String   @db.VarChar(1000)
+  coverageConfirmed  Boolean  @default(false)
+  policyReference    String   @db.VarChar(500)
+  financialTreatmentRules Json?
+  monthlyAnnualDays  Decimal? @db.Decimal(8, 3)
+  monthlyNormalHours Decimal? @db.Decimal(5, 2)
+  dailyNormalHours   Decimal? @db.Decimal(5, 2)
+  monthlyOvertimeThresholdMinutes Int?
+  dailyOvertimeThresholdMinutes Int?
+  hourlyOvertimeThresholdMinutes Int?
+  nightEnabled       Boolean  @default(false)
+  nightPercent       Decimal? @db.Decimal(7, 3)
+  nightStart         String?  @db.VarChar(5)
+  nightEnd           String?  @db.VarChar(5)
+  status             String   @default("DRAFT") @db.VarChar(16)
+  createdBy          String
+  createdAt          DateTime @default(now()) @db.Timestamptz(3)
+  reviewedBy         String?
+  reviewedAt         DateTime? @db.Timestamptz(3)
+  activatedBy        String?
+  activatedAt        DateTime? @db.Timestamptz(3)
+  rules              PayrollPremiumRate[]
+
+  @@index([status, effectiveFrom])
+  @@index([createdAt])
+  @@index([previousId])
+}
+
+model PayrollPremiumRate {
+  policyId        String
+  policy          PayrollPremiumPolicy @relation(fields: [policyId], references: [id], onDelete: Restrict)
+  classification  String @db.VarChar(48)
+  firstHours      Decimal? @db.Decimal(8, 4)
+  overtime        Decimal? @db.Decimal(8, 4)
+
+  @@id([policyId, classification])
+}
+
 model PayrollPeriod {
+  isBenefitRelease Boolean @default(false)
+  isTransitionAdjustment Boolean              @default(false)
   id              String               @id @default(cuid())
   configurationId String
   configuration   PayrollConfiguration @relation(fields: [configurationId], references: [id], onDelete: Restrict)
@@ -1122,12 +1309,20 @@ model PayrollPeriod {
   createdAt       DateTime             @default(now()) @db.Timestamptz(3)
   run             PayrollRun?
 
-  @@unique([configurationId, startDate, endDate], map: "payroll_period_configuration_boundary_uq")
+  @@unique([configurationId, startDate, endDate, isTransitionAdjustment], map: "payroll_period_configuration_boundary_uq")
   @@index([startDate, endDate], map: "payroll_period_date_range_idx")
   @@index([configurationId, startDate], map: "payroll_period_configuration_start_idx")
 }
 
 model PayrollRun {
+  finalPayInputs PayrollFinalPayInput[]
+  benefitInputs PayrollBenefitInput[]
+  taxInputs PayrollTaxInput[]
+  taxSnapshots PayrollTaxSnapshot[]
+  deductionCarryForwards PayrollDeductionCarryForward[]
+  transitionTargetRunId String?                 @unique
+  transitionTargetRun   PayrollRun?             @relation("PayrollTransitionAdjustment", fields: [transitionTargetRunId], references: [id], onDelete: Restrict)
+  transitionAdjustment  PayrollRun?             @relation("PayrollTransitionAdjustment")
   id               String                  @id @default(cuid())
   reference        String                  @unique @default(dbgenerated("''::text"))
   periodId         String                  @unique(map: "payroll_run_period_uq")
@@ -1149,6 +1344,9 @@ model PayrollRunReferenceCounter {
 }
 
 model PayrollRunCalculation {
+  finalPayClaims PayrollFinalPayClaim[]
+  agencyObligations PayrollAgencyObligation[]
+  allowanceClaims PayrollAllowanceClaim[]
   paymentSchedule           PayrollPaymentSchedule?
   reconciliationExceptions PayrollReconciliationException[]
   disbursement             PayrollDisbursementBatch?
@@ -1176,6 +1374,36 @@ model PayrollRunCalculation {
   @@index([status, calculatedAt], map: "payroll_run_calculation_status_idx")
 }
 
+model PayrollAgencyObligation {
+  id String @id @default(cuid())
+  calculationId String
+  calculation PayrollRunCalculation @relation(fields: [calculationId], references: [id], onDelete: Restrict)
+  agency String @db.VarChar(16)
+  employeeAmount Decimal @db.Decimal(14, 2)
+  employerExpense Decimal @db.Decimal(14, 2)
+  remittances PayrollAgencyRemittance[]
+
+  @@unique([calculationId, agency])
+}
+
+model PayrollAgencyRemittance {
+  id String @id @default(cuid())
+  obligationId String
+  obligation PayrollAgencyObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+  amount Decimal @db.Decimal(14, 2)
+  paymentDate DateTime @db.Date
+  reference String @unique @db.VarChar(160)
+  evidence String @db.VarChar(2000)
+  reason String @db.VarChar(500)
+  verifiedById String
+  verifiedAt DateTime @default(now()) @db.Timestamptz(3)
+  reversesId String? @unique
+  reverses PayrollAgencyRemittance? @relation("AgencyRemittanceReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal PayrollAgencyRemittance? @relation("AgencyRemittanceReversal")
+
+  @@index([obligationId, paymentDate])
+}
+
 model PayrollPaymentSchedule {
   calculationId       String                @id
   calculation         PayrollRunCalculation @relation(fields: [calculationId], references: [id], onDelete: Restrict)
@@ -1200,6 +1428,8 @@ model PayrollApprovalEvent {
 }
 
 model PayrollRunItem {
+  premiumEvidence        PayrollPremiumEvidence?
+  verifiedSettlements    PayrollVerifiedSettlement[]
   payout                 PayrollDisbursementItem?
   id                     String                    @id @default(cuid())
   calculationId          String
@@ -1226,7 +1456,56 @@ model PayrollRunItem {
   @@index([employeeId, calculationId], map: "payroll_run_item_employee_idx")
 }
 
+model PayrollPremiumEvidence {
+  id String @id @default(cuid())
+  itemId String @unique
+  item PayrollRunItem @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  evidence Json
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  claims PayrollPremiumClaim[]
+}
+
+model PayrollPremiumClaim {
+  id String @id @default(cuid())
+  evidenceId String
+  evidence PayrollPremiumEvidence @relation(fields: [evidenceId], references: [id], onDelete: Restrict)
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  sessionId String
+  session AttendanceWorkSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  overtimeId String?
+  overtime AttendanceAdjustment? @relation(fields: [overtimeId], references: [id], onDelete: Restrict)
+  category String @db.VarChar(24)
+  startedAt DateTime @db.Timestamptz(3)
+  endedAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  @@index([employeeId, category, startedAt])
+}
+
+model PayrollVerifiedSettlement {
+  deductionEvents PayrollDeductionEvidence[]
+  id           String                     @id @default(cuid())
+  itemId       String
+  item         PayrollRunItem             @relation(fields: [itemId], references: [id], onDelete: Restrict)
+  amount       Decimal                    @db.Decimal(14, 2)
+  paymentDate  DateTime                   @db.Date
+  method       String                     @db.VarChar(80)
+  reference    String                     @unique @db.VarChar(160)
+  evidence     String                     @db.VarChar(2000)
+  verifiedById String
+  verifiedAt   DateTime                   @default(now()) @db.Timestamptz(3)
+  reversesId   String?                    @unique
+  reverses     PayrollVerifiedSettlement? @relation("SettlementReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal     PayrollVerifiedSettlement? @relation("SettlementReversal")
+
+  @@index([itemId, paymentDate])
+}
+
 model PayrollRunItemComponent {
+  benefitClaim PayrollBenefitClaim?
+  statutoryClaims PayrollStatutoryClaim[]
+  taxSnapshot PayrollTaxSnapshot?
+  deductionInstallment PayrollDeductionInstallment?
   id            String                        @id @default(cuid())
   itemId        String
   item          PayrollRunItem                @relation(fields: [itemId], references: [id], onDelete: Restrict)
@@ -1239,6 +1518,322 @@ model PayrollRunItemComponent {
 
   @@index([itemId, componentType], map: "payroll_run_item_component_type_idx")
   @@index([sourceId], map: "payroll_run_item_component_source_idx")
+}
+
+model PayrollBenefitInput {
+  id String @id
+  runId String
+  run PayrollRun @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  reference String
+  revision Int
+  details Json
+  recordedById String
+  recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  recordedAt DateTime @default(now()) @db.Timestamptz(6)
+  claim PayrollBenefitClaim?
+
+  @@unique([runId, employeeId, reference, revision])
+}
+
+model PayrollBenefitClaim {
+  inputId String @id
+  input PayrollBenefitInput @relation(fields: [inputId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  componentId String @unique
+  component PayrollRunItemComponent @relation(fields: [componentId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  earningYear Int
+  kind String
+  reference String
+  amount Decimal @db.Decimal(14, 2)
+
+  @@unique([employeeId, reference], map: "payroll_benefit_reference_once")
+  correctsReference String?
+  corrects PayrollBenefitClaim? @relation("BenefitCorrections", fields: [employeeId, correctsReference], references: [employeeId, reference], onDelete: Restrict, onUpdate: NoAction, map: "payroll_benefit_correction_source")
+  corrections PayrollBenefitClaim[] @relation("BenefitCorrections")
+
+  @@unique([employeeId, correctsReference], map: "payroll_benefit_correction_once")
+  @@index([employeeId, earningYear, kind], map: "payroll_benefit_employee_year")
+}
+
+model PayrollFinalPayInput {
+  id String @id
+  runId String
+  run PayrollRun @relation(fields: [runId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  employmentPeriodId String
+  employmentPeriod PayrollEmploymentPeriod @relation(fields: [employmentPeriodId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  recordedById String
+  recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  revision Int
+  details Json
+  claims PayrollFinalPayClaim[]
+
+  @@unique([runId, employeeId, revision])
+}
+
+model PayrollFinalPayClaim {
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  key String
+  inputId String
+  input PayrollFinalPayInput @relation(fields: [inputId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  calculationId String
+  calculation PayrollRunCalculation @relation(fields: [calculationId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@id([employeeId, key])
+}
+
+model PayrollTaxInput {
+  id String @id @default(cuid())
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  runId String
+  run PayrollRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  revision Int
+  payDate DateTime @db.Date
+  details Json
+  evidenceReference String @db.VarChar(250)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  snapshots PayrollTaxSnapshot[]
+
+  @@unique([employeeId, runId, revision])
+}
+
+model PayrollTaxSnapshot {
+  id String @id @default(cuid())
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  runId String
+  run PayrollRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+  inputId String
+  input PayrollTaxInput @relation(fields: [inputId], references: [id], onDelete: Restrict)
+  componentId String @unique
+  component PayrollRunItemComponent @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  year Int
+  payDate DateTime @db.Date
+  annualized Boolean
+  openingBenefitExemption Decimal @db.Decimal(14, 2)
+  benefitExemption Decimal @db.Decimal(14, 2)
+  details Json
+
+  @@unique([employeeId, runId])
+  @@index([employeeId, year, payDate])
+}
+
+model PayrollStatutoryBasis {
+  id String @id @default(cuid())
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  month DateTime @db.Date
+  revision Int
+  sss Decimal @db.Decimal(14, 2)
+  philhealth Decimal @db.Decimal(14, 2)
+  pagibig Decimal @db.Decimal(14, 2)
+  evidenceReference String @db.VarChar(250)
+  hourlyCompensationId String? @db.VarChar(80)
+  hourlyCompensation EmployeeCompensation? @relation("HourlyStatutoryCompensation", fields: [hourlyCompensationId], references: [id], onDelete: Restrict, onUpdate: Cascade)
+  hourlyBasisEvidence String? @db.VarChar(500)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  obligations PayrollStatutoryObligation[]
+
+  @@unique([employeeId, month, revision])
+}
+
+model PayrollHourlyPremiumBasisReview {
+  id String @id @default(cuid())
+  basisId String @unique
+  premiumEvidenceId String
+  fingerprint String @db.VarChar(64)
+  reviewReference String @db.VarChar(500)
+  reviewedById String
+  reviewedAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model PayrollStatutoryObligation {
+  id String @id @default(cuid())
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  month DateTime @db.Date
+  agency String @db.VarChar(16)
+  basisId String
+  basis PayrollStatutoryBasis @relation(fields: [basisId], references: [id], onDelete: Restrict)
+  snapshot Json
+  claims PayrollStatutoryClaim[]
+
+  @@unique([employeeId, month, agency])
+}
+
+model PayrollStatutoryClaim {
+  obligationId String
+  obligation PayrollStatutoryObligation @relation(fields: [obligationId], references: [id], onDelete: Restrict)
+  slot Int
+  componentId String
+  component PayrollRunItemComponent @relation(fields: [componentId], references: [id], onDelete: Restrict)
+
+  @@id([obligationId, slot])
+  @@index([componentId])
+}
+
+model PayrollDeductionInstallment {
+  loanInstallmentId String? @unique
+  loanInstallment PayrollLoanInstallment? @relation(fields: [loanInstallmentId], references: [id], onDelete: Restrict)
+  carryForwards PayrollDeductionCarryForward[] @relation("DeductionCarryForwardSource")
+  carryForwardId String? @unique
+  carryForward PayrollDeductionCarryForward? @relation("DeductionCarryForwardTarget", fields: [carryForwardId], references: [id], onDelete: Restrict)
+  id          String @id @default(cuid())
+  componentId String @unique
+  component   PayrollRunItemComponent @relation(fields: [componentId], references: [id], onDelete: Restrict)
+  scheduled   Decimal @db.Decimal(14, 2)
+  approved    Decimal @db.Decimal(14, 2)
+  slots       PayrollDeductionSlot[]
+  evidence    PayrollDeductionEvidence[]
+}
+
+enum PayrollEmployeeLoanKind {
+  COMPANY_ISSUED
+  GOVERNMENT_AGENCY
+  THIRD_PARTY_LENDER
+}
+
+model PayrollEmployeeLoan {
+  id String @id @default(cuid())
+  employeeId String
+  employee Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  kind PayrollEmployeeLoanKind
+  lender String @db.VarChar(120)
+  reference String @db.VarChar(120)
+  agreementReference String @db.VarChar(250)
+  authorizationReference String @db.VarChar(250)
+  authorizedFrom DateTime @db.Date
+  authorizedThrough DateTime @db.Date
+  principal Decimal @db.Decimal(14, 2)
+  contractualInterest Decimal @db.Decimal(14, 2)
+  allowPartial Boolean
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  installments PayrollLoanInstallment[]
+  stop PayrollEmployeeLoanStop?
+  changes PayrollEmployeeLoanChange[]
+
+  @@unique([employeeId, lender, reference])
+}
+
+model PayrollEmployeeLoanStop {
+  loanId String @id
+  loan PayrollEmployeeLoan @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  effectiveFrom DateTime @db.Date
+  reason String @db.VarChar(500)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+}
+
+model PayrollLoanInstallment {
+  id String @id @default(cuid())
+  loanId String
+  loan PayrollEmployeeLoan @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  dueDate DateTime @db.Date
+  amount Decimal @db.Decimal(14, 2)
+  deduction PayrollDeductionInstallment?
+  changeId String?
+  change PayrollEmployeeLoanChange? @relation(fields: [changeId, loanId], references: [id, loanId], onDelete: Restrict)
+  replacement PayrollLoanInstallmentReplacement?
+
+  @@unique([changeId, dueDate])
+  @@unique([id, loanId])
+  @@index([dueDate])
+}
+
+model PayrollEmployeeLoanChange {
+  id String @id @default(cuid())
+  loanId String
+  loan PayrollEmployeeLoan @relation(fields: [loanId], references: [id], onDelete: Restrict)
+  kind String @db.VarChar(24)
+  effectiveFrom DateTime @db.Date
+  evidenceReference String @db.VarChar(250)
+  authorizationReference String @db.VarChar(250)
+  authorizedThrough DateTime @db.Date
+  reason String @db.VarChar(500)
+  balanceAdjustment Decimal @db.Decimal(14, 2)
+  createdById String
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  installments PayrollLoanInstallment[]
+  replaced PayrollLoanInstallmentReplacement[]
+
+  @@unique([id, loanId])
+  @@unique([loanId, evidenceReference])
+}
+
+model PayrollLoanInstallmentReplacement {
+  installmentId String @id
+  loanId String
+  installment PayrollLoanInstallment @relation(fields: [installmentId, loanId], references: [id, loanId], onDelete: Restrict)
+  changeId String
+  retainedAmount Decimal @db.Decimal(14, 2)
+  change PayrollEmployeeLoanChange @relation(fields: [changeId, loanId], references: [id, loanId], onDelete: Restrict)
+
+  @@unique([installmentId, loanId])
+}
+
+model PayrollDeductionCarryForward {
+  id String @id @default(cuid())
+  sourceId String
+  source PayrollDeductionInstallment @relation("DeductionCarryForwardSource", fields: [sourceId], references: [id], onDelete: Restrict)
+  targetRunId String
+  targetRun PayrollRun @relation(fields: [targetRunId], references: [id], onDelete: Restrict)
+  applied PayrollDeductionInstallment? @relation("DeductionCarryForwardTarget")
+  amount Decimal @db.Decimal(14, 2)
+  requestedById String
+  requestedAt DateTime @default(now()) @db.Timestamptz(3)
+  reason String @db.VarChar(500)
+  releasedAt DateTime? @db.Timestamptz(3)
+
+  @@index([targetRunId])
+}
+
+model PayrollDeductionSlot {
+  employeeId    String
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  lineageId     String @db.Uuid
+  nominalMonth  DateTime @db.Date
+  slot          Int
+  installmentId String
+  installment   PayrollDeductionInstallment @relation(fields: [installmentId], references: [id], onDelete: Restrict)
+
+  @@id([employeeId, lineageId, nominalMonth, slot])
+  @@index([installmentId])
+}
+
+enum PayrollDeductionEvidenceKind {
+  COLLECTION
+  REMITTANCE
+}
+
+model PayrollDeductionEvidence {
+  id            String @id @default(cuid())
+  installmentId String
+  installment   PayrollDeductionInstallment @relation(fields: [installmentId], references: [id], onDelete: Restrict)
+  settlementId  String?
+  settlement    PayrollVerifiedSettlement? @relation(fields: [settlementId], references: [id], onDelete: Restrict)
+  kind          PayrollDeductionEvidenceKind
+  amount        Decimal @db.Decimal(14, 2)
+  reference     String @unique @db.VarChar(160)
+  evidence      String @db.VarChar(2000)
+  reason        String @db.VarChar(500)
+  verifiedById  String
+  verifiedAt    DateTime @default(now()) @db.Timestamptz(3)
+  paymentDate   DateTime @db.Date
+  reversesId    String? @unique
+  reverses      PayrollDeductionEvidence? @relation("DeductionEvidenceReversal", fields: [reversesId], references: [id], onDelete: Restrict)
+  reversal      PayrollDeductionEvidence? @relation("DeductionEvidenceReversal")
+
+  @@index([installmentId])
+  @@index([settlementId])
 }
 
 // Workflow records, rather than chat messages, authorize business decisions.
@@ -1783,6 +2378,8 @@ model WorkflowNotification {
   leaveRequestId         String?
   leaveRequest           LeaveRequest?         @relation(fields: [leaveRequestId], references: [id], onDelete: Restrict)
   leaveVersion           Int                   @default(0)
+  payrollDestinationId   String?
+  payrollDestination     PayrollEmployeeDestination? @relation(fields: [payrollDestinationId], references: [id], onDelete: Restrict)
   type                   String?
   summary                String?
   readAt                 DateTime?
@@ -1791,6 +2388,7 @@ model WorkflowNotification {
   @@unique([userId, eventId])
   @@unique([userId, attendanceAdjustmentId, type])
   @@unique([userId, leaveRequestId, type, leaveVersion], map: "WorkflowNotification_leave_version_key")
+  @@unique([userId, payrollDestinationId, type], map: "payroll_destination_notification_uq")
   @@index([userId, readAt, createdAt])
 }
 
@@ -2181,6 +2779,7 @@ model AttendanceWorkday {
 }
 
 model AttendanceWorkSession {
+  premiumClaims PayrollPremiumClaim[]
   suspendedAt DateTime?              @db.Timestamptz(3)
   adjustments AttendanceAdjustment[]
   id          String                 @id @default(cuid())
@@ -2244,6 +2843,7 @@ enum AttendanceAdjustmentStatus {
 }
 
 model AttendanceAdjustment {
+  premiumClaims PayrollPremiumClaim[]
   verifiedDepartmentId String?
   notifications        WorkflowNotification[]
   type                 String                     @default("CORRECTION") @db.VarChar(20)
@@ -2414,6 +3014,38 @@ model PayrollXenditPayout {
   requestHash      String
   providerUpdatedAt DateTime?              @db.Timestamptz(3)
   createdAt        DateTime                @default(now()) @db.Timestamptz(3)
+  attempts         PayrollXenditAttempt[]
+}
+
+model PayrollXenditAttempt {
+  id                String                 @id @default(uuid()) @db.Uuid
+  payoutId          String                 @db.Uuid
+  payout            PayrollXenditPayout    @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  destinationId     String
+  destination       PayrollEmployeeDestination @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  amount            Decimal                @db.Decimal(14, 2)
+  currency          String                 @default("PHP")
+  requestedBy       String
+  providerId        String?                @unique
+  status            String                 @default("SUBMITTING")
+  requestHash       String
+  failureCode       String?
+  providerUpdatedAt DateTime?              @db.Timestamptz(3)
+  createdAt         DateTime               @default(now()) @db.Timestamptz(3)
+  events            PayrollXenditWebhookEvent[]
+
+  @@index([payoutId, createdAt, id])
+}
+
+model PayrollXenditWebhookEvent {
+  id                String @id
+  attemptId         String @db.Uuid
+  attempt           PayrollXenditAttempt @relation(fields: [attemptId], references: [id], onDelete: Restrict)
+  event             String
+  providerUpdatedAt DateTime @db.Timestamptz(3)
+  observedAt        DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([attemptId, observedAt])
 }
 
 model PayrollSandboxDestination {
@@ -2424,6 +3056,49 @@ model PayrollSandboxDestination {
   lastFour  String                        @db.Char(4)
   createdAt DateTime                      @default(now()) @db.Timestamptz(3)
   createdBy String
+}
+
+model PayrollEmployeeDestination {
+  id           String   @id
+  employeeId   String
+  employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  events       PayrollDestinationEvent[]
+  notifications WorkflowNotification[]
+  xenditAttempts PayrollXenditAttempt[]
+  channel      String
+  holderName   String
+  masked       String
+  ciphertext   String
+  nonce        String
+  tag          String
+  keyVersion   Int      @default(1)
+  status       String   @default("DRAFT")
+  submittedBy  String
+  submitter    User @relation("PayrollDestinationSubmitter", fields: [submittedBy], references: [id], onDelete: Restrict)
+  reviewedBy   String?
+  reviewer     User? @relation("PayrollDestinationReviewer", fields: [reviewedBy], references: [id], onDelete: Restrict)
+  reviewedAt   DateTime? @db.Timestamptz(3)
+  reason       String?
+  createdAt    DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime @default(now()) @updatedAt @db.Timestamptz(3)
+
+  @@index([employeeId, createdAt])
+  @@index([status, createdAt])
+}
+
+model PayrollDestinationEvent {
+  id            String   @id @default(cuid())
+  destinationId String
+  destination  PayrollEmployeeDestination @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  employeeId    String
+  employee      Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
+  actorId       String
+  actor         User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+  action        String
+  reason        String?
+  createdAt     DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([destinationId, createdAt])
 }
 
 enum PayrollSandboxDestinationKind {

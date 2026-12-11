@@ -10,16 +10,16 @@ import { publicHorizontalPadding } from "./landing-layout"
 import { publicPrimaryHoverClass } from "./public-button-styles"
 
 const headerClass =
-  "sticky top-0 z-[60] border-b transition-[box-shadow,border-color] duration-300 motion-reduce:transition-none"
+  "relative z-[60] border-b transition-[box-shadow,border-color] duration-300 min-[1025px]:sticky min-[1025px]:top-0 motion-reduce:transition-none"
 
 const navbarClass = [
   "h-(--landing-header-height) flex items-center justify-between gap-7",
   publicHorizontalPadding,
-  "max-[851px]:gap-5",
+  "max-[1025px]:gap-2",
 ].join(" ")
 
 const desktopNavClass = [
-  "flex items-center gap-2",
+  "flex shrink-0 items-center gap-2 whitespace-nowrap",
   "[&_a]:rounded-[4px] [&_button]:rounded-[4px]",
   "[&_a]:px-3.5 [&_a]:py-2.5 [&_a]:text-[14px] [&_a]:leading-[1.5] [&_a]:text-(color:--landing-muted) [&_a]:transition-colors [&_a]:duration-200",
   "[&_button]:px-3.5 [&_button]:py-2.5 [&_button]:text-[14px] [&_button]:leading-[1.5] [&_button]:text-(color:--landing-muted) [&_button]:transition-colors [&_button]:duration-200 [&_button]:[border:0] [&_button]:bg-transparent",
@@ -28,35 +28,35 @@ const desktopNavClass = [
   "max-[851px]:gap-1",
   "max-[851px]:[&_a]:text-[13px]",
   "max-[851px]:[&_button]:text-[13px]",
-  "max-[761px]:hidden",
+  "max-[1025px]:hidden",
 ].join(" ")
 
 const portalLinkClass = [
   "text-[14px] leading-[1.5] text-(color:--landing-muted) [transition:color_250ms]",
   "hover:text-(color:--landing-blue)",
   "max-[851px]:text-[13px]",
-  "max-[761px]:hidden",
+  "max-[1025px]:hidden",
 ].join(" ")
 
 const navCtaClass = [
-  "inline-flex items-center justify-center gap-5 [padding:13px_20px] border rounded-[4px] text-[14px]",
+  "inline-flex shrink-0 items-center justify-center gap-5 [padding:13px_20px] border rounded-[4px] text-[14px] whitespace-nowrap",
   publicPrimaryHoverClass,
-  "max-[851px]:text-[13px] max-[851px]:px-3.75 max-[851px]:gap-3.5",
+  "max-[1025px]:min-h-11 max-[1025px]:gap-2 max-[1025px]:px-3 max-[1025px]:py-2.5 max-[1025px]:text-[13px]",
 ].join(" ")
 
 const menuToggleClass = [
-  "hidden w-10.75 h-10.75 items-center justify-center text-(color:--landing-ink) [border:1px_solid_var(--landing-line)] rounded-[4px] bg-transparent cursor-pointer",
-  "max-[761px]:flex",
+  "hidden size-11 shrink-0 items-center justify-center text-(color:--landing-ink) [border:1px_solid_var(--landing-line)] rounded-[4px] bg-transparent cursor-pointer",
+  "max-[1025px]:flex",
 ].join(" ")
 
 const mobileNavClass = [
-  "grid [padding:6px_24px_20px] bg-(--landing-paper) [border-top:1px_solid_var(--landing-line)]",
+  "grid max-h-[calc(100dvh-var(--landing-header-height))] overflow-y-auto [padding:6px_24px_20px] bg-(--landing-paper) [border-top:1px_solid_var(--landing-line)] min-[1025px]:hidden",
   "[&_:is(a,button)]:flex [&_:is(a,button)]:items-center [&_:is(a,button)]:justify-between [&_:is(a,button)]:w-full [&_:is(a,button)]:[padding:16px_0] [&_:is(a,button)]:text-(color:--landing-ink) [&_:is(a,button)]:text-[15px] [&_:is(a,button)]:text-left [&_:is(a,button)]:[border:0] [&_:is(a,button)]:[border-bottom:1px_solid_var(--landing-line)] [&_:is(a,button)]:bg-transparent",
 ].join(" ")
 
 const pageClass = [
   '[--landing-paper:var(--background)] [--landing-ink:#121214] [--landing-blue:#2f5bff] [--landing-action:#203f8c] [--landing-muted:color-mix(in_srgb,var(--landing-ink)_66%,var(--landing-paper))] [--landing-line:color-mix(in_srgb,var(--landing-ink)_16%,var(--landing-paper))] [--landing-frame-width:1360px] relative isolate overflow-clip bg-(--landing-paper) text-(color:--landing-ink) [font-family:var(--font-inter),"Inter_Variable",sans-serif] antialiased',
-  "[container-type:inline-size] [--landing-header-height:92px] max-[761px]:[--landing-header-height:76px] [--landing-frame-inset:max(0px,calc((100cqw_-_var(--landing-frame-width))_/_2))]",
+  "[container-type:inline-size] [--landing-header-height:92px] max-[1025px]:[--landing-header-height:76px] [--landing-frame-inset:max(0px,calc((100cqw_-_var(--landing-frame-width))_/_2))]",
   'before:absolute before:z-50 before:[inset:0_var(--landing-frame-inset)] before:[content:""] before:pointer-events-none before:[border-inline:1px_solid_var(--landing-line)]',
   "[:where(&)_:where(a)]:text-inherit [:where(&)_:where(a)]:no-underline [:where(&)_:where(a)]:touch-manipulation [:where(&)_:where(a)]:[-webkit-tap-highlight-color:transparent]",
   "[:where(&)_:where(button)]:[font-family:inherit] [:where(&)_:where(button)]:touch-manipulation [:where(&)_:where(button)]:[-webkit-tap-highlight-color:transparent]",
@@ -66,6 +66,7 @@ const pageClass = [
   "[:where(&)_:where(button:focus-visible)]:[outline:3px_solid_var(--landing-blue)] [:where(&)_:where(button:focus-visible)]:outline-offset-[5px]",
   "[:where(&)_:where(summary:focus-visible)]:[outline:3px_solid_var(--landing-blue)] [:where(&)_:where(summary:focus-visible)]:outline-offset-[5px]",
   "[&_[id]]:scroll-mt-27.5",
+  "max-[1025px]:[&_[id]]:scroll-mt-6",
   "[:where(&)_:where(h1)]:m-0",
   "[:where(&)_:where(h2)]:m-0 [:where(&)_h2]:text-[clamp(36px,3.5vw,50px)] [:where(&)_h2]:leading-[1.18] [:where(&)_h2]:tracking-[-2px] [:where(&)_h2]:font-medium",
   "[:where(&)_:where(h3)]:m-0",
@@ -127,7 +128,11 @@ export function LandingHeader() {
       setScrolled(window.scrollY > 0)
       const approach = document.getElementById("approach")
       const header = headerRef.current
-      if (!approach || !header) {
+      if (
+        !approach ||
+        !header ||
+        !window.matchMedia("(min-width: 1025px)").matches
+      ) {
         setOverApproach(false)
         return
       }
@@ -171,7 +176,7 @@ export function LandingHeader() {
       <div className={navbarClass}>
         <Link
           href="/"
-          className="text-(color:--landing-ink) text-[27px] font-semibold tracking-[-1.1px] leading-[1.3] max-[761px]:text-[25px]"
+          className="min-w-0 text-(color:--landing-ink) text-[27px] font-semibold tracking-[-1.1px] leading-[1.3] max-[761px]:text-[25px]"
           aria-label="Converyn home"
         >
           <img
@@ -183,7 +188,7 @@ export function LandingHeader() {
             alt=""
             width={148}
             height={74}
-            className="block h-[74px] w-[148px] object-contain"
+            className="block h-[74px] w-[148px] max-w-full object-contain max-[1025px]:h-14 max-[761px]:w-[clamp(112px,35vw,148px)]"
           />
         </Link>
         <nav className={desktopNavClass} aria-label="Main navigation">
@@ -199,7 +204,7 @@ export function LandingHeader() {
             ),
           )}
         </nav>
-        <div className="flex items-center gap-6.5 max-[1101px]:gap-5 max-[851px]:gap-4 max-[761px]:gap-3">
+        <div className="flex shrink-0 items-center gap-6.5 max-[1101px]:gap-5 max-[1025px]:gap-2">
           <Link
             href="/login"
             className={`${portalLinkClass} ${overApproach ? "text-white/85 hover:text-white" : ""}`}
@@ -336,11 +341,12 @@ export function PinnedHero({ children }: { children: ReactNode }) {
     if (!hero || !content) return
 
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
+    const desktop = window.matchMedia("(min-width: 1025px)")
     let frame = 0
 
     const updateParallax = () => {
       frame = 0
-      if (preference.matches) {
+      if (preference.matches || !desktop.matches) {
         content.style.transform = ""
         return
       }
@@ -362,6 +368,11 @@ export function PinnedHero({ children }: { children: ReactNode }) {
     }
 
     const updatePosition = () => {
+      if (!desktop.matches) {
+        hero.style.removeProperty("--hero-sticky-top")
+        content.style.transform = ""
+        return
+      }
       const headerHeight = parseFloat(
         getComputedStyle(hero).getPropertyValue("--landing-header-height"),
       )
@@ -378,6 +389,7 @@ export function PinnedHero({ children }: { children: ReactNode }) {
     window.addEventListener("resize", updatePosition)
     window.addEventListener("scroll", scheduleParallax, { passive: true })
     preference.addEventListener("change", scheduleParallax)
+    desktop.addEventListener("change", updatePosition)
     window.visualViewport?.addEventListener("resize", updatePosition)
     updatePosition()
 
@@ -387,6 +399,7 @@ export function PinnedHero({ children }: { children: ReactNode }) {
       window.removeEventListener("resize", updatePosition)
       window.removeEventListener("scroll", scheduleParallax)
       preference.removeEventListener("change", scheduleParallax)
+      desktop.removeEventListener("change", updatePosition)
       window.visualViewport?.removeEventListener("resize", updatePosition)
     }
   }, [])
@@ -395,7 +408,7 @@ export function PinnedHero({ children }: { children: ReactNode }) {
     <div
       ref={heroRef}
       data-pinned-hero
-      className="sticky top-(--hero-sticky-top,0px) z-0 motion-reduce:relative motion-reduce:top-auto"
+      className="relative z-0 min-[1025px]:sticky min-[1025px]:top-(--hero-sticky-top,0px) motion-reduce:relative motion-reduce:top-auto"
     >
       <div ref={contentRef}>{children}</div>
     </div>

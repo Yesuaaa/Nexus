@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { PGlite } from "@electric-sql/pglite"
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { applyMigrations } from "../../support/pglite-app.js"
 import { getPrisma, disconnectPrisma } from "../../../src/lib/db.js"
@@ -35,7 +36,11 @@ test(
     await initial.exec("CREATE DATABASE nexus_showcase")
     const dump = await initial.dumpDataDir()
     await initial.close()
-    const db = new PGlite({ loadDataDir: dump, database: "nexus_showcase" })
+    const db = new PGlite({
+      loadDataDir: dump,
+      database: "nexus_showcase",
+      extensions: { btree_gist },
+    })
     await db.waitReady
     await applyMigrations(db)
     const socket = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1" })

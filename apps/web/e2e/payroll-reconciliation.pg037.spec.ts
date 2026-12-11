@@ -2,7 +2,7 @@ import { expect, test, type Page } from "@playwright/test"
 import { accountFor, restoreSession } from "./regression-support"
 
 const path = "/module/payroll/reconciliation"
-const heading = "Reconciliation"
+const heading = "Employees"
 const windowOf = <T>(rows: T[], page = 1, total = rows.length) => ({
   rows,
   page,
@@ -122,43 +122,13 @@ test("PG-037-F001-A004-T004 keeps employee and exception windows independent", a
       })
     },
   )
-  await page.goto(path + "?run=run-A")
+  await page.goto(path + "/employees?run=run-A")
   await expect(page.getByText("Employee page 1", { exact: true })).toBeVisible()
   const employeeNext = page
-    .getByRole("navigation", { name: "Employee reconciliation pages" })
-    .getByRole("button", { name: "Next page" })
-  const exceptionNext = page
-    .getByRole("navigation", { name: "Exceptions pages" })
+    .getByRole("navigation", { name: "Employee records pages" })
     .getByRole("button", { name: "Next page" })
   await employeeNext.click()
   await expect(page.getByText("Employee page 2", { exact: true })).toBeVisible()
-  await exceptionNext.click()
-  await expect(
-    page.getByText("Exception page 2", { exact: true }),
-  ).toBeVisible()
-  await expect(
-    page.getByText("Showing 11–11 of 11", { exact: true }),
-  ).toHaveCount(2)
-  for (const label of ["Employee reconciliation pages", "Exceptions pages"]) {
-    await page
-      .getByRole("navigation", { name: label })
-      .getByRole("button", { name: "Previous page" })
-      .click()
-    await expect
-      .poll(() =>
-        requests
-          .at(-1)
-          ?.searchParams.get(
-            label.startsWith("Employee") ? "page" : "exceptionPage",
-          ),
-      )
-      .toBe("1")
-  }
-  await employeeNext.click()
-  await exceptionNext.click()
-  await expect(
-    page.getByText("Exception page 2", { exact: true }),
-  ).toBeVisible()
   await page.clock.install()
   await page.clock.pauseAt(new Date(Date.now() + 1000))
   const input = page.getByRole("searchbox", { name: "Search employees" })
@@ -175,39 +145,38 @@ test("PG-037-F001-A004-T004 keeps employee and exception windows independent", a
   await expect(
     page.getByText("No matching employees", { exact: true }),
   ).toBeVisible()
-  const query = requests.at(-1)!.searchParams
-  expect([query.get("page"), query.get("exceptionPage")]).toEqual(["1", "2"])
+  expect(requests.at(-1)?.searchParams.get("page")).toBe("1")
   expect(
     requests.some((url) => url.searchParams.get("search") === "older"),
   ).toBe(false)
+  await input.fill("")
+  await page.clock.runFor(200)
+  await page.getByRole("combobox", { name: "Payout status" }).click()
+  await page.getByRole("option", { name: "Failed", exact: true }).click()
+  await expect
+    .poll(() => requests.at(-1)?.searchParams.get("payoutStatus"))
+    .toBe("FAILED")
+  await page.getByRole("link", { name: "Reconciliation Exceptions" }).click()
+  await expect(page).toHaveURL(/exceptions\?run=run-A/)
+  const exceptionNext = page
+    .getByRole("navigation", { name: "Exceptions pages" })
+    .getByRole("button", { name: "Next page" })
+  await exceptionNext.click()
+  await expect(
+    page.getByText("Exception page 2", { exact: true }),
+  ).toBeVisible()
   await page.getByRole("combobox", { name: "Observation state" }).click()
   await page.getByRole("option", { name: "Historical", exact: true }).click()
   await expect
     .poll(() => requests.at(-1)?.searchParams.get("observation"))
     .toBe("HISTORICAL")
   expect(requests.at(-1)?.searchParams.get("exceptionPage")).toBe("1")
-  await input.fill("")
-  await page.clock.runFor(200)
-  await expect(page.getByText("Employee page 1", { exact: true })).toBeVisible()
-  await employeeNext.click()
-  await expect(page.getByText("Employee page 2", { exact: true })).toBeVisible()
-  await page.getByRole("combobox", { name: "Payout status" }).click()
-  await page.getByRole("option", { name: "Failed", exact: true }).click()
-  await expect
-    .poll(() => requests.at(-1)?.searchParams.get("payoutStatus"))
-    .toBe("FAILED")
-  expect(requests.at(-1)?.searchParams.get("page")).toBe("1")
-  await exceptionNext.click()
-  await expect(
-    page.getByText("Exception page 2", { exact: true }),
-  ).toBeVisible()
   try {
     await page.getByRole("combobox", { name: "Exception category" }).click()
     await page
       .getByRole("option", { name: "Failed payout", exact: true })
       .click()
     await expect.poll(() => categoryAttempts).toBe(1)
-    expect(requests.at(-1)?.searchParams.get("exceptionPage")).toBe("1")
     await expect(
       page.getByRole("table", { name: "Exceptions", exact: true }),
     ).toHaveAttribute("aria-busy", "true")
@@ -238,7 +207,7 @@ for (const width of [559, 560, 561]) {
         "**/api/payroll/runs/run-A/reconciliation/exceptions/**",
         (route) => route.fulfill({ json: { decisions: [] } }),
       )
-      await page.goto(path + "?run=run-A")
+      await page.goto(path + "/exceptions?run=run-A")
       const opener = page.getByRole("button", {
         name: "View Failed Payout for Synthetic Reviewer",
       })
@@ -251,7 +220,7 @@ for (const width of [559, 560, 561]) {
           ]),
         )
         .toEqual([width, width])
-      for (const title of ["Employee reconciliation", "Exceptions"]) {
+      for (const title of ["Exceptions"]) {
         const table = page.getByRole("table", { name: title, exact: true })
         const scroll = await table.evaluate((node) => node.scrollWidth)
         expect
@@ -301,6 +270,18 @@ for (const width of [559, 560, 561]) {
       await expect(action).toBeFocused()
       await page.keyboard.press("Escape")
       await expect(opener).toBeFocused()
+      await page.goto(path + "/employees?run=run-A")
+      const employeeTable = page.getByRole("table", {
+        name: "Employee records",
+        exact: true,
+      })
+      await expect(employeeTable).toBeVisible()
+      expect(
+        await employeeTable.evaluate((node) => node.scrollWidth),
+      ).toBeGreaterThanOrEqual(700)
+      expect(
+        await page.evaluate(() => document.documentElement.scrollWidth),
+      ).toBe(width)
     },
   )
 }
@@ -344,7 +325,7 @@ test("PG-037-F001-A006-T006 renders reason literally with read-only controls", a
         },
       }),
   )
-  await page.goto(path + "?run=run-A")
+  await page.goto(path + "/exceptions?run=run-A")
   await page
     .getByRole("button", { name: "View Failed Payout for Synthetic Reviewer" })
     .click()
@@ -383,7 +364,7 @@ test("PG-037-F001-A006-T006 renders reason literally with read-only controls", a
         "This discrepancy has recurred. Record observations to start a new review cycle.",
       ],
     ]) {
-      await writer.goto(path + "?run=" + run)
+      await writer.goto(path + "/exceptions?run=" + run)
       await writer
         .getByRole("button", {
           name: "View Failed Payout for Synthetic Reviewer",
@@ -434,6 +415,24 @@ test("PG-037-F001-A007-T007 discards obsolete runs after actual abort or deliver
                     : init,
                 )
             })
+          } else {
+            await page.addInitScript(() => {
+              const nativeFetch = window.fetch.bind(window)
+              window.fetch = (input, init) => {
+                const request = nativeFetch(input, init)
+                if (
+                  !/\/runs\/run-A\/reconciliation\/exceptions\//.test(
+                    String(input),
+                  )
+                )
+                  return request
+                return request.catch((error: unknown) => {
+                  document.documentElement.dataset.historyRejection =
+                    error instanceof Error ? error.name : "unknown"
+                  throw error
+                })
+              }
+            })
           }
           await page.route(
             "**/api/payroll/runs/run-A/reconciliation?**",
@@ -471,10 +470,10 @@ test("PG-037-F001-A007-T007 discards obsolete runs after actual abort or deliver
                 predicate: (request) => request === old,
               })
           await page
-            .getByRole("combobox", { name: "Approved payroll run" })
+            .getByRole("button", { name: "Approved payroll run" })
             .click()
           await page
-            .getByRole("option", { name: "Synthetic period B · Revision 1" })
+            .getByRole("menuitem", { name: "Synthetic period B · Revision 1" })
             .click()
           await expect(
             page.getByText("Current employee", { exact: true }),
@@ -487,7 +486,7 @@ test("PG-037-F001-A007-T007 discards obsolete runs after actual abort or deliver
           ).toBeVisible()
           await expect(
             page.getByText(syntheticEmployee.employeeName, { exact: true }),
-          ).toHaveCount(1)
+          ).toHaveCount(0)
           await page.unroute("**/api/payroll/runs/run-A/reconciliation?**")
           await page.route(
             "**/api/payroll/runs/run-A/reconciliation?**",
@@ -530,10 +529,10 @@ test("PG-037-F001-A007-T007 discards obsolete runs after actual abort or deliver
           )
           const choose = async (key: string) => {
             await page
-              .getByRole("combobox", { name: "Approved payroll run" })
+              .getByRole("button", { name: "Approved payroll run" })
               .click()
             await page
-              .getByRole("option", {
+              .getByRole("menuitem", {
                 name: "Synthetic period " + key + " · Revision 1",
               })
               .click()
@@ -543,7 +542,7 @@ test("PG-037-F001-A007-T007 discards obsolete runs after actual abort or deliver
             exact: true,
           })
           try {
-            await page.goto(path + "?run=run-A")
+            await page.goto(path + "/exceptions?run=run-A")
             await expect(details).toBeVisible()
             const starts = page.waitForRequest(
               (request) =>
@@ -552,18 +551,25 @@ test("PG-037-F001-A007-T007 discards obsolete runs after actual abort or deliver
             )
             await details.click()
             const history = await starts
-            const settles = page.waitForEvent(
-              deliver ? "requestfinished" : "requestfailed",
-              {
-                predicate: (request) => request === history,
-                timeout: 15000,
-              },
-            )
-            void settles.catch(() => {})
+            const settles = deliver
+              ? page.waitForEvent("requestfinished", {
+                  predicate: (request) => request === history,
+                  timeout: 15000,
+                })
+              : null
+            void settles?.catch(() => {})
             await page.keyboard.press("Escape")
             await expect(
               page.getByRole("dialog", { name: "Exception Details" }),
             ).toHaveCount(0)
+            if (!deliver) {
+              releaseHistory()
+              await expect
+                .poll(() =>
+                  page.locator("html").getAttribute("data-history-rejection"),
+                )
+                .toBe("AbortError")
+            }
             let currentRequests = 0
             await page.route(
               "**/api/payroll/runs/run-B/reconciliation?**",
@@ -591,9 +597,11 @@ test("PG-037-F001-A007-T007 discards obsolete runs after actual abort or deliver
             await expect(
               page.getByText("Current history reason", { exact: true }),
             ).toBeVisible()
-            releaseHistory()
-            await settles
-            expect(history.failure() === null).toBe(deliver)
+            if (deliver) {
+              releaseHistory()
+              await settles
+              expect(history.failure()).toBeNull()
+            }
             await expect(
               page.getByText("Current history reason", { exact: true }),
             ).toBeVisible()
@@ -661,8 +669,11 @@ test("PG-037-F001-A001-T001 scopes portal entry to eligible readers", async ({
         if ("allowed" in scenario) {
           await expect(title).toBeVisible()
           await expect(
-            page.getByRole("link", { name: "Reconciliation", exact: true }),
+            page.getByRole("button", { name: "Reconciliation", exact: true }),
           ).toBeVisible()
+          await page
+            .getByRole("button", { name: "Approved payroll run" })
+            .click()
           await expect(
             page.getByText("No approved payroll runs", { exact: true }),
           ).toBeVisible()
@@ -768,11 +779,12 @@ test("PG-037-F001-A002-T002 selects and recovers the exact approved run", async 
   await expect(
     page.getByRole("heading", { name: heading, exact: true }),
   ).toBeVisible()
+  await page.getByRole("button", { name: "Approved payroll run" }).click()
   const pager = page.getByRole("navigation", { name: "Approved run options" })
   await pager.getByRole("button", { name: "Next page" }).click()
   await expect.poll(() => queries.at(-1)?.searchParams.get("page")).toBe("2")
   await page
-    .getByRole("searchbox", { name: "Search approved periods" })
+    .getByRole("searchbox", { name: "Search approved payroll runs" })
     .fill("October")
   await expect
     .poll(() => queries.at(-1)?.searchParams.get("search"))
@@ -782,10 +794,9 @@ test("PG-037-F001-A002-T002 selects and recovers the exact approved run", async 
     queries.every((url) => url.searchParams.get("status") === "APPROVED"),
   ).toBe(true)
   expect(requested).toEqual([])
-  await page.getByRole("combobox", { name: "Approved payroll run" }).click()
-  await expect(page.getByRole("option", { name: /Wrong run/ })).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: /Wrong run/ })).toHaveCount(0)
   await page
-    .getByRole("option", { name: "Synthetic October · Revision 3" })
+    .getByRole("menuitem", { name: "Synthetic October · Revision 3" })
     .click()
   await expect(page).toHaveURL(/run=run-selected/)
   await expect(
@@ -794,9 +805,13 @@ test("PG-037-F001-A002-T002 selects and recovers the exact approved run", async 
   unavailable = false
   await page.getByRole("button", { name: "Try again", exact: true }).click()
   await expect(
-    page.getByText("No disbursement records yet.", { exact: true }),
+    page.getByText("Synthetic Reviewer", { exact: true }),
   ).toBeVisible()
-  for (const label of ["Employee reconciliation pages", "Exceptions pages"]) {
+  for (const label of ["Employee records pages", "Exceptions pages"]) {
+    if (label === "Exceptions pages")
+      await page
+        .getByRole("link", { name: "Reconciliation Exceptions" })
+        .click()
     await page
       .getByRole("navigation", { name: label })
       .getByRole("button", { name: "Next page" })
@@ -811,9 +826,15 @@ test("PG-037-F001-A002-T002 selects and recovers the exact approved run", async 
       )
       .toBe("2")
   }
-  await page.getByRole("combobox", { name: "Approved payroll run" }).click()
+  await page.getByRole("button", { name: "Approved payroll run" }).click()
   await page
-    .getByRole("option", {
+    .getByRole("searchbox", { name: "Search approved payroll runs" })
+    .fill("October")
+  await expect
+    .poll(() => queries.at(-1)?.searchParams.get("search"))
+    .toBe("October")
+  await page
+    .getByRole("menuitem", {
       name: "Synthetic October Supplement · Revision 3",
       exact: true,
     })
