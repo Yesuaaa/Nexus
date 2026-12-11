@@ -81,9 +81,9 @@ test("Xendit checkout returns to Messages and waits for verified payment", async
   workflow.checkoutMode = "xendit-test"
   await mock(page, workflow)
   const checkoutUrl = "https://checkout-staging.xendit.co/sessions/ps-fixture"
-  await page.route(checkoutUrl, (route) =>
-    route.fulfill({ body: "Hosted checkout" }),
-  )
+  await page
+    .context()
+    .route(checkoutUrl, (route) => route.fulfill({ body: "Hosted checkout" }))
   await page.route(
     "**/api/request-workflows/request-1/xendit/checkout",
     (route) => {
@@ -126,7 +126,18 @@ test("Xendit checkout returns to Messages and waits for verified payment", async
     page.getByRole("button", { name: /confirm payment|reject payment/i }),
   ).toHaveCount(0)
   await page.getByRole("button", { name: "Pay with Xendit" }).click()
-  await expect(page).toHaveURL(checkoutUrl)
+  const dialog = page.getByRole("dialog", { name: "Xendit test checkout" })
+  const checkoutPagePromise = page.context().waitForEvent("page")
+  await dialog.getByRole("link", { name: "Open Xendit checkout" }).click()
+  const checkoutPage = await checkoutPagePromise
+  await expect(checkoutPage).toHaveURL(checkoutUrl)
+  await checkoutPage.close()
+  await dialog.getByRole("button", { name: "Return to client chat" }).click()
+  await expect(dialog).toBeHidden()
+  await expect(page).toHaveURL(/\/messages\?request=request-1$/)
+  await expect(
+    page.getByRole("button", { name: "Check payment" }),
+  ).toBeVisible()
   await page.goto("/messages?scope=service&request=request-1&xendit=success")
   await expect(
     page.getByText("Confirming your test payment with Xendit."),

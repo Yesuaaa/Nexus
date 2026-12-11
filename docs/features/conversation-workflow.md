@@ -63,6 +63,8 @@ The notification bell groups updates by day in the account's time zone. Each upd
 
 ### Xendit test checkout
 
+In Messages, test checkout opens in a separate tab so the original client conversation stays open. Switch back to that tab and select **Return to client chat** to dismiss the checkout dialog. Use **Check payment** in the conversation to verify a completed payment.
+
 Configured Xendit hosted checkout takes precedence over local booking and invoice simulators. With hosted checkout disabled, set `WORKFLOW_LOCAL_PAYMENT_SIMULATOR=true` in development or test to use **Simulate payment** on bookings or `BILLING_LOCAL_SIMULATOR=true` to simulate invoice checkout. Production-mode local booking showcases also require `WORKFLOW_SHOWCASE_PAYMENT_SIMULATOR=true` and a loopback connection to `nexus_dev`. Xendit test-mode payments remain outside invoice collections.
 
 1. Ensure `DIRECT_URL` points to the development database, then run `pnpm --filter @nexus/api exec prisma migrate deploy` to apply pending migrations, including `20261204010000_xendit_test_checkout`.
