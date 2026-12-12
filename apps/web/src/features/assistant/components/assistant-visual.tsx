@@ -11,7 +11,10 @@
  *
  * Atlas, part 7 of 7 (web app): tables and charts inside the chat.
  * - Every chart can be switched to a table with the same figures.
- * - Bars print their own values, so nothing hides behind a hover.
+ * - Bars print their own values, so nothing hides behind a hover. With no
+ *   axis to read, a bar runs from zero to the largest value.
+ * - Colours stay on in Windows high contrast mode, where the values and the
+ *   legend still name every bar and line.
  * - The line chart shows the values of one point above the plot: the latest,
  *   or the one under the pointer. The arrow keys move between points.
  */
@@ -21,6 +24,7 @@ import { cn } from "@/lib/utils"
 import type { AssistantVisual } from "../api/assistant-api"
 import {
   axisTicks,
+  barRange,
   chartValues,
   formatAxis,
   formatValue,
@@ -36,6 +40,9 @@ const seriesColors = [
   "var(--portal-chart-third,#0f9d7a)",
 ]
 const muted = "text-[color:var(--portal-muted-foreground,#5f6b7e)]"
+// Grid lines and row rules: quiet, but still visible on the dark card.
+const rule =
+  "border-[color:color-mix(in_srgb,var(--portal-muted-foreground,#738096)_30%,transparent)]"
 
 export function AssistantVisualCard({ visual }: { visual: AssistantVisual }) {
   const [asTable, setAsTable] = useState(false)
@@ -76,14 +83,13 @@ export function AssistantVisualCard({ visual }: { visual: AssistantVisual }) {
 }
 
 function VisualTable({ visual }: { visual: AssistantVisual }) {
-  const edge =
-    "border-b border-[color:var(--portal-border,#e7ecf3)] px-2 py-1.5"
+  const edge = cn("border-b px-2 py-1.5", rule)
   return (
     <div
       role="region"
       aria-label={`${visual.title}, table`}
       tabIndex={0}
-      className="-mx-2 max-h-72 overflow-auto overscroll-contain rounded-md [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#203f8c)] focus-visible:outline-none"
+      className="-mx-2 max-h-[min(18rem,50dvh)] overflow-auto rounded-md [scrollbar-width:thin] focus-visible:ring-2 focus-visible:ring-[color:var(--portal-ring,#203f8c)] focus-visible:outline-none"
     >
       <table className="w-full border-separate border-spacing-0 text-xs leading-4">
         <thead>
@@ -91,7 +97,7 @@ function VisualTable({ visual }: { visual: AssistantVisual }) {
             <th
               scope="col"
               className={cn(
-                "sticky top-0 bg-[var(--portal-elevated,white)] text-left align-bottom font-medium",
+                "sticky top-0 bg-[var(--portal-elevated,white)] text-left align-bottom font-medium [overflow-wrap:normal]",
                 edge,
                 muted,
               )}
@@ -103,7 +109,7 @@ function VisualTable({ visual }: { visual: AssistantVisual }) {
                 key={index}
                 scope="col"
                 className={cn(
-                  "sticky top-0 bg-[var(--portal-elevated,white)] align-bottom font-medium",
+                  "sticky top-0 bg-[var(--portal-elevated,white)] align-bottom font-medium [overflow-wrap:normal]",
                   column.format === "text" ? "text-left" : "text-right",
                   edge,
                   muted,
@@ -119,12 +125,14 @@ function VisualTable({ visual }: { visual: AssistantVisual }) {
             <tr key={rowIndex}>
               <th
                 scope="row"
-                className={cn(
-                  "min-w-24 text-left align-top font-medium break-words",
-                  edge,
-                )}
+                className={cn("text-left align-top font-medium", edge)}
               >
-                {row.label}
+                {/* A cap here, not on the cell: browsers ignore max-width on
+                    table cells, and a long name would push the figures out of
+                    view. */}
+                <span className="block max-w-36 min-w-20 [overflow-wrap:anywhere]">
+                  {row.label}
+                </span>
               </th>
               {visual.columns.map((column, index) => {
                 const value = row.values[index] ?? null
@@ -133,14 +141,19 @@ function VisualTable({ visual }: { visual: AssistantVisual }) {
                     key={index}
                     className={cn(
                       "align-top",
-                      column.format === "text"
-                        ? "min-w-20 break-words"
-                        : "text-right whitespace-nowrap tabular-nums",
+                      column.format !== "text" &&
+                        "text-right whitespace-nowrap tabular-nums",
                       edge,
                       value === null && muted,
                     )}
                   >
-                    {formatValue(value, column.format)}
+                    {column.format === "text" ? (
+                      <span className="block max-w-44 min-w-20 [overflow-wrap:anywhere]">
+                        {formatValue(value, column.format)}
+                      </span>
+                    ) : (
+                      formatValue(value, column.format)
+                    )}
                   </td>
                 )
               })}
@@ -159,7 +172,7 @@ function Legend({ visual }: { visual: AssistantVisual }) {
         <li key={index} className="flex min-w-0 items-center gap-1.5">
           <span
             aria-hidden="true"
-            className="size-2 flex-none rounded-[2px]"
+            className="size-2 flex-none rounded-[2px] forced-color-adjust-none"
             style={{ backgroundColor: seriesColors[index] }}
           />
           <span className="min-w-0 break-words">{column.name}</span>
@@ -172,7 +185,7 @@ function Legend({ visual }: { visual: AssistantVisual }) {
 function BarChart({ visual }: { visual: AssistantVisual }) {
   const values = chartValues(visual)
   const format = visual.columns[0]?.format ?? "number"
-  const ticks = axisTicks(values.flat(), format)
+  const ticks = barRange(values.flat(), format)
   const zero = position(0, ticks)
   const several = visual.columns.length > 1
   return (
@@ -204,9 +217,17 @@ function BarChart({ visual }: { visual: AssistantVisual }) {
                     className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2"
                   >
                     <span aria-hidden="true" className="relative h-2">
+                      {/* With negative values, a zero line shows where
+                          bars start. */}
+                      {zero > 0 && (
+                        <span
+                          className="absolute -inset-y-0.5 w-px bg-[var(--portal-muted-foreground,#738096)]"
+                          style={{ left: `${zero}%` }}
+                        />
+                      )}
                       <span
                         className={cn(
-                          "absolute inset-y-0",
+                          "absolute inset-y-0 forced-color-adjust-none",
                           at >= zero ? "rounded-r" : "rounded-l",
                         )}
                         style={{
@@ -260,7 +281,7 @@ function LineChart({ visual }: { visual: AssistantVisual }) {
           <li key={index} className="flex min-w-0 items-center gap-1.5">
             <span
               aria-hidden="true"
-              className="h-0.5 w-3 flex-none rounded-full"
+              className="h-0.5 w-3 flex-none rounded-full forced-color-adjust-none"
               style={{ backgroundColor: seriesColors[index] }}
             />
             <span className="font-semibold tabular-nums">{entry.text}</span>
@@ -287,7 +308,10 @@ function LineChart({ visual }: { visual: AssistantVisual }) {
         <div
           onPointerMove={follow}
           onPointerDown={follow}
-          onPointerLeave={() => setChosen(null)}
+          // A finger lifting also "leaves", which would hide what was tapped.
+          onPointerLeave={(event) => {
+            if (event.pointerType === "mouse") setChosen(null)
+          }}
           className="relative mr-1.5 h-32 touch-pan-y rounded-sm has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[color:var(--portal-ring,#203f8c)] has-[:focus-visible]:ring-offset-4 has-[:focus-visible]:ring-offset-[var(--portal-elevated,white)]"
         >
           <input
@@ -311,7 +335,7 @@ function LineChart({ visual }: { visual: AssistantVisual }) {
                 "absolute inset-x-0 border-t",
                 tick === 0
                   ? "border-[color:var(--portal-muted-foreground,#a9b3c2)]"
-                  : "border-[color:var(--portal-border,#e7ecf3)]",
+                  : rule,
               )}
               style={{ bottom: `${position(tick, ticks)}%` }}
             />
@@ -356,7 +380,7 @@ function LineChart({ visual }: { visual: AssistantVisual }) {
                 <span
                   key={`${point}-${index}`}
                   aria-hidden="true"
-                  className="pointer-events-none absolute size-2 -translate-x-1/2 translate-y-1/2 rounded-full ring-2 ring-[var(--portal-elevated,white)]"
+                  className="pointer-events-none absolute size-2 -translate-x-1/2 translate-y-1/2 rounded-full ring-2 forced-color-adjust-none ring-[var(--portal-elevated,white)]"
                   style={{
                     left: `${pointX(point, count)}%`,
                     bottom: `${position(value, ticks)}%`,

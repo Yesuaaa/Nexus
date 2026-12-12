@@ -33,8 +33,8 @@ import {
   type AssistantRole,
 } from "./assistant-tools.js"
 import {
+  checkVisual,
   maxVisualsPerTurn,
-  parseVisual,
   showVisualTool,
   type AssistantVisual,
 } from "./assistant-visuals.js"
@@ -62,6 +62,8 @@ export type PendingAction = PlannedRequest & {
 }
 
 const maxModelCalls = 6
+// Steps that only show tables or charts don't use up the six, within reason.
+const maxVisualOnlySteps = maxVisualsPerTurn
 const maxActionsPerTurn = 6
 const maxToolOutput = 12_000
 
@@ -125,7 +127,13 @@ async function runRead(
   }
 }
 
-function showVisual(call: FunctionCallItem, visuals: AssistantVisual[]) {
+function showVisual(
+  call: FunctionCallItem,
+  visuals: AssistantVisual[],
+  lookingUp: boolean,
+) {
+  if (lookingUp)
+    return "Error: not shown. Its figures can't come from a lookup made in the same step. Wait for the lookup's result, then call show_visual again."
   if (visuals.length >= maxVisualsPerTurn)
     return "Error: that is enough tables and charts for one reply."
   let args: unknown
@@ -134,12 +142,22 @@ function showVisual(call: FunctionCallItem, visuals: AssistantVisual[]) {
   } catch {
     return "Error: the tool arguments were not valid JSON. Show fewer rows."
   }
+  let checked: ReturnType<typeof checkVisual>
   try {
-    visuals.push(parseVisual(args))
+    checked = checkVisual(args)
   } catch (error) {
     return `Error: ${error instanceof Error ? error.message : "invalid arguments"}.`
   }
-  return "Shown to the admin below your reply. Don't repeat its figures."
+  visuals.push(checked.visual)
+  const shown = "Shown to the admin below your reply. Don't repeat its figures."
+  if (!checked.sums.length) return shown
+  // The model must quote these, not its own arithmetic, in its reply.
+  const totals = checked.sums
+    .map(({ at, total, count }) => `${at} = ${total} (${count} amounts)`)
+    .join("; ")
+  return truncate(
+    `${shown} The app added these up exactly; use these totals if you mention any: ${totals}.`,
+  )
 }
 
 async function handleCall(
@@ -231,7 +249,8 @@ export async function runAssistantChat(input: {
     input.onProgress?.(activity)
   }
   let drafted = 0
-  for (let step = 0; step < maxModelCalls; step++) {
+  let visualOnlySteps = 0
+  for (let step = 0; step < maxModelCalls + visualOnlySteps; step++) {
     progress(
       step === 0
         ? "Thinking"
@@ -247,6 +266,12 @@ export async function runAssistantChat(input: {
     })
     items.push(...response.output)
     const calls = response.output.filter(isFunctionCall)
+    // Tool search only loads tool definitions; a lookup brings figures.
+    const lookingUp = calls.some(
+      (call) =>
+        tools.find((candidate) => candidate.name === call.name)?.kind ===
+        "read",
+    )
     if (!calls.length) {
       const reply = outputText(response.output)
       if (!reply && !actions.length && !visuals.length)
@@ -261,13 +286,18 @@ export async function runAssistantChat(input: {
         ...shown(),
       }
     }
+    if (
+      visualOnlySteps < maxVisualOnlySteps &&
+      calls.every((call) => call.name === showVisualTool.name)
+    )
+      visualOnlySteps += 1
     for (const call of calls) {
       if (call.name === showVisualTool.name) {
         progress("Preparing a table or chart")
         items.push({
           type: "function_call_output",
           call_id: call.call_id,
-          output: showVisual(call, visuals),
+          output: showVisual(call, visuals, lookingUp),
         })
         continue
       }

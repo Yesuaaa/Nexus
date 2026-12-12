@@ -13,10 +13,13 @@ import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { test } from "node:test"
 import {
+  addUp,
+  checkVisual,
   maxVisualsPerTurn,
   parseVisual,
   showVisualTool,
 } from "../../../src/features/assistant/assistant-visuals.js"
+import type { JsonSchema } from "../../../src/features/assistant/openai-responses.js"
 import { runAssistantChat } from "../../../src/features/assistant/assistant.service.js"
 import { closeServer } from "../../support/pglite-app.js"
 
@@ -32,6 +35,7 @@ const bars = {
     { label: "Video", values: ["3"] },
   ],
   note: null,
+  keepOrder: false,
 }
 
 test("a table or chart is checked before it is shown", () => {
@@ -78,7 +82,7 @@ test("a table or chart is checked before it is shown", () => {
     [
       "words in a number column",
       { rows: [{ label: "Design", values: ["about 7"] }] },
-      /row 1, value 1 must be a plain number/,
+      /row 1 \("Design"\), Employees must be a plain number/,
     ],
     [
       "a number that isn't text",
@@ -119,13 +123,139 @@ test("a table or chart is checked before it is shown", () => {
     [
       "a chart with no values",
       { rows: [{ label: "Design", values: [null] }] },
-      /at least one value/,
+      /nothing to chart/,
+    ],
+    [
+      "only zeros",
+      {
+        rows: [
+          { label: "Design", values: ["0"] },
+          { label: "Video", values: ["0.00"] },
+        ],
+      },
+      /nothing to chart/,
+    ],
+    [
+      "a row with no label",
+      { rows: [{ values: ["1"] }] },
+      /row 1 needs a label/,
+    ],
+    [
+      "a row that isn't an object",
+      { rows: ["Design"] },
+      /row 1 must be an object/,
+    ],
+    [
+      "a column with no name",
+      { columns: [{ format: "number" }] },
+      /column 1 needs a name/,
     ],
     ["an unknown type", { type: "pie" }, /type must be one of/],
     ["no title", { title: " " }, /title is required/],
   ]
   for (const [what, change, reason] of refused)
     assert.throws(() => parseVisual({ ...bars, ...change }), reason, what)
+})
+
+const table = (format: string, value: string) => ({
+  ...bars,
+  type: "table",
+  columns: [{ name: "Amount", format }],
+  rows: [{ label: "Design", values: [value] }],
+})
+const cellOf = (format: string, value: string) =>
+  parseVisual(table(format, value)).rows[0]?.values[0]
+
+test("numbers are read exactly, or refused rather than guessed", () => {
+  for (const [typed, read] of [
+    ["₱1,234,567.89", "1234567.89"],
+    ["-₱50", "-50"],
+    ["₱-50", "-50"],
+    [" 45.5 % ", "45.5"],
+    ["-0", "0"],
+    ["-0.00", "0.00"],
+    ["999999999999999.99", "999999999999999.99"],
+  ])
+    assert.equal(cellOf("money", typed), read, typed)
+  for (const typed of ["1.234,56", "12,34", "1,500,00", "1 5", "5%0", "1e5"])
+    assert.throws(() => cellOf("number", typed), /plain number/, typed)
+  assert.throws(() => cellOf("money", "1500.005"), /more than 2 decimals/)
+  assert.equal(cellOf("number", "0.000001"), "0.000001")
+})
+
+test("the app adds amounts up exactly and tells the model", () => {
+  assert.equal(addUp(["0.1", "0.2"]), "0.3")
+  assert.equal(addUp(["40000.25", "951.50"]), "40951.75")
+  assert.equal(addUp(["-12500.25", "12500.25"]), "0.00")
+  assert.equal(addUp(["-5", "2"]), "-3")
+  assert.equal(addUp(["999999999999999.99", "0.01"]), "1000000000000000.00")
+  assert.equal(addUp(["0.000001", "0.000002"]), "0.000003")
+  const { visual, sums } = checkVisual({
+    ...bars,
+    columns: [{ name: "Expenses", format: "money" }],
+    rows: [
+      { label: "Aug", values: ["40000.25 + 951.50"] },
+      { label: "Sep", values: ["₱1,200.50 + ₱300.25 + 99"] },
+    ],
+  })
+  assert.deepEqual(
+    visual.rows.map((row) => row.values[0]),
+    ["40951.75", "1599.75"],
+  )
+  assert.deepEqual(sums, [
+    { at: 'row 1 ("Aug"), Expenses', total: "40951.75", count: 2 },
+    { at: 'row 2 ("Sep"), Expenses', total: "1599.75", count: 3 },
+  ])
+  assert.throws(
+    () => cellOf("money", Array.from({ length: 401 }, () => "1").join("+")),
+    /more than 400 amounts/,
+  )
+})
+
+test("bars are sorted largest first unless their order matters", () => {
+  const rows = [
+    { label: "Jan", values: ["2"] },
+    { label: "Feb", values: [null] },
+    { label: "Mar", values: ["9"] },
+    { label: "Apr", values: ["-1"] },
+  ]
+  const labels = (keepOrder: boolean, type = "bar") =>
+    parseVisual({ ...bars, type, rows, keepOrder }).rows.map((row) => row.label)
+  assert.deepEqual(labels(false), ["Mar", "Jan", "Apr", "Feb"])
+  assert.deepEqual(labels(true), ["Jan", "Feb", "Mar", "Apr"])
+  assert.deepEqual(labels(false, "line"), ["Jan", "Feb", "Mar", "Apr"])
+  assert.deepEqual(labels(false, "table"), ["Jan", "Feb", "Mar", "Apr"])
+})
+
+test("long names are shortened without breaking a character", () => {
+  const label = `${"a".repeat(118)}😀😀😀`
+  const shown = parseVisual({
+    ...bars,
+    rows: [{ label, values: ["1"] }],
+  }).rows[0]?.label
+  assert.equal(shown, `${"a".repeat(118)}😀…`)
+})
+
+/** OpenAI strict mode, as in the tool catalog test. */
+function strictProblems(schema: JsonSchema, at: string): string[] {
+  const kinds = Array.isArray(schema.type) ? schema.type : [schema.type]
+  const problems: string[] = []
+  if (kinds.includes("object")) {
+    const keys = Object.keys(schema.properties ?? {})
+    if (schema.additionalProperties !== false)
+      problems.push(`${at}: not closed`)
+    if (keys.length !== (schema.required ?? []).length)
+      problems.push(`${at}: every property must be required`)
+    for (const key of keys)
+      problems.push(...strictProblems(schema.properties![key]!, `${at}.${key}`))
+  }
+  if (kinds.includes("array"))
+    problems.push(...strictProblems(schema.items!, `${at}[]`))
+  return problems
+}
+
+test("the tool follows OpenAI's strict schema rules", () => {
+  assert.deepEqual(strictProblems(showVisualTool.parameters, "show_visual"), [])
 })
 
 test("Atlas shows tables and charts with its reply", async (t) => {
@@ -198,6 +328,7 @@ test("Atlas shows tables and charts with its reply", async (t) => {
   ])
   assert.match(told(), /^Shown to the admin/)
   assert.deepEqual(lookups, [], "showing a chart sends no request to our API")
+  lookups.length = 0
   const offered = asked[0]?.tools as Body[]
   assert.deepEqual(offered[0], { ...showVisualTool })
   assert.equal(offered[0]?.defer_loading, undefined, "always available")
@@ -208,6 +339,40 @@ test("Atlas shows tables and charts with its reply", async (t) => {
     [say("Here it is.")],
   ])
   assert.equal(corrected.visuals?.length, 1)
+
+  const added = await chat([
+    [
+      show({
+        ...bars,
+        columns: [{ name: "Expenses", format: "money" }],
+        rows: [{ label: "Aug", values: ["40000.25 + 951.50"] }],
+      }),
+    ],
+    [say("August is the highest.")],
+  ])
+  assert.equal(added.visuals?.[0]?.rows[0]?.values[0], "40951.75")
+  assert.match(told(), /added these up exactly.*Aug.*= 40951\.75 \(2 amounts\)/)
+
+  // A chart in the same step as its lookup can't use the lookup's result.
+  const early = await chat([
+    [
+      {
+        type: "function_call",
+        call_id: "call_lookup",
+        name: "list_departments",
+        arguments: "{}",
+      },
+      show(bars),
+    ],
+    [show(bars)],
+    [say("Design is the largest.")],
+  ])
+  assert.equal(early.visuals?.length, 1)
+  const early1 = ((asked[1]?.input as Body[]) ?? []).filter(
+    (item) => item.type === "function_call_output",
+  )
+  assert.match(String(early1.at(-1)?.output), /Wait for the lookup's result/)
+  assert.deepEqual(lookups, ["GET /api/departments"])
 
   const broken = await chat([[show('{"type":"bar"')], [say("Sorry.")]])
   assert.match(told(), /not valid JSON/)
@@ -221,6 +386,8 @@ test("Atlas shows tables and charts with its reply", async (t) => {
   assert.match(told(), /enough tables and charts/)
   assert.equal(many.reply, "Here's what I found.", "a chart alone is a reply")
 
-  const endless = await chat(Array.from({ length: 6 }, () => [show(bars)]))
+  // Steps that only show charts get up to 3 extra steps, and no more.
+  const endless = await chat(Array.from({ length: 12 }, () => [show(bars)]))
   assert.equal(endless.reply, "Here's what I found so far.")
+  assert.equal(asked.length, 9)
 })

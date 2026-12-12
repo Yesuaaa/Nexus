@@ -67,6 +67,18 @@ function fitting(messages: AssistantMessage[]): AssistantMessage[] {
   return messages.slice(start)
 }
 
+/** The reply, then what each table or chart showed, in whole rows. */
+function withVisuals(text: string, visuals: readonly AssistantVisual[] = []) {
+  const reply = text.slice(0, maxLength)
+  if (!visuals.length) return reply
+  const budget = Math.floor(
+    (maxLength - reply.length - 2 * visuals.length) / visuals.length,
+  )
+  return [reply, ...visuals.map((visual) => visualSummary(visual, budget))]
+    .join("\n\n")
+    .slice(0, maxLength)
+}
+
 export function historyFor(
   entries: readonly TranscriptEntry[],
 ): AssistantMessage[] {
@@ -75,9 +87,7 @@ export function historyFor(
     if (entry.kind === "message")
       messages.push({
         role: entry.role,
-        content: [entry.text, ...(entry.visuals ?? []).map(visualSummary)]
-          .join("\n\n")
-          .slice(0, maxLength),
+        content: withVisuals(entry.text, entry.visuals),
       })
     else if (isSettled(entry.state))
       messages.push({
