@@ -8,8 +8,8 @@
  * change they want in words, and tell them to ask a senior maintainer.
  *
  * Atlas, part 7 of 7 (web app): the conversation record.
- * The chat is a list of entries: messages (from the admin or Atlas) and
- * change cards. A card moves through: pending (waiting for the admin) ->
+ * The chat is a list of entries: messages (from the admin or Atlas, with any
+ * tables and charts Atlas showed) and change cards. A card moves through: pending (waiting for the admin) ->
  * running -> done / failed, or pending -> cancelled. It ends as "unknown" when
  * the server's answer never arrived, because the change may have been saved.
  * - historyFor: what is sent to the server. Pending cards are never sent;
@@ -18,13 +18,24 @@
  * - messageSegments: shows **bold** and "- " lists without raw symbols.
  */
 
-import type { AssistantAction, AssistantMessage } from "../api/assistant-api.ts"
+import type {
+  AssistantAction,
+  AssistantMessage,
+  AssistantVisual,
+} from "../api/assistant-api.ts"
+import { visualSummary } from "./visual.ts"
 
 export type ActionState =
   "pending" | "running" | "done" | "failed" | "cancelled" | "unknown"
 
 export type TranscriptEntry =
-  | { kind: "message"; id: string; role: "user" | "assistant"; text: string }
+  | {
+      kind: "message"
+      id: string
+      role: "user" | "assistant"
+      text: string
+      visuals?: AssistantVisual[]
+    }
   | {
       kind: "action"
       id: string
@@ -64,7 +75,9 @@ export function historyFor(
     if (entry.kind === "message")
       messages.push({
         role: entry.role,
-        content: entry.text.slice(0, maxLength),
+        content: [entry.text, ...(entry.visuals ?? []).map(visualSummary)]
+          .join("\n\n")
+          .slice(0, maxLength),
       })
     else if (isSettled(entry.state))
       messages.push({
@@ -191,7 +204,12 @@ export function messageSegments(text: string): MessageSegment[] {
 
 export type StreamEvent =
   | { type: "status"; activity: string }
-  | { type: "done"; reply: string; actions: AssistantAction[] }
+  | {
+      type: "done"
+      reply: string
+      actions: AssistantAction[]
+      visuals?: AssistantVisual[]
+    }
   | { type: "error"; status: number; error: string }
 
 function streamEvent(value: unknown): StreamEvent | null {
@@ -214,6 +232,9 @@ function streamEvent(value: unknown): StreamEvent | null {
       type: "done",
       reply: value.reply,
       actions: value.actions as AssistantAction[],
+      ...("visuals" in value && Array.isArray(value.visuals)
+        ? { visuals: value.visuals as AssistantVisual[] }
+        : {}),
     }
   if (
     value.type === "error" &&

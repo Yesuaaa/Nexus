@@ -15,9 +15,12 @@
  *    - read tool: run the lookup through our API as the admin and give the
  *      result back to the model;
  *    - write tool: do NOT run it. Save it as a pending card and tell the
- *      model it is waiting for the admin's confirmation.
+ *      model it is waiting for the admin's confirmation;
+ *    - show_visual: no request at all. Keep the table or chart for the reply
+ *      (assistant-visuals.ts).
  * 4. Repeat from step 1 (at most 6 times per message, to control cost).
- * The reply goes back to the browser with any pending cards attached.
+ * The reply goes back to the browser with any tables, charts and pending
+ * cards attached.
  */
 
 import { HttpError } from "../../shared/http-error.js"
@@ -29,6 +32,12 @@ import {
   toolsForRole,
   type AssistantRole,
 } from "./assistant-tools.js"
+import {
+  maxVisualsPerTurn,
+  parseVisual,
+  showVisualTool,
+  type AssistantVisual,
+} from "./assistant-visuals.js"
 import type { AssistantTool, CardWording, PlannedRequest } from "./tools/kit.js"
 import {
   createResponse,
@@ -116,6 +125,23 @@ async function runRead(
   }
 }
 
+function showVisual(call: FunctionCallItem, visuals: AssistantVisual[]) {
+  if (visuals.length >= maxVisualsPerTurn)
+    return "Error: that is enough tables and charts for one reply."
+  let args: unknown
+  try {
+    args = JSON.parse(call.arguments)
+  } catch {
+    return "Error: the tool arguments were not valid JSON. Show fewer rows."
+  }
+  try {
+    visuals.push(parseVisual(args))
+  } catch (error) {
+    return `Error: ${error instanceof Error ? error.message : "invalid arguments"}.`
+  }
+  return "Shown to the admin below your reply. Don't repeat its figures."
+}
+
 async function handleCall(
   call: FunctionCallItem,
   context: { apiOrigin: string; authorization: string },
@@ -182,16 +208,22 @@ export async function runAssistantChat(input: {
   messages: readonly ChatMessage[]
   now?: Date
   onProgress?: (activity: string) => void
-}): Promise<{ reply: string; actions: PendingAction[] }> {
+}): Promise<{
+  reply: string
+  actions: PendingAction[]
+  visuals?: AssistantVisual[]
+}> {
   const instructions = assistantInstructions({
     name: input.user.fullName?.trim() || input.user.email,
     role: input.role,
     now: input.now ?? new Date(),
   })
   const tools = toolsForRole(input.role)
-  const modelTools = modelToolsFor(tools)
+  const modelTools = [showVisualTool, ...modelToolsFor(tools)]
   const items: InputItem[] = input.messages.map(toInput)
   const actions: PendingAction[] = []
+  const visuals: AssistantVisual[] = []
+  const shown = () => (visuals.length ? { visuals } : {})
   let lastActivity = ""
   const progress = (activity: string) => {
     if (activity === lastActivity) return
@@ -217,14 +249,28 @@ export async function runAssistantChat(input: {
     const calls = response.output.filter(isFunctionCall)
     if (!calls.length) {
       const reply = outputText(response.output)
-      if (!reply && !actions.length)
+      if (!reply && !actions.length && !visuals.length)
         throw new HttpError(502, "The AI assistant returned an empty reply.")
       return {
-        reply: reply || "I've prepared the change below. Please review it.",
+        reply:
+          reply ||
+          (actions.length
+            ? "I've prepared the change below. Please review it."
+            : "Here's what I found."),
         actions,
+        ...shown(),
       }
     }
     for (const call of calls) {
+      if (call.name === showVisualTool.name) {
+        progress("Preparing a table or chart")
+        items.push({
+          type: "function_call_output",
+          call_id: call.call_id,
+          output: showVisual(call, visuals),
+        })
+        continue
+      }
       const tool = tools.find((candidate) => candidate.name === call.name)
       progress(tool ? toolActivity(tool) : "Working")
       items.push({
@@ -237,7 +283,10 @@ export async function runAssistantChat(input: {
   return {
     reply: actions.length
       ? "I've prepared the changes below. Please review them."
-      : "I couldn't finish that in one go. Try a more specific request.",
+      : visuals.length
+        ? "Here's what I found so far."
+        : "I couldn't finish that in one go. Try a more specific request.",
     actions,
+    ...shown(),
   }
 }

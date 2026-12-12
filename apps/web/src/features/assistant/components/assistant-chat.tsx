@@ -11,7 +11,8 @@
  *
  * Atlas, part 7 of 7 (web app): the chat bubble.
  * 1. The admin types a message; `ask` sends the conversation to the server.
- * 2. The reply appears, plus a card for each change Atlas prepared.
+ * 2. The reply appears with any tables or charts (assistant-visual.tsx), plus
+ *    a card for each change Atlas prepared.
  * 3. Nothing changes until the admin presses Confirm on a card (`settle`).
  *    Confirm runs the change with the admin's own login; Cancel does nothing.
  *    A successful change tells the page behind the chat to reload its data
@@ -27,6 +28,7 @@
  */
 
 import {
+  Fragment,
   useEffect,
   useRef,
   useState,
@@ -67,6 +69,7 @@ import {
   type ActionState,
   type TranscriptEntry,
 } from "../model/transcript"
+import { AssistantVisualCard } from "./assistant-visual"
 import { AtlasIcon } from "./atlas-icon"
 
 type ActionEntry = Extract<TranscriptEntry, { kind: "action" }>
@@ -81,6 +84,7 @@ const quietScrollbar =
 
 const suggestions = [
   "Which employees are in the Design department?",
+  "Show a chart of employees per department",
   "Record a ₱1,250.00 office supplies expense for today",
   "Create a department called Video Production",
 ]
@@ -174,7 +178,22 @@ export function AssistantChat({
   }, [])
 
   useEffect(() => {
-    bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight })
+    const body = bodyRef.current
+    if (!body) return
+    const last = entries.at(-1)
+    // A table or chart can be taller than the chat, so start at its reply.
+    const reply =
+      last?.kind === "message" && last.visuals?.length && !sending
+        ? body.querySelector(`[data-entry="${last.id}"]`)
+        : null
+    body.scrollTo({
+      top: reply
+        ? body.scrollTop +
+          reply.getBoundingClientRect().top -
+          body.getBoundingClientRect().top -
+          16
+        : body.scrollHeight,
+    })
   }, [entries, sending])
 
   async function ask(next: TranscriptEntry[]) {
@@ -195,6 +214,7 @@ export function AssistantChat({
           id: newId(),
           role: "assistant",
           text: result.reply,
+          visuals: result.visuals,
         },
         ...result.actions.map((action): ActionEntry => ({
           kind: "action",
@@ -375,30 +395,35 @@ export function AssistantChat({
           )}
           {entries.map((entry) =>
             entry.kind === "message" ? (
-              <p
-                key={entry.id}
-                className={cn(
-                  "m-0 max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-6 break-words whitespace-pre-wrap",
-                  entry.role === "user"
-                    ? "justify-self-end rounded-br-md bg-[var(--portal-brand,#203f8c)] text-white"
-                    : "justify-self-start rounded-bl-md border border-[color:var(--portal-border,#e3e8f0)] bg-background text-[color:var(--portal-foreground,#182235)]",
-                )}
-              >
-                <span className="sr-only">
-                  {entry.role === "user" ? "You: " : "Atlas: "}
-                </span>
-                {entry.role === "user"
-                  ? entry.text
-                  : messageSegments(entry.text).map((segment, index) =>
-                      segment.bold ? (
-                        <strong key={index} className="font-semibold">
-                          {segment.text}
-                        </strong>
-                      ) : (
-                        segment.text
-                      ),
-                    )}
-              </p>
+              <Fragment key={entry.id}>
+                <p
+                  data-entry={entry.id}
+                  className={cn(
+                    "m-0 max-w-[85%] rounded-2xl px-3.5 py-2.5 text-sm leading-6 break-words whitespace-pre-wrap",
+                    entry.role === "user"
+                      ? "justify-self-end rounded-br-md bg-[var(--portal-brand,#203f8c)] text-white"
+                      : "justify-self-start rounded-bl-md border border-[color:var(--portal-border,#e3e8f0)] bg-background text-[color:var(--portal-foreground,#182235)]",
+                  )}
+                >
+                  <span className="sr-only">
+                    {entry.role === "user" ? "You: " : "Atlas: "}
+                  </span>
+                  {entry.role === "user"
+                    ? entry.text
+                    : messageSegments(entry.text).map((segment, index) =>
+                        segment.bold ? (
+                          <strong key={index} className="font-semibold">
+                            {segment.text}
+                          </strong>
+                        ) : (
+                          segment.text
+                        ),
+                      )}
+                </p>
+                {entry.visuals?.map((visual, index) => (
+                  <AssistantVisualCard key={index} visual={visual} />
+                ))}
+              </Fragment>
             ) : (
               <ActionCard
                 key={entry.id}

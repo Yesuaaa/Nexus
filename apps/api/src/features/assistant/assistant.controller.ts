@@ -13,6 +13,7 @@
  *   With "Accept: application/x-ndjson" the reply streams as JSON lines:
  *   {type:"status", activity} while working (e.g. "Looking up departments"),
  *   then {type:"done", reply, actions} or {type:"error", status, error}.
+ *   "visuals" is added when Atlas shows tables or charts.
  * Only signed-in Admins and Superadmins get in (requireAssistantRole). Others
  * get 403. Superadmins get no billing change tools. Every message
  * is checked (count and length) before anything is sent to OpenAI. Cost
