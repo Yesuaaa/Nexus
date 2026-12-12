@@ -1,4 +1,5 @@
 import { json, Router } from "express"
+import { fail } from "../../shared/http-error.js"
 import { requireAuth, requirePermission } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
 import {
@@ -14,8 +15,12 @@ import {
 
 export const publicProjectShowcaseRouter = Router()
 publicProjectShowcaseRouter.get("/", async (request, response) => {
+  const placement = request.query.placement
+  if (placement !== undefined && typeof placement !== "string") {
+    fail(400, "Specify placement only once.")
+  }
   response.json({
-    projects: await listPublicShowcase(request.query.placement === "homepage"),
+    projects: await listPublicShowcase(placement === "homepage"),
   })
 })
 publicProjectShowcaseRouter.get("/:slug", async (request, response) => {

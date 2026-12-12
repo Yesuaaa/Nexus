@@ -13,6 +13,7 @@
     "test": "node scripts/tests/run-all.mjs",
     "test:unit": "node scripts/tests/run-all.mjs --no-e2e",
     "test:api": "node scripts/tests/run-api.mjs",
+    "test:qa-api": "pnpm --filter @nexus/api run test:postman",
     "test:web": "node scripts/tests/run-web.mjs",
     "test:e2e": "node scripts/tests/run-e2e.mjs",
     "test:perf:smoke": "k6 run scripts/tests/performance/smoke.js",

@@ -1,0 +1,351 @@
+﻿ID,Problem,Result,Fix
+NEG-API-P7-001,POST /api/project-conversations/:id/typing with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-002,POST /api/project-conversations/:id/typing with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-003,POST /api/project-conversations/:id/typing with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-004,POST /api/project-conversations/:id/typing with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-005,POST /api/project-conversations/:id/typing with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-006,GET /api/project-conversations/:id/events with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-007,GET /api/project-conversations/:id/events with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-008,GET /api/project-conversations/:id/events with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-009,GET /api/project-conversations/:id/events with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-010,GET /api/project-conversations/:id/events with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-011,GET /api/project-conversations with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-012,GET /api/project-conversations with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-013,GET /api/project-conversations/:id with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-014,GET /api/project-conversations/:id with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-015,GET /api/project-conversations/:id with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-016,GET /api/project-conversations/:id with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-017,GET /api/project-conversations/:id with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-018,PATCH /api/project-conversations/:id/read with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-019,PATCH /api/project-conversations/:id/read with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-020,PATCH /api/project-conversations/:id/read with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-021,PATCH /api/project-conversations/:id/read with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-022,PATCH /api/project-conversations/:id/read with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-023,PATCH /api/project-conversations/:id/read with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-024,PATCH /api/project-conversations/:id/read with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-025,PATCH /api/project-conversations/:id/read with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-026,PATCH /api/project-conversations/:id/read with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-027,POST /api/project-conversations/:id/messages with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-028,POST /api/project-conversations/:id/messages with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-029,POST /api/project-conversations/:id/messages with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-030,POST /api/project-conversations/:id/messages with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-031,POST /api/project-conversations/:id/messages with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-032,POST /api/project-conversations/:id/messages with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-033,POST /api/project-conversations/:id/messages with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-034,POST /api/project-conversations/:id/messages with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-035,POST /api/project-conversations/:id/messages with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-036,POST /api/project-conversations/:id/messages with body omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-037,POST /api/project-conversations/:id/messages with body empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-038,POST /api/project-conversations/:id/messages with body whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-039,POST /api/project-conversations/:id/messages with body sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-040,POST /api/project-conversations/:id/messages with body longer than 4000 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-041,POST /api/project-conversations/:id/messages with clientMessageId not a UUID. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-042,GET /api/project-conversations/:id/messages with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-043,GET /api/project-conversations/:id/messages with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-044,GET /api/project-conversations/:id/messages with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-045,GET /api/project-conversations/:id/messages with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-046,GET /api/project-conversations/:id/messages with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-047,PATCH /api/project-conversations/:id/messages/:messageId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-048,PATCH /api/project-conversations/:id/messages/:messageId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-049,PATCH /api/project-conversations/:id/messages/:messageId with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-050,PATCH /api/project-conversations/:id/messages/:messageId with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-051,PATCH /api/project-conversations/:id/messages/:messageId with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-052,PATCH /api/project-conversations/:id/messages/:messageId with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-053,PATCH /api/project-conversations/:id/messages/:messageId with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-054,PATCH /api/project-conversations/:id/messages/:messageId with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-055,PATCH /api/project-conversations/:id/messages/:messageId with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-056,PATCH /api/project-conversations/:id/messages/:messageId with messageId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-057,PATCH /api/project-conversations/:id/messages/:messageId with messageId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-058,PATCH /api/project-conversations/:id/messages/:messageId with messageId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-059,PATCH /api/project-conversations/:id/messages/:messageId with body omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-060,PATCH /api/project-conversations/:id/messages/:messageId with body empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-061,PATCH /api/project-conversations/:id/messages/:messageId with body whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-062,PATCH /api/project-conversations/:id/messages/:messageId with body sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-063,PATCH /api/project-conversations/:id/messages/:messageId with body longer than 4000 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-064,DELETE /api/project-conversations/:id/messages/:messageId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-065,DELETE /api/project-conversations/:id/messages/:messageId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-066,DELETE /api/project-conversations/:id/messages/:messageId with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-067,DELETE /api/project-conversations/:id/messages/:messageId with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-068,DELETE /api/project-conversations/:id/messages/:messageId with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-069,DELETE /api/project-conversations/:id/messages/:messageId with messageId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-070,DELETE /api/project-conversations/:id/messages/:messageId with messageId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-071,DELETE /api/project-conversations/:id/messages/:messageId with messageId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-072,POST /api/request-conversations/:id/typing with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-073,POST /api/request-conversations/:id/typing with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-074,POST /api/request-conversations/:id/typing with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-075,POST /api/request-conversations/:id/typing with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-076,POST /api/request-conversations/:id/typing with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-077,GET /api/request-conversations with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-078,GET /api/request-conversations with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-079,GET /api/request-conversations/:id with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-080,GET /api/request-conversations/:id with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-081,GET /api/request-conversations/:id with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-082,GET /api/request-conversations/:id with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-083,GET /api/request-conversations/:id with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-084,POST /api/request-conversations/:id/meetings with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-085,POST /api/request-conversations/:id/meetings with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-086,POST /api/request-conversations/:id/meetings with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-087,POST /api/request-conversations/:id/meetings with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-088,POST /api/request-conversations/:id/meetings with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-089,POST /api/request-conversations/:id/meetings with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-090,POST /api/request-conversations/:id/meetings with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-091,POST /api/request-conversations/:id/meetings with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-092,POST /api/request-conversations/:id/meetings with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-093,PATCH /api/request-conversations/:id/meetings/:meetingId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-094,PATCH /api/request-conversations/:id/meetings/:meetingId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-095,PATCH /api/request-conversations/:id/meetings/:meetingId with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-096,PATCH /api/request-conversations/:id/meetings/:meetingId with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-097,PATCH /api/request-conversations/:id/meetings/:meetingId with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-098,PATCH /api/request-conversations/:id/meetings/:meetingId with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-099,PATCH /api/request-conversations/:id/meetings/:meetingId with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-100,PATCH /api/request-conversations/:id/meetings/:meetingId with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-101,PATCH /api/request-conversations/:id/meetings/:meetingId with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-102,PATCH /api/request-conversations/:id/meetings/:meetingId with meetingId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-103,PATCH /api/request-conversations/:id/meetings/:meetingId with meetingId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-104,PATCH /api/request-conversations/:id/meetings/:meetingId with meetingId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-105,PATCH /api/request-conversations/:id/read with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-106,PATCH /api/request-conversations/:id/read with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-107,PATCH /api/request-conversations/:id/read with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-108,PATCH /api/request-conversations/:id/read with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-109,PATCH /api/request-conversations/:id/read with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-110,PATCH /api/request-conversations/:id/read with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-111,PATCH /api/request-conversations/:id/read with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-112,PATCH /api/request-conversations/:id/read with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-113,PATCH /api/request-conversations/:id/read with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-114,DELETE /api/request-conversations/:id with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-115,DELETE /api/request-conversations/:id with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-116,DELETE /api/request-conversations/:id with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-117,DELETE /api/request-conversations/:id with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-118,DELETE /api/request-conversations/:id with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-119,GET /api/request-conversations/:id/messages with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-120,GET /api/request-conversations/:id/messages with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-121,GET /api/request-conversations/:id/messages with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-122,GET /api/request-conversations/:id/messages with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-123,GET /api/request-conversations/:id/messages with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-124,POST /api/request-conversations/:id/messages with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-125,POST /api/request-conversations/:id/messages with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-126,POST /api/request-conversations/:id/messages with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-127,POST /api/request-conversations/:id/messages with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-128,POST /api/request-conversations/:id/messages with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-129,POST /api/request-conversations/:id/messages with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-130,POST /api/request-conversations/:id/messages with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-131,POST /api/request-conversations/:id/messages with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-132,POST /api/request-conversations/:id/messages with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-133,POST /api/request-conversations/:id/messages with body omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-134,POST /api/request-conversations/:id/messages with body empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-135,POST /api/request-conversations/:id/messages with body whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-136,POST /api/request-conversations/:id/messages with body sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-137,POST /api/request-conversations/:id/messages with body longer than 4000 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-138,POST /api/request-conversations/:id/messages with clientMessageId not a UUID. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-139,PATCH /api/request-conversations/:id/messages/:messageId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-140,PATCH /api/request-conversations/:id/messages/:messageId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-141,PATCH /api/request-conversations/:id/messages/:messageId with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-142,PATCH /api/request-conversations/:id/messages/:messageId with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-143,PATCH /api/request-conversations/:id/messages/:messageId with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-144,PATCH /api/request-conversations/:id/messages/:messageId with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-145,PATCH /api/request-conversations/:id/messages/:messageId with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-146,PATCH /api/request-conversations/:id/messages/:messageId with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-147,PATCH /api/request-conversations/:id/messages/:messageId with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-148,PATCH /api/request-conversations/:id/messages/:messageId with messageId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-149,PATCH /api/request-conversations/:id/messages/:messageId with messageId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-150,PATCH /api/request-conversations/:id/messages/:messageId with messageId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-151,PATCH /api/request-conversations/:id/messages/:messageId with body omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-152,PATCH /api/request-conversations/:id/messages/:messageId with body empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-153,PATCH /api/request-conversations/:id/messages/:messageId with body whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-154,PATCH /api/request-conversations/:id/messages/:messageId with body sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-155,PATCH /api/request-conversations/:id/messages/:messageId with body longer than 4000 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-156,DELETE /api/request-conversations/:id/messages/:messageId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-157,DELETE /api/request-conversations/:id/messages/:messageId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-158,DELETE /api/request-conversations/:id/messages/:messageId with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-159,DELETE /api/request-conversations/:id/messages/:messageId with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-160,DELETE /api/request-conversations/:id/messages/:messageId with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-161,DELETE /api/request-conversations/:id/messages/:messageId with messageId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-162,DELETE /api/request-conversations/:id/messages/:messageId with messageId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-163,DELETE /api/request-conversations/:id/messages/:messageId with messageId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-164,GET /api/request-conversations/:id/events with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-165,GET /api/request-conversations/:id/events with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-166,GET /api/request-conversations/:id/events with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-167,GET /api/request-conversations/:id/events with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-168,GET /api/request-conversations/:id/events with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-169,GET /api/internal-conversations/contacts with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-170,GET /api/internal-conversations/contacts with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-171,GET /api/internal-conversations with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-172,GET /api/internal-conversations with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-173,POST /api/internal-conversations with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-174,POST /api/internal-conversations with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-175,POST /api/internal-conversations with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-176,POST /api/internal-conversations with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-177,POST /api/internal-conversations with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-178,POST /api/internal-conversations with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-179,POST /api/internal-conversations with recipientId omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-180,POST /api/internal-conversations with recipientId empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-181,POST /api/internal-conversations with recipientId whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-182,POST /api/internal-conversations with recipientId sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-183,POST /api/internal-conversations with recipientId longer than 80 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-184,POST /api/internal-conversations with recipientId containing punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-185,POST /api/internal-conversations/:id/typing with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-186,POST /api/internal-conversations/:id/typing with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-187,POST /api/internal-conversations/:id/typing with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-188,POST /api/internal-conversations/:id/typing with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-189,POST /api/internal-conversations/:id/typing with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-190,GET /api/internal-conversations/:id/events with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-191,GET /api/internal-conversations/:id/events with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-192,GET /api/internal-conversations/:id/events with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-193,GET /api/internal-conversations/:id/events with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-194,GET /api/internal-conversations/:id/events with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-195,GET /api/internal-conversations/:id with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-196,GET /api/internal-conversations/:id with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-197,GET /api/internal-conversations/:id with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-198,GET /api/internal-conversations/:id with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-199,GET /api/internal-conversations/:id with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-200,PATCH /api/internal-conversations/:id/read with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-201,PATCH /api/internal-conversations/:id/read with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-202,PATCH /api/internal-conversations/:id/read with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-203,PATCH /api/internal-conversations/:id/read with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-204,PATCH /api/internal-conversations/:id/read with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-205,PATCH /api/internal-conversations/:id/read with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-206,PATCH /api/internal-conversations/:id/read with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-207,PATCH /api/internal-conversations/:id/read with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-208,PATCH /api/internal-conversations/:id/read with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-209,POST /api/internal-conversations/:id/messages with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-210,POST /api/internal-conversations/:id/messages with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-211,POST /api/internal-conversations/:id/messages with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-212,POST /api/internal-conversations/:id/messages with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-213,POST /api/internal-conversations/:id/messages with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-214,POST /api/internal-conversations/:id/messages with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-215,POST /api/internal-conversations/:id/messages with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-216,POST /api/internal-conversations/:id/messages with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-217,POST /api/internal-conversations/:id/messages with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-218,POST /api/internal-conversations/:id/messages with body omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-219,POST /api/internal-conversations/:id/messages with body empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-220,POST /api/internal-conversations/:id/messages with body whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-221,POST /api/internal-conversations/:id/messages with body sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-222,POST /api/internal-conversations/:id/messages with body longer than 4000 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-223,POST /api/internal-conversations/:id/messages with clientMessageId not a UUID. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-224,GET /api/internal-conversations/:id/messages with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-225,GET /api/internal-conversations/:id/messages with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-226,GET /api/internal-conversations/:id/messages with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-227,GET /api/internal-conversations/:id/messages with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-228,GET /api/internal-conversations/:id/messages with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-229,PATCH /api/internal-conversations/:id/messages/:messageId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-230,PATCH /api/internal-conversations/:id/messages/:messageId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-231,PATCH /api/internal-conversations/:id/messages/:messageId with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-232,PATCH /api/internal-conversations/:id/messages/:messageId with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-233,PATCH /api/internal-conversations/:id/messages/:messageId with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-234,PATCH /api/internal-conversations/:id/messages/:messageId with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-235,PATCH /api/internal-conversations/:id/messages/:messageId with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-236,PATCH /api/internal-conversations/:id/messages/:messageId with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-237,PATCH /api/internal-conversations/:id/messages/:messageId with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-238,PATCH /api/internal-conversations/:id/messages/:messageId with messageId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-239,PATCH /api/internal-conversations/:id/messages/:messageId with messageId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-240,PATCH /api/internal-conversations/:id/messages/:messageId with messageId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-241,PATCH /api/internal-conversations/:id/messages/:messageId with body omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-242,PATCH /api/internal-conversations/:id/messages/:messageId with body empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-243,PATCH /api/internal-conversations/:id/messages/:messageId with body whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-244,PATCH /api/internal-conversations/:id/messages/:messageId with body sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-245,PATCH /api/internal-conversations/:id/messages/:messageId with body longer than 4000 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-246,DELETE /api/internal-conversations/:id/messages/:messageId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-247,DELETE /api/internal-conversations/:id/messages/:messageId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-248,DELETE /api/internal-conversations/:id/messages/:messageId with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-249,DELETE /api/internal-conversations/:id/messages/:messageId with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-250,DELETE /api/internal-conversations/:id/messages/:messageId with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-251,DELETE /api/internal-conversations/:id/messages/:messageId with messageId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-252,DELETE /api/internal-conversations/:id/messages/:messageId with messageId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-253,DELETE /api/internal-conversations/:id/messages/:messageId with messageId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-254,GET /api/inquiry-conversations/services with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-255,GET /api/inquiry-conversations/services with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-256,GET /api/inquiry-conversations/unread with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-257,GET /api/inquiry-conversations/unread with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-258,GET /api/inquiry-conversations/events with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-259,GET /api/inquiry-conversations/events with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-260,GET /api/inquiry-conversations with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-261,GET /api/inquiry-conversations with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-262,GET /api/inquiry-conversations/services/:serviceId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-263,GET /api/inquiry-conversations/services/:serviceId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-264,GET /api/inquiry-conversations/services/:serviceId with serviceId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-265,GET /api/inquiry-conversations/services/:serviceId with serviceId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-266,GET /api/inquiry-conversations/services/:serviceId with serviceId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-267,POST /api/inquiry-conversations/services/:serviceId/messages with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-268,POST /api/inquiry-conversations/services/:serviceId/messages with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-269,POST /api/inquiry-conversations/services/:serviceId/messages with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-270,POST /api/inquiry-conversations/services/:serviceId/messages with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-271,POST /api/inquiry-conversations/services/:serviceId/messages with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-272,POST /api/inquiry-conversations/services/:serviceId/messages with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-273,POST /api/inquiry-conversations/services/:serviceId/messages with serviceId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-274,POST /api/inquiry-conversations/services/:serviceId/messages with serviceId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-275,POST /api/inquiry-conversations/services/:serviceId/messages with serviceId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-276,POST /api/inquiry-conversations/services/:serviceId/messages with body omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-277,POST /api/inquiry-conversations/services/:serviceId/messages with body empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-278,POST /api/inquiry-conversations/services/:serviceId/messages with body whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-279,POST /api/inquiry-conversations/services/:serviceId/messages with body sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-280,POST /api/inquiry-conversations/services/:serviceId/messages with body longer than 4000 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-281,POST /api/inquiry-conversations/services/:serviceId/messages with clientMessageId not a UUID. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-282,GET /api/inquiry-conversations/:id with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-283,GET /api/inquiry-conversations/:id with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-284,GET /api/inquiry-conversations/:id with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-285,GET /api/inquiry-conversations/:id with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-286,GET /api/inquiry-conversations/:id with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-287,POST /api/inquiry-conversations/:id/messages with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-288,POST /api/inquiry-conversations/:id/messages with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-289,POST /api/inquiry-conversations/:id/messages with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-290,POST /api/inquiry-conversations/:id/messages with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-291,POST /api/inquiry-conversations/:id/messages with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-292,POST /api/inquiry-conversations/:id/messages with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-293,POST /api/inquiry-conversations/:id/messages with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-294,POST /api/inquiry-conversations/:id/messages with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-295,POST /api/inquiry-conversations/:id/messages with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-296,POST /api/inquiry-conversations/:id/messages with body omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-297,POST /api/inquiry-conversations/:id/messages with body empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-298,POST /api/inquiry-conversations/:id/messages with body whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-299,POST /api/inquiry-conversations/:id/messages with body sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-300,POST /api/inquiry-conversations/:id/messages with body longer than 4000 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-301,POST /api/inquiry-conversations/:id/messages with clientMessageId not a UUID. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-302,POST /api/inquiry-conversations/:id/typing with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-303,POST /api/inquiry-conversations/:id/typing with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-304,POST /api/inquiry-conversations/:id/typing with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-305,POST /api/inquiry-conversations/:id/typing with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-306,POST /api/inquiry-conversations/:id/typing with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-307,PATCH /api/inquiry-conversations/:id/read with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-308,PATCH /api/inquiry-conversations/:id/read with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-309,PATCH /api/inquiry-conversations/:id/read with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-310,PATCH /api/inquiry-conversations/:id/read with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-311,PATCH /api/inquiry-conversations/:id/read with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-312,PATCH /api/inquiry-conversations/:id/read with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-313,PATCH /api/inquiry-conversations/:id/read with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-314,PATCH /api/inquiry-conversations/:id/read with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-315,PATCH /api/inquiry-conversations/:id/read with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-316,GET /api/inquiry-conversations/:id/events with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-317,GET /api/inquiry-conversations/:id/events with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-318,GET /api/inquiry-conversations/:id/events with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-319,GET /api/inquiry-conversations/:id/events with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-320,GET /api/inquiry-conversations/:id/events with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-321,GET /api/inquiry-conversations/:id/messages with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-322,GET /api/inquiry-conversations/:id/messages with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-323,GET /api/inquiry-conversations/:id/messages with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-324,GET /api/inquiry-conversations/:id/messages with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-325,GET /api/inquiry-conversations/:id/messages with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-326,PATCH /api/inquiry-conversations/:id/messages/:messageId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-327,PATCH /api/inquiry-conversations/:id/messages/:messageId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-328,PATCH /api/inquiry-conversations/:id/messages/:messageId with malformed JSON document. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-329,PATCH /api/inquiry-conversations/:id/messages/:messageId with empty string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-330,PATCH /api/inquiry-conversations/:id/messages/:messageId with whitespace string as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-331,PATCH /api/inquiry-conversations/:id/messages/:messageId with number as the entire JSON body. Expected HTTP 400 and a JSON error.,Pending,Pending
+NEG-API-P7-332,PATCH /api/inquiry-conversations/:id/messages/:messageId with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-333,PATCH /api/inquiry-conversations/:id/messages/:messageId with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-334,PATCH /api/inquiry-conversations/:id/messages/:messageId with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-335,PATCH /api/inquiry-conversations/:id/messages/:messageId with messageId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-336,PATCH /api/inquiry-conversations/:id/messages/:messageId with messageId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-337,PATCH /api/inquiry-conversations/:id/messages/:messageId with messageId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-338,PATCH /api/inquiry-conversations/:id/messages/:messageId with body omitted. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-339,PATCH /api/inquiry-conversations/:id/messages/:messageId with body empty. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-340,PATCH /api/inquiry-conversations/:id/messages/:messageId with body whitespace only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-341,PATCH /api/inquiry-conversations/:id/messages/:messageId with body sent as a number. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-342,PATCH /api/inquiry-conversations/:id/messages/:messageId with body longer than 4000 characters. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-343,DELETE /api/inquiry-conversations/:id/messages/:messageId with missing Authorization header. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-344,DELETE /api/inquiry-conversations/:id/messages/:messageId with malformed bearer credential. Expected HTTP 401 and a JSON error.,Pending,Pending
+NEG-API-P7-345,DELETE /api/inquiry-conversations/:id/messages/:messageId with id path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-346,DELETE /api/inquiry-conversations/:id/messages/:messageId with id path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-347,DELETE /api/inquiry-conversations/:id/messages/:messageId with id path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-348,DELETE /api/inquiry-conversations/:id/messages/:messageId with messageId path parameter containing whitespace-only. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-349,DELETE /api/inquiry-conversations/:id/messages/:messageId with messageId path parameter containing reserved punctuation. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
+NEG-API-P7-350,DELETE /api/inquiry-conversations/:id/messages/:messageId with messageId path parameter containing overlong value. Expected HTTP 400 or 422 and a JSON error.,Pending,Pending
