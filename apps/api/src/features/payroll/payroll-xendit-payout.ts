@@ -59,6 +59,37 @@ const referencePrefix = "payroll-test-"
 type Config = NonNullable<ReturnType<typeof payrollXenditConfig>>
 
 const attemptPrefix = "payroll-test-attempt-"
+export const payrollWebhookReviewStates = [
+  "INVESTIGATE_AMOUNT",
+  "INVESTIGATE_CURRENCY",
+]
+
+export async function requirePayrollProviderReviewCleared(
+  tx: Prisma.TransactionClient,
+  attemptIds: string[],
+) {
+  const evidence = await tx.payrollXenditWebhookEvent.findFirst({
+    where: {
+      OR: attemptIds.flatMap((attemptId) => [
+        { attemptId, processingState: { in: payrollWebhookReviewStates } },
+        {
+          processingState: "PENDING",
+          evidence: {
+            path: ["reference_id"],
+            equals: attemptPrefix + attemptId,
+          },
+        },
+      ]),
+    },
+    select: { id: true },
+  })
+  if (evidence)
+    fail(
+      409,
+      "Provider payment evidence requires Finance review before another dispatch",
+    )
+}
+
 export function payrollPayoutInternalStatus(status: string) {
   if (status === "SUCCEEDED") return "SUCCEEDED"
   if (status === "REVERSED") return "REVERSED"
@@ -284,11 +315,15 @@ export async function sendPayrollAttempt(config: Config, id: string) {
   const claimToken = randomUUID()
   const initial = await db.payrollXenditAttempt.findUniqueOrThrow({
     where: { id },
-    include: { destination: true },
+    include: {
+      destination: true,
+      payout: { select: { item: { select: { batchId: true } } } },
+    },
   })
   if (initial.providerId) return refreshAttempt(config, id, initial.providerId)
   const prepared = await db.$transaction(
     async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848228, hashtext(${initial.payout.item.batchId}))`
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848242, hashtext(${initial.destination.employeeId}))`
       const attempt = await tx.payrollXenditAttempt.findUniqueOrThrow({
         where: { id },
@@ -298,6 +333,14 @@ export async function sendPayrollAttempt(config: Config, id: string) {
         },
       })
       if (attempt.providerId) return { providerId: attempt.providerId } as const
+      const lineage = await tx.payrollXenditAttempt.findMany({
+        where: { payoutId: attempt.payoutId },
+        select: { id: true },
+      })
+      await requirePayrollProviderReviewCleared(
+        tx,
+        lineage.map(({ id }) => id),
+      )
       if (
         attempt.destination.status !== "APPROVED" ||
         attempt.destination.environment !== "XENDIT_TEST" ||
@@ -353,7 +396,11 @@ export async function sendPayrollAttempt(config: Config, id: string) {
           AND ("nextDispatchAt" IS NULL OR "firstDispatchAt" IS NULL
                OR "firstDispatchAt" > clock_timestamp() - interval '15 minutes')
       `
-      if (!claimed) fail(409, "Payout attempt is processing or requires provider investigation")
+      if (!claimed)
+        fail(
+          409,
+          "Payout attempt is processing or requires provider investigation",
+        )
       return { request } as const
     },
     { timeout: 20000 },
@@ -361,10 +408,15 @@ export async function sendPayrollAttempt(config: Config, id: string) {
   if ("providerId" in prepared && prepared.providerId)
     return refreshAttempt(config, id, prepared.providerId)
   try {
-    const payload = await requestXendit(config.apiKey, "/v3/payouts", prepared.request, {
-      ...version,
-      "idempotency-key": id,
-    })
+    const payload = await requestXendit(
+      config.apiKey,
+      "/v3/payouts",
+      prepared.request,
+      {
+        ...version,
+        "idempotency-key": id,
+      },
+    )
     return await recordAttempt(id, payload, undefined, undefined, claimToken)
   } finally {
     await db.$executeRaw`
@@ -610,14 +662,15 @@ export async function processNextPayrollWebhook() {
     if (attempt.destination.environment !== "XENDIT_TEST" ||
         attempt.destination.employeeId !== attempt.payout.item.payrollItem.employeeId)
       return finish("INVESTIGATE_DESTINATION", id)
+    if (!isRecordId(data.payout_id) || !data.payout_id.startsWith("po-") ||
+        (attempt.providerId && attempt.providerId !== data.payout_id))
+      return finish("INVESTIGATE_PROVIDER_REFERENCE", id)
     if (attempt.currency !== "PHP" || data.destination_currency !== "PHP" ||
         (data.source_currency !== undefined && data.source_currency !== "PHP"))
       return finish("INVESTIGATE_CURRENCY", id)
     if (!attempt.amount.eq(attempt.payout.item.amount) || data.destination_amount !== amount ||
         (data.source_amount !== undefined && data.source_amount !== amount))
       return finish("INVESTIGATE_AMOUNT", id)
-    if (!isRecordId(data.payout_id) || (attempt.providerId && attempt.providerId !== data.payout_id))
-      return finish("INVESTIGATE_PROVIDER_REFERENCE", id)
     if (data.status === "REVERSED" && !["SUCCEEDED", "REVERSED"].includes(attempt.status)) {
       if (Date.now() - event.observedAt.getTime() >= 15 * 60_000)
         return finish("INVESTIGATE_REVERSAL_ORDER", id)

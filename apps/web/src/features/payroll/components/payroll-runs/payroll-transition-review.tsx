@@ -214,6 +214,9 @@ export function PayrollTransitionReview({
         reason: value("reason"),
         confirmedLive: fields.get("confirmedLive") === "on",
         reversesId: reversal?.id ?? null,
+        ...(!reversal && value("providerAttemptId")
+          ? { providerAttemptId: value("providerAttemptId"), currency: "PHP" }
+          : {}),
       })
       form.reset()
       setReverseId("")
@@ -657,6 +660,12 @@ export function PayrollTransitionReview({
                       External reference
                       <FormInput name="reference" maxLength={160} required />
                     </label>
+                    {!reversal && (
+                      <label className="grid gap-1 text-xs">
+                        Provider attempt ID, if applicable
+                        <FormInput name="providerAttemptId" maxLength={36} />
+                      </label>
+                    )}
                     <label className="grid gap-1 text-xs">
                       Verification reason
                       <FormInput

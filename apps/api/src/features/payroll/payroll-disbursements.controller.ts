@@ -1,4 +1,7 @@
-import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
+import {
+  livePayrollDisbursements,
+  requirePayrollProviderReviewCleared,
+} from "./payroll-xendit-payout.js"
 import { randomInt, randomUUID } from "node:crypto"
 import { Router } from "express"
 import {
@@ -859,6 +862,11 @@ disbursementsRouter.post(
       if (item.attempt)
         fail(409, "This payout already has local simulation history")
       const previous = item.xenditPayout?.attempts[0]
+      if (previous && (req.body?.retry || req.body?.resume))
+        await requirePayrollProviderReviewCleared(
+          tx,
+          item.xenditPayout!.attempts.map(({ id }) => id),
+        )
       if (item.xenditPayout && !previous) {
         if (!item.xenditPayout.providerId)
           fail(

@@ -7,13 +7,16 @@ import { writeWorkforceManagementChange } from "../employees/workforce-managemen
 import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
 import { createManagementOperation } from "../../shared/management-history.js"
-import { isRecordId } from "../../shared/validation.js"
+import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import { payrollReleaseDeadline } from "./payroll-final-pay.js"
 import { manilaToday } from "./payroll.service.js"
 import { requireUnusedPayrollEvidenceReference } from "./payroll-settlement-references.js"
 import { payrollPaymentDateIssues } from "./payroll-tax-payment-period.js"
+import { payrollWebhookReviewStates } from "./payroll-xendit-payout.js"
+
+const providerEvidencePrefix = "Payroll provider attempt: "
 
 function bodyObject(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -153,8 +156,14 @@ export async function verifyPayrollSettlement(
   const input = bodyObject(body)
   const itemId = input.itemId
   const reversesId = input.reversesId ?? null
+  const providerAttemptId = input.providerAttemptId ?? null
   if (!isRecordId(itemId) || (reversesId !== null && !isRecordId(reversesId)))
     fail(400, "Enter valid payroll obligation and reversal references")
+  if (
+    providerAttemptId !== null &&
+    (!isUuidV4(providerAttemptId) || reversesId || input.currency !== "PHP")
+  )
+    fail(400, "Enter a valid provider attempt and confirm PHP payment evidence")
   if (
     typeof input.amount !== "string" ||
     !/^\d{1,12}(\.\d{1,2})?$/.test(input.amount)
@@ -174,6 +183,8 @@ export async function verifyPayrollSettlement(
     160,
   )
   const evidence = requiredText(input.evidence, "supporting evidence", 2000)
+  if (evidence.startsWith(providerEvidencePrefix))
+    fail(400, "Enter supporting evidence separately from the provider attempt")
   const reason = requiredText(input.reason, "verification reason", 500)
   if (reason.length < 3 || input.confirmedLive !== true)
     fail(400, "Confirm that the supporting evidence is for a real payment")
@@ -216,6 +227,67 @@ export async function verifyPayrollSettlement(
       },
     })
     if (!item?.netAmount) fail(404, "Approved payroll obligation not found")
+    const providerAttempts = reversesId
+      ? []
+      : await tx.payrollXenditAttempt.findMany({
+          where: {
+            payout: {
+              item: {
+                payrollItemId: itemId,
+                batch: { calculation: { runId } },
+              },
+            },
+          },
+          select: {
+            id: true,
+            requestedBy: true,
+            currency: true,
+            events: {
+              where: {
+                event: "v3_payout.succeeded",
+                processingState: {
+                  in: ["PROCESSED", ...payrollWebhookReviewStates],
+                },
+              },
+              select: { id: true },
+              take: 1,
+            },
+          },
+        })
+    const linkedAttempt = providerAttempts.find(
+      ({ id }) => id === providerAttemptId,
+    )
+    if (providerAttempts.length && !providerAttemptId)
+      fail(
+        409,
+        "Identify the original provider attempt before confirming this payment",
+      )
+    let settlementEvidence = evidence
+    if (providerAttemptId) {
+      if (
+        !linkedAttempt ||
+        linkedAttempt.currency !== "PHP" ||
+        !linkedAttempt.events.length
+      )
+        fail(
+          409,
+          "Provider payment evidence does not match this payroll obligation",
+        )
+      if (linkedAttempt.requestedBy === auth.user.id)
+        fail(403, "An independent reviewer must verify the provider payment")
+      const prefix = providerEvidencePrefix + linkedAttempt.id + "\n"
+      if (
+        item.verifiedSettlements.some((entry) =>
+          entry.evidence.startsWith(prefix),
+        )
+      )
+        fail(409, "This provider attempt already has a verified settlement")
+      settlementEvidence = requiredText(
+        prefix + evidence,
+        "linked supporting evidence",
+        2000,
+      )
+    }
     const original = item.verifiedSettlements.find(
       (entry) => entry.id === reversesId,
     )
@@ -262,7 +334,7 @@ export async function verifyPayrollSettlement(
         paymentDate: paymentDay,
         method,
         reference,
-        evidence,
+        evidence: settlementEvidence,
         verifiedById: auth.user.id,
         reversesId,
       },

@@ -253,8 +253,8 @@ test("provider attempts reconcile once, preserve simulator totals, and surface u
     amount: new Prisma.Decimal("0.09"),
   }
   const mismatch = evaluateReconciliation(one, [record([short])], "batch")
-  assert.equal(mismatch.amounts.providerConfirmed, "0.09")
-  assert.equal(mismatch.amounts.unresolved, "0.01")
+  assert.equal(mismatch.amounts.providerConfirmed, "0.00")
+  assert.equal(mismatch.amounts.unresolved, "0.10")
   assert.ok(
     mismatch.exceptions.some(({ category }) => category === "AMOUNT_MISMATCH"),
   )

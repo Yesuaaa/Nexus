@@ -9,6 +9,11 @@ import {
   payrollRows,
   payrollSnapshot,
 } from "../../support/pg033-payroll.js"
+import {
+  request,
+  seedRun,
+  seedSlip,
+} from "../../support/pg036-payroll-documents.js"
 
 before(() => {
   process.env.DATABASE_URL = embeddedGuard
@@ -366,14 +371,20 @@ test(
         employeeName: string
         netAmount: string
         payslip: null
+        premiumEvidence: null
       }
       keys(
         itemBody,
-        "id employeeId employeeNumber employeeName employmentType status currency grossAmount deductionsAmount netAmount compensationSnapshot attendanceSnapshot warnings blocks calculation payslip payslipStatus components",
+        "id employeeId employeeNumber employeeName employmentType status currency grossAmount deductionsAmount netAmount compensationSnapshot attendanceSnapshot warnings blocks calculation payslip payslipStatus components premiumEvidence",
       )
       assert.deepEqual(
-        [itemBody.employeeName, itemBody.netAmount, itemBody.payslip],
-        [marker, "41500.00", null],
+        [
+          itemBody.employeeName,
+          itemBody.netAmount,
+          itemBody.payslip,
+          itemBody.premiumEvidence,
+        ],
+        [marker, "41500.00", null, null],
       )
       assert.doesNotMatch(
         JSON.stringify([body, events, itemBody]),
@@ -381,6 +392,87 @@ test(
       )
     }
     assert.deepEqual(await payrollSnapshot(prisma), before)
+  },
+)
+
+test(
+  "Premium evidence is restricted to the internal payroll item detail",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await payrollFixture(t)
+    const admin = await payrollActor(prisma, "premium-admin", "ADMIN")
+    const reader = await payrollActor(prisma, "premium-reader", "SUPERADMIN")
+    const staff = await payrollActor(prisma, "premium-staff", "STAFF")
+    const client = await payrollActor(prisma, "premium-client", "USER")
+    await prisma.user.update({
+      where: { id: admin.user.id },
+      data: { adminPageAccess: ["payroll-runs:read"] },
+    })
+    const draft = await seedRun(
+      prisma,
+      admin.user.id,
+      reader.user.id,
+      "Premium evidence",
+      undefined,
+      "draft",
+    )
+    const evidence = {
+      schemaVersion: 1,
+      status: "NOT_APPLICABLE",
+      segments: [],
+    }
+    const saved = await prisma.payrollPremiumEvidence.create({
+      data: { itemId: draft.items[0]!.id, evidence },
+    })
+    const runPath = "/payroll/runs/" + draft.run.id
+    const path = runPath + "/items/" + draft.items[0]!.id
+    for (const actor of [admin, reader]) {
+      const detail = await request(base, actor, path)
+      assert.equal(detail.status, 200)
+      const detailBody = (await detail.json()) as { premiumEvidence: unknown }
+      assert.deepEqual(detailBody.premiumEvidence, {
+        id: saved.id,
+        createdAt: saved.createdAt.toISOString(),
+        evidence,
+      })
+      const list = await request(base, actor, runPath + "/items")
+      assert.equal(list.status, 200)
+      const listBody = (await list.json()) as { rows: object[] }
+      assert.equal(Object.hasOwn(listBody.rows[0]!, "premiumEvidence"), false)
+    }
+    for (const actor of [staff, client]) {
+      const denied = await request(base, actor, path)
+      assert.equal(denied.status, 403)
+      keys((await denied.json()) as { error: string }, "error")
+    }
+    const approved = await seedRun(
+      prisma,
+      admin.user.id,
+      reader.user.id,
+      "Staff payslip",
+    )
+    const item = approved.items[0]!
+    await prisma.employee.update({
+      where: { id: item.employeeId },
+      data: { userId: staff.user.id },
+    })
+    const slip = await seedSlip(
+      prisma,
+      item.id,
+      admin.user.id,
+      "premium-separation",
+      true,
+    )
+    const published = await request(
+      base,
+      staff,
+      "/staff/my-payroll/payslips/" + slip.id,
+    )
+    assert.equal(published.status, 200)
+    assert.doesNotMatch(
+      JSON.stringify(await published.json()),
+      /"premiumEvidence"/,
+    )
   },
 )
 
