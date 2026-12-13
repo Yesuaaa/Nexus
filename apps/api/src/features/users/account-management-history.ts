@@ -131,7 +131,7 @@ const policies = {
     fields: [],
     checks: { sessionsRevoked: (v: unknown) => v === true },
     required: ["sessionsRevoked"],
-    origins: [Origin.ACCOUNT_MANAGEMENT],
+    origins: [Origin.ACCOUNT_MANAGEMENT, Origin.EMPLOYEE_MANAGEMENT],
   },
   ARCHIVED: {
     fields: ["accountDeletedAt", "isActive"],

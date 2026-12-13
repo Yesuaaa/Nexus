@@ -40,6 +40,7 @@ import { validateEmployeeInput } from "./employees.schema.js"
 import { createEmployeeWithAttribution } from "./employee-creation.service.js"
 import {
   createEmployeeAccount,
+  changeEmployeePassword,
   EmployeeError,
   getEmployeeStatusOptions,
   manageEmployeeLoginArchive,
@@ -466,6 +467,21 @@ employeesRouter.post(
 )
 
 // Login lifecycle: STAFF logins only, never the actor's own.
+employeesRouter.post(
+  "/:id/account/password",
+  requireAdminPage("employees", "edit"),
+  requirePermission(Permission.EMPLOYEES_MANAGE),
+  async (request, response) => {
+    response.set("Cache-Control", "private, no-store")
+    await changeEmployeePassword(
+      request.auth!,
+      String(request.params.id),
+      request.body?.newPassword,
+    )
+    return response.status(204).send()
+  },
+)
+
 employeesRouter.patch(
   "/:id/account/status",
   requireAdminPage("employees", "edit"),

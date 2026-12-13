@@ -378,3 +378,44 @@ export function allocateInvoiceReceivables<T extends ReceivableInvoice>(
   }
   return rows
 }
+
+/** Cap every invoice at the shared booking balance before posting a payment request. */
+export async function readProjectBalanceInvoices(
+  tx: Prisma.TransactionClient,
+  requestId: string,
+  clientId: string,
+) {
+  const [invoices, balances] = await Promise.all([
+    tx.invoice.findMany({
+      where: { requestId, clientId, status: "ISSUED" },
+      select: {
+        id: true,
+        invoiceNumber: true,
+        requestId: true,
+        currency: true,
+        total: true,
+        dueDate: true,
+        status: true,
+        request: { select: invoiceBookingTermsSelect },
+        payments: { select: { amount: true } },
+        workflowPayment: { select: invoiceWorkflowPaymentSelect },
+      },
+      orderBy: [{ dueDate: "asc" }, { id: "asc" }],
+    }),
+    readBookingPayableBalances(tx, [requestId]),
+  ])
+  const payable = allocateInvoiceReceivables(invoices, balances, new Date())
+    .filter(({ receivable }) => receivable.gt(0))
+    .map(({ invoice, receivable }) => ({
+      id: invoice.id,
+      invoiceNumber: invoice.invoiceNumber,
+      currency: invoice.currency,
+      amount: receivable.toFixed(2),
+    }))
+  const invoiced = payable.reduce(
+    (sum, invoice) => sum.plus(invoice.amount),
+    new Prisma.Decimal(0),
+  )
+  const remaining = balances.get(requestId)?.minus(invoiced)
+  return { payable, remaining }
+}

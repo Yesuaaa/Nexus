@@ -210,6 +210,7 @@ export type ProjectWorkspaceWorkstream = {
   canReviewDeliverables?: boolean
   canReviewRequests?: boolean
   canUploadDeliverables: boolean
+  staffChatId?: string | null
   staff?: {
     id: string
     fullName: string
@@ -370,6 +371,7 @@ export type ProjectWorkspaceOverview = {
     inProgress: number
     completed: number
     onHold: number
+    clientReview: number
     planned: number
     cancelled: number
     workspaceGroups: number

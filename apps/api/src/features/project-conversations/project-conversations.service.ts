@@ -4,7 +4,10 @@ import { getPrisma } from "../../lib/db.js"
 import { activeAccount, activeStaff } from "../../shared/query/accounts.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { userImageUrl } from "../services/service-image-storage.js"
-import { readDeliverableCard } from "./deliverable-messages.js"
+import {
+  readDeliverableCard,
+  isProjectBalanceReminder,
+} from "./deliverable-messages.js"
 import { lockRows, lockServiceRequest } from "../../shared/db/locks.js"
 import { afterReadMarker } from "../../shared/query/conversation-read.js"
 import { projectWorkspaceIdentity } from "../project-workspace/workspace-identity.js"
@@ -29,6 +32,11 @@ import {
 } from "../request-conversations/conversation-meetings.validation.js"
 import { hasProjectConsultations } from "./project-consultation-schema.js"
 import { parseWorkflowUpload } from "../request-workflow/workflow.files.js"
+import {
+  readBookingSettlements,
+  readProjectBalanceInvoices,
+} from "../billing/booking-collections.js"
+import { issueProjectBalanceInvoice } from "../billing/billing-writes.js"
 
 export const archivedStatuses = ["COMPLETED", "CANCELLED"] as const
 const attachmentSelect = { name: true, mimeType: true, size: true } as const
@@ -61,6 +69,9 @@ function messageDto({ clientVisible, attachment, ...message }: ChatMessage) {
       : {}),
     canReply: clientVisible,
     deliverable: readDeliverableCard(message.deliverable),
+    ...(isProjectBalanceReminder(message.deliverable)
+      ? { paymentReminder: true }
+      : {}),
   }
 }
 
@@ -131,13 +142,23 @@ const conversationSelect = {
   requestId: true,
   request: {
     select: {
+      status: true,
       referenceNumber: true,
       service: { select: { name: true } },
       acceptedDepartment: { select: { headId: true } },
       workflow: { select: { state: true } },
     },
   },
-  client: { select: { id: true, fullName: true, profileImagePath: true } },
+  client: {
+    select: {
+      id: true,
+      fullName: true,
+      profileImagePath: true,
+      role: true,
+      isActive: true,
+      accountDeletedAt: true,
+    },
+  },
   _count: { select: { staff: true } },
   staff: {
     where: {
@@ -207,6 +228,123 @@ async function access(
   if (!project)
     throw new ServiceRequestsError(404, "Project conversation not found")
   return project
+}
+
+async function hasProjectBalance(
+  tx: Prisma.TransactionClient,
+  project: ChatProject,
+) {
+  if (
+    !project.requestId ||
+    summary(project).archived ||
+    project.request?.status !== "ACTIVATED" ||
+    project.client.role !== "USER" ||
+    !project.client.isActive ||
+    project.client.accountDeletedAt
+  )
+    return false
+  const settlement = (
+    await readBookingSettlements(tx, [project.requestId])
+  ).get(project.requestId)
+  return settlement === "BALANCE_DUE" || settlement === "DRAFT_INVOICES"
+}
+
+async function lockProjectBalanceAccess(
+  tx: Prisma.TransactionClient,
+  userId: string,
+  projectId: string,
+) {
+  const initial = await access(tx, userId, projectId)
+  await lockServiceRequest(tx, initial.requestId)
+  await lockRows(tx, "User", userId, "share")
+  await lockRows(tx, "Project", projectId)
+  return access(tx, userId, projectId)
+}
+
+export async function prepareProjectBalancePayment(
+  userId: string,
+  projectId: string,
+) {
+  return getPrisma()!.$transaction(async (tx) => {
+    const project = await lockProjectBalanceAccess(tx, userId, projectId)
+    if (project.client.id !== userId) fail(403, "Client access required")
+    const { requestId } = project
+    if (!requestId || !(await hasProjectBalance(tx, project)))
+      fail(409, "There is no confirmed balance to pay on this project")
+
+    const { payable, remaining } = await readProjectBalanceInvoices(
+      tx,
+      requestId,
+      project.client.id,
+    )
+    if (remaining?.gt(0)) {
+      const invoice = await issueProjectBalanceInvoice(
+        tx,
+        userId,
+        { id: projectId, requestId },
+        remaining,
+      )
+      payable.push({
+        id: invoice.id,
+        invoiceNumber: invoice.invoiceNumber,
+        currency: invoice.currency,
+        amount: invoice.total.toFixed(2),
+      })
+    }
+    if (!payable.length)
+      fail(
+        409,
+        "Billing must issue a payable invoice for this booking before you can pay",
+      )
+    return { invoices: payable }
+  })
+}
+
+export async function sendProjectBalanceReminder(
+  userId: string,
+  projectId: string,
+  clientMessageId: string,
+) {
+  return getPrisma()!.$transaction(async (tx) => {
+    const project = await lockProjectBalanceAccess(tx, userId, projectId)
+    const assignment = project.staff.find(
+      ({ employee }) => employee.user?.id === userId,
+    )
+    if (!canReleaseDeliverables(assignment, project._count.staff))
+      fail(
+        403,
+        "Only the sole assignee or assigned Team Lead can send a payment reminder",
+      )
+    const existing = await tx.projectMessage.findUnique({
+      where: {
+        projectId_senderId_clientMessageId: {
+          projectId,
+          senderId: userId,
+          clientMessageId,
+        },
+      },
+      select: messageSelect,
+    })
+    if (existing) {
+      if (!isProjectBalanceReminder(existing.deliverable))
+        fail(409, "This message ID is already in use")
+      return messageDto(existing)
+    }
+    if (!(await hasProjectBalance(tx, project)))
+      fail(409, "There is no confirmed balance to remind the client about")
+    const created = await tx.projectMessage.create({
+      data: {
+        projectId,
+        senderId: userId,
+        clientMessageId,
+        clientVisible: true,
+        body: "Reminder to pay the remaining project balance.",
+        deliverable: { kind: "balance-reminder" },
+      },
+      select: messageSelect,
+    })
+    return messageDto(created)
+  })
 }
 
 export async function getProjectConversationStreamAccess(
@@ -386,11 +524,14 @@ export async function getProjectConversation(
     const canManageDeliverables =
       Boolean(assignment && project.request?.workflow) &&
       !chat.archived &&
-      ["IN_PROGRESS", "ON_HOLD"].includes(project.status)
+      ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(project.status)
     const canShareDeliverables =
       canSend &&
       canManageDeliverables &&
       canReleaseDeliverables(assignment, project._count.staff)
+    const balanceAvailable =
+      (isClient || canShareDeliverables) &&
+      (await hasProjectBalance(tx, project))
     const deliverables = isClient
       ? []
       : await projectChatDeliverables(
@@ -422,6 +563,8 @@ export async function getProjectConversation(
       canAttachFiles: canSend && project._count.staff === 1,
       canSubmitDeliverables: false,
       canShareDeliverables,
+      canPayBalance: isClient && balanceAvailable,
+      canRemindAboutBalance: canShareDeliverables && balanceAvailable,
       canManageMeetings:
         canSend && isHead && (await hasProjectConsultations(tx)),
       deliverables,

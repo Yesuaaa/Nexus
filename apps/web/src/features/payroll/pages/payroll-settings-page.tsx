@@ -556,7 +556,10 @@ function PayrollPreferenceForm({
     } catch (cause) {
       const message = errorMessage(cause, "Couldn't save payroll preferences.")
       setError(message)
-      sileo.error({ title: message })
+      sileo.error({
+        title: "Couldn't save payroll preferences",
+        description: message,
+      })
     } finally {
       setSaving(false)
     }
@@ -738,7 +741,10 @@ function ScheduleEditor({
         "Couldn't create the payroll schedule.",
       )
       setError(message)
-      sileo.error({ title: message })
+      sileo.error({
+        title: "Couldn't create the payroll schedule",
+        description: message,
+      })
       setConfirmOpen(false)
     } finally {
       setPending(false)

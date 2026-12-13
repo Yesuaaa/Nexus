@@ -59,7 +59,7 @@ workloadRouter.get("/", async (req, res) => {
               state: { in: ["READY_FOR_ACTIVATION", "ACTIVE_PROJECT"] },
             },
           },
-          status: { in: ["PLANNED", "IN_PROGRESS"] },
+          status: { in: ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW"] },
         },
         select: {
           id: true,
@@ -208,7 +208,7 @@ workloadRouter.put("/assignment", async (req, res) => {
         request: { acceptedDepartmentId: department.id },
         OR: [
           {
-            status: { in: ["PLANNED", "IN_PROGRESS"] },
+            status: { in: ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW"] },
             request: {
               workflow: {
                 state: { in: ["READY_FOR_ACTIVATION", "ACTIVE_PROJECT"] },
@@ -225,6 +225,7 @@ workloadRouter.put("/assignment", async (req, res) => {
                     in: [
                       ProjectStatus.PLANNED,
                       ProjectStatus.IN_PROGRESS,
+                      ProjectStatus.CLIENT_REVIEW,
                       ProjectStatus.ON_HOLD,
                     ],
                   },

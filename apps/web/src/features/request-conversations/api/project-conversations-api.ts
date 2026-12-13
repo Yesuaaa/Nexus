@@ -97,6 +97,30 @@ export function scheduleProjectMeeting(
   })
 }
 
+export type ProjectBalanceInvoice = {
+  id: string
+  invoiceNumber: string
+  amount: string
+  currency: string
+}
+
+export function prepareProjectBalancePayment(id: string) {
+  return apiRequest<{ invoices: ProjectBalanceInvoice[] }>(
+    `${path(id)}/balance-payment`,
+    { method: "POST" },
+  )
+}
+
+export function sendProjectBalanceReminder(
+  id: string,
+  clientMessageId: string,
+) {
+  return apiRequest<{ message: RequestMessage }>(
+    `${path(id)}/balance-reminder`,
+    { method: "POST", body: JSON.stringify({ clientMessageId }) },
+  )
+}
+
 export async function sendProjectAttachment(
   id: string,
   file: File,

@@ -59,6 +59,7 @@ for (const width of [1440, 390])
     await page.setViewportSize({ width, height: 1000 })
     await restoreSession(page, "SUPERADMIN")
     const prohibited: string[] = []
+    let firstWeek: string | null = null
     page.on("request", (request) => {
       const path = new URL(request.url()).pathname
       if (
@@ -67,17 +68,22 @@ for (const width of [1440, 390])
       )
         prohibited.push(path)
     })
-    await page.route("**/api/administrative-workload?**", (route) =>
-      route.fulfill({
+    await page.route("**/api/administrative-workload?**", (route) => {
+      const week = new URL(route.request().url()).searchParams.get("week")
+      firstWeek ??= week
+      return route.fulfill({
         json: {
           department: null,
           departments: [
             { id: "design", name: "Design" },
             { id: "engineering", name: "Engineering" },
           ],
-          staff,
+          staff:
+            week === firstWeek
+              ? staff
+              : [{ ...member, assignments: [] }, staff[1]],
           projects: [],
-          week: new URL(route.request().url()).searchParams.get("week"),
+          week,
           capabilities: {
             read: true,
             manageCapacity: false,
@@ -87,8 +93,8 @@ for (const width of [1440, 390])
             updateAvailability: false,
           },
         },
-      }),
-    )
+      })
+    })
     await page.route(
       "**/api/departments/project-management-directory",
       (route) => route.fulfill({ json: { departments: [] } }),
@@ -112,6 +118,18 @@ for (const width of [1440, 390])
     ).toBeVisible()
     await expect(
       page.getByText("Staff across all departments", { exact: true }),
+    ).toBeVisible()
+    const outlook = page.getByRole("table", { name: "Capacity outlook" })
+    const maria = outlook.getByRole("row", { name: /Maria Santos/ })
+    await expect(
+      maria.getByRole("cell", { name: "113%", exact: true }),
+    ).toHaveCount(1)
+    await expect(
+      maria.getByRole("cell", { name: "0%", exact: true }),
+    ).toHaveCount(3)
+    await expect(maria.getByRole("cell", { name: "Over by 4h" })).toBeVisible()
+    await expect(
+      page.getByRole("heading", { name: "Capacity attention" }),
     ).toBeVisible()
     await expect(
       page.getByRole("region", { name: "Staff workload directory" }),

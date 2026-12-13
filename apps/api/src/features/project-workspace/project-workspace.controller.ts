@@ -122,6 +122,7 @@ projectWorkspaceRouter.get("/directory", async (request, response) => {
       "",
       "PLANNED",
       "IN_PROGRESS",
+      "CLIENT_REVIEW",
       "ON_HOLD",
       "COMPLETED",
       "CANCELLED",

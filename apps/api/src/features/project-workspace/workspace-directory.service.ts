@@ -40,6 +40,7 @@ export async function listProjectWorkspaces(
       const byStatus: Record<ProjectStatus, number> = {
         PLANNED: 0,
         IN_PROGRESS: 0,
+        CLIENT_REVIEW: 0,
         ON_HOLD: 0,
         COMPLETED: 0,
         CANCELLED: 0,

@@ -25,6 +25,8 @@ import {
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { RequestDeliverableRevisionDialog } from "../components/client-project-forms"
 import { errorMessage } from "@/lib/error-message"
+import { Alert } from "@/components/ui/alert"
+import { clientProjectChatHref } from "@/features/request-conversations/model/messages-view"
 
 function reviewTone(
   status: string | undefined,
@@ -73,6 +75,7 @@ export function ClientDeliverablePage({
       )
       if (!found) throw new Error("Shared deliverable not found")
       if (
+        !result.deliverablePaymentRequired &&
         found.workflowFile &&
         ["application/pdf", "image/png", "image/jpeg", "text/plain"].includes(
           found.workflowFile.mimeType,
@@ -124,6 +127,7 @@ export function ClientDeliverablePage({
   const deliverable: ProjectDeliverable | undefined =
     project?.deliverables?.find((item) => item.id === deliverableId)
   const file = deliverable?.workflowFile
+  const fileAvailable = Boolean(file && !project?.deliverablePaymentRequired)
   const sharedAt = deliverable?.sentToClientAt ?? file?.createdAt
   const fileExtension = file?.name.match(/\.[^.]+$/)?.[0] ?? "No extension"
   useBreadcrumbLabel(deliverableId, deliverable?.title)
@@ -146,6 +150,7 @@ export function ClientDeliverablePage({
         decision,
         note,
         !file ? (deliverable?.sentToClientAt ?? undefined) : undefined,
+        file?.id,
       )
       setProject(updated)
       setApproveOpen(false)
@@ -235,9 +240,9 @@ export function ClientDeliverablePage({
           </header>
 
           <div
-            className={`grid gap-5 p-7 max-[767px]:p-4 ${file ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}
+            className={`grid gap-5 p-7 max-[767px]:p-4 ${fileAvailable ? "xl:grid-cols-[minmax(0,1fr)_300px]" : ""}`}
           >
-            {file && (
+            {file && fileAvailable && (
               <section className="overflow-hidden rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)]">
                 <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[color:var(--portal-border,#e8edf2)] px-4 py-3">
                   <div className="flex items-center gap-2 text-xs font-medium">
@@ -287,6 +292,21 @@ export function ClientDeliverablePage({
 
             <aside className="h-fit rounded-xl border border-[color:var(--portal-border,#dce3eb)] bg-[var(--portal-elevated,white)] p-5">
               <h2 className="m-0 text-sm font-semibold">Deliverable details</h2>
+              {file && project.deliverablePaymentRequired && (
+                <Alert className="mt-3 space-y-2">
+                  <p>
+                    The original file is available after payment is confirmed.
+                    To pay, open Project Messages and choose Pay remaining
+                    balance in the conversation tools.
+                  </p>
+                  <Link
+                    className="underline"
+                    href={clientProjectChatHref(projectId)}
+                  >
+                    Open Project Messages
+                  </Link>
+                </Alert>
+              )}
               <dl className="mt-3 divide-y divide-[color:var(--portal-border,#e9edf2)] text-xs">
                 <div className="py-3">
                   <dt className="text-[11px] text-[color:var(--portal-muted-foreground,#71839d)]">

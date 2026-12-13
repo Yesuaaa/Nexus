@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react"
 import { Eye, Plus } from "lucide-react"
 import { AnimatedSlotGridBody } from "@/components/ui/animated-data-row"
 import { Alert } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { SearchField } from "@/components/ui/search-field"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
@@ -61,16 +61,14 @@ function AssignStaff({
     ].includes(controls.workflow.state)
   return (
     <>
-      <Button
+      <PageHeaderButton
         ref={trigger}
-        variant="brand"
-        className="text-xs"
         disabled={!allowed || controls.loading}
         onClick={() => setOpen(true)}
       >
         <Plus size={15} />
         Assign staff
-      </Button>
+      </PageHeaderButton>
       {controls.error && <Alert variant="text">{controls.error}</Alert>}
       {open && controls.workflow && (
         <ProjectStaffingDialog
@@ -156,33 +154,37 @@ export function WorkspaceTeam({
   ]
   return (
     <section aria-label="Project team">
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-        <h2 className="m-0 text-sm font-semibold">
-          Project team{" "}
-          <span className="ml-2 font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
-            {new Set(rows.map(({ person }) => person.id)).size} assigned staff
+      <PageHeader
+        title="Team"
+        actions={
+          manageable.length ? (
+            <>
+              {manageable.map((stream) => (
+                <div key={stream.id} className="flex items-center gap-2">
+                  {manageable.length > 1 && (
+                    <span className="text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+                      {stream.serviceName}
+                    </span>
+                  )}
+                  <AssignStaff
+                    requestId={stream.requestId!}
+                    onChanged={onChanged}
+                  />
+                </div>
+              ))}
+            </>
+          ) : undefined
+        }
+      />
+      <div className="mt-[18px] mb-4 flex flex-wrap items-center justify-between gap-3 text-xs text-muted-foreground">
+        <p className="m-0">
+          {new Set(rows.map(({ person }) => person.id)).size} assigned staff
+        </p>
+        {onHold && (
+          <span className="text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
+            Resume on-hold services to change their staff.
           </span>
-        </h2>
-        <div className="flex flex-wrap items-center gap-3">
-          {manageable.map((stream) => (
-            <div key={stream.id} className="flex items-center gap-2">
-              {manageable.length > 1 && (
-                <span className="text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-                  {stream.serviceName}
-                </span>
-              )}
-              <AssignStaff
-                requestId={stream.requestId!}
-                onChanged={onChanged}
-              />
-            </div>
-          ))}
-          {onHold && (
-            <span className="text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-              Resume on-hold services to change their staff.
-            </span>
-          )}
-        </div>
+        )}
       </div>
       <div className={cn("mb-4", filterBarClass)}>
         <SearchField

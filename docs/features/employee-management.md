@@ -39,6 +39,8 @@ Employment types are Full-time, Part-time, Contract, and Intern. Statuses are Ac
 
 ## UI behavior
 
+The Employees navigation uses **Overview** and **Management**. In the employee editor, **Login account** appears below **Placement**. Superadmins retain role and password management; Admins with Employee Management edit access can change another Staff account's password while the Staff role remains read-only. This uses the employee-specific password endpoint, which revokes sessions and records the actual actor without storing the password in history. Admins cannot reset Admin, Superadmin, Client, archived, or their own logins through this endpoint.
+
 The directory supports search, department, employment type, and status filters, plus server pagination. The table scrolls independently within the management card and keeps its desktop column header visible, while the surrounding filters and pagination remain available. Loading, retryable errors, empty results, pending actions, and field errors appear in context.
 
 The detail sheet follows Department Management's overlay, focus restoration, scrolling body, fixed footer, and mobile sizing. Department member removal removes only the assignment. Employment status and department membership changes require confirmation.

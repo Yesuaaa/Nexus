@@ -27,6 +27,8 @@ import {
   refreshProjectMessages,
   scheduleProjectMeeting,
   updateProjectMeeting,
+  prepareProjectBalancePayment,
+  sendProjectBalanceReminder,
 } from "./project-conversations.service.js"
 
 export function createProjectConversationsRouter(
@@ -92,6 +94,33 @@ export function createProjectConversationsRouter(
       ),
     )
   })
+  router.post(
+    "/:id/balance-payment",
+    authRateLimit(30),
+    async (request, response) => {
+      response.json(
+        await prepareProjectBalancePayment(
+          request.auth!.user.id,
+          String(request.params.id),
+        ),
+      )
+    },
+  )
+  router.post(
+    "/:id/balance-reminder",
+    authRateLimit(30),
+    async (request, response) => {
+      const clientMessageId: unknown = request.body?.clientMessageId
+      if (!isUuidV4(clientMessageId))
+        return response.status(400).json({ error: "Invalid reminder ID" })
+      const message = await sendProjectBalanceReminder(
+        request.auth!.user.id,
+        String(request.params.id),
+        clientMessageId,
+      )
+      response.json({ message })
+    },
+  )
   router.post("/:id/messages", async (request, response) => {
     const input: unknown = request.body
     if (

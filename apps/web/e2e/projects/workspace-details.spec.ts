@@ -364,10 +364,13 @@ test("[P15-005] workspace status actions hold and resume project work", async ({
   const header = main.locator("header")
   await header.getByRole("button", { name: "Manage project status" }).click()
   await page.getByRole("menuitem", { name: "Put on hold" }).click()
-  await expect(header.getByText("on hold", { exact: true })).toBeVisible()
+  await expect(header.getByText("On hold", { exact: true })).toBeVisible()
+  const timeline = main.getByRole("region", { name: "Project timeline" })
+  await expect(timeline).toHaveCount(0)
   await header.getByRole("button", { name: "Manage project status" }).click()
   await page.getByRole("menuitem", { name: "Resume project" }).click()
-  await expect(header.getByText("in progress", { exact: true })).toBeVisible()
+  await expect(header.getByText("In progress", { exact: true })).toBeVisible()
+  await expect(timeline).toBeVisible()
   expect(actions).toEqual(["ON_HOLD", "RESUME"])
   expect(
     await page.evaluate(
@@ -425,7 +428,19 @@ test("[P15-006] team lead replacement is reflected in project team details", asy
   )
 
   await page.goto(`/project-workspace/${workspaceId}`)
-  await page.getByRole("tab", { name: "Team", exact: true }).click()
+  await page
+    .getByRole("navigation", { name: "Main menu" })
+    .getByRole("link", { name: "Team", exact: true })
+    .click()
+  const teamHeader = page
+    .getByRole("main")
+    .locator("header")
+    .filter({
+      has: page.getByRole("heading", { level: 1, name: "Team", exact: true }),
+    })
+  await expect(
+    teamHeader.getByRole("button", { name: "Assign staff" }),
+  ).toBeVisible()
   await page.getByRole("button", { name: "View Jordan Staff" }).click()
   await page.getByRole("button", { name: "Assign as team lead" }).click()
 
@@ -445,7 +460,10 @@ test("[P15-007] activity search and type filters keep workspace events scoped", 
   )
 
   await page.goto(`/project-workspace/${workspaceId}`)
-  await page.getByRole("tab", { name: "Activity", exact: true }).click()
+  await page
+    .getByRole("navigation", { name: "Main menu" })
+    .getByRole("link", { name: "Activity", exact: true })
+    .click()
   await page
     .getByRole("searchbox", { name: "Search activity" })
     .fill("brand audit")

@@ -34,10 +34,18 @@ type Session = Awaited<ReturnType<typeof xenditSession>>
 const capturedBookingLimit =
   "The captured payment exceeds the remaining agreed booking balance. Refund the excess in Xendit before applying the payment."
 
-export function invoiceXenditReturn(invoiceId: string) {
+export function invoiceXenditReturn(invoiceId: string, projectId: unknown) {
   const config = xenditConfig() ?? xenditConfig("test")
   if (!config) fail(403, "Xendit checkout is disabled")
-  const destination = new URL("/billing-logs", config.webOrigin)
+  const fromProject = isRecordId(projectId)
+  const destination = new URL(
+    fromProject ? "/messages" : "/billing-logs",
+    config.webOrigin,
+  )
+  if (fromProject) {
+    destination.searchParams.set("scope", "project")
+    destination.searchParams.set("project", projectId)
+  }
   destination.searchParams.set("invoice", invoiceId)
   return destination.href
 }
@@ -156,13 +164,18 @@ export async function actOnXenditInvoice(
   clientId: string,
   action: "start" | "check",
   config: Config,
+  fromProjectMessages = false,
 ) {
   return withInvoice(
     invoiceId,
     async (tx, invoice) => {
       const request = await tx.serviceRequest.findUniqueOrThrow({
         where: { id: invoice.requestId },
-        select: { clientId: true, status: true },
+        select: {
+          clientId: true,
+          status: true,
+          project: { select: { id: true } },
+        },
       })
       if (
         invoice.clientId !== clientId ||
@@ -231,7 +244,11 @@ export async function actOnXenditInvoice(
       if (amount.lte(0)) fail(409, "Invoice has no payable booking balance")
       requireXenditCardAmount(amount.toNumber(), 409)
       const reference = `INVOICE-${randomUUID()}`
-      const returnUrl = `${config.publicApiOrigin}/api/webhooks/xendit/invoice-return/${invoiceId}`
+      const returnUrl = new URL(
+        `${config.publicApiOrigin}/api/webhooks/xendit/invoice-return/${invoiceId}`,
+      )
+      if (fromProjectMessages && request.project)
+        returnUrl.searchParams.set("project", request.project.id)
       const attempt = {
         reference,
         amount,
@@ -250,8 +267,8 @@ export async function actOnXenditInvoice(
         amount: attempt.amount.toNumber(),
         expires_at: expiry.toISOString(),
         description: "Invoice payment",
-        success_return_url: returnUrl,
-        cancel_return_url: returnUrl,
+        success_return_url: returnUrl.href,
+        cancel_return_url: returnUrl.href,
       })
       requireMatchingSession(session, attempt)
       if (session.status !== "ACTIVE")

@@ -526,10 +526,8 @@ export function PayrollDeductionReview({
                         resource.retry()
                       } catch (error) {
                         sileo.error({
-                          title: errorMessage(
-                            error,
-                            "Could not release the allocation",
-                          ),
+                          title: "Could not release the allocation",
+                          description: errorMessage(error, ""),
                         })
                       } finally {
                         setReleasing(false)

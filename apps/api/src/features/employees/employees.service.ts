@@ -42,6 +42,13 @@ import {
 import { assertRecordUnchanged } from "../../shared/record-version.js"
 import type { AuthContext } from "../auth/auth.middleware.js"
 import {
+  allowsAdminPage,
+  hasPermission,
+  Permission,
+} from "../auth/auth.permissions.js"
+import { hashPassword } from "../auth/auth.password.js"
+import { assertStrongPassword } from "../../shared/password-policy.js"
+import {
   createManagementOperation,
   type ManagementOperation,
 } from "../../shared/management-history.js"
@@ -1118,6 +1125,73 @@ export async function changeEmployeeAccountStatus(
     origin,
     null,
   )
+}
+
+/** Resets another Staff login without granting general account management. */
+export async function changeEmployeePassword(
+  auth: AuthContext,
+  employeeId: string,
+  newPassword: unknown,
+) {
+  if (
+    (auth.user.role !== Role.ADMIN && auth.user.role !== Role.SUPERADMIN) ||
+    !hasPermission(auth.user, Permission.EMPLOYEES_MANAGE) ||
+    !allowsAdminPage(auth.user, "employees", "edit")
+  )
+    throw new EmployeeError(403, "Insufficient employee management permissions")
+  assertStrongPassword(
+    newPassword,
+    (message) => new EmployeeError(400, message),
+  )
+  const passwordHash = await hashPassword(newPassword)
+  await getPrisma()!.$transaction(async (tx) => {
+    const employee = await directoryLogin(tx, employeeId)
+    if (!employee) throw new EmployeeError(404, "Employee not found")
+    const account = employee.user
+    if (account.accountDeletedAt)
+      throw new EmployeeError(409, "Employee has no login account")
+    assertNotSelf(
+      auth.user.id,
+      account.id,
+      "You cannot change your own password through employee management",
+    )
+    if (account.role !== Role.STAFF)
+      throw new EmployeeError(403, "Only Staff passwords can be changed here")
+    const current = await tx.user.findUnique({
+      where: { id: account.id },
+      select: { passwordHash: true },
+    })
+    if (!current)
+      throw new EmployeeError(
+        409,
+        "Employee account changed; refresh and retry",
+      )
+    const { count } = await tx.user.updateMany({
+      where: {
+        id: account.id,
+        role: Role.STAFF,
+        accountDeletedAt: null,
+        passwordHash: current.passwordHash,
+        ...(!employeeId.startsWith("account:") && {
+          employee: { is: { id: employeeId } },
+        }),
+      },
+      data: { passwordHash },
+    })
+    if (!count)
+      throw new EmployeeError(
+        409,
+        "Employee account changed; refresh and retry",
+      )
+    await tx.session.deleteMany({ where: { userId: account.id } })
+    await writeAccountManagementChange(tx, createManagementOperation(auth), {
+      subjectAccountId: account.id,
+      action: "PASSWORD_RESET",
+      origin: "EMPLOYEE_MANAGEMENT",
+      changedFields: [],
+      changes: { sessionsRevoked: true },
+    })
+  })
 }
 
 /** Enables or disables the STAFF login linked to an employee directory entry. */

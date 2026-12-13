@@ -1,6 +1,9 @@
 "use client"
 
-import { DataTableEmptyState } from "@/components/ui/responsive-data-table"
+import {
+  DataTableEmptyState,
+  DataTableErrorState,
+} from "@/components/ui/responsive-data-table"
 import { useEffect } from "react"
 import Link from "next/link"
 import { Activity, CheckCircle2, FolderKanban, PauseCircle } from "lucide-react"
@@ -48,6 +51,7 @@ import {
 const projectStatusOrder: ProjectStatus[] = [
   "PLANNED",
   "IN_PROGRESS",
+  "CLIENT_REVIEW",
   "ON_HOLD",
   "COMPLETED",
   "CANCELLED",
@@ -56,6 +60,7 @@ const projectStatusOrder: ProjectStatus[] = [
 const projectStatusLabels: Record<ProjectStatus, string> = {
   PLANNED: "Planned",
   IN_PROGRESS: "In progress",
+  CLIENT_REVIEW: "Client review",
   ON_HOLD: "On hold",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",
@@ -72,6 +77,10 @@ const projectStatusColors: Record<
   IN_PROGRESS: {
     color: "var(--portal-chart-success, #29906b)",
     colorClass: "bg-[var(--portal-chart-success,#29906b)]",
+  },
+  CLIENT_REVIEW: {
+    color: "var(--portal-chart-series, #4169bd)",
+    colorClass: "bg-[var(--portal-chart-series,#4169bd)]",
   },
   ON_HOLD: {
     color: "var(--portal-chart-warning, #c27625)",
@@ -423,9 +432,10 @@ export function ProjectWorkspaceOverviewPage() {
             description="All lifecycle statuses across individual projects"
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-                Project status data is unavailable.
-              </p>
+              <DataTableErrorState
+                message="Project status data is unavailable."
+                announce={false}
+              />
             ) : totalProjects === 0 && !loading ? (
               <DataTableEmptyState>
                 No department projects yet.
@@ -453,9 +463,10 @@ export function ProjectWorkspaceOverviewPage() {
             description="Task-weighted completion across authorized projects"
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-                Workspace progress is unavailable.
-              </p>
+              <DataTableErrorState
+                message="Workspace progress is unavailable."
+                announce={false}
+              />
             ) : data && data.workspaceProgress.length > 0 ? (
               <div className="grid gap-4">
                 <div>
@@ -557,9 +568,10 @@ export function ProjectWorkspaceOverviewPage() {
             description="Individual department projects by associated client"
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-                Client distribution is unavailable.
-              </p>
+              <DataTableErrorState
+                message="Client distribution is unavailable."
+                announce={false}
+              />
             ) : (
               <BreakdownList
                 rows={
@@ -590,9 +602,10 @@ export function ProjectWorkspaceOverviewPage() {
             }
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-                Task deadline data is unavailable.
-              </p>
+              <DataTableErrorState
+                message="Task deadline data is unavailable."
+                announce={false}
+              />
             ) : (
               <DeadlineList
                 tasks={data?.upcomingDeadlines ?? []}
@@ -616,9 +629,10 @@ export function ProjectWorkspaceOverviewPage() {
             }
           >
             {unavailable ? (
-              <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
-                Overdue task data is unavailable.
-              </p>
+              <DataTableErrorState
+                message="Overdue task data is unavailable."
+                announce={false}
+              />
             ) : (
               <DeadlineList
                 tasks={data?.overdueTaskList ?? []}

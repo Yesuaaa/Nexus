@@ -77,7 +77,11 @@ export function projectConsultationCalendarWhere(
       clientVisible: true,
       project: {
         ...(filter.scheduledOnly
-          ? { status: { in: ["IN_PROGRESS", "ON_HOLD", "PLANNED"] } }
+          ? {
+              status: {
+                in: ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD", "PLANNED"],
+              },
+            }
           : {}),
         ...(scope.kind === "HEAD"
           ? {

@@ -517,107 +517,113 @@ export async function issueInvoice(
 ) {
   if (!Number.isSafeInteger(version) || (version as number) < 0)
     fail(400, "Invalid invoice version")
-  return withInvoice(id, async (tx, invoice) => {
-    if (invoice.status !== "DRAFT" || invoice.version !== version)
-      fail(409, "Invoice changed; refresh and retry")
-    if (
-      invoice.total.lte(0) ||
-      invoice.dueDate < invoice.issueDate ||
-      invoice.workflowPaymentId ||
-      invoice.payments.length
-    )
-      fail(409, "Invoice is not eligible for issuance")
-    const request = await tx.serviceRequest.findUnique({
-      where: { id: invoice.requestId },
-      include: {
-        client: { select: { fullName: true, email: true } },
-        service: { select: { name: true } },
-        project: { select: { id: true, name: true, clientId: true } },
-      },
-    })
-    if (
-      !request ||
-      request.clientId !== invoice.clientId ||
-      (invoice.projectId &&
-        (request.project?.id !== invoice.projectId ||
-          request.project.clientId !== request.clientId))
-    )
-      fail(409, "Invoice associations no longer match")
-    requireBillableRequest(request.status)
-    if (
-      invoice.quotationId &&
-      !(await tx.workflowQuotation.findFirst({
-        where: {
-          id: invoice.quotationId,
-          requestId: invoice.requestId,
-          status: "ACCEPTED",
-        },
-        select: { id: true },
-      }))
-    )
-      fail(409, "Invoice quotation is not approved for this request")
-    const allocation = await prepareBookingInvoiceIssuance(tx, invoice)
-    await lockRows(tx, "BillingConfiguration", "global", "share")
-    const configuration = await tx.billingConfiguration.findUniqueOrThrow({
-      where: { id: "global" },
-    })
-    const issued = await tx.invoice.update({
-      where: { id },
-      data: {
-        status: "ISSUED",
-        ...(allocation?.useFullLink
-          ? { workflowPaymentId: allocation.id }
-          : {}),
-        issuedAt: new Date(),
-        version: { increment: 1 },
-        issuedSnapshot: {
-          invoiceNumber: invoice.invoiceNumber,
-          clientId: invoice.clientId,
-          clientName: request.client.fullName,
-          clientEmail: request.client.email,
-          requestId: invoice.requestId,
-          requestTitle: request.title,
-          serviceName: request.service.name,
-          projectId: invoice.projectId,
-          projectName: invoice.projectId
-            ? (request.project?.name ?? null)
-            : null,
-          description: invoice.description,
-          itemization: invoice.itemization,
-          total: invoice.total.toFixed(2),
-          currency: invoice.currency,
-          issueDate: invoice.issueDate.toISOString(),
-          dueDate: invoice.dueDate.toISOString(),
-          // "" marks a recurring invoice whose schedule set no terms of its own.
-          paymentTerms: invoice.recurringTerms || configuration.defaultTerms,
-        },
-      },
-    })
-    await writeServiceLog(
-      tx,
-      "INVOICE_ISSUED",
-      id,
-      invoice.requestId,
-      actorId,
-      undefined,
-      {
-        targetLabel: invoice.invoiceNumber,
-        changes: [{ field: "Status", before: "DRAFT", after: "ISSUED" }],
-      },
-    )
-    if (allocation) {
-      if (!allocation.useFullLink)
-        await postCommencementCredit(tx, {
-          invoiceId: id,
-          paymentId: allocation.id,
-          actorId,
-          amount: allocation.amount,
-          date: allocation.date,
-        })
-      await logCommencementAllocation(tx, issued, actorId, allocation.amount)
-    }
-    return issued
+  return withInvoice(id, (tx, invoice) =>
+    issueLockedInvoice(tx, invoice, actorId, version),
+  )
+}
+
+async function issueLockedInvoice(
+  tx: Prisma.TransactionClient,
+  invoice: LockedInvoice,
+  actorId: string,
+  version: unknown,
+) {
+  const { id } = invoice
+  if (invoice.status !== "DRAFT" || invoice.version !== version)
+    fail(409, "Invoice changed; refresh and retry")
+  if (
+    invoice.total.lte(0) ||
+    invoice.dueDate < invoice.issueDate ||
+    invoice.workflowPaymentId ||
+    invoice.payments.length
+  )
+    fail(409, "Invoice is not eligible for issuance")
+  const request = await tx.serviceRequest.findUnique({
+    where: { id: invoice.requestId },
+    include: {
+      client: { select: { fullName: true, email: true } },
+      service: { select: { name: true } },
+      project: { select: { id: true, name: true, clientId: true } },
+    },
   })
+  if (
+    !request ||
+    request.clientId !== invoice.clientId ||
+    (invoice.projectId &&
+      (request.project?.id !== invoice.projectId ||
+        request.project.clientId !== request.clientId))
+  )
+    fail(409, "Invoice associations no longer match")
+  requireBillableRequest(request.status)
+  if (
+    invoice.quotationId &&
+    !(await tx.workflowQuotation.findFirst({
+      where: {
+        id: invoice.quotationId,
+        requestId: invoice.requestId,
+        status: "ACCEPTED",
+      },
+      select: { id: true },
+    }))
+  )
+    fail(409, "Invoice quotation is not approved for this request")
+  const allocation = await prepareBookingInvoiceIssuance(tx, invoice)
+  await lockRows(tx, "BillingConfiguration", "global", "share")
+  const configuration = await tx.billingConfiguration.findUniqueOrThrow({
+    where: { id: "global" },
+  })
+  const issued = await tx.invoice.update({
+    where: { id },
+    data: {
+      status: "ISSUED",
+      ...(allocation?.useFullLink ? { workflowPaymentId: allocation.id } : {}),
+      issuedAt: new Date(),
+      version: { increment: 1 },
+      issuedSnapshot: {
+        invoiceNumber: invoice.invoiceNumber,
+        clientId: invoice.clientId,
+        clientName: request.client.fullName,
+        clientEmail: request.client.email,
+        requestId: invoice.requestId,
+        requestTitle: request.title,
+        serviceName: request.service.name,
+        projectId: invoice.projectId,
+        projectName: invoice.projectId ? (request.project?.name ?? null) : null,
+        description: invoice.description,
+        itemization: invoice.itemization,
+        total: invoice.total.toFixed(2),
+        currency: invoice.currency,
+        issueDate: invoice.issueDate.toISOString(),
+        dueDate: invoice.dueDate.toISOString(),
+        // "" marks a recurring invoice whose schedule set no terms of its own.
+        paymentTerms: invoice.recurringTerms || configuration.defaultTerms,
+      },
+    },
+  })
+  await writeServiceLog(
+    tx,
+    "INVOICE_ISSUED",
+    id,
+    invoice.requestId,
+    actorId,
+    undefined,
+    {
+      targetLabel: invoice.invoiceNumber,
+      changes: [{ field: "Status", before: "DRAFT", after: "ISSUED" }],
+    },
+  )
+  if (allocation) {
+    if (!allocation.useFullLink)
+      await postCommencementCredit(tx, {
+        invoiceId: id,
+        paymentId: allocation.id,
+        actorId,
+        amount: allocation.amount,
+        date: allocation.date,
+      })
+    await logCommencementAllocation(tx, issued, actorId, allocation.amount)
+  }
+  return issued
 }
 
 type DraftInput = {
@@ -810,6 +816,38 @@ export async function createInvoice(
   },
 ) {
   return prepareInvoiceCreation(actorId, input, recurring).create(recurring.tx)
+}
+
+/** Issue the server-calculated, uninvoiced balance under the booking lock. */
+export async function issueProjectBalanceInvoice(
+  tx: Prisma.TransactionClient,
+  actorId: string,
+  project: { id: string; requestId: string },
+  balance: Prisma.Decimal,
+) {
+  await lockRows(tx, "BillingConfiguration", "global", "share")
+  const { defaultDueDays } = await tx.billingConfiguration.findUniqueOrThrow({
+    where: { id: "global" },
+    select: { defaultDueDays: true },
+  })
+  const issue = manilaCalendarDay()
+  const due = new Date(issue)
+  due.setUTCDate(due.getUTCDate() + defaultDueDays)
+  const description = "Remaining project balance"
+  const draft = await prepareInvoiceCreation(actorId, {
+    requestId: project.requestId,
+    projectId: project.id,
+    description,
+    items: [{ description, quantity: 1, unitPrice: balance.toFixed(2) }],
+    issueDate: issue.toISOString().slice(0, 10),
+    dueDate: due.toISOString().slice(0, 10),
+  }).create(tx)
+  return issueLockedInvoice(
+    tx,
+    { ...draft, payments: [], workflowPayment: null },
+    actorId,
+    draft.version,
+  )
 }
 
 export async function createInvoiceDraft(

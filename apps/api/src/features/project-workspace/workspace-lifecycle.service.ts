@@ -65,7 +65,10 @@ export async function assignProjectTeamLead(
       current,
     )
     const project = workspace.projects.find(({ id }) => id === projectId)
-    if (!project || !["PLANNED", "IN_PROGRESS"].includes(project.status))
+    if (
+      !project ||
+      !["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW"].includes(project.status)
+    )
       throw new ServiceRequestsError(409, "Choose a planned or active project")
 
     const projectScope = workspace.groupId
@@ -159,7 +162,7 @@ export async function cancelProjectWorkspace(
         current,
       )
       const cancellable = workspace.projects.filter(({ status }) =>
-        ["PLANNED", "IN_PROGRESS", "ON_HOLD"].includes(status),
+        ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(status),
       )
       if (!cancellable.length)
         throw new ServiceRequestsError(409, "This project is already archived")
@@ -190,7 +193,9 @@ export async function cancelProjectWorkspace(
       const updated = await tx.project.updateMany({
         where: {
           id: { in: cancellable.map(({ id }) => id) },
-          status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] },
+          status: {
+            in: ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"],
+          },
         },
         data: { status: "CANCELLED", updatedAt: new Date() },
       })
@@ -252,8 +257,8 @@ export async function updateProjectWorkspaceStatus(
     let summary: string
 
     if (action === "ON_HOLD") {
-      affected = workspace.projects.filter(
-        ({ status: currentStatus }) => currentStatus === "IN_PROGRESS",
+      affected = workspace.projects.filter(({ status: currentStatus }) =>
+        ["IN_PROGRESS", "CLIENT_REVIEW"].includes(currentStatus),
       )
       status = "ON_HOLD"
       eventType = "WORKSPACE_ON_HOLD"
@@ -286,7 +291,9 @@ export async function updateProjectWorkspaceStatus(
       if (
         remaining.some(
           ({ status: currentStatus }) =>
-            !["IN_PROGRESS", "ON_HOLD", "COMPLETED"].includes(currentStatus),
+            !["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD", "COMPLETED"].includes(
+              currentStatus,
+            ),
         )
       )
         throw new ServiceRequestsError(
@@ -427,10 +434,10 @@ export async function updateProjectWorkspaceStatus(
         id: { in: affected.map(({ id }) => id) },
         status:
           action === "ON_HOLD"
-            ? "IN_PROGRESS"
+            ? { in: ["IN_PROGRESS", "CLIENT_REVIEW"] }
             : action === "RESUME"
               ? "ON_HOLD"
-              : { in: ["IN_PROGRESS", "ON_HOLD"] },
+              : { in: ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"] },
       },
       data: { status, updatedAt: new Date() },
     })

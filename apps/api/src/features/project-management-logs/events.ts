@@ -95,6 +95,7 @@ export function isProjectLogEvent(event: string): event is ProjectLogEvent {
 const statuses: Record<string, string> = {
   PLANNED: "Planned",
   IN_PROGRESS: "In progress",
+  CLIENT_REVIEW: "Client review",
   ON_HOLD: "On hold",
   COMPLETED: "Completed",
   CANCELLED: "Cancelled",

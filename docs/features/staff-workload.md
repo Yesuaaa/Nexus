@@ -4,9 +4,11 @@
 
 HR planning integration developed: 2026-11-13.
 
-In **Project Management → Staff Workload**, **Overview** shows weekly workload metrics and **Management** opens the staff directory. Department Heads can manage capacity and assignments for their own department. Superadmins can inspect organization-wide workload in both views with read-only access.
+In **Project Management → Staff Workload**, **Overview** shows a four-week capacity outlook and **Management** opens the staff directory. The outlook reads each week separately and highlights first-week overloads, missing setup, and the staff with the most remaining recorded capacity. Department Heads can manage capacity and assignments for their own department. Superadmins can inspect organization-wide workload in both views with read-only access.
 
 Employee Management is the design reference: shared EXP shell, Inter typography, management heading, search field, filter triggers, navy actions and restrained borders/shadows. Keep staffing decisions prominent and use color only for capacity status.
+
+For a local demo, set `LOCAL_WORKLOAD_SEED_DATABASE_URL` in `apps/api/.env` to the local PostgreSQL database you use for development. Set `LOCAL_WORKLOAD_SEED_HEAD_EMAIL` if the existing department head uses an email other than `head@nexus.test`. From `apps/api`, run `pnpm exec tsx prisma/seed/seed-local-workload.ts`. An optional Monday date in `YYYY-MM-DD` format overrides the current week. The seed adds eight demo staff to the selected head's department and records four weeks of capacity and project allocations. Running it again fills missing fixture entries and preserves existing capacity and allocation edits. The local API must use the same database for the fixture to appear in the portal.
 
 ## First working version
 

@@ -45,6 +45,7 @@ async function mock(
     extraId?: string
     hold?: Promise<void>
     profile?: boolean
+    projectPayment?: boolean
   } = {},
 ) {
   await restoreSession(page, scope === "internal" ? "ADMIN" : "USER", {
@@ -170,6 +171,8 @@ async function mock(
                 : undefined,
             participants: account,
             canSend: true,
+            canPayBalance:
+              family === "project" && options.projectPayment === true,
             archived: false,
             selectedBookingId: options.profile ? booking.id : null,
             deliverables: [],
@@ -184,6 +187,68 @@ async function mock(
   }
   return { gets, posts }
 }
+
+test("clients can open invoice checkout from project tools without a reminder or deliverable", async ({
+  page,
+}) => {
+  await mock(page, "project", { projectPayment: true })
+  await page.route(
+    "**/api/project-conversations/fixture-alpha/balance-payment",
+    (route) =>
+      route.fulfill({
+        json: {
+          invoices: [
+            {
+              id: "balance-invoice",
+              invoiceNumber: "INV-750",
+              currency: "PHP",
+              amount: "750.00",
+            },
+          ],
+        },
+      }),
+  )
+  await page.route(
+    "**/api/request-workflows/billing/invoices/balance-invoice",
+    (route) =>
+      route.fulfill({
+        json: {
+          id: "balance-invoice",
+          invoiceNumber: "INV-750",
+          clientName: "Fixture viewer",
+          description: "Remaining project balance",
+          currency: "PHP",
+          total: "750.00",
+          collected: "0.00",
+          outstanding: "750.00",
+          payableBalance: "750.00",
+          displayStatus: "ISSUED",
+          issueDate: createdAt,
+          dueDate: createdAt,
+          checkoutMode: "xendit-live",
+          payments: [],
+        },
+      }),
+  )
+  await page.route(
+    "**/api/request-workflows/billing/invoices/balance-invoice/checkout",
+    (route) => route.fulfill({ json: { status: "confirming" } }),
+  )
+  await page.goto(threadUrl("project", idA))
+  await page.getByRole("button", { name: "Open project tools" }).click()
+  await page.getByRole("menuitem", { name: "Pay remaining balance" }).click()
+  const drawer = page.getByRole("dialog", { name: "INV-750" })
+  await expect(drawer).toBeVisible()
+  const checkout = page.waitForRequest(
+    "**/api/request-workflows/billing/invoices/balance-invoice/checkout",
+  )
+  await drawer.getByRole("button", { name: "Pay with Xendit" }).click()
+  expect((await checkout).postDataJSON()).toEqual({
+    action: "start",
+    fromProjectMessages: true,
+  })
+  await expect(page).toHaveURL(/\/messages\?project=fixture-alpha/)
+})
 
 async function each<T>(items: readonly T[], run: (item: T) => Promise<void>) {
   const failures: unknown[] = []

@@ -744,7 +744,10 @@ function ExceptionInvestigation({
     } catch (cause) {
       const message = errorMessage(cause, "Could not record this decision")
       setError(message)
-      sileo.error({ title: message })
+      sileo.error({
+        title: "Could not record this decision",
+        description: message,
+      })
     } finally {
       setSaving(false)
     }
@@ -1095,7 +1098,8 @@ function ReconciliationDashboard() {
       resource.retry()
     } catch (error) {
       sileo.error({
-        title: errorMessage(error, "Could not record observations"),
+        title: "Could not record observations",
+        description: errorMessage(error, ""),
       })
     } finally {
       setRecording(false)

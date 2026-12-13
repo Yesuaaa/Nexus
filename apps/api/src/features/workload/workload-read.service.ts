@@ -23,7 +23,9 @@ export async function readDepartmentWorkload(
       projectAssignments: {
         where: {
           project: {
-            status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] },
+            status: {
+              in: ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"],
+            },
           },
         },
         include: {

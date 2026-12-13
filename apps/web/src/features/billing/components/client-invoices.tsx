@@ -85,15 +85,17 @@ type InvoiceDetail = ClientInvoice & {
   }[]
 }
 
-function ClientInvoiceDetails({
+export function ClientInvoiceDetails({
   invoice,
   fromLink,
+  fromProjectMessages = false,
   onClose,
   refreshInvoices,
 }: {
-  invoice: ClientInvoice
+  invoice: Pick<ClientInvoice, "id" | "invoiceNumber" | "currency">
   /** Opened by a link, such as the return from Xendit. */
   fromLink: boolean
+  fromProjectMessages?: boolean
   onClose: () => void
   refreshInvoices: () => void
 }) {
@@ -160,7 +162,11 @@ function ClientInvoiceDetails({
         checkoutUrl?: string
       }>(path + "/checkout", {
         method: "POST",
-        body: JSON.stringify({ action, reference: pending?.reference }),
+        body: JSON.stringify({
+          action,
+          reference: pending?.reference,
+          ...(fromProjectMessages ? { fromProjectMessages: true } : {}),
+        }),
       })
       if (
         hosted &&

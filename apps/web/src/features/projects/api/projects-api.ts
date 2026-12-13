@@ -79,6 +79,7 @@ export type ProjectWorkspace = {
   }[]
   progress?: { completed: number; total: number }
   deliverables?: ProjectDeliverable[]
+  deliverablePaymentRequired?: boolean
   changeRequests?: ProjectChangeRequest[]
   notes?: ClientProjectNote[]
   team?: {
@@ -183,10 +184,19 @@ export const reviewClientDeliverable = (
   decision: ProjectClientReviewStatus,
   note: string,
   recordSentAt?: string,
+  expectedWorkflowFileId?: string,
 ) =>
   apiRequest<ProjectWorkspace>(
     `/api/projects/${encodeURIComponent(projectId)}/deliverables/${encodeURIComponent(deliverableId)}/review`,
-    { method: "POST", body: JSON.stringify({ decision, note, recordSentAt }) },
+    {
+      method: "POST",
+      body: JSON.stringify({
+        decision,
+        note,
+        recordSentAt,
+        expectedWorkflowFileId,
+      }),
+    },
   )
 
 export async function createClientDeliverablePreviewUrl(

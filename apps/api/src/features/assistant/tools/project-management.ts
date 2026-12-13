@@ -62,6 +62,7 @@ const workspace = "project_management" as const
 const projectStatuses = [
   "PLANNED",
   "IN_PROGRESS",
+  "CLIENT_REVIEW",
   "ON_HOLD",
   "COMPLETED",
   "CANCELLED",

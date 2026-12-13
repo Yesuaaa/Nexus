@@ -5,10 +5,25 @@ export function isPayrollSimulatorEnabled() {
   )
 }
 
-export function allowsPayrollWithoutPremiumReview() {
+export function allowsPayrollWithoutPremiumReview(runReference: string) {
+  const override = process.env.PAYROLL_SIMULATOR_SKIP_PREMIUM_REVIEW
+  if (process.env.NODE_ENV !== "development" || !override) return false
+
+  const database = URL.parse(
+    process.env.DATABASE_URL || process.env.DIRECT_URL || "",
+  )
+  if (
+    !database ||
+    !["postgres:", "postgresql:"].includes(database.protocol) ||
+    !["localhost", "127.0.0.1", "[::1]", "db"].includes(database.hostname) ||
+    database.pathname !== "/nexus_dev" ||
+    [...database.searchParams.keys()].some((key) => key !== "sslmode")
+  )
+    return false
+
   return (
-    isPayrollSimulatorEnabled() &&
-    process.env.PAYROLL_SIMULATOR_SKIP_PREMIUM_REVIEW === "true"
+    override === runReference ||
+    (override === "true" && isPayrollSimulatorEnabled())
   )
 }
 

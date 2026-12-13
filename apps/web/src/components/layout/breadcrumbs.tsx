@@ -189,6 +189,12 @@ export function Breadcrumbs({ className = "" }: { className?: string }) {
             : undefined
       const label =
         (index === 0 ? payrollWorkspace?.title : undefined) ??
+        (index === 0 &&
+        account.role === "USER" &&
+        segments[0] === "projects" &&
+        segments.length > 1
+          ? "Project Workspace"
+          : undefined) ??
         (isServiceRequestOverviewPage
           ? index === 0
             ? "Service"

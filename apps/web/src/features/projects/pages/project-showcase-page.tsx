@@ -184,7 +184,8 @@ export function ProjectShowcasePage() {
       sileo.success({ title: "Project order updated" })
     } catch (cause) {
       sileo.error({
-        title: errorMessage(cause, "Couldn't update the project order."),
+        title: "Couldn't update the project order",
+        description: errorMessage(cause, ""),
       })
       resource.retry()
     } finally {

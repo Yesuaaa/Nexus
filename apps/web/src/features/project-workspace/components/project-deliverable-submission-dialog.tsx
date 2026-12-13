@@ -4,6 +4,7 @@ import { FormInput, FormTextarea } from "@/components/ui/form-input"
 
 import { useId, useRef, useState, type FormEvent } from "react"
 import { Alert } from "@/components/ui/alert"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -115,9 +116,10 @@ export function ProjectDeliverableSubmissionDialog({
           it.
         </DialogDescription>
         {!eligible.length ? (
-          <p className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-            No deliverables are available for a new attachment.
-          </p>
+          <EmptyState
+            size="xs"
+            description="No deliverables are available for a new attachment."
+          />
         ) : (
           <Form onSubmit={(event) => void submit(event)} className="space-y-4">
             <div className="space-y-2">

@@ -123,6 +123,34 @@ async function routeProject(
   return { fileReads, writes }
 }
 
+test("the client can review the overview while the original file is locked by the balance", async ({
+  page,
+}) => {
+  const project = projectFixture("text/plain", "CLIENT_REVIEW")
+  project.deliverablePaymentRequired = true
+  const state = await routeProject(page, project)
+  const path = `/projects/${projectId}/deliverables/${deliverableId}`
+  await page.goto(path)
+  await expect(
+    page.getByText("Review the final palette and typography treatment."),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Approve deliverable" }),
+  ).toBeVisible()
+  await expect(page.getByRole("button", { name: /download/i })).toHaveCount(0)
+  await expect(
+    page.getByRole("link", { name: "Open Project Messages" }),
+  ).toHaveAttribute("href", `/messages?scope=project&project=${projectId}`)
+  expect(state.fileReads).toEqual([])
+
+  project.deliverablePaymentRequired = false
+  await page.reload()
+  await expect(
+    page.getByRole("button", { name: "Download", exact: true }),
+  ).toBeVisible()
+  expect(state.fileReads).toHaveLength(1)
+})
+
 test("the client reviews a deliverable shared without a file", async ({
   page,
 }) => {
@@ -315,7 +343,11 @@ test("P23-WEB-003 revision notes enforce the trimmed Unicode minimum and 2,000-c
   expect(state.writes).toEqual([
     {
       path: `/api/projects/${projectId}/deliverables/${deliverableId}/review`,
-      body: { decision: "REVISION_REQUESTED", note: "x".repeat(2000) },
+      body: {
+        decision: "REVISION_REQUESTED",
+        note: "x".repeat(2000),
+        expectedWorkflowFileId: "p23-file",
+      },
     },
   ])
 })
@@ -390,7 +422,11 @@ test("P23-WEB-005 keyboard users can confirm one approval on a completed project
   expect(state.writes).toEqual([
     {
       path: `/api/projects/${projectId}/deliverables/${deliverableId}/review`,
-      body: { decision: "APPROVED", note: "" },
+      body: {
+        decision: "APPROVED",
+        note: "",
+        expectedWorkflowFileId: "p23-file",
+      },
     },
   ])
 })

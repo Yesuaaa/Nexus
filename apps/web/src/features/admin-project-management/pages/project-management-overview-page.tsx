@@ -51,6 +51,7 @@ import {
 } from "../api/project-management-api"
 
 const projectStatusColors: Record<ProjectStatus, string> = {
+  CLIENT_REVIEW: "var(--portal-chart-series,#4169bd)",
   PLANNED: "var(--portal-chart-neutral, #7088b5)",
   IN_PROGRESS: "var(--portal-chart-success, #29906b)",
   ON_HOLD: "var(--portal-chart-warning, #c27625)",
@@ -59,6 +60,7 @@ const projectStatusColors: Record<ProjectStatus, string> = {
 }
 
 const projectStatusBarClasses: Record<ProjectStatus, string> = {
+  CLIENT_REVIEW: "bg-[var(--portal-chart-series,#4169bd)]",
   PLANNED: "bg-[var(--portal-chart-neutral,#7088b5)]",
   IN_PROGRESS: "bg-[var(--portal-chart-success,#29906b)]",
   ON_HOLD: "bg-[var(--portal-chart-warning,#c27625)]",
@@ -73,6 +75,7 @@ const emptyTotals: ProjectManagementOverview["totals"] = {
   totalProjects: 0,
   planned: 0,
   inProgress: 0,
+  clientReview: 0,
   onHold: 0,
   completed: 0,
   cancelled: 0,
@@ -95,6 +98,7 @@ function departmentStatusSummary(
   return [
     [department.planned, "planned"],
     [department.inProgress, "in progress"],
+    [department.clientReview, "client review"],
     [department.onHold, "on hold"],
     [department.completed, "completed"],
     [department.cancelled, "cancelled"],
@@ -110,6 +114,7 @@ function departmentStatusSegments(
   const counts: Record<ProjectStatus, number> = {
     PLANNED: department.planned,
     IN_PROGRESS: department.inProgress,
+    CLIENT_REVIEW: department.clientReview ?? 0,
     ON_HOLD: department.onHold,
     COMPLETED: department.completed,
     CANCELLED: department.cancelled,

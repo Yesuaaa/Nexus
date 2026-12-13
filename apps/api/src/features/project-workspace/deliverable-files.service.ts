@@ -67,7 +67,11 @@ export async function uploadProjectDeliverable(
       where: { id: project.id },
       select: { status: true },
     })
-    if (!["IN_PROGRESS", "ON_HOLD"].includes(lockedProject.status))
+    if (
+      !["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(
+        lockedProject.status,
+      )
+    )
       throw new ServiceRequestsError(
         409,
         "Deliverable submissions are unavailable for this project",

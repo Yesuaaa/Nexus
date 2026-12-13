@@ -310,7 +310,7 @@ async function staffProjectTools(
   const canSubmitDeliverables =
     !archived &&
     Boolean(project.request?.workflow && project.staff[0]) &&
-    ["IN_PROGRESS", "ON_HOLD"].includes(project.status)
+    ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(project.status)
   const canShareDeliverables =
     canSubmitDeliverables &&
     canReleaseDeliverables(project.staff[0], project._count.staff)

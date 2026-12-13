@@ -77,7 +77,11 @@ export async function bookingStaffAvailability(
     tx.projectStaff.findMany({
       where: {
         employeeId: { in: employeeIds },
-        project: { status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] } },
+        project: {
+          status: {
+            in: ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"],
+          },
+        },
         AND: [
           {
             OR: [

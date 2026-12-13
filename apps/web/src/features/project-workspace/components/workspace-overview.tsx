@@ -166,12 +166,14 @@ export function WorkspaceOverview({
   onEditPlan,
   busy,
   readOnly = false,
+  showPlanActions = true,
 }: {
   workspace: ProjectWorkspaceDetail
   onUpdated: (workspace: ProjectWorkspaceDetail) => void
   onEditPlan: (stream: Workstream) => void
   busy: boolean
   readOnly?: boolean
+  showPlanActions?: boolean
 }) {
   return (
     <div className="grid min-w-0 gap-5">
@@ -190,6 +192,7 @@ export function WorkspaceOverview({
               : undefined
           }
           action={
+            showPlanActions &&
             !readOnly &&
             canEditProjectPlan(stream) && (
               <Button

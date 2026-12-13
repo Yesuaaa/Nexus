@@ -16,6 +16,7 @@ import {
 
 export const projectInclude = {
   client: { select: { id: true, fullName: true } },
+  internalChat: { select: { id: true } },
   request: {
     select: {
       id: true,
@@ -77,6 +78,7 @@ export const projectInclude = {
           id: true,
           fullName: true,
           userId: true,
+          departmentId: true,
           position: true,
           status: true,
           profileSpecialties: true,
@@ -97,6 +99,8 @@ type WorkspaceProject = Prisma.ProjectGetPayload<{
 }>
 
 function summarizeStatus(projects: WorkspaceProject[]): ProjectStatus {
+  if (projects.some(({ status }) => status === "CLIENT_REVIEW"))
+    return "CLIENT_REVIEW"
   if (projects.some(({ status }) => status === "IN_PROGRESS"))
     return "IN_PROGRESS"
   if (projects.some(({ status }) => status === "ON_HOLD")) return "ON_HOLD"
@@ -135,7 +139,7 @@ function projectWorkstream(
   const isTeamLead = assignment?.isTeamLead === true
   const canRelease =
     Boolean(project.request?.workflow) &&
-    ["IN_PROGRESS", "ON_HOLD"].includes(project.status) &&
+    ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(project.status) &&
     canReleaseDeliverables(assignment, project.staff.length)
   return {
     id: project.id,
@@ -215,12 +219,24 @@ function projectWorkstream(
         ),
       ),
     staff: project.staff.map(({ employee, approvedAt, isTeamLead }) => {
-      const { userId: _userId, user: _user, ...safeEmployee } = employee
+      const {
+        userId: _userId,
+        user: _user,
+        departmentId: _departmentId,
+        ...safeEmployee
+      } = employee
       void _userId
       void _user
+      void _departmentId
       return { ...safeEmployee, approvedAt, isTeamLead }
     }),
     canUploadDeliverables: Boolean(assignment),
+    staffChatId:
+      assignment &&
+      project.request?.acceptedDepartmentId &&
+      assignment.employee.departmentId === project.request.acceptedDepartmentId
+        ? (project.internalChat?.id ?? null)
+        : null,
   }
 }
 
