@@ -1545,8 +1545,17 @@ model PayrollBenefitInput {
   recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   recordedAt DateTime @default(now()) @db.Timestamptz(6)
   claim PayrollBenefitClaim?
+  evidenceFile PayrollBenefitEvidenceFile?
 
   @@unique([runId, employeeId, reference, revision])
+}
+
+model PayrollBenefitEvidenceFile {
+  inputId String @id
+  input PayrollBenefitInput @relation(fields: [inputId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  name String
+  mimeType String
+  data Bytes
 }
 
 model PayrollBenefitClaim {

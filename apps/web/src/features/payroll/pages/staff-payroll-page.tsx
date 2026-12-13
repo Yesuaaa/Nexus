@@ -1,5 +1,6 @@
 "use client"
 
+import { useState } from "react"
 import Link from "next/link"
 import { Download, Eye } from "lucide-react"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
@@ -191,6 +192,7 @@ export function StaffPayrollPage({
 }: {
   view: keyof typeof staffPayrollNavigation
 }) {
+  const [destinationOpen, setDestinationOpen] = useState(false)
   const documents = usePayrollDocuments({ staffView: view })
   const { overview, startRequest } = documents
   const latest = overview.data?.linked ? overview.data.latestPayslip : null
@@ -210,7 +212,11 @@ export function StaffPayrollPage({
         {...pageHeaders[view]}
         mobileActions="stack"
         actions={
-          view === "concerns" && overview.data?.linked ? (
+          view === "overview" && overview.data?.linked ? (
+            <PageHeaderButton onClick={() => setDestinationOpen(true)}>
+              My payment destination
+            </PageHeaderButton>
+          ) : view === "concerns" && overview.data?.linked ? (
             <PageHeaderButton onClick={startRequest}>
               Raise a concern
             </PageHeaderButton>
@@ -231,7 +237,9 @@ export function StaffPayrollPage({
         )}
         {view === "overview" && (
           <>
-            {overview.data?.linked && <PayrollDestinations />}
+            {overview.data?.linked && destinationOpen && (
+              <PayrollDestinations onClose={() => setDestinationOpen(false)} />
+            )}
             {overview.loading ? (
               <OverviewPanel title="Latest payslip">
                 <RowsSkeleton rows={3} />

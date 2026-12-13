@@ -4,6 +4,7 @@ import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
 import { paginate } from "../../shared/query/pagination.js"
 import type { PayrollEmployeeCalculationResult } from "./payroll-calculator.js"
+import { parseWorkflowUpload } from "../request-workflow/workflow.files.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import { verifiedSettlementSelect } from "../billing/billing-payroll-settlements.js"
 import { approvedBenefitPayment } from "./payroll-benefit-installments.js"
@@ -28,6 +29,7 @@ type Input = {
     taxClass: "ANNUAL_BENEFIT" | "SUPPLEMENTARY" | "UNRESOLVED"
     earningYear: number
     evidence: string
+    evidenceFile?: { id: string; name: string }
     sssEvidence: string
     philHealthEvidence: string
     pagIbigEvidence: string
@@ -103,6 +105,13 @@ export async function recordPayrollBenefit(
     )
       fail(409, "Record benefit evidence in an open regular payroll run.")
     const request = value as Record<string, unknown>
+    const file = request.evidenceFile === undefined
+      ? undefined
+      : parseWorkflowUpload(request.evidenceFile)
+    const id = randomUUID()
+    let evidenceFile: Input["details"]["evidenceFile"] = file
+      ? { id, name: file.name }
+      : undefined
     let body = request
     if (request.verifiesInputId !== undefined) {
       if (
@@ -128,6 +137,7 @@ export async function recordPayrollBenefit(
           409,
           "This earning is unavailable or has changed. Refresh and select it again.",
         )
+      evidenceFile ??= saved.details.evidenceFile
       body = {
         ...saved.details,
         reference: saved.reference,
@@ -145,6 +155,7 @@ export async function recordPayrollBenefit(
     const { kind, earningYear, reference, details } = parseBenefitInput(
       body,
       run.period.startDate.getUTCFullYear(),
+      evidenceFile,
     )
     if (run.period.isBenefitRelease && kind !== "THIRTEENTH_MONTH")
       fail(
@@ -162,7 +173,6 @@ export async function recordPayrollBenefit(
       WHERE "employeeId" = ${employeeId} AND reference = ${reference}
     `
     if (claimed) fail(409, "This installment or award is already approved.")
-    const id = randomUUID()
     await tx.$executeRaw`
       INSERT INTO "PayrollBenefitInput" (id, "runId", "employeeId", reference, revision, details, "recordedById")
       SELECT ${id}, ${runId}, ${employeeId}, ${reference}, COALESCE(MAX(revision), 0) + 1,
@@ -170,11 +180,21 @@ export async function recordPayrollBenefit(
       FROM "PayrollBenefitInput"
       WHERE "runId" = ${runId} AND "employeeId" = ${employeeId} AND reference = ${reference}
     `
+    if (file) {
+      await tx.$executeRaw`
+        INSERT INTO "PayrollBenefitEvidenceFile" ("inputId", name, "mimeType", data)
+        VALUES (${id}, ${file.name}, ${file.mimeType}, ${file.data})
+      `
+    }
     return { id, reference }
   })
 }
 
-function parseBenefitInput(body: Record<string, unknown>, defaultYear: number) {
+function parseBenefitInput(
+  body: Record<string, unknown>,
+  defaultYear: number,
+  evidenceFile: Input["details"]["evidenceFile"],
+) {
   const kind = body.kind
   const taxClass =
     body.taxClass ||
@@ -260,6 +280,7 @@ function parseBenefitInput(body: Record<string, unknown>, defaultYear: number) {
       "reviewer evidence covering eligibility, earnings and any prior external payments",
       1500,
     ),
+    ...(evidenceFile ? { evidenceFile } : {}),
     sssEvidence: optionalText(body.sssEvidence, "SSS treatment evidence", 500),
     philHealthEvidence: optionalText(
       body.philHealthEvidence,
@@ -292,7 +313,7 @@ function parseBenefitInput(body: Record<string, unknown>, defaultYear: number) {
   }
   if (kind !== "THIRTEENTH_MONTH" && new Prisma.Decimal(details.amount).lte(0))
     fail(400, "A one-time earning must have a positive amount.")
-  if (details.correctsReference && !details.evidence)
+  if (details.correctsReference && !details.evidence && !details.evidenceFile)
     fail(400, "Provide supporting evidence for the correction.")
   if (kind === "THIRTEENTH_MONTH" && details.correctsReference)
     fail(
@@ -300,6 +321,16 @@ function parseBenefitInput(body: Record<string, unknown>, defaultYear: number) {
       "13th month reconciliation uses the existing annual installment history.",
     )
   return { kind, earningYear, reference, details }
+}
+
+export async function readPayrollBenefitEvidence(runId: string, employeeId: string, fileId: string) {
+  const [file] = await getPrisma()!.$queryRaw<{ name: string; mimeType: string; data: Uint8Array }[]>`
+    SELECT f.name, f."mimeType", f.data FROM "PayrollBenefitEvidenceFile" f
+    JOIN "PayrollBenefitInput" i ON i.id = f."inputId"
+    WHERE i.id = ${fileId} AND i."runId" = ${runId} AND i."employeeId" = ${employeeId}
+  `
+  if (!file) fail(404, "Supporting evidence file was not found.")
+  return file
 }
 
 export function listPayrollBenefits(runId: string, employeeId: string) {
@@ -352,6 +383,7 @@ export async function listEmployeePayrollBenefits(
         revision: row.revision,
         recordedAt: row.recordedAt,
         run: row.run,
+        evidenceFile: details.evidenceFile ?? null,
         kind: typeof details.kind === "string" ? details.kind : "",
         earningName:
           typeof details.earningName === "string" ? details.earningName : null,
@@ -380,7 +412,7 @@ async function benefitPlan(
   if (
     details.taxClass === "UNRESOLVED" ||
     !details.taxClass ||
-    !details.evidence ||
+    (!details.evidence && !details.evidenceFile) ||
     !details.sssEvidence ||
     !details.philHealthEvidence ||
     !details.pagIbigEvidence ||
@@ -436,7 +468,7 @@ async function benefitPlan(
     earningYear,
     reference,
     correctsReference: details.correctsReference,
-    benefitEvidence: details.evidence,
+    benefitEvidence: details.evidence || details.evidenceFile?.name || "",
     sssEvidence: details.sssEvidence,
     philHealthEvidence: details.philHealthEvidence,
     pagIbigEvidence: details.pagIbigEvidence,

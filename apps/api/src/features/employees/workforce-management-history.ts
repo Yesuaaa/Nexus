@@ -103,6 +103,10 @@ type Payloads = Record<
     calculationId?: string
     batchId?: string
     decisionId?: string
+    eventId?: string
+    previousState?: "INVESTIGATE_REVERSAL_ORDER"
+    requestedState?: "PENDING"
+    reason?: "VERIFIED_SUCCESS_NOW_AVAILABLE"
   }
   PAYROLL_PAYMENT_SCHEDULE_CHANGED: {
     calculationId: string

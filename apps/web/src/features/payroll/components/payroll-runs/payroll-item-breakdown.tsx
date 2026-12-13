@@ -71,7 +71,7 @@ function calculationIssueAction(code: string): {
       destination: "compensation",
     }
   if (code.includes("ATTENDANCE")) return { title: "Attendance evidence" }
-  if (code.startsWith("PREMIUM_")) return { title: "Work premium review" }
+  if (code.startsWith("PREMIUM_")) return { title: "Overtime and pay differential review" }
   if (code.startsWith("STATUTORY_"))
     return { title: "Statutory contribution review" }
   if (code.startsWith("WITHHOLDING_")) return { title: "Withholding review" }
@@ -90,7 +90,7 @@ function calculationLineCategory(line: PayrollRunItem["components"][number]) {
     case "ALLOWANCE":
       return "Recurring allowances"
     case "PREMIUM_EARNING":
-      return "Work premiums"
+      return "Overtime and pay differentials"
     case "DEDUCTION":
       if (line.metadata?.statutoryAgency) return "Statutory deductions"
       return line.metadata?.deductionLineageId
@@ -532,7 +532,7 @@ export function PayrollItemBreakdown({
             item.compensationSnapshot.some(
               ({ payType }) => payType !== "MONTHLY",
             )) && (
-            <SidePanelSection title="Attendance and work premiums">
+            <SidePanelSection title="Attendance, overtime, and pay differentials">
               <p className="m-0 text-xs text-muted-foreground">
                 {recordedCount} recorded of {expectedCount} scheduled workdays
                 in this snapshot.
@@ -558,11 +558,11 @@ export function PayrollItemBreakdown({
         )}
       {premiumCategory && premium?.status === "NOT_APPLICABLE" && (
         <p className="m-0 text-xs text-muted-foreground">
-          Work premium evidence is not applicable in this saved calculation.
+          Overtime and pay differential evidence is not applicable in this saved calculation.
         </p>
       )}
       {premium && premium.status !== "NOT_APPLICABLE" && (
-        <SidePanelSection title="Work premium evidence">
+        <SidePanelSection title="Overtime and pay differential evidence">
           <p className="m-0 text-xs text-muted-foreground">
             {payablePremium
               ? "This calculation includes persisted premium earning components for this selection. Evidence may also contain other review estimates; payment is not confirmed here."

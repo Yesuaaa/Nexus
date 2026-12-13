@@ -33,6 +33,10 @@ const destinationSelect = {
   updatedAt: true,
 } as const
 
+function testRegistrationAvailable() {
+  return ["development", "test"].includes(process.env.NODE_ENV ?? "")
+}
+
 async function employeeFor(userId: string) {
   const employee = await getPrisma()!.employee.findUnique({ where: { userId } })
   if (!employee) fail(403, "An employee account is required")
@@ -64,12 +68,15 @@ staffDestinationsRouter.get("/destinations", async (request, response) => {
     select: destinationSelect,
     orderBy: { createdAt: "desc" },
   })
-  response.json({ destinations })
+  response.json({
+    destinations,
+    testRegistrationAvailable: testRegistrationAvailable(),
+  })
 })
 
 staffDestinationsRouter.post("/destinations", async (request, response) => {
   const employee = await employeeFor(request.auth!.user.id)
-  if (!["development", "test"].includes(process.env.NODE_ENV ?? "")) {
+  if (!testRegistrationAvailable()) {
     fail(403, "Destination registration is unavailable in this environment")
   }
   const { channel, holderName, identifier, environment } = readDestination(
@@ -124,21 +131,24 @@ function readDestination(body: unknown) {
   if (input.environment === "REAL") {
     fail(403, "Real payout destinations are unavailable")
   }
-  const { fixture, testReference = "0001" } = input
+  const { fixture, testReference = "0001", holderName = "Payroll test" } = input
   if (
     typeof fixture !== "string" ||
     !Object.hasOwn(testDestinations, fixture) ||
     typeof testReference !== "string" ||
     !/^\d{4}$/.test(testReference) ||
+    typeof holderName !== "string" ||
+    (input.holderName !== undefined &&
+      !/^Test [\p{L}][\p{L} .'-]{0,54}$/iu.test(holderName.trim())) ||
     Object.keys(input).some(
-      (key) => !["fixture", "testReference"].includes(key),
+      (key) => !["fixture", "testReference", "holderName"].includes(key),
     )
   )
     fail(400, "Choose an available test destination")
   const selected = testDestinations[fixture as keyof typeof testDestinations]
   return {
     channel: selected.channel,
-    holderName: "Payroll test",
+    holderName: holderName.trim(),
     identifier: selected.identifier.replace(/0001$/, testReference),
     environment: "XENDIT_TEST",
   }
@@ -147,7 +157,7 @@ function readDestination(body: unknown) {
 staffDestinationsRouter.post(
   "/destinations/:id/submit",
   async (request, response) => {
-    if (!["development", "test"].includes(process.env.NODE_ENV ?? "")) {
+    if (!testRegistrationAvailable()) {
       fail(403, "Test destinations are unavailable")
     }
     const employee = await employeeFor(request.auth!.user.id)
@@ -267,45 +277,70 @@ adminDestinationsRouter.get(
       where: { id: { in: actorIds } },
       select: { id: true, fullName: true },
     })
-    const simulated = status ? [] : await getPrisma()!.payrollSandboxDestination.findMany({
-      where: matchingEmployees ? { item: { payrollItem: {
-        employeeId: { in: matchingEmployees.map((employee) => employee.id) },
-      } } } : undefined,
-      include: { item: { include: { payrollItem: { select: {
-        employeeId: true, employeeNameSnapshot: true, employeeNumberSnapshot: true,
-      } } } } },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-    })
+    const simulated = status
+      ? []
+      : await getPrisma()!.payrollSandboxDestination.findMany({
+          where: matchingEmployees
+            ? {
+                item: {
+                  payrollItem: {
+                    employeeId: {
+                      in: matchingEmployees.map((employee) => employee.id),
+                    },
+                  },
+                },
+              }
+            : undefined,
+          include: {
+            item: {
+              include: {
+                payrollItem: {
+                  select: {
+                    employeeId: true,
+                    employeeNameSnapshot: true,
+                    employeeNumberSnapshot: true,
+                  },
+                },
+              },
+            },
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        })
     response.json({
-      destinations: [...destinations.map((item) => ({
-        ...item,
-        employee: employees.find((employee) => employee.id === item.employeeId),
-        submitterName:
-          actors.find((actor) => actor.id === item.submittedBy)?.fullName ??
-          item.submittedBy,
-        reviewerName:
-          actors.find((actor) => actor.id === item.reviewedBy)?.fullName ??
-          item.reviewedBy,
-      })), ...simulated.map((destination) => ({
-        id: destination.id,
-        employeeId: destination.item.payrollItem.employeeId,
-        employee: {
-          fullName: destination.item.payrollItem.employeeNameSnapshot,
-          employeeId: destination.item.payrollItem.employeeNumberSnapshot,
-        },
-        status: "SIMULATED",
-        environment: "LOCAL_SIMULATOR",
-        channel: destination.kind,
-        institutionName: destination.institutionName,
-        batchId: destination.item.batchId,
-        masked: "•••• " + destination.lastFour,
-        holderName: destination.holderName,
-        submittedBy: destination.createdBy,
-        reviewedBy: null,
-        reviewedAt: null,
-        reason: null,
-        updatedAt: destination.createdAt,
-      }))],
+      destinations: [
+        ...destinations.map((item) => ({
+          ...item,
+          employee: employees.find(
+            (employee) => employee.id === item.employeeId,
+          ),
+          submitterName:
+            actors.find((actor) => actor.id === item.submittedBy)?.fullName ??
+            item.submittedBy,
+          reviewerName:
+            actors.find((actor) => actor.id === item.reviewedBy)?.fullName ??
+            item.reviewedBy,
+        })),
+        ...simulated.map((destination) => ({
+          id: destination.id,
+          employeeId: destination.item.payrollItem.employeeId,
+          employee: {
+            fullName: destination.item.payrollItem.employeeNameSnapshot,
+            employeeId: destination.item.payrollItem.employeeNumberSnapshot,
+          },
+          status: "SIMULATED",
+          environment: "LOCAL_SIMULATOR",
+          channel: destination.kind,
+          institutionName: destination.institutionName,
+          batchId: destination.item.batchId,
+          masked: "•••• " + destination.lastFour,
+          holderName: destination.holderName,
+          submittedBy: destination.createdBy,
+          reviewedBy: null,
+          reviewedAt: null,
+          reason: null,
+          updatedAt: destination.createdAt,
+        })),
+      ],
     })
   },
 )

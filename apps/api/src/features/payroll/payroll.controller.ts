@@ -2,6 +2,7 @@ import {
   listPayrollBenefits,
   listEmployeePayrollBenefits,
   recordPayrollBenefit,
+  readPayrollBenefitEvidence,
 } from "./payroll-benefits.js"
 import { listBenefitInstallments } from "./payroll-benefit-installments.js"
 import { listFinalPay, recordFinalPay } from "./payroll-final-pay.js"
@@ -911,6 +912,21 @@ payrollRouter.get(
         String(request.params.employeeId),
       ),
     })
+  },
+)
+
+payrollRouter.get(
+  "/runs/:runId/benefits/:employeeId/evidence/:fileId",
+  requirePermission(Permission.PAYROLL_READ),
+  async (request, response) => {
+    const file = await readPayrollBenefitEvidence(
+      String(request.params.runId),
+      String(request.params.employeeId),
+      String(request.params.fileId),
+    )
+    response.set("Cache-Control", "private, no-store")
+    response.set("X-Content-Type-Options", "nosniff")
+    response.attachment(file.name).type(file.mimeType).send(Buffer.from(file.data))
   },
 )
 

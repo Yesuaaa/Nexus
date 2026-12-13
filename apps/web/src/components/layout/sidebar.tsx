@@ -310,7 +310,7 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
           },
           {
             href: "/module/payroll/settings/overtime-premium",
-            label: "Overtime & Premium Pay",
+            label: "Overtime and pay differentials",
           },
           {
             href: "/module/payroll/settings/payslips",

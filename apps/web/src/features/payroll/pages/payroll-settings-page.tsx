@@ -55,7 +55,7 @@ import {
   canManagePayroll,
   canUseAdminPage,
 } from "@/features/auth/model/permissions"
-import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   pageRange,
   TablePaginationFooter,
@@ -95,8 +95,8 @@ const configurationGrid =
 
 export const payrollSettingsSections = {
   "overtime-premium": {
-    label: "Overtime & Premium Pay",
-    description: "Review work classifications and premium pay policies.",
+    label: "Overtime and pay differentials",
+    description: "Review work classifications and policies for overtime and pay differentials.",
   },
   schedule: {
     label: "Schedule",
@@ -215,11 +215,20 @@ export function PayrollSettingsPage({
       />
       <Tabs value={tab} className="mt-4 min-w-0">
         <TabsContent
-          value="Overtime & Premium Pay"
+          value="Overtime and pay differentials"
           className="mt-0 grid min-w-0 gap-4"
         >
-          <PremiumPaySettings canManage={canManage} />
-          <WorkClassificationSettings canManage={canManage} />
+          <Tabs defaultValue="rates" className="min-w-0">
+            <TabsList variant="underline" aria-label="Overtime settings" className="px-0 max-[560px]:px-0">
+              <TabsTrigger variant="underline" value="rates">Pay rates</TabsTrigger>
+              <TabsTrigger variant="underline" value="eligibility">Employee eligibility</TabsTrigger>
+              <TabsTrigger variant="underline" value="holidays">Holiday calendar</TabsTrigger>
+            </TabsList>
+            <TabsContent value="rates" forceMount className="mt-4 data-[state=inactive]:hidden">
+              <PremiumPaySettings canManage={canManage} />
+            </TabsContent>
+            <WorkClassificationSettings canManage={canManage} />
+          </Tabs>
         </TabsContent>
         <TabsContent value="Schedule" className="mt-0 min-w-0">
           {settings.error ? (

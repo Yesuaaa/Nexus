@@ -851,15 +851,24 @@ export async function readPayrollReport(
         }
         for (const entry of observed) {
           if (!current.has(key(entry))) {
-            const evidence = entry.lastEvidence
-            const itemId =
-              evidence &&
-              typeof evidence === "object" &&
-              !Array.isArray(evidence) &&
-              typeof evidence.payrollItemId === "string"
-                ? evidence.payrollItemId
-                : ""
-            add(entry, itemId, false, false)
+            const savedEvidence = entry.lastEvidence
+            const evidence =
+              savedEvidence && typeof savedEvidence === "object" && !Array.isArray(savedEvidence)
+                ? savedEvidence
+                : null
+            const amount = (value: unknown) =>
+              typeof value === "string" && /^-?\d+(?:\.\d{1,2})?$/.test(value) ? value : null
+            add(
+              {
+                category: entry.category,
+                subjectId: entry.subjectId,
+                expected: amount(evidence?.expected),
+                observed: amount(evidence?.observed),
+              },
+              typeof evidence?.payrollItemId === "string" ? evidence.payrollItemId : "",
+              false,
+              false,
+            )
           }
         }
       }

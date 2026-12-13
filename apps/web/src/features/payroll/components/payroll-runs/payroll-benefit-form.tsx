@@ -1,7 +1,8 @@
 "use client"
 
 import { AccordionSection } from "@/components/ui/simple-accordion"
-import { useState, type FormEvent } from "react"
+import { useRef, useState, type FormEvent } from "react"
+import { Paperclip } from "lucide-react"
 import { Alert } from "@/components/ui/alert"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
@@ -12,10 +13,26 @@ import { MoneyInput } from "@/components/ui/money-input"
 import { Pill } from "@/components/ui/pill"
 import { RequiredMark } from "@/components/ui/required-mark"
 import { SidePanelButton, SidePanelSection } from "@/components/ui/side-panel"
+import {
+  AttachmentPreview,
+  attachmentAccept,
+} from "@/features/request-workflow/components/attachment-preview"
+import { prepareDocumentUpload } from "@/lib/file-base64"
 import { apiRequest } from "@/features/auth/api/auth-api"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { sileo } from "@/lib/toast"
 import { decimalMoneyValue } from "@/lib/money-input"
+
+function BonusTaxClassificationHelp() {
+  return (
+    <p className="m-0 text-xs text-muted-foreground">
+      Choose annual benefit if the bonus qualifies under the shared ₱90,000
+      annual exemption for 13th-month pay and other benefits. Only the amount
+      above the remaining exemption is taxable. Choose supplementary for a
+      bonus treated as taxable compensation.
+    </p>
+  )
+}
 
 export function PayrollBenefitForm({
   runId,
@@ -52,6 +69,8 @@ export function PayrollBenefitForm({
   >("")
   const [saving, setSaving] = useState(false)
   const [amount, setAmount] = useState("")
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null)
+  const evidenceFileInput = useRef<HTMLInputElement>(null)
   const [correcting, setCorrecting] = useState(false)
   const [correctionReference, setCorrectionReference] = useState("")
   const [december, setDecember] = useState({
@@ -76,12 +95,16 @@ export function PayrollBenefitForm({
     onSavingChange?.(true)
     setError("")
     try {
+      const attachment = evidenceFile
+        ? { ...await prepareDocumentUpload(evidenceFile), uploadId: crypto.randomUUID() }
+        : undefined
       const recorded = await apiRequest<{ id: string; reference: string }>(
         `/api/payroll/runs/${encodeURIComponent(runId)}/benefits/${encodeURIComponent(employeeId)}`,
         {
           method: "POST",
           body: JSON.stringify({
             ...Object.fromEntries(data),
+            ...(attachment ? { evidenceFile: attachment } : {}),
             kind,
             taxClass: annual
               ? "ANNUAL_BENEFIT"
@@ -120,6 +143,7 @@ export function PayrollBenefitForm({
             }),
           },
         )
+      setEvidenceFile(null)
       setOpen(false)
       onOpenChange?.(false)
       setNotice(recorded.reference)
@@ -221,7 +245,8 @@ export function PayrollBenefitForm({
                   { value: "", label: "Pending verification" },
                   {
                     value: "ANNUAL_BENEFIT",
-                    label: "Qualifying annual benefit",
+                    label:
+                      "Qualifying annual benefit (can be non-taxable up to the remaining exemption)",
                   },
                   {
                     value: "SUPPLEMENTARY",
@@ -229,6 +254,7 @@ export function PayrollBenefitForm({
                   },
                 ]}
               />
+              <BonusTaxClassificationHelp />
             </div>
           )}
           {kind === "OTHER_EARNINGS" && (
@@ -450,9 +476,47 @@ export function PayrollBenefitForm({
             <FormTextarea
               name="evidence"
               maxLength={1500}
-              required={correcting}
+              required={correcting && !evidenceFile}
             />
           </label>
+          <div className="grid gap-2">
+            <input
+              ref={evidenceFileInput}
+              type="file"
+              aria-label="Supporting evidence file"
+              accept={attachmentAccept}
+              disabled={saving}
+              className="sr-only"
+              tabIndex={-1}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0]
+                event.currentTarget.value = ""
+                if (file) setEvidenceFile(file)
+              }}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="justify-self-start"
+              disabled={saving}
+              onClick={() => evidenceFileInput.current?.click()}
+            >
+              <Paperclip size={14} aria-hidden="true" />
+              {evidenceFile ? "Replace evidence file" : "Attach evidence file"}
+            </Button>
+            {evidenceFile && (
+              <AttachmentPreview
+                file={evidenceFile}
+                compact
+                disabled={saving}
+                onRemove={() => setEvidenceFile(null)}
+              />
+            )}
+            <p className="m-0 text-xs text-muted-foreground">
+              Enter text or attach one file up to 5 MB.
+            </p>
+          </div>
           {showFinancialVerification && (
             <AccordionSection title="Financial treatment verification">
               <p className="m-0 text-xs text-muted-foreground">
@@ -508,6 +572,7 @@ type SavedEarning = {
     earningName?: string
     taxClass: string
     evidence: string
+    evidenceFile?: { id: string; name: string }
     sssEvidence: string
     philHealthEvidence: string
     pagIbigEvidence: string
@@ -660,7 +725,8 @@ function SavedEarningVerification({
                   },
                   {
                     value: "ANNUAL_BENEFIT",
-                    label: "Qualifying annual benefit",
+                    label:
+                      "Qualifying annual benefit (can be non-taxable up to the remaining exemption)",
                   },
                   {
                     value: "SUPPLEMENTARY",
@@ -668,17 +734,18 @@ function SavedEarningVerification({
                   },
                 ]}
               />
+              <BonusTaxClassificationHelp />
             </div>
           )}
           <label className="grid gap-1.5 text-xs font-medium">
             <span>
-              Supporting evidence <RequiredMark />
+              Supporting evidence {!selected.details.evidenceFile && <RequiredMark />}
             </span>
             <FormTextarea
               name="evidence"
               defaultValue={selected.details.evidence}
               maxLength={1500}
-              required
+              required={!selected.details.evidenceFile}
             />
           </label>
           {(
