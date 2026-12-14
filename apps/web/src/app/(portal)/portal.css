@@ -3,6 +3,38 @@
 @import "tailwindcss/utilities.css" layer(utilities) source("../../");
 @import "../../theme.css";
 
+[data-service-overview] {
+  & :is([data-service-overview-section], .service-overview-requirements) {
+    background-color: color-mix(in srgb, var(--background), var(--card));
+    border-color: var(--portal-border, var(--border));
+    box-shadow: none;
+  }
+
+  &
+    :is(
+      [data-service-overview-section] .portal-content-card,
+      [data-service-overview-table]
+    ) {
+    background-color: var(--card);
+    border-color: var(--portal-surface-border, var(--border));
+    box-shadow: 0 1px 3px rgb(18 36 73 / 6%);
+  }
+
+  & [data-service-overview-table] table {
+    background-color: var(--card);
+  }
+}
+
+[data-portal-appearance="dark"] [data-service-overview] {
+  &
+    :is(
+      [data-service-overview-section] .portal-content-card,
+      [data-service-overview-table]
+    ) {
+    box-shadow: none;
+  }
+}
+
 body[data-portal-appearance="dark"]
   [data-variant="management"][data-role]:not([data-role="USER"]) {
   --border: #242d3d;

@@ -1,7 +1,7 @@
 import { Form } from "@/components/ui/form"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
-import { LoaderCircle } from "lucide-react"
+import { AuthButtonSpinner } from "./auth-button-spinner"
 import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -67,6 +67,7 @@ export function AuthContent({
   const [termsError, setTermsError] = useState(false)
   const [visibleErrorField, setVisibleErrorField] = useState<Field | null>(null)
   const [pending, setPending] = useState(false)
+  const [resending, setResending] = useState(false)
   const [challenge, setChallenge] = useState<{
     id: string
     registration: RegistrationData
@@ -182,6 +183,7 @@ export function AuthContent({
   async function submit(resend = false) {
     if (submissionInFlight.current) return
     submissionInFlight.current = true
+    setResending(resend)
     setPending(true)
     setCodeError("")
     const toastId = sileo.loading({
@@ -299,6 +301,7 @@ export function AuthContent({
       if (!signedIn) {
         submissionInFlight.current = false
         setPending(false)
+        setResending(false)
       }
     }
   }
@@ -367,7 +370,11 @@ export function AuthContent({
               className="h-11 rounded-lg font-bold"
               disabled={pending}
             >
-              {pending ? copy.emailActionPending : copy.createAccountButton}
+              {pending && !resending ? (
+                <AuthButtonSpinner label={copy.emailActionPending} />
+              ) : (
+                copy.createAccountButton
+              )}
             </Button>
             <div className="flex flex-wrap justify-between gap-x-3">
               <Button
@@ -377,7 +384,11 @@ export function AuthContent({
                 className="px-0"
                 onClick={() => void submit(true)}
               >
-                {cooldownLabel(copy.resendCode, resendSeconds)}
+                {resending ? (
+                  <AuthButtonSpinner label={copy.sendingVerificationCode} />
+                ) : (
+                  cooldownLabel(copy.resendCode, resendSeconds)
+                )}
               </Button>
               <Button
                 variant="link"
@@ -639,17 +650,9 @@ export function AuthContent({
             disabled={pending}
           >
             {pending ? (
-              mode === "login" ? (
-                <>
-                  <LoaderCircle
-                    aria-hidden="true"
-                    className="size-5 animate-spin motion-reduce:animate-none"
-                  />
-                  <span className="sr-only">{copy.signingIn}</span>
-                </>
-              ) : (
-                copy.creatingAccount
-              )
+              <AuthButtonSpinner
+                label={mode === "login" ? copy.signingIn : copy.creatingAccount}
+              />
             ) : mode === "login" ? (
               workforce ? (
                 copy.workforceSignInButton

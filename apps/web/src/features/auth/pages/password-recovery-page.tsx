@@ -16,6 +16,7 @@ import { isValidEmail } from "@/lib/validation"
 import { ApiError, requestPasswordReset, resetPassword } from "../api/auth-api"
 import { requestErrorMessage } from "../api/auth-errors"
 import { FieldError, PasswordField, TextField } from "../components/auth-fields"
+import { AuthButtonSpinner } from "../components/auth-button-spinner"
 import { AuthHeader } from "../components/auth-header"
 import { AuthLayout } from "../components/auth-layout"
 import {
@@ -294,9 +295,11 @@ function RequestForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
           className={recoveryButtonClass}
           disabled={pending || waitSeconds > 0}
         >
-          {pending
-            ? copy.emailActionPending
-            : cooldownLabel(copy.sendResetLink, waitSeconds)}
+          {pending ? (
+            <AuthButtonSpinner label={copy.emailActionPending} />
+          ) : (
+            cooldownLabel(copy.sendResetLink, waitSeconds)
+          )}
         </Button>
       </Form>
     </RecoveryStep>
@@ -458,7 +461,11 @@ function ResetForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
           className={recoveryButtonClass}
           disabled={pending}
         >
-          {pending ? copy.emailActionPending : copy.resetPasswordButton}
+          {pending ? (
+            <AuthButtonSpinner label={copy.emailActionPending} />
+          ) : (
+            copy.resetPasswordButton
+          )}
         </Button>
       </Form>
     </RecoveryStep>
