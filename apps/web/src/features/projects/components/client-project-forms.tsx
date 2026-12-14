@@ -441,7 +441,7 @@ export function ReviewProjectChangeDialog({
                     : "Decline request"
                   : decision === "ACCEPTED"
                     ? "Accept request"
-                    : "Not approve"}
+                    : "Decline"}
             </Button>
           </DialogFooter>
         </form>

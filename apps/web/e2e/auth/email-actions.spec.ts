@@ -14,6 +14,7 @@ test("registration waits for the verification code before signing in", async ({
       verificationCode?: string
     }
     expect(body.email).toBe("client@example.com")
+    expect(body).not.toHaveProperty("contactNumber")
     if (!body.challengeId)
       return route.fulfill({ status: 202, json: { challengeId } })
     expect(body.challengeId).toBe(challengeId)
@@ -32,11 +33,10 @@ test("registration waits for the verification code before signing in", async ({
   })
   await page.goto("/register")
   await expect(
-    page.getByText("We'll email you a code to verify your account."),
+    page.getByText("Begin your digital journey with EXP today."),
   ).toBeVisible()
   await page.getByLabel("First name", { exact: true }).fill("Taylor")
   await page.getByLabel("Last name", { exact: true }).fill("Client")
-  await page.getByLabel("Contact number", { exact: true }).fill("09123456789")
   await page
     .getByLabel("Email address", { exact: true })
     .fill("client@example.com")
@@ -44,6 +44,7 @@ test("registration waits for the verification code before signing in", async ({
   await page
     .getByLabel("Confirm Password", { exact: true })
     .fill("Original-password1!")
+  await page.locator("#registration-terms").check()
   const create = page.getByRole("button", {
     name: "Create Account",
     exact: true,
@@ -109,7 +110,6 @@ test("an emailed code still works after the tab reloads or the form is reopened"
     expect(body).toMatchObject({
       challengeId,
       fullName: "Anne-Marie O'Brien",
-      contactNumber: "+63 917 123 4567",
       verificationCode: "007123",
     })
     return route.fulfill({
@@ -134,13 +134,11 @@ test("an emailed code still works after the tab reloads or the form is reopened"
   await page.getByLabel("First name", { exact: true }).fill("Anne-Marie")
   await page.getByLabel("Last name", { exact: true }).fill("O'Brien")
   await page
-    .getByLabel("Contact number", { exact: true })
-    .fill("+63 917 123 4567")
-  await page
     .getByLabel("Email address", { exact: true })
     .fill("client@example.com")
   await password.fill("Original-password1!")
   await confirmation.fill("Original-password1!")
+  await page.locator("#registration-terms").check()
   await create.click()
   await expect(codeStep).toBeVisible()
   await expect(
@@ -162,6 +160,7 @@ test("an emailed code still works after the tab reloads or the form is reopened"
   ).not.toContain("Original-password1!")
   await password.fill("Original-password1!")
   await confirmation.fill("Original-password1!")
+  await page.locator("#registration-terms").check()
   await create.click()
   await expect(codeStep).toBeVisible()
   await page.getByLabel("Verification code").fill("007123")

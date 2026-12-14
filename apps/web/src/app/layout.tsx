@@ -20,10 +20,10 @@ const inter = localFont({
 })
 
 export const metadata: Metadata = {
-  title: "Converyn",
-  description: "Sign in or create your Converyn account.",
+  title: "EXP Digital Solutions",
+  description: "Sign in or create your EXP Digital Solutions account.",
   icons: {
-    icon: "/favicon.svg",
+    icon: "/favicon.svg?v=exp",
   },
 }
 

@@ -217,7 +217,7 @@ function worksheet(sheet: PayrollSheet, context: readonly string[]) {
       )
       .join("") +
     "</cols><sheetData>" +
-    row(1, cell("A1", "CONVERYN — PAYROLL REPORT", 1), 30) +
+    row(1, cell("A1", "EXP Digital Solutions — PAYROLL REPORT", 1), 30) +
     context
       .map((value, i) => row(i + 2, cell("A" + (i + 2), value, 0), 29))
       .join("") +

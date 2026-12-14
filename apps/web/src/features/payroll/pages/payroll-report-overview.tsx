@@ -56,12 +56,19 @@ export function PayrollReportOverview({ category }: { category: Category }) {
       <PageHeader
         title={titles[category]}
         description="Reporting for the latest six payroll periods with runs."
-        actions={category === "compensation" && canReadReports ? (
-          <FilterSelect label="Reporting period" value={periods} onChange={setPeriods} options={[
-            { value: "3", label: "Latest 3 payroll periods" },
-            { value: "6", label: "Latest 6 payroll periods" },
-          ]} />
-        ) : undefined}
+        actions={
+          category === "compensation" && canReadReports ? (
+            <FilterSelect
+              label="Reporting period"
+              value={periods}
+              onChange={setPeriods}
+              options={[
+                { value: "3", label: "Latest 3 payroll periods" },
+                { value: "6", label: "Latest 6 payroll periods" },
+              ]}
+            />
+          ) : undefined
+        }
       />
       {!canReadReports ? (
         <p className="text-sm text-muted-foreground">
@@ -72,7 +79,10 @@ export function PayrollReportOverview({ category }: { category: Category }) {
       ) : report.error ? (
         <SidePanelError message={report.error} onRetry={report.retry} />
       ) : report.data && category === "compensation" ? (
-        <PayrollCompensationOverviewContent report={report.data} periods={periods} />
+        <PayrollCompensationOverviewContent
+          report={report.data}
+          periods={periods}
+        />
       ) : report.data ? (
         <div className="mt-4 grid gap-4">
           <p className="m-0 text-xs text-muted-foreground">

@@ -54,7 +54,7 @@ const footerBottomClass = [
 ].join(" ")
 
 const footerPages = [
-  { label: "About Converyn", href: "/about" },
+  { label: "About EXP Digital Solutions", href: "/about" },
   { label: "Services", href: "/explore/services" },
   { label: "Flow", href: "/#approach" },
   { label: "Contact", href: contactPath },
@@ -67,11 +67,11 @@ export function LandingFooter({ flush = false }: { flush?: boolean }) {
         <div className={footerColumnsClass}>
           <div className={footerBrandClass}>
             <Image
-              src="/auth/converyn-logo-w-text.svg"
-              alt="Converyn"
+              src="/auth/exp-logo.svg"
+              alt="EXP"
               width={134}
               height={67}
-              className="block h-[67px] w-[134px] object-contain"
+              className="block h-[67px] w-[134px] origin-left scale-50 object-contain"
             />
             <p>
               Creative thinking. Connected expertise. Digital services that help
@@ -80,7 +80,7 @@ export function LandingFooter({ flush = false }: { flush?: boolean }) {
           </div>
 
           <nav className={footerLinksClass} aria-label="Footer navigation">
-            <h2>Explore Converyn</h2>
+            <h2>Explore EXP Digital Solutions</h2>
             <ul>
               {footerPages.map((page) => (
                 <li key={page.href}>
@@ -104,7 +104,8 @@ export function LandingFooter({ flush = false }: { flush?: boolean }) {
         </div>
         <div className={footerBottomClass}>
           <span>
-            &copy; {new Date().getFullYear()} Converyn. All rights reserved.
+            &copy; {new Date().getFullYear()} EXP Digital Solutions. All rights
+            reserved.
           </span>
           <span className="inline-flex items-center gap-2">
             <Globe2 size={14} aria-hidden="true" /> Based in the Philippines.

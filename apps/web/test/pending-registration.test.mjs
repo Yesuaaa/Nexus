@@ -45,6 +45,14 @@ test("a sign-up waiting for its code survives a reload until the code expires", 
   assert.equal(readPendingRegistration(tab, pending.sentAt), null)
 })
 
+test("pending registration can be resumed without a contact number", () => {
+  const tab = storage()
+  const withoutContact = { ...pending }
+  delete withoutContact.contactNumber
+  writePendingRegistration(tab, withoutContact)
+  assert.deepEqual(readPendingRegistration(tab, pending.sentAt), withoutContact)
+})
+
 test("unreadable or blocked storage leaves the sign-up form usable", () => {
   const tab = storage()
   for (const value of ["{", "null", "[]", '"text"', '{"challengeId":1}']) {

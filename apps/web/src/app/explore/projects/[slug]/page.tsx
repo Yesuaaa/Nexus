@@ -16,10 +16,10 @@ export async function generateMetadata({
   const project = await readPublicProject((await params).slug)
   return project && project !== "missing"
     ? {
-        title: `${project.name} | Converyn`,
+        title: `${project.name} | EXP Digital Solutions`,
         description: project.description,
       }
-    : { title: "Projects | Converyn" }
+    : { title: "Projects | EXP Digital Solutions" }
 }
 
 export default async function ProjectDetailPage({

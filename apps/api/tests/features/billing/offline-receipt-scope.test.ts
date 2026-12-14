@@ -106,10 +106,11 @@ test(
     assert.equal(recorded.status, 201, JSON.stringify(recorded.body))
 
     // It can no longer be recorded at full value on another invoice of the
-    // same client (trimmed), by another admin, or for another client.
+    // same client (trimmed, in any case), by another admin, or for another client.
     for (const [invoiceId, reference, actor] of [
       [second.id, "BDO-778120", admin],
       [second.id, " BDO-778120 ", otherAdmin],
+      [second.id, "bdo-778120", admin],
       [foreign.id, "BDO-778120", otherAdmin],
     ] as const) {
       const duplicate = await pay(

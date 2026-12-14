@@ -408,7 +408,7 @@ test(
       (item) => item.entityId === auto.id,
     )
     assert.equal(autoNotice?.source, "Attendance")
-    assert.equal(autoNotice.senderName, "Converyn")
+    assert.equal(autoNotice.senderName, "EXP Digital Solutions")
     assert.equal(autoNotice.senderImageUrl, null)
     assert.equal(autoNotice.senderIsPerson, false)
     assert.ok(

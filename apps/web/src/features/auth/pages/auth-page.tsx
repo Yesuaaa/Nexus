@@ -203,6 +203,7 @@ function AuthFormPage({
           copy={copy}
           language={language}
           onLanguageChange={changeLanguage}
+          showBrand={false}
           variant={portal === "workforce" ? "staff-login" : "client"}
         />
       }

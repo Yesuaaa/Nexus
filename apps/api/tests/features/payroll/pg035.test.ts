@@ -36,12 +36,25 @@ async function setup(t: TestContext) {
 }
 
 test("only confirmed temporary payout failures can be retried", () => {
-  assert.equal(canRetryPayrollPayout("FAILED", "TEMPORARY_TRANSFER_ERROR"), true)
-  for (const code of [null, "INVALID_DESTINATION", "INSUFFICIENT_BALANCE", "REJECTED_BY_CHANNEL", "SLS_RECIPIENT", "UNKNOWN"]) {
+  assert.equal(
+    canRetryPayrollPayout("FAILED", "TEMPORARY_TRANSFER_ERROR"),
+    true,
+  )
+  for (const code of [
+    null,
+    "INVALID_DESTINATION",
+    "INSUFFICIENT_BALANCE",
+    "REJECTED_BY_CHANNEL",
+    "SLS_RECIPIENT",
+    "UNKNOWN",
+  ]) {
     assert.equal(canRetryPayrollPayout("FAILED", code), false)
   }
   for (const status of ["REJECTED", "REVERSED", "SUCCEEDED", "SUBMITTING"]) {
-    assert.equal(canRetryPayrollPayout(status, "TEMPORARY_TRANSFER_ERROR"), false)
+    assert.equal(
+      canRetryPayrollPayout(status, "TEMPORARY_TRANSFER_ERROR"),
+      false,
+    )
   }
 })
 
@@ -54,59 +67,93 @@ function rows(json: Record<string, unknown>) {
   }[]
 }
 
-test("batch submission persists one attempt without contacting Xendit", { timeout: 90_000 }, async (t) => {
-  const { base, prisma, admin, reader, seed } = await setup(t)
-  for (const [name, value] of Object.entries({
-    NODE_ENV: "test",
-    PAYROLL_XENDIT_TEST_ENABLED: "true",
-    PAYROLL_XENDIT_TEST_WALLET: "09000000000",
-    XENDIT_TEST_SECRET_KEY: "xnd_development_mock",
-    XENDIT_TEST_WEBHOOK_TOKEN: "payroll-token",
-  })) {
-    const previous = process.env[name]
-    process.env[name] = value
-    t.after(() => {
-      if (previous === undefined) delete process.env[name]
-      else process.env[name] = previous
+test(
+  "batch submission persists one attempt without contacting Xendit",
+  { timeout: 90_000 },
+  async (t) => {
+    const { base, prisma, admin, reader, seed } = await setup(t)
+    for (const [name, value] of Object.entries({
+      NODE_ENV: "test",
+      PAYROLL_XENDIT_TEST_ENABLED: "true",
+      PAYROLL_XENDIT_TEST_WALLET: "09000000000",
+      XENDIT_TEST_SECRET_KEY: "xnd_development_mock",
+      XENDIT_TEST_WEBHOOK_TOKEN: "payroll-token",
+    })) {
+      const previous = process.env[name]
+      process.env[name] = value
+      t.after(() => {
+        if (previous === undefined) delete process.env[name]
+        else process.env[name] = previous
+      })
+    }
+    const batch = await seed(
+      "explicit-submission",
+      [{ amount: "18.05" }],
+      "BLOCKED",
+    )
+    const item = await prisma.payrollDisbursementItem.findFirstOrThrow({
+      where: { batchId: batch.id },
+      include: { payrollItem: true },
     })
-  }
-  const batch = await seed("explicit-submission", [{ amount: "18.05" }], "BLOCKED")
-  const item = await prisma.payrollDisbursementItem.findFirstOrThrow({
-    where: { batchId: batch.id }, include: { payrollItem: true },
-  })
-  const path = "/" + batch.id + "/submit"
-  assert.equal((await call(base, reader.headers, path, {})).status, 403)
-  assert.equal((await call(base, admin.headers, path, {})).status, 409)
-  assert.equal(await prisma.payrollXenditAttempt.count(), 0)
-  await prisma.payrollEmployeeDestination.create({ data: {
-    id: "explicit-test-destination", employeeId: item.payrollItem.employeeId,
-    channel: "PH_GCASH", holderName: "Test", masked: "•••• 0001",
-    ciphertext: "fixture", nonce: "fixture", tag: "fixture",
-    submittedBy: admin.user.id, status: "APPROVED",
-  } })
-  const originalFetch = globalThis.fetch
-  t.mock.method(globalThis, "fetch", (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
-    assert.notEqual(new URL(String(input)).hostname, "api.xendit.co")
-    return originalFetch(input, init)
-  })
-  const results = await Promise.all([
-    call(base, admin.headers, path, {}),
-    call(base, admin.headers, path, {}),
-  ])
-  assert.deepEqual(results.map((result) => result.status), [202, 202])
-  assert.deepEqual(results[0]?.json, results[1]?.json)
-  const attempts = await prisma.payrollXenditAttempt.findMany()
-  assert.equal(attempts.length, 1)
-  assert.ok(attempts[0]?.nextDispatchAt)
-  assert.equal(attempts[0]?.providerId, null)
-  await prisma.payrollXenditAttempt.update({
-    where: { id: attempts[0]!.id },
-    data: { firstDispatchAt: new Date(Date.now() - 16 * 60_000) },
-  })
-  const detail = await fetch(base + "/payroll/disbursements/" + batch.id, { headers: admin.headers })
-  assert.equal(detail.status, 200)
-  assert.equal((await detail.json()).items[0].xenditPayout.attempts[0].requiresProviderInvestigation, true)
-})
+    const path = "/" + batch.id + "/submit"
+    assert.equal((await call(base, reader.headers, path, {})).status, 403)
+    assert.equal((await call(base, admin.headers, path, {})).status, 409)
+    assert.equal(await prisma.payrollXenditAttempt.count(), 0)
+    await prisma.payrollEmployeeDestination.create({
+      data: {
+        id: "explicit-test-destination",
+        employeeId: item.payrollItem.employeeId,
+        channel: "PH_GCASH",
+        holderName: "Test",
+        masked: "•••• 0001",
+        ciphertext: "fixture",
+        nonce: "fixture",
+        tag: "fixture",
+        submittedBy: admin.user.id,
+        status: "APPROVED",
+      },
+    })
+    const originalFetch = globalThis.fetch
+    t.mock.method(
+      globalThis,
+      "fetch",
+      (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+        assert.notEqual(new URL(String(input)).hostname, "api.xendit.co")
+        return originalFetch(input, init)
+      },
+    )
+    const results = await Promise.all([
+      call(base, admin.headers, path, {}),
+      call(base, admin.headers, path, {}),
+    ])
+    assert.deepEqual(
+      results.map((result) => result.status),
+      [202, 202],
+    )
+    assert.deepEqual(results[0]?.json, results[1]?.json)
+    const attempts = await prisma.payrollXenditAttempt.findMany()
+    assert.equal(attempts.length, 1)
+    assert.ok(attempts[0]?.nextDispatchAt)
+    assert.equal(attempts[0]?.providerId, null)
+    await prisma.payrollXenditAttempt.update({
+      where: { id: attempts[0]!.id },
+      data: { firstDispatchAt: new Date(Date.now() - 16 * 60_000) },
+    })
+    const detail = await fetch(base + "/payroll/disbursements/" + batch.id, {
+      headers: admin.headers,
+    })
+    assert.equal(detail.status, 200)
+    const { items } = (await detail.json()) as {
+      items: {
+        xenditPayout: { attempts: { requiresProviderInvestigation: boolean }[] }
+      }[]
+    }
+    assert.equal(
+      items[0].xenditPayout.attempts[0].requiresProviderInvestigation,
+      true,
+    )
+  },
+)
 function items(json: Record<string, unknown>) {
   return json.items as {
     id: string
@@ -282,8 +329,20 @@ test(
       }),
     })
     assert.equal(callback.status, 200)
-    assert.equal(await prisma.payrollXenditWebhookEvent.count({ where: { processingState: "PENDING" } }), 1)
-    assert.equal((await prisma.payrollXenditAttempt.findUniqueOrThrow({ where: { id: savedAttempt!.id } })).status, "ACCEPTED")
+    assert.equal(
+      await prisma.payrollXenditWebhookEvent.count({
+        where: { processingState: "PENDING" },
+      }),
+      1,
+    )
+    assert.equal(
+      (
+        await prisma.payrollXenditAttempt.findUniqueOrThrow({
+          where: { id: savedAttempt!.id },
+        })
+      ).status,
+      "ACCEPTED",
+    )
     await processNextPayrollWebhook()
     const duplicate = await fetch(base + "/webhooks/xendit/payroll-test", {
       method: "POST",
@@ -451,7 +510,9 @@ test(
           destination_currency: "PHP",
           destination_amount: 1805,
           status: submissions === 1 ? "FAILED" : "ACCEPTED",
-          ...(submissions === 1 ? { failure_code: "TEMPORARY_TRANSFER_ERROR" } : {}),
+          ...(submissions === 1
+            ? { failure_code: "TEMPORARY_TRANSFER_ERROR" }
+            : {}),
           updated:
             submissions === 1
               ? "2026-12-06T00:00:00.000Z"
@@ -485,7 +546,10 @@ test(
       where: { payout: { itemId: item.id } },
       data: { failureCode: "INVALID_DESTINATION" },
     })
-    assert.equal((await call(base, admin.headers, path, { retry: true })).status, 409)
+    assert.equal(
+      (await call(base, admin.headers, path, { retry: true })).status,
+      409,
+    )
     assert.equal(submissions, 1)
     await prisma.payrollXenditAttempt.updateMany({
       where: { payout: { itemId: item.id } },
@@ -496,16 +560,26 @@ test(
       202,
     )
     assert.equal(submissions, 1)
-    assert.equal((await call(base, admin.headers, path, { resume: true })).status, 409)
+    assert.equal(
+      (await call(base, admin.headers, path, { resume: true })).status,
+      409,
+    )
     assert.equal(submissions, 1)
     const scheduled = await prisma.payrollXenditAttempt.findFirstOrThrow({
       where: { payout: { itemId: item.id }, status: "SUBMITTING" },
     })
-    assert.ok(scheduled.nextDispatchAt && scheduled.nextDispatchAt.getTime() - Date.now() > 3_500_000)
+    assert.ok(
+      scheduled.nextDispatchAt &&
+        scheduled.nextDispatchAt.getTime() - Date.now() > 3_500_000,
+    )
     await prisma.payrollXenditAttempt.update({
-      where: { id: scheduled.id }, data: { nextDispatchAt: new Date(Date.now() - 1000) },
+      where: { id: scheduled.id },
+      data: { nextDispatchAt: new Date(Date.now() - 1000) },
     })
-    assert.equal((await call(base, admin.headers, path, { resume: true })).status, 200)
+    assert.equal(
+      (await call(base, admin.headers, path, { resume: true })).status,
+      200,
+    )
     assert.equal(submissions, 2)
     assert.equal(
       (await call(base, admin.headers, path, { retry: true })).status,
@@ -1062,7 +1136,14 @@ test(
       [400, "Select a test destination type"],
     ].entries())
       assertError(denied[i]!, Number(status), String(error))
-    assert.equal((await action(positive!.id, "TEST_EWALLET", { accountNumber: "12345678901" })).status, 400)
+    assert.equal(
+      (
+        await action(positive!.id, "TEST_EWALLET", {
+          accountNumber: "12345678901",
+        })
+      ).status,
+      400,
+    )
     const created = await action(positive!.id, "TEST_EWALLET")
     const after = await snapshot(prisma)
     assert.equal(created.status, 200)
@@ -1218,13 +1299,23 @@ test(
     const detailPath = `/${batch.id}/items/${first}`
     const detail = await call(base, reader.headers, detailPath)
     assert.equal(detail.status, 200)
-    const saved = detail.json.item as { id: string; attempt: { id: string; outcome: string }; destination: { masked: string } }
+    const saved = detail.json.item as {
+      id: string
+      attempt: { id: string; outcome: string }
+      destination: { masked: string }
+    }
     assert.equal(saved.id, first)
     assert.equal(saved.attempt.id, after.attempts[0]?.id)
     assert.equal(saved.attempt.outcome, "FAILED")
     assert.match(saved.destination.masked, /^•••• \d{4}$/)
-    assert.deepEqual((await call(base, admin.headers, detailPath)).json, detail.json)
-    assert.equal((await call(base, admin.headers, `/${other.id}/items/${first}`)).status, 404)
+    assert.deepEqual(
+      (await call(base, admin.headers, detailPath)).json,
+      detail.json,
+    )
+    assert.equal(
+      (await call(base, admin.headers, `/${other.id}/items/${first}`)).status,
+      404,
+    )
     const staff = await actor(prisma, "details-staff", "STAFF")
     assert.equal((await call(base, staff.headers, detailPath)).status, 403)
     const replay = await send(
@@ -1273,30 +1364,90 @@ test(
   },
 )
 
-test("local simulator persists fictional bank and wallet labels", { timeout: 90000 }, async (t) => {
-  const { base, prisma, admin, seed } = await setup(t)
-  enableSimulator(t)
-  const examples = [
-    ["TEST_BANK", "BPI"], ["TEST_BANK", "BDO"], ["TEST_BANK", "Fictional Bank"],
-    ["TEST_EWALLET", "GCash"], ["TEST_EWALLET", "Maya"], ["TEST_EWALLET", "Fictional Wallet"],
-  ] as const
-  const batch = await seed("simulator-labels", examples.map(() => ({ amount: "18.05" })))
-  const destinationPath = itemAction(batch.id, batch.items[0]!.id, "destination")
-  for (const invalid of [
-    { kind: "TEST_BANK", institutionName: "BPI", holderName: "Employee", testReference: "1234", currency: "PHP" },
-    { kind: "TEST_BANK", institutionName: "BPI", holderName: "Test Employee", testReference: "09123456789", currency: "PHP" },
-    { kind: "TEST_BANK", institutionName: "BPI", holderName: "Test Employee", testReference: "1234", currency: "USD" },
-  ]) assert.equal((await call(base, admin.headers, destinationPath, invalid)).status, 400)
-  for (const [index, [kind, institutionName]] of examples.entries()) {
-    const item = batch.items[index]!
-    const body = { kind, institutionName, holderName: "Test Employee", testReference: "1234", currency: "PHP" }
-    const result = await call(base, admin.headers, itemAction(batch.id, item.id, "destination"), body)
-    assert.equal(result.status, 200)
-    const stored = await prisma.payrollSandboxDestination.findUniqueOrThrow({ where: { itemId: item.id } })
-    assert.equal(stored.institutionName, institutionName)
-    assert.equal(stored.holderName, "Test Employee")
-    assert.equal(stored.lastFour, "1234")
-    assert.equal(stored.currency, "PHP")
-    assert.equal((await call(base, admin.headers, itemAction(batch.id, item.id, "destination"), body)).status, 200)
-  }
-})
+test(
+  "local simulator persists fictional bank and wallet labels",
+  { timeout: 90000 },
+  async (t) => {
+    const { base, prisma, admin, seed } = await setup(t)
+    enableSimulator(t)
+    const examples = [
+      ["TEST_BANK", "BPI"],
+      ["TEST_BANK", "BDO"],
+      ["TEST_BANK", "Fictional Bank"],
+      ["TEST_EWALLET", "GCash"],
+      ["TEST_EWALLET", "Maya"],
+      ["TEST_EWALLET", "Fictional Wallet"],
+    ] as const
+    const batch = await seed(
+      "simulator-labels",
+      examples.map(() => ({ amount: "18.05" })),
+    )
+    const destinationPath = itemAction(
+      batch.id,
+      batch.items[0]!.id,
+      "destination",
+    )
+    for (const invalid of [
+      {
+        kind: "TEST_BANK",
+        institutionName: "BPI",
+        holderName: "Employee",
+        testReference: "1234",
+        currency: "PHP",
+      },
+      {
+        kind: "TEST_BANK",
+        institutionName: "BPI",
+        holderName: "Test Employee",
+        testReference: "09123456789",
+        currency: "PHP",
+      },
+      {
+        kind: "TEST_BANK",
+        institutionName: "BPI",
+        holderName: "Test Employee",
+        testReference: "1234",
+        currency: "USD",
+      },
+    ])
+      assert.equal(
+        (await call(base, admin.headers, destinationPath, invalid)).status,
+        400,
+      )
+    for (const [index, [kind, institutionName]] of examples.entries()) {
+      const item = batch.items[index]!
+      const body = {
+        kind,
+        institutionName,
+        holderName: "Test Employee",
+        testReference: "1234",
+        currency: "PHP",
+      }
+      const result = await call(
+        base,
+        admin.headers,
+        itemAction(batch.id, item.id, "destination"),
+        body,
+      )
+      assert.equal(result.status, 200)
+      const stored = await prisma.payrollSandboxDestination.findUniqueOrThrow({
+        where: { itemId: item.id },
+      })
+      assert.equal(stored.institutionName, institutionName)
+      assert.equal(stored.holderName, "Test Employee")
+      assert.equal(stored.lastFour, "1234")
+      assert.equal(stored.currency, "PHP")
+      assert.equal(
+        (
+          await call(
+            base,
+            admin.headers,
+            itemAction(batch.id, item.id, "destination"),
+            body,
+          )
+        ).status,
+        200,
+      )
+    }
+  },
+)

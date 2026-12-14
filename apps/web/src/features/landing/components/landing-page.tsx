@@ -71,9 +71,9 @@ const faqClass = [
 const faqItems = [
   {
     id: "services",
-    title: "What does Converyn offer?",
+    title: "What does EXP Digital Solutions offer?",
     description:
-      "Converyn brings together creative content, digital marketing, and web experiences. The aim is to find the right support for your business, from a focused creative project to a broader digital direction.",
+      "EXP Digital Solutions brings together creative content, digital marketing, and web experiences. The aim is to find the right support for your business, from a focused creative project to a broader digital direction.",
   },
   {
     id: "discuss",
@@ -283,8 +283,8 @@ export function LandingPage({
                       FAQ&apos;S
                     </h2>
                     <p className="mt-3 max-w-[360px] text-[16px] font-medium leading-[1.5] text-(color:--landing-muted)">
-                      Answers to some of the most asked questions about Converyn
-                      and our services.
+                      Answers to some of the most asked questions about EXP
+                      Digital Solutions and our services.
                     </p>
                   </div>
                   <div data-reveal>

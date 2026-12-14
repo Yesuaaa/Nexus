@@ -44,11 +44,13 @@ export function AuthHeader({
   language,
   onLanguageChange,
   variant = "client",
+  showBrand = true,
 }: {
   copy: AuthCopy
   language: AuthLanguage
   onLanguageChange: (language: AuthLanguage) => void
   variant?: "client" | "workforce-recovery" | "staff-login"
+  showBrand?: boolean
 }) {
   const workforceRecovery = variant === "workforce-recovery"
   return (
@@ -61,18 +63,20 @@ export function AuthHeader({
       )}
     >
       <div className="flex items-center gap-3">
-        <Link
-          href="/"
-          aria-label="Converyn home"
-          data-auth-home-link
-          className={cn("rounded-sm", focusOutline)}
-        >
-          <Brand
-            className={
-              workforceRecovery ? undefined : "mb-0 h-14 w-28 sm:h-16 sm:w-32"
-            }
-          />
-        </Link>
+        {showBrand && (
+          <Link
+            href="/"
+            aria-label="EXP Digital Solutions home"
+            data-auth-home-link
+            className={cn("rounded-sm", focusOutline)}
+          >
+            <Brand
+              className={
+                workforceRecovery ? undefined : "mb-0 h-14 w-28 sm:h-16 sm:w-32"
+              }
+            />
+          </Link>
+        )}
         {workforceRecovery && (
           <span className="rounded bg-[#253f8c] px-2 py-1 text-[10px] font-bold tracking-wider text-white">
             STAFF

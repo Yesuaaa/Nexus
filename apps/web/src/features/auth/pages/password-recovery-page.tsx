@@ -77,7 +77,7 @@ export function PasswordRecoveryPage({
         <footer
           className={`flex shrink-0 items-end px-6 pb-5 text-left text-xs text-[#52688d] sm:px-8 ${workforce ? "min-h-[73px]" : "min-h-14 sm:min-h-16"}`}
         >
-          © 2026 Converyn. {copy.rightsReserved}
+          © 2026 EXP Digital Solutions. {copy.rightsReserved}
         </footer>
       }
     >

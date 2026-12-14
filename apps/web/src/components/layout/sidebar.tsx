@@ -1231,19 +1231,19 @@ export function Sidebar({
               "flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden whitespace-nowrap",
               collapsed && "flex-none",
             )}
-            aria-label="Converyn"
+            aria-label="EXP Digital Solutions"
           >
             <img
               className={cn(
-                "block h-[56px] w-[112px] flex-none object-contain",
+                "block h-[56px] w-[112px] flex-none translate-x-[7px] origin-left scale-50 object-contain",
                 collapsed && "hidden max-[767px]:block",
               )}
               src={
                 appearance === "dark"
-                  ? "/auth/converyn-logo-w-text-white.svg"
-                  : "/auth/converyn-logo-w-text.svg"
+                  ? "/auth/exp-logo-white.svg"
+                  : "/auth/exp-logo.svg"
               }
-              alt="Converyn"
+              alt="EXP"
             />
             <button
               type="button"

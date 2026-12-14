@@ -29,6 +29,15 @@ import {
   seedRun,
 } from "../../support/pg036-payroll-documents.js"
 
+async function calculateRun(
+  auth: Parameters<typeof payrollRunsService.calculateRun>[0],
+  runId: string,
+) {
+  const run = await payrollRunsService.calculateRun(auth, runId)
+  assert.ok("latestCalculation" in run)
+  return run
+}
+
 test(
   "Payroll serializes schedule writers and same-year period generators on PostgreSQL",
   { timeout: 90_000 },
@@ -813,7 +822,7 @@ test(
           },
         })
         const run = await payrollRunsService.createRun(auth, periods[0]!.id)
-        const calculated = await payrollRunsService.calculateRun(auth, run.id)
+        const calculated = await calculateRun(auth, run.id)
         const calculationId = calculated.latestCalculation!.id
         const item = await prisma.payrollRunItem.findFirstOrThrow({
           where: { calculationId },
@@ -1375,10 +1384,7 @@ test(
           auth,
           periods[10]!.id,
         )
-        const ownershipCalculation = await payrollRunsService.calculateRun(
-          auth,
-          ownershipRun.id,
-        )
+        const ownershipCalculation = await calculateRun(auth, ownershipRun.id)
         const ownershipCalculationId =
           ownershipCalculation.latestCalculation!.id
         assert.equal(
@@ -2023,7 +2029,7 @@ test(
             auth,
             periods[periodIndex]!.id,
           )
-          const result = await payrollRunsService.calculateRun(auth, run.id)
+          const result = await calculateRun(auth, run.id)
           assert.equal(result.latestCalculation?.status, "COMPLETE")
           assert.equal(result.latestCalculation?.calculatedItemCount, 2)
           return { run, calculationId: result.latestCalculation!.id }
@@ -2218,10 +2224,7 @@ test(
 
         const revisionRun = await calculatedRun(3)
         const oldRevisionId = revisionRun.calculationId
-        const recalculated = await payrollRunsService.calculateRun(
-          auth,
-          revisionRun.run.id,
-        )
+        const recalculated = await calculateRun(auth, revisionRun.run.id)
         const currentRevisionId = recalculated.latestCalculation!.id
         assert.notEqual(currentRevisionId, oldRevisionId)
         await assert.rejects(
@@ -2270,7 +2273,7 @@ test(
           848225,
           raceLock!.key,
           () => [
-            payrollRunsService.calculateRun(auth, raceRun.run.id),
+            calculateRun(auth, raceRun.run.id),
             payrollRunsService.transitionApproval(
               auth,
               raceRun.run.id,
@@ -2407,8 +2410,8 @@ test(
           848225,
           competingCalculationsLock!.key,
           () => [
-            payrollRunsService.calculateRun(auth, competingCalculationsRun.id),
-            payrollRunsService.calculateRun(auth, competingCalculationsRun.id),
+            calculateRun(auth, competingCalculationsRun.id),
+            calculateRun(auth, competingCalculationsRun.id),
           ],
         )
         assert.deepEqual(
@@ -2429,7 +2432,7 @@ test(
         assert.equal(persistedCompetingRun.status, "CALCULATED")
         assert.equal(persistedCompetingRun.calculationCount, 1)
         assert.equal(persistedCompetingRun.calculations.length, 1)
-        const retryCalculation = await payrollRunsService.calculateRun(
+        const retryCalculation = await calculateRun(
           auth,
           competingCalculationsRun.id,
         )
@@ -2785,16 +2788,12 @@ test(
           statement_timeout: 5_000,
         })
         let connected = false
-        let calculationPromise:
-          ReturnType<typeof payrollRunsService.calculateRun> | undefined
+        let calculationPromise: ReturnType<typeof calculateRun> | undefined
         try {
           await holder.connect()
           connected = true
           await holder.query("SELECT pg_advisory_lock(848299, 1)")
-          const inFlightCalculation = payrollRunsService.calculateRun(
-            auth,
-            attendanceRun.id,
-          )
+          const inFlightCalculation = calculateRun(auth, attendanceRun.id)
           calculationPromise = inFlightCalculation
           void inFlightCalculation.catch(() => {})
           const deadline = Date.now() + 5_000
@@ -2886,10 +2885,7 @@ test(
               "DRAFT",
             )
           }
-          const recalculated = await payrollRunsService.calculateRun(
-            auth,
-            attendanceRun.id,
-          )
+          const recalculated = await calculateRun(auth, attendanceRun.id)
           assert.equal(recalculated.latestCalculation?.status, "COMPLETE")
           assert.equal(recalculated.latestCalculation?.grossTotal, "80200.00")
           assert.equal(recalculated.latestCalculation?.calculatedItemCount, 3)

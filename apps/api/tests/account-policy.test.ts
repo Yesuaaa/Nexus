@@ -248,14 +248,23 @@ test(
           ).status,
           204,
         )
+        const again = await api("/auth/login", {
+          method: "POST",
+          body: { email: legacy.email, password: strongPassword },
+        })
+        assert.equal(again.status, 200)
+        const same = await api("/auth/change-password", {
+          method: "POST",
+          token: ((await again.json()) as { token: string }).token,
+          body: {
+            currentPassword: strongPassword,
+            newPassword: strongPassword,
+          },
+        })
+        assert.equal(same.status, 400)
         assert.equal(
-          (
-            await api("/auth/login", {
-              method: "POST",
-              body: { email: legacy.email, password: strongPassword },
-            })
-          ).status,
-          200,
+          await errorOf(same),
+          "Choose a password that is different from your current one",
         )
       },
     )

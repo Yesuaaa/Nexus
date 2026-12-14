@@ -7,6 +7,7 @@ configureRegressionTest()
 test("service creation rejects whitespace-only names and recovers after correction", async ({
   page,
 }) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
   await restoreSession(page, "ADMIN")
   await page.goto("/services")
   await page
@@ -32,6 +33,13 @@ test("service creation rejects whitespace-only names and recovers after correcti
   await expect(dialog.getByRole("alert")).toHaveText(
     "Service name must contain at least 2 characters",
   )
+  await expect
+    .poll(() =>
+      dialog
+        .getByRole("alert")
+        .evaluate((element) => element.getAnimations().length),
+    )
+    .toBeGreaterThan(0)
   expect(serviceWrites).toEqual([])
 
   await dialog.getByLabel("Service Name").fill("Consulting")

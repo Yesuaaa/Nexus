@@ -14,7 +14,10 @@ const transaction = prisma.$transaction.bind(prisma)
 prisma.$transaction = async (...args) => {
   try {
     const result = await transaction(...args)
-    if (result?.webhookClaim && process.env.PAYROLL_TEST_PAUSE_WEBHOOK === "1") {
+    if (
+      result?.webhookClaim &&
+      process.env.PAYROLL_TEST_PAUSE_WEBHOOK === "1"
+    ) {
       const held = new Promise((resolve) => process.once("message", resolve))
       process.send({ webhookClaimed: true })
       await held
@@ -32,7 +35,10 @@ prisma.$transaction = async (...args) => {
 }
 
 globalThis.fetch = async (url, init) => {
-  if (String(url) !== "https://api.xendit.co/v3/payouts" || init?.method !== "POST")
+  if (
+    String(url) !== "https://api.xendit.co/v3/payouts" ||
+    init?.method !== "POST"
+  )
     throw new Error("Unexpected network request from payroll worker")
   const request = JSON.parse(init.body)
   const key = new Headers(init.headers).get("idempotency-key")

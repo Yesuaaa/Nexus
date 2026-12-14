@@ -3,7 +3,7 @@ import { privacyPolicy } from "@/features/legal/content/legal-content"
 import { LegalPage } from "@/features/legal/pages/legal-page"
 
 export const metadata: Metadata = {
-  title: "Privacy Policy | Converyn",
+  title: "Privacy Policy | EXP Digital Solutions",
   description: privacyPolicy.summary,
 }
 

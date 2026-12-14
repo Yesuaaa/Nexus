@@ -355,8 +355,8 @@ for (const role of ["USER", "STAFF", "ADMIN", "SUPERADMIN"] as const) {
       await expect(shell).toHaveAttribute("data-portal-appearance", "dark")
       if (role === "USER") {
         await expect(
-          page.locator("#app-sidebar img[alt='Converyn']"),
-        ).toHaveAttribute("src", "/auth/converyn-logo-w-text-white.svg")
+          page.locator("#app-sidebar img[alt='EXP']"),
+        ).toHaveAttribute("src", "/auth/exp-logo-white.svg")
       }
       if (role !== "USER") {
         await menu.click()

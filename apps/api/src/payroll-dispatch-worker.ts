@@ -1,16 +1,24 @@
 import "./load-env.js"
 import { setTimeout as delay } from "node:timers/promises"
 import { disconnectPrisma, getPrisma } from "./lib/db.js"
-import { payrollNewDispatchPaused, payrollXenditConfig, processNextPayrollWebhook, sendPayrollAttempt } from "./features/payroll/payroll-xendit-payout.js"
+import {
+  payrollNewDispatchPaused,
+  payrollXenditConfig,
+  processNextPayrollWebhook,
+  sendPayrollAttempt,
+} from "./features/payroll/payroll-xendit-payout.js"
 
 async function run() {
   const config = payrollXenditConfig()
   const db = getPrisma()
-  if (!config || !db) throw new Error("Payroll test configuration and database are required")
+  if (!config || !db)
+    throw new Error("Payroll test configuration and database are required")
   if (!process.env.PAYROLL_XENDIT_TEST_BUSINESS_ID?.trim())
     throw new Error("Payroll Xendit test business configuration is required")
   let stopping = false
-  const stop = () => { stopping = true }
+  const stop = () => {
+    stopping = true
+  }
   process.once("SIGINT", stop)
   process.once("SIGTERM", stop)
   try {

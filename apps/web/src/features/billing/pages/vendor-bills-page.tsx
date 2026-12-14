@@ -421,6 +421,9 @@ function BillForm({
   )
 }
 
+const vendorPaymentKey = (accountId: string, billId: string) =>
+  "vendor-payment:" + accountId + ":" + billId
+
 type PaymentInput = {
   idempotencyKey: string
   amount: string
@@ -444,7 +447,7 @@ function PaymentForm({
 }) {
   const prefix = useId()
   const account = usePortalAccount()
-  const storageKey = "vendor-payment:" + account.id + ":" + bill.id
+  const storageKey = vendorPaymentKey(account.id, bill.id)
   const [amount, setAmount] = useState(bill.outstanding)
   const [paidOn, setPaidOn] = useState(today())
   const [method, setMethod] = useState("")
@@ -467,6 +470,7 @@ function PaymentForm({
     submitting.current = true
     setPending(true)
     setError("")
+    const firstAttempt = !active
     let payload = active
     try {
       if (!payload) {
@@ -483,7 +487,6 @@ function PaymentForm({
         }
         await saveBillingSubmission(storageKey, next)
         payload = next
-        setSubmission(next)
       }
       const result = await apiRequest<{ bill: Bill }>(
         path + "/" + bill.id + "/payments",
@@ -495,16 +498,19 @@ function PaymentForm({
       await clearBillingSubmission(storageKey, payload.idempotencyKey)
       onSaved(result.bill)
     } catch (error) {
-      if (
-        payload &&
-        error instanceof ApiError &&
-        [400, 409].includes(error.status)
-      ) {
+      const refused =
+        error instanceof ApiError && [400, 409].includes(error.status)
+      // Until the result is unclear, the form stays open with its chosen file.
+      if (payload && !refused) setSubmission(payload)
+      if (payload && refused) {
         try {
           await clearBillingSubmission(storageKey, payload.idempotencyKey)
-          setSubmission(undefined)
-          recovery.retry()
+          if (!firstAttempt) {
+            setSubmission(undefined)
+            recovery.retry()
+          }
         } catch {
+          setSubmission(payload)
           setError(
             "Could not clear the saved payment attempt. Reopen the bill to retry.",
           )
@@ -564,7 +570,7 @@ function PaymentForm({
               description="There is no remaining balance to pay."
             />
           ) : (
-            <>
+            <fieldset disabled={pending} className="contents">
               <label htmlFor={prefix + "amount"}>Paid amount (PHP)</label>
               <MoneyInput
                 id={prefix + "amount"}
@@ -614,10 +620,11 @@ function PaymentForm({
                   onChange={(event) => setVerified(event.target.checked)}
                 />
                 <label htmlFor={prefix + "verified"}>
-                  I verified that this payment was completed outside Converyn.
+                  I verified that this payment was completed outside EXP Digital
+                  Solutions.
                 </label>
               </div>
-            </>
+            </fieldset>
           )}
           {error && <Alert>{error}</Alert>}
         </SidePanelBody>
@@ -689,6 +696,12 @@ function BillDetails({
   onLatest: (bill: Bill) => void
 }) {
   const prefix = useId()
+  const account = usePortalAccount()
+  const storageKey = vendorPaymentKey(account.id, bill.id)
+  const savedPayment = useAsyncResource(
+    () => readBillingSubmission<PaymentInput>(storageKey),
+    [storageKey, bill.version],
+  )
   const [action, setAction] = useState<BillAction | null>(null)
   const [reason, setReason] = useState("")
   const [dueDate, setDueDate] = useState(bill.dueDate ?? "")
@@ -831,11 +844,13 @@ function BillDetails({
               )}
               {canEdit && bill.state === "OPEN" && (
                 <>
-                  <Button size="sm" onClick={onPay}>
-                    {bill.status === "Paid"
-                      ? "Retry saved payment"
-                      : "Record payment"}
-                  </Button>
+                  {(bill.status !== "Paid" || savedPayment.data) && (
+                    <Button size="sm" onClick={onPay}>
+                      {savedPayment.data
+                        ? "Retry saved payment"
+                        : "Record payment"}
+                    </Button>
+                  )}
                   {bill.status !== "Paid" && (
                     <Button
                       size="sm"

@@ -3,7 +3,7 @@ import { termsOfUse } from "@/features/legal/content/legal-content"
 import { LegalPage } from "@/features/legal/pages/legal-page"
 
 export const metadata: Metadata = {
-  title: "Terms of Use | Converyn",
+  title: "Terms of Use | EXP Digital Solutions",
   description: termsOfUse.summary,
 }
 

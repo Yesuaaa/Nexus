@@ -61,7 +61,16 @@ const include = {
   items: {
     include: {
       payrollItem: { select: { employeeId: true, employeeNameSnapshot: true } },
-      destination: { select: { id: true, kind: true, lastFour: true, institutionName: true, holderName: true, currency: true } },
+      destination: {
+        select: {
+          id: true,
+          kind: true,
+          lastFour: true,
+          institutionName: true,
+          holderName: true,
+          currency: true,
+        },
+      },
       attempt: { select: { id: true, outcome: true, createdAt: true } },
       xenditPayout: { select: { id: true } },
     },
@@ -93,7 +102,16 @@ const payoutItemInclude = {
       employee: { select: { email: true, employeeId: true } },
     },
   },
-  destination: { select: { id: true, kind: true, lastFour: true, institutionName: true, holderName: true, currency: true } },
+  destination: {
+    select: {
+      id: true,
+      kind: true,
+      lastFour: true,
+      institutionName: true,
+      holderName: true,
+      currency: true,
+    },
+  },
   attempt: { select: { id: true, outcome: true, createdAt: true } },
   xenditPayout: {
     select: {
@@ -197,7 +215,17 @@ function view(batch: Batch, detail = false) {
       approvedNet: amount.toFixed(2),
       amount: amount.toFixed(2),
       destination: destination
-        ? { kind: destination.kind, masked: "•••• " + destination.lastFour, ...(destination.institutionName ? { institutionName: destination.institutionName, holderName: destination.holderName, currency: destination.currency } : {}) }
+        ? {
+            kind: destination.kind,
+            masked: "•••• " + destination.lastFour,
+            ...(destination.institutionName
+              ? {
+                  institutionName: destination.institutionName,
+                  holderName: destination.holderName,
+                  currency: destination.currency,
+                }
+              : {}),
+          }
         : null,
       attempt,
       status: amount.isZero() ? "NO_PAYMENT" : "BLOCKED",
@@ -246,20 +274,34 @@ function payoutItemView(
     approvedNet: payrollItem.netAmount?.toFixed(2) ?? amount.toFixed(2),
     amount: amount.toFixed(2),
     destination: destination
-      ? { kind: destination.kind, masked: "•••• " + destination.lastFour, ...(destination.institutionName ? { institutionName: destination.institutionName, holderName: destination.holderName, currency: destination.currency } : {}) }
+      ? {
+          kind: destination.kind,
+          masked: "•••• " + destination.lastFour,
+          ...(destination.institutionName
+            ? {
+                institutionName: destination.institutionName,
+                holderName: destination.holderName,
+                currency: destination.currency,
+              }
+            : {}),
+        }
       : null,
     attempt,
     xenditPayout: xenditPayout
       ? {
           ...xenditPayout,
-          attempts: xenditPayout.attempts.map(({ firstDispatchAt, nextDispatchAt, ...attempt }) => ({
-            ...attempt,
-            nextDispatchAt,
-            requiresProviderInvestigation: Boolean(
-              nextDispatchAt && firstDispatchAt && !attempt.providerId &&
-              Date.now() - firstDispatchAt.getTime() >= 15 * 60_000
-            ),
-          })),
+          attempts: xenditPayout.attempts.map(
+            ({ firstDispatchAt, nextDispatchAt, ...attempt }) => ({
+              ...attempt,
+              nextDispatchAt,
+              requiresProviderInvestigation: Boolean(
+                nextDispatchAt &&
+                firstDispatchAt &&
+                !attempt.providerId &&
+                Date.now() - firstDispatchAt.getTime() >= 15 * 60_000,
+              ),
+            }),
+          ),
           internalStatus: payrollPayoutInternalStatus(xenditPayout.status),
         }
       : null,
@@ -346,82 +388,130 @@ disbursementsRouter.get("/disbursements", read, async (req, res) => {
   res.json({ ...result, rows: result.rows.map((batch) => view(batch)) })
 })
 
-disbursementsRouter.get("/disbursements/webhook-investigations", read, async (req, res) => {
-  const page = parsePage(req.query.page)
-  if (page === null) fail(400, "Invalid page")
-  const where = { processingState: { startsWith: "INVESTIGATE" } }
-  const result = await paginate(page, {
-    count: (tx) => tx.payrollXenditWebhookEvent.count({ where }),
-    rows: (tx, window) => tx.payrollXenditWebhookEvent.findMany({
-      ...window,
-      where,
-      orderBy: [{ observedAt: "desc" }, { id: "desc" }],
-      select: {
-        id: true, event: true, processingState: true, observedAt: true,
-        providerUpdatedAt: true, attemptId: true,
-        attempt: { select: { providerId: true, payout: {
-          select: { id: true, item: { select: { id: true, batchId: true } } },
-        } } },
-      },
-    }),
-  })
-  res.json(result)
-})
+disbursementsRouter.get(
+  "/disbursements/webhook-investigations",
+  read,
+  async (req, res) => {
+    const page = parsePage(req.query.page)
+    if (page === null) fail(400, "Invalid page")
+    const where = { processingState: { startsWith: "INVESTIGATE" } }
+    const result = await paginate(page, {
+      count: (tx) => tx.payrollXenditWebhookEvent.count({ where }),
+      rows: (tx, window) =>
+        tx.payrollXenditWebhookEvent.findMany({
+          ...window,
+          where,
+          orderBy: [{ observedAt: "desc" }, { id: "desc" }],
+          select: {
+            id: true,
+            event: true,
+            processingState: true,
+            observedAt: true,
+            providerUpdatedAt: true,
+            attemptId: true,
+            attempt: {
+              select: {
+                providerId: true,
+                payout: {
+                  select: {
+                    id: true,
+                    item: { select: { id: true, batchId: true } },
+                  },
+                },
+              },
+            },
+          },
+        }),
+    })
+    res.json(result)
+  },
+)
 
-disbursementsRouter.post("/disbursements/webhook-investigations/:eventId/reprocess", manage, async (req, res) => {
-  const id = String(req.params.eventId)
-  if (!/^[a-f0-9]{64}$/.test(id)) fail(400, "Invalid webhook event identity")
-  await db().$transaction(async (tx) => {
-    const event = await tx.payrollXenditWebhookEvent.findUnique({
-      where: { id },
-      include: { attempt: { include: { payout: { include: { item: {
-        include: { batch: { include: { calculation: true } } },
-      } } } } } },
+disbursementsRouter.post(
+  "/disbursements/webhook-investigations/:eventId/reprocess",
+  manage,
+  async (req, res) => {
+    const id = String(req.params.eventId)
+    if (!/^[a-f0-9]{64}$/.test(id)) fail(400, "Invalid webhook event identity")
+    await db().$transaction(async (tx) => {
+      const event = await tx.payrollXenditWebhookEvent.findUnique({
+        where: { id },
+        include: {
+          attempt: {
+            include: {
+              payout: {
+                include: {
+                  item: {
+                    include: { batch: { include: { calculation: true } } },
+                  },
+                },
+              },
+            },
+          },
+        },
+      })
+      if (!event) fail(404, "Webhook event not found")
+      const attempt = event.attempt
+      if (
+        event.processingState !== "INVESTIGATE_REVERSAL_ORDER" ||
+        attempt?.status !== "SUCCEEDED" ||
+        !attempt.providerId ||
+        !attempt.providerUpdatedAt
+      )
+        fail(409, "Webhook event is not eligible for reprocessing")
+      const changed = await tx.payrollXenditWebhookEvent.updateMany({
+        where: { id, processingState: "INVESTIGATE_REVERSAL_ORDER" },
+        data: { processingState: "PENDING", nextProcessAt: new Date() },
+      })
+      if (!changed.count) fail(409, "Webhook event is already queued")
+      const batch = attempt.payout.item.batch
+      await writeWorkforceManagementChange(
+        tx,
+        createManagementOperation(req.auth!),
+        {
+          action: "PAYROLL_DOCUMENT_ACTIVITY",
+          subjectType: "PAYROLL_RUN",
+          subjectId: batch.calculation.runId,
+          origin: "PAYROLL_MANAGEMENT",
+          changedFields: [],
+          changes: {
+            activity: "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED",
+            batchId: batch.id,
+            calculationId: batch.calculationId,
+            eventId: id,
+            previousState: "INVESTIGATE_REVERSAL_ORDER",
+            requestedState: "PENDING",
+            reason: "VERIFIED_SUCCESS_NOW_AVAILABLE",
+          },
+        },
+      )
     })
-    if (!event) fail(404, "Webhook event not found")
-    const attempt = event.attempt
-    if (event.processingState !== "INVESTIGATE_REVERSAL_ORDER" ||
-        attempt?.status !== "SUCCEEDED" || !attempt.providerId || !attempt.providerUpdatedAt)
-      fail(409, "Webhook event is not eligible for reprocessing")
-    const changed = await tx.payrollXenditWebhookEvent.updateMany({
-      where: { id, processingState: "INVESTIGATE_REVERSAL_ORDER" },
-      data: { processingState: "PENDING", nextProcessAt: new Date() },
-    })
-    if (!changed.count) fail(409, "Webhook event is already queued")
-    const batch = attempt.payout.item.batch
-    await writeWorkforceManagementChange(tx, createManagementOperation(req.auth!), {
-      action: "PAYROLL_DOCUMENT_ACTIVITY",
-      subjectType: "PAYROLL_RUN", subjectId: batch.calculation.runId,
-      origin: "PAYROLL_MANAGEMENT", changedFields: [],
-      changes: {
-        activity: "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED", batchId: batch.id,
-        calculationId: batch.calculationId, eventId: id,
-        previousState: "INVESTIGATE_REVERSAL_ORDER", requestedState: "PENDING",
-        reason: "VERIFIED_SUCCESS_NOW_AVAILABLE",
-      },
-    })
-  })
-  res.status(202).json({ id, processingState: "PENDING" })
-})
+    res.status(202).json({ id, processingState: "PENDING" })
+  },
+)
 
-disbursementsRouter.get("/disbursements/:id/items/:itemId", read, async (req, res) => {
-  const itemId = String(req.params.itemId)
-  if (!isRecordId(itemId)) fail(400, "Invalid payout item reference")
-  const item = await db().payrollDisbursementItem.findFirst({
-    where: { id: itemId, batchId: String(req.params.id) },
-    include: { ...payoutItemInclude, batch: { include: batchMetaInclude } },
-  })
-  if (!item) fail(404, "Payout item not found")
-  const { batch } = item
-  res.json({
-    batch: {
-      id: batch.id,
-      period: batch.calculation.run.period.cutoffLabel,
-      revision: batch.calculation.revision,
-    },
-    item: payoutItemView(item),
-  })
-})
+disbursementsRouter.get(
+  "/disbursements/:id/items/:itemId",
+  read,
+  async (req, res) => {
+    const itemId = String(req.params.itemId)
+    if (!isRecordId(itemId)) fail(400, "Invalid payout item reference")
+    const item = await db().payrollDisbursementItem.findFirst({
+      where: { id: itemId, batchId: String(req.params.id) },
+      include: { ...payoutItemInclude, batch: { include: batchMetaInclude } },
+    })
+    if (!item) fail(404, "Payout item not found")
+    const { batch } = item
+    res.json({
+      batch: {
+        id: batch.id,
+        period: batch.calculation.run.period.cutoffLabel,
+        revision: batch.calculation.revision,
+      },
+      item: payoutItemView(item),
+    })
+  },
+)
 
 disbursementsRouter.get("/disbursements/:id", read, async (req, res) => {
   const batch = await db().payrollDisbursementBatch.findUnique({
@@ -535,8 +625,12 @@ disbursementsRouter.get("/disbursements/:id", read, async (req, res) => {
   const progress = processing?.reduce(
     (counts, group) => {
       const status = payrollPayoutInternalStatus(group.status)
-      const bucket = status === "SUCCEEDED" ? "succeeded"
-        : status === "FAILED" || status === "REVERSED" ? "failed" : "pending"
+      const bucket =
+        status === "SUCCEEDED"
+          ? "succeeded"
+          : status === "FAILED" || status === "REVERSED"
+            ? "failed"
+            : "pending"
       counts[bucket] += group._count
       return counts
     },
@@ -578,12 +672,18 @@ disbursementsRouter.get("/disbursements/:id", read, async (req, res) => {
         ),
     },
     ...record,
-    ...(progress && { processing: {
-      ...progress,
-      status: progress.pending ? "PROCESSING"
-        : !progress.failed ? "COMPLETED"
-        : progress.succeeded ? "PARTIALLY_COMPLETED" : "FAILED",
-    } }),
+    ...(progress && {
+      processing: {
+        ...progress,
+        status: progress.pending
+          ? "PROCESSING"
+          : !progress.failed
+            ? "COMPLETED"
+            : progress.succeeded
+              ? "PARTIALLY_COMPLETED"
+              : "FAILED",
+      },
+    }),
     runId: calculation.runId,
     runReference: calculation.run.reference,
     revision: calculation.revision,
@@ -768,57 +868,108 @@ for (const action of ["validate", "cancel"] as const) {
   )
 }
 
-disbursementsRouter.post("/disbursements/:id/submit", manage, async (req, res) => {
-  const config = payrollXenditConfig()
-  if (!config) fail(403, "Xendit sandbox payroll is disabled")
-  const id = String(req.params.id)
-  const auth = req.auth!
-  const submittedAt = await db().$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848228, hashtext(${id}))`
-    const batch = await tx.payrollDisbursementBatch.findUnique({ where: { id }, include })
-    if (!batch) fail(404, "Disbursement batch not found")
-    if (batch.submittedAt) return batch.submittedAt
-    if (payrollNewDispatchPaused()) fail(409, "New Xendit test dispatch is paused")
-    if (batch.status !== "BLOCKED" || batch.currency !== "PHP")
-      fail(409, "Validate the PHP batch before submitting")
-    const runId = batch.calculation.runId
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
-    const { revision, balances } = await payableBalances(tx, runId)
-    if (revision.id !== batch.calculationId) fail(409, "Payroll revision changed")
-    assertCurrentAllocation(batch.items, balances)
-    const items = batch.items.filter((item) => item.amount.gt(0))
-    if (!items.length || items.some((item) => item.attempt || item.xenditPayout))
-      fail(409, "Batch has no payable items or already has payout activity")
-    const now = new Date()
-    for (const item of items) {
-      const employeeId = item.payrollItem.employeeId
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848242, hashtext(${employeeId}))`
-      const destination = await tx.payrollEmployeeDestination.findFirst({
-        where: { employeeId, status: "APPROVED", environment: "XENDIT_TEST", channel: { in: ["PH_BPI", "PH_GCASH"] } },
+disbursementsRouter.post(
+  "/disbursements/:id/submit",
+  manage,
+  async (req, res) => {
+    const config = payrollXenditConfig()
+    if (!config) fail(403, "Xendit sandbox payroll is disabled")
+    const id = String(req.params.id)
+    const auth = req.auth!
+    const submittedAt = await db().$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848228, hashtext(${id}))`
+      const batch = await tx.payrollDisbursementBatch.findUnique({
+        where: { id },
+        include,
       })
-      if (!destination) fail(409, "Each employee needs an approved Xendit test destination")
-      const attemptId = randomUUID()
-      const requestPayload = JSON.stringify(buildPayrollAttemptRequest(config, attemptId, destination.channel, item.amount))
-      await tx.payrollXenditPayout.create({ data: {
-        itemId: item.id,
-        requestHash: payrollPayoutRequestHash(config, item.amount),
-        attempts: { create: {
-          id: attemptId, destinationId: destination.id, amount: item.amount,
-          requestedBy: auth.user.id, requestPayload, nextDispatchAt: now,
-          requestHash: payrollAttemptPayloadHash(config, destination.id, requestPayload),
-        } },
-      } })
-    }
-    await tx.payrollDisbursementBatch.update({ where: { id }, data: { submittedAt: now } })
-    await writeWorkforceManagementChange(tx, createManagementOperation(auth), {
-      action: "PAYROLL_DOCUMENT_ACTIVITY", subjectType: "PAYROLL_RUN",
-      origin: "PAYROLL_MANAGEMENT", subjectId: runId, changedFields: [],
-      changes: { activity: "DISBURSEMENT_BATCH_SUBMITTED", batchId: id, calculationId: revision.id },
+      if (!batch) fail(404, "Disbursement batch not found")
+      if (batch.submittedAt) return batch.submittedAt
+      if (payrollNewDispatchPaused())
+        fail(409, "New Xendit test dispatch is paused")
+      if (batch.status !== "BLOCKED" || batch.currency !== "PHP")
+        fail(409, "Validate the PHP batch before submitting")
+      const runId = batch.calculation.runId
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+      const { revision, balances } = await payableBalances(tx, runId)
+      if (revision.id !== batch.calculationId)
+        fail(409, "Payroll revision changed")
+      assertCurrentAllocation(batch.items, balances)
+      const items = batch.items.filter((item) => item.amount.gt(0))
+      if (
+        !items.length ||
+        items.some((item) => item.attempt || item.xenditPayout)
+      )
+        fail(409, "Batch has no payable items or already has payout activity")
+      const now = new Date()
+      for (const item of items) {
+        const employeeId = item.payrollItem.employeeId
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(848242, hashtext(${employeeId}))`
+        const destination = await tx.payrollEmployeeDestination.findFirst({
+          where: {
+            employeeId,
+            status: "APPROVED",
+            environment: "XENDIT_TEST",
+            channel: { in: ["PH_BPI", "PH_GCASH"] },
+          },
+        })
+        if (!destination)
+          fail(409, "Each employee needs an approved Xendit test destination")
+        const attemptId = randomUUID()
+        const requestPayload = JSON.stringify(
+          buildPayrollAttemptRequest(
+            config,
+            attemptId,
+            destination.channel,
+            item.amount,
+          ),
+        )
+        await tx.payrollXenditPayout.create({
+          data: {
+            itemId: item.id,
+            requestHash: payrollPayoutRequestHash(config, item.amount),
+            attempts: {
+              create: {
+                id: attemptId,
+                destinationId: destination.id,
+                amount: item.amount,
+                requestedBy: auth.user.id,
+                requestPayload,
+                nextDispatchAt: now,
+                requestHash: payrollAttemptPayloadHash(
+                  config,
+                  destination.id,
+                  requestPayload,
+                ),
+              },
+            },
+          },
+        })
+      }
+      await tx.payrollDisbursementBatch.update({
+        where: { id },
+        data: { submittedAt: now },
+      })
+      await writeWorkforceManagementChange(
+        tx,
+        createManagementOperation(auth),
+        {
+          action: "PAYROLL_DOCUMENT_ACTIVITY",
+          subjectType: "PAYROLL_RUN",
+          origin: "PAYROLL_MANAGEMENT",
+          subjectId: runId,
+          changedFields: [],
+          changes: {
+            activity: "DISBURSEMENT_BATCH_SUBMITTED",
+            batchId: id,
+            calculationId: revision.id,
+          },
+        },
+      )
+      return now
     })
-    return now
-  })
-  res.status(202).json({ id, submittedAt })
-})
+    res.status(202).json({ id, submittedAt })
+  },
+)
 
 disbursementsRouter.param(
   "itemId",
@@ -952,7 +1103,9 @@ disbursementsRouter.post(
           amount: item.amount,
           requestedBy: req.auth!.user.id,
           requestPayload,
-          ...(previous && { nextDispatchAt: new Date(Date.now() + payrollRetryDelayMs()) }),
+          ...(previous && {
+            nextDispatchAt: new Date(Date.now() + payrollRetryDelayMs()),
+          }),
           requestHash: payrollAttemptPayloadHash(
             config,
             destination.id,
@@ -978,8 +1131,13 @@ disbursementsRouter.post(
           subjectId: item.batch.calculation.runId,
           changedFields: [],
           changes: {
-            activity: previous ? "DISBURSEMENT_XENDIT_RETRY_SCHEDULED" : "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED",
-            ...(previous && { previousAttemptId: previous.id, retryAttemptId: attempt.id }),
+            activity: previous
+              ? "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
+              : "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED",
+            ...(previous && {
+              previousAttemptId: previous.id,
+              retryAttemptId: attempt.id,
+            }),
             calculationId: item.batch.calculationId,
             batchId: id,
           },
@@ -999,7 +1157,11 @@ disbursementsRouter.post(
     if (result.kind === "new" && result.attempt.nextDispatchAt)
       return res.status(202).json({
         id,
-        payout: { id: result.attempt.id, status: result.attempt.status, nextDispatchAt: result.attempt.nextDispatchAt },
+        payout: {
+          id: result.attempt.id,
+          status: result.attempt.status,
+          nextDispatchAt: result.attempt.nextDispatchAt,
+        },
       })
     if (result.kind === "existing")
       return res.json({
@@ -1057,26 +1219,58 @@ for (const action of ["destination", "simulate"] as const) {
           const kind = req.body?.kind as PayrollSandboxDestinationKind
           if (!Object.values(PayrollSandboxDestinationKind).includes(kind))
             fail(400, "Select a test destination type")
-          const { institutionName, holderName, testReference, currency } = req.body
-          if (Object.keys(req.body).some((key) => !["kind", "institutionName", "holderName", "testReference", "currency"].includes(key)))
+          const { institutionName, holderName, testReference, currency } =
+            req.body
+          if (
+            Object.keys(req.body).some(
+              (key) =>
+                ![
+                  "kind",
+                  "institutionName",
+                  "holderName",
+                  "testReference",
+                  "currency",
+                ].includes(key),
+            )
+          )
             fail(400, "Enter only simulated destination details")
-          const legacy = institutionName === undefined && holderName === undefined && testReference === undefined && currency === undefined
-          if (!legacy && (
-            typeof institutionName !== "string" || !/^[\p{L}][\p{L} .&'-]{0,59}$/u.test(institutionName.trim()) ||
-            typeof holderName !== "string" || !/^Test [\p{L}][\p{L} .'-]{0,54}$/iu.test(holderName.trim()) ||
-            typeof testReference !== "string" || !/^\d{4}$/.test(testReference) || currency !== "PHP"
-          )) fail(400, "Enter a simulated institution, a holder beginning with Test, and four fictional digits in PHP")
-          if (item.destination?.kind === kind && (legacy || (
-            item.destination.institutionName === institutionName.trim() && item.destination.holderName === holderName.trim() &&
-            item.destination.lastFour === testReference && item.destination.currency === currency
-          ))) return view(batch, true)
+          const legacy =
+            institutionName === undefined &&
+            holderName === undefined &&
+            testReference === undefined &&
+            currency === undefined
+          if (
+            !legacy &&
+            (typeof institutionName !== "string" ||
+              !/^[\p{L}][\p{L} .&'-]{0,59}$/u.test(institutionName.trim()) ||
+              typeof holderName !== "string" ||
+              !/^Test [\p{L}][\p{L} .'-]{0,54}$/iu.test(holderName.trim()) ||
+              typeof testReference !== "string" ||
+              !/^\d{4}$/.test(testReference) ||
+              currency !== "PHP")
+          )
+            fail(
+              400,
+              "Enter a simulated institution, a holder beginning with Test, and four fictional digits in PHP",
+            )
+          if (
+            item.destination?.kind === kind &&
+            (legacy ||
+              (item.destination.institutionName === institutionName.trim() &&
+                item.destination.holderName === holderName.trim() &&
+                item.destination.lastFour === testReference &&
+                item.destination.currency === currency))
+          )
+            return view(batch, true)
           if (batch.status === "CANCELLED" || item.destination)
             fail(409, "This destination cannot be replaced")
           await tx.payrollSandboxDestination.create({
             data: {
               itemId,
               kind,
-              lastFour: legacy ? String(randomInt(10000)).padStart(4, "0") : testReference,
+              lastFour: legacy
+                ? String(randomInt(10000)).padStart(4, "0")
+                : testReference,
               institutionName: legacy ? null : institutionName.trim(),
               holderName: legacy ? null : holderName.trim(),
               currency: "PHP",

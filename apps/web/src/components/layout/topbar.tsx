@@ -56,11 +56,11 @@ export function Topbar({
         <img
           src={
             appearance === "dark"
-              ? "/auth/converyn-logo-w-text-white.svg"
-              : "/auth/converyn-logo-w-text.svg"
+              ? "/auth/exp-logo-white.svg"
+              : "/auth/exp-logo.svg"
           }
-          alt="Converyn"
-          className="h-[56px] w-[112px] flex-none object-contain"
+          alt="EXP"
+          className="h-[56px] w-[112px] flex-none origin-left scale-50 object-contain"
         />
       ) : (
         <>

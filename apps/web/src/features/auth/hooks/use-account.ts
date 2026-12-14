@@ -8,7 +8,11 @@ import {
 } from "../api/auth-api"
 import { watchVisibleRefresh } from "@/lib/visible-refresh"
 import { loginPathForRole } from "../model/auth-portal"
-import { loginPathForRoute, saveReturnPath } from "../model/return-path"
+import {
+  loginPathForRoute,
+  saveLoginPath,
+  saveReturnPath,
+} from "../model/return-path"
 import type { Account } from "../model/types"
 export function useAccount() {
   const router = useRouter()
@@ -42,6 +46,7 @@ export function useAccount() {
         const { user } = await getCurrentAccount()
         if (active && !revoked) {
           owner = user
+          saveLoginPath(loginPathForRole(user.role))
           // Polling must still observe every account/permission change, without
           // replacing the context value when the server payload is unchanged.
           setAccount((previous) =>

@@ -325,7 +325,6 @@ test(
       email: "new@example.com",
       password: "Original-password1!",
       fullName: "New Client",
-      contactNumber: "09123456789",
     }
 
     const requested = await post("register", registration)
@@ -427,6 +426,7 @@ test(
       where: { email: registration.email },
     })
     assert.ok(user.emailVerifiedAt)
+    assert.equal(user.contactNumber, null)
     assert.equal(user.role, "USER")
     assert.equal(await prisma.registrationEmailChallenge.count(), 0)
     assert.equal(await prisma.session.count({ where: { userId: user.id } }), 1)

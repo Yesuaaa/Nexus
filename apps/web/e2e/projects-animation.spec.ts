@@ -15,7 +15,7 @@ test("homepage projects panel expands before revealing the projects hero", async
   })
   await page.goto("/")
   await expect(
-    page.getByRole("status", { name: "Loading Converyn" }),
+    page.getByRole("status", { name: "Loading EXP Digital Solutions" }),
   ).toHaveCount(0)
   const link = page.getByRole("link", { name: "Explore projects", exact: true })
   const sourceStats = page.locator(

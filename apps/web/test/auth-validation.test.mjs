@@ -1,15 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { getAuthCopy } from "../src/features/auth/content/auth-copy.ts"
-import {
-  typedContactNumber,
-  validateAuth,
-} from "../src/features/auth/model/schema.ts"
+import { validateAuth } from "../src/features/auth/model/schema.ts"
 
 const validValues = {
   firstName: "Jane",
   lastName: "Doe",
-  contactNumber: "09123456789",
   email: "jane@example.com",
   password: "Correct horse battery staple1!",
   confirmPassword: "Correct horse battery staple1!",
@@ -21,7 +17,7 @@ test("login validates credentials without requiring registration fields", () => 
   assert.deepEqual(
     validateAuth(
       "login",
-      { ...validValues, firstName: "", lastName: "", contactNumber: "" },
+      { ...validValues, firstName: "", lastName: "" },
       copy,
     ),
     {},
@@ -42,7 +38,6 @@ test("registration reports field-specific errors and accepts valid input", () =>
       {
         ...validValues,
         firstName: "J1",
-        contactNumber: "not a number",
         email: "invalid",
         password: "too short",
         confirmPassword: "different",
@@ -51,7 +46,6 @@ test("registration reports field-specific errors and accepts valid input", () =>
     ),
     {
       firstName: copy.nameInvalid,
-      contactNumber: copy.contactInvalid,
       email: copy.emailInvalid,
       password: copy.passwordShort,
       confirmPassword: copy.passwordMismatch,
@@ -76,7 +70,6 @@ for (const language of ["en", "fil"]) {
     const copy = getAuthCopy(language)
     const valid = {
       ...validValues,
-      contactNumber: "09123456789",
       password: "StrongPassword1!",
       confirmPassword: "StrongPassword1!",
     }
@@ -85,9 +78,6 @@ for (const language of ["en", "fil"]) {
       ["firstName", "Jane123"],
       ["email", "jane doe@example.com"],
       ["email", "jane@example"],
-      ["contactNumber", "09abc"],
-      ["contactNumber", "123456"],
-      ["contactNumber", "1".repeat(21)],
       ["password", "strongpassword1!"],
       ["password", "StrongPassword!!"],
       ["password", "StrongPassword12"],
@@ -97,11 +87,6 @@ for (const language of ["en", "fil"]) {
         `${field}: ${value}`,
       )
     }
-    assert.equal(
-      validateAuth("register", { ...valid, contactNumber: "" }, copy)
-        .contactNumber,
-      copy.contactRequired,
-    )
     assert.deepEqual(
       validateAuth(
         "register",
@@ -109,7 +94,6 @@ for (const language of ["en", "fil"]) {
           ...valid,
           firstName: "María",
           lastName: "De Leon",
-          contactNumber: "08123456789",
           email: "jane.doe@example.com.ph",
         },
         copy,
@@ -130,9 +114,6 @@ for (const language of ["en", "fil"]) {
       ["email", "john_@gmail.com"],
       ["email", "o'brien@example.com"],
       ["email", "jane..doe@example.com"],
-      ["contactNumber", "+63 912 345 6789"],
-      ["contactNumber", "+639123456789"],
-      ["contactNumber", "02-8123-4567"],
     ]) {
       assert.deepEqual(
         validateAuth("register", { ...valid, [field]: value }, copy),
@@ -142,12 +123,6 @@ for (const language of ["en", "fil"]) {
     }
   })
 }
-
-test("typed contact numbers keep the characters the API accepts", () => {
-  assert.equal(typedContactNumber("+639171234567"), "+639171234567")
-  assert.equal(typedContactNumber("+63 917-123 4567"), "+63 917-123 4567")
-  assert.equal(typedContactNumber("(0917) 123-4567x"), "0917 123-4567")
-})
 
 test("registration requires a lowercase letter without changing login requirements", () => {
   const password = "STRONGPASSWORD1!"

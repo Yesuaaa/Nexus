@@ -235,11 +235,21 @@ test(
     const eventId = historyBefore[0].id
     for (const channel of ["PH_GCASH", "PH_BPI"]) {
       const denied = await request(own, employee.headers, {
-        environment: "REAL", channel, holderName: "Test Person", identifier: "12345678901",
+        environment: "REAL",
+        channel,
+        holderName: "Test Person",
+        identifier: "12345678901",
       })
       assert.equal(denied.status, 403)
     }
-    assert.equal((await prisma.payrollEmployeeDestination.findUniqueOrThrow({ where: { id: destination.id } })).status, "APPROVED")
+    assert.equal(
+      (
+        await prisma.payrollEmployeeDestination.findUniqueOrThrow({
+          where: { id: destination.id },
+        })
+      ).status,
+      "APPROVED",
+    )
     await assert.rejects(() =>
       prisma.payrollDestinationEvent.update({
         where: { id: eventId },

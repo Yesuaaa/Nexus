@@ -144,8 +144,8 @@ export async function sendRegistrationCode(email: string) {
   try {
     await sendAccountEmail(config, {
       to: email,
-      subject: "Verify your Converyn email",
-      text: `Your Converyn verification code is ${code}. Enter it on the registration page within ${verificationMinutes} minutes.\n\nIf you didn't start a registration, you can ignore this email.`,
+      subject: "Verify your EXP Digital Solutions email",
+      text: `Your EXP Digital Solutions verification code is ${code}. Enter it on the registration page within ${verificationMinutes} minutes.\n\nIf you didn't start a registration, you can ignore this email.`,
     })
   } catch (error) {
     // Nobody can use the new code, so keep the one already in the inbox and
@@ -223,8 +223,8 @@ async function preparePasswordReset(
   link.hash = `token=${token}`
   await sendAccountEmail(config, {
     to: email,
-    subject: "Reset your Converyn password",
-    text: `Open this link within ${resetMinutes} minutes to set a new Converyn password:\n\n${link.href}\n\nIf you didn't request a reset, you can ignore this email.`,
+    subject: "Reset your EXP Digital Solutions password",
+    text: `Open this link within ${resetMinutes} minutes to set a new EXP Digital Solutions password:\n\n${link.href}\n\nIf you didn't request a reset, you can ignore this email.`,
   }).catch(() => {})
 }
 

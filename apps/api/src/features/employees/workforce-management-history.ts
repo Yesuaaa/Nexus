@@ -103,6 +103,10 @@ type Payloads = Record<
     calculationId?: string
     batchId?: string
     decisionId?: string
+    eventId?: string
+    previousState?: "INVESTIGATE_REVERSAL_ORDER"
+    requestedState?: "PENDING"
+    reason?: "VERIFIED_SUCCESS_NOW_AVAILABLE"
   }
   PAYROLL_PAYMENT_SCHEDULE_CHANGED: {
     calculationId: string
@@ -493,15 +497,20 @@ export async function writeWorkforceManagementChange(
         ...(run
           ? {
               calculationId: isRecordId,
-              ...(input.changes?.activity === "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED"
+              ...(input.changes?.activity ===
+              "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED"
                 ? {
-                    eventId: (value: unknown) => typeof value === "string" && /^[a-f0-9]{64}$/.test(value),
-                    previousState: (value: unknown) => value === "INVESTIGATE_REVERSAL_ORDER",
+                    eventId: (value: unknown) =>
+                      typeof value === "string" && /^[a-f0-9]{64}$/.test(value),
+                    previousState: (value: unknown) =>
+                      value === "INVESTIGATE_REVERSAL_ORDER",
                     requestedState: (value: unknown) => value === "PENDING",
-                    reason: (value: unknown) => value === "VERIFIED_SUCCESS_NOW_AVAILABLE",
+                    reason: (value: unknown) =>
+                      value === "VERIFIED_SUCCESS_NOW_AVAILABLE",
                   }
                 : {}),
-              ...(input.changes?.activity === "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
+              ...(input.changes?.activity ===
+              "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
                 ? { previousAttemptId: isRecordId, retryAttemptId: isRecordId }
                 : {}),
               ...(input.changes?.activity === "RECONCILIATION_DECIDED"
