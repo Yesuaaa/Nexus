@@ -9,6 +9,7 @@ import {
 } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { topbarInboxItemClass } from "@/components/ui/dropdown-styles"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
 import {
@@ -88,7 +89,7 @@ export function WorkflowNotificationItem({
     <DropdownMenuItem
       asChild
       className={cn(
-        "grid cursor-pointer grid-cols-[34px_minmax(0,1fr)] items-start gap-3 rounded-[10px] py-2.5 pr-2.5 pl-7 whitespace-normal no-underline focus:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        topbarInboxItemClass,
         unread && "bg-muted focus:bg-[var(--portal-hover,#eef1f8)]",
       )}
     >

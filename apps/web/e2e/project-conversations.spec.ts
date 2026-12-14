@@ -277,7 +277,7 @@ for (const role of ["USER", "STAFF"] as const) {
   })
 }
 
-test("department head topbar and legacy links never mix service and project lists", async ({
+test("department head topbar opens the matching inbox for service and project views", async ({
   page,
 }) => {
   await projectChat(page, "STAFF")
@@ -298,19 +298,20 @@ test("department head topbar and legacy links never mix service and project list
     name: "Conversations",
     exact: true,
   })
+  const messages = page
+    .getByRole("banner")
+    .getByRole("button", { name: /^Messages/ })
+  const viewAll = page.getByRole("menuitem", { name: "View all messages" })
   await page.goto("/messages?scope=service")
   await expect(rail.locator("[data-conversation-id]")).toHaveCount(1)
   await expect(
     rail.locator('[data-conversation-id="booking-chat"]'),
   ).toHaveCount(1)
-  await expect(
-    page.getByRole("banner").getByRole("link", { name: /^Messages/ }),
-  ).toHaveAttribute("href", "/messages?scope=service")
+  await messages.click()
+  await expect(viewAll).toHaveAttribute("href", "/messages?scope=service")
   await page.goto("/project-workspace")
-  await page
-    .getByRole("banner")
-    .getByRole("link", { name: /^Messages/ })
-    .click()
+  await messages.click()
+  await viewAll.click()
   await expect(page).toHaveURL(/\/messages\?scope=project$/)
   await expect(rail.locator("[data-conversation-id]")).toHaveCount(1)
   await expect(rail.locator('[data-conversation-id="project-1"]')).toHaveCount(
@@ -321,15 +322,13 @@ test("department head topbar and legacy links never mix service and project list
     rail.locator('[data-conversation-id="booking-chat"]'),
   ).toHaveCount(0)
   await page.goto("/messages?mode=projects&project=project-1")
-  await expect(
-    page.getByRole("banner").getByRole("link", { name: /^Messages/ }),
-  ).toHaveAttribute("href", "/messages?scope=project")
+  await messages.click()
+  await expect(viewAll).toHaveAttribute("href", "/messages?scope=project")
+  await page.keyboard.press("Escape")
   await expect(
     page.getByRole("region", { name: "Project conversation", exact: true }),
   ).toBeVisible()
-  await page
-    .getByRole("link", { name: "Internal Messages", exact: true })
-    .click()
+  await page.goto("/messages?mode=internal")
   await expect(page).toHaveURL(/\/messages\?mode=internal$/)
   await expect(
     page.getByRole("link", { name: "Back to client chats", exact: true }),

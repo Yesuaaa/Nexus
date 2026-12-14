@@ -567,7 +567,7 @@ test("team message previews share unread counts and keep sender attribution", as
   ).toHaveAttribute("href", "/messages?request=booking-chat")
   await expect(team.getByText("Earlier note")).toHaveCount(0)
   await expect(
-    page.getByRole("link", { name: "Messages, 2 unread" }),
+    page.getByRole("button", { name: "Messages, 2 unread" }),
   ).toBeVisible()
   expect({ serviceReads, projectReads, writes }).toEqual({
     serviceReads: 1,
