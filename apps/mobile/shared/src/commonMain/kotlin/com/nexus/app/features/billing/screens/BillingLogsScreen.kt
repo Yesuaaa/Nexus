@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.ReceiptLong
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
@@ -54,6 +53,8 @@ import com.nexus.app.core.files.LocalPlatformFiles
 import com.nexus.app.core.files.SelectedFile
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import com.nexus.app.core.components.SplitHero
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.LocalUriHandler
 import com.nexus.app.features.billing.model.ClientInvoiceDetail
@@ -76,7 +77,7 @@ import org.koin.compose.viewmodel.koinViewModel
 private val DueCardBackground = Color(0xFFEDF2FF)
 private val DueCardBorder = Color(0xFFD4DFF6)
 private val BillingActionBlue = NexusColors.PrimaryBlue
-private val BillingBackground = Color(0xFFF1F4FC)
+private val BillingBackground = com.nexus.app.core.theme.NexusDashboardCanvas
 private val SlateBg = Color(0xFFF1F5F9)
 private val SlateText = Color(0xFF334155)
 private val EmeraldBg = Color(0xFFD1FAE5)
@@ -112,12 +113,7 @@ fun BillingLogsScreen(
             .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 20.dp + LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(20.dp)
     ) {
-        Text(
-            text = "See what\u2019s due and review payments for your booked services.",
-            fontSize = 14.sp,
-            lineHeight = 21.sp,
-            color = NexusColors.TextSecondary
-        )
+        SplitHero("Billing Logs", compact = true)
 
         when {
             state.loading -> {
@@ -297,13 +293,7 @@ private fun EmptyBillingCard(message: String) {
         border = BorderStroke(1.dp, NexusColors.Border),
         modifier = Modifier.fillMaxWidth()
     ) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Surface(color = DueCardBackground, shape = NexusButtonShape) {
-                Icon(Icons.Outlined.ReceiptLong, null, Modifier.padding(10.dp).size(20.dp), tint = BillingActionBlue)
-            }
-            Text(message, fontSize = 14.sp, color = NexusColors.TextSecondary)
-        }
+        Text(message, Modifier.padding(16.dp), fontSize = 14.sp, color = NexusColors.TextSecondary)
     }
 }
 
@@ -815,7 +805,14 @@ private fun IssuedInvoicesSection(
                     FilterChip(
                         selected = selectedFilter == filter,
                         onClick = { onFilterSelected(filter) },
-                        label = { Text(filter.label, fontSize = 12.sp) }
+                        shape = RoundedCornerShape(50),
+                        colors = FilterChipDefaults.filterChipColors(
+                            containerColor = Color.White,
+                            labelColor = NexusColors.TextSecondary,
+                            selectedContainerColor = NexusColors.ConverynBlue,
+                            selectedLabelColor = Color.White,
+                        ),
+                        label = { Text(filter.label, fontSize = 13.sp) }
                     )
                 }
             }

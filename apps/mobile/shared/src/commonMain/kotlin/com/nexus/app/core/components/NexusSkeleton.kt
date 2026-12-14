@@ -50,12 +50,12 @@ fun NexusSkeletonContent(layout: SkeletonLayout, modifier: Modifier = Modifier) 
         }, verticalArrangement = Arrangement.spacedBy(16.dp)) {
             when (layout) {
                 SkeletonLayout.DASHBOARD -> {
-                    SkeletonLines(title = .85f)
-                    SkeletonPanel { SkeletonLines(); SkeletonActions() }
-                    SkeletonPanel { SkeletonLines(); SkeletonPanel { SkeletonLines(); SkeletonBlock(120.dp, 36.dp) } }
-                    repeat(2) { SkeletonLines(); repeat(2) { SkeletonPanel { SkeletonProjectRow() } } }
-                    SkeletonPanel { SkeletonLines(); SkeletonActions() }
-                    SkeletonPanel { SkeletonPersonRow() }
+                    SkeletonBlock(144.dp, 18.dp)
+                    SkeletonBlock(height = 290.dp)
+                    repeat(3) {
+                        SkeletonBlock(120.dp, 16.dp)
+                        SkeletonBlock(height = 72.dp)
+                    }
                 }
                 SkeletonLayout.SERVICES -> {
                     SkeletonPanel {

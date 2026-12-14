@@ -64,7 +64,7 @@ fun HelpScreen(
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
-            .background(NexusColors.SurfaceLight),
+            .background(com.nexus.app.core.theme.NexusDashboardCanvas),
         contentPadding = PaddingValues(
             start = 20.dp, end = 20.dp, top = 20.dp,
             bottom = 20.dp + LocalNexusBottomPadding.current,
@@ -72,7 +72,7 @@ fun HelpScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         item {
-            SplitHero("Help center", "Find answers about booking services and tracking your requests.")
+            SplitHero("Help & support", compact = true)
         }
 
         item {

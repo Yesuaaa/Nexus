@@ -1,12 +1,12 @@
 package com.nexus.app.features.services.components
 
-import com.nexus.app.core.components.NexusButton
+import com.nexus.app.core.theme.NexusFeaturedBlue
+import com.nexus.app.core.theme.NexusClientCardShape
 import com.nexus.app.core.components.SplitHero
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.booking.components.BookingProgress
@@ -14,10 +14,22 @@ import com.nexus.app.features.booking.components.BookingProgress
 @Composable
 fun ServicesHero(onBookedRequests: () -> Unit = {}, onDrafts: () -> Unit = {}, draftCount: Int = 0, step: Int = 1) {
     if (step == 1) {
-        SplitHero("Services", "Discover digital services for your next project.") {
-            BookingProgress(step)
-            NexusButton("My booked requests  →", onBookedRequests, fillWidth = false)
-            TextButton(onClick = onDrafts) { Text("Drafts ($draftCount)  →") }
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            SplitHero("Services", "Choose a service for your next project.", compact = true)
+            Surface(Modifier.fillMaxWidth(), shape = NexusClientCardShape, color = NexusFeaturedBlue,
+                shadowElevation = 3.dp) {
+                Column(Modifier.padding(16.dp)) {
+                    BookingProgress(step, inverse = true)
+                }
+            }
+            FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = onBookedRequests) { Text("My booked requests", color = NexusColors.ConverynBlue) }
+                TextButton(onClick = onDrafts) { Text("Drafts ($draftCount)", color = NexusColors.ConverynBlue) }
+            }
         }
         return
     }

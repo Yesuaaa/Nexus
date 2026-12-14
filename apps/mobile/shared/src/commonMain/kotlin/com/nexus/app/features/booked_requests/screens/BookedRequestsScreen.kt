@@ -141,12 +141,14 @@ fun BookedRequestsScreen(
                 PullToRefreshDefaults.Indicator(state = refreshState, isRefreshing = state.loading,
                     modifier = Modifier.align(Alignment.TopCenter), containerColor = Color.White, color = NexusColors.PrimaryBlue)
             },
-            modifier = modifier.fillMaxSize().background(NexusCollectionStyle.Background)) {
+            modifier = modifier.fillMaxSize().background(com.nexus.app.core.theme.NexusDashboardCanvas)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalNexusBottomPadding.current),
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                item { Text("Track your requests, review project details, and follow their progress.", fontSize = 13.sp,
-                    lineHeight = 20.sp, color = NexusCollectionStyle.Muted) }
-                item { NexusButton("+  New Service Request", onNewRequestClick) }
+                item {
+                    SplitHero("Booked requests", compact = true) {
+                        NexusButton("New request", onNewRequestClick, fillWidth = false)
+                    }
+                }
                 item {
                     val summary = state.result.summary
                     NexusCollectionStats(listOf(summary.total to "Total requests", summary.pending to "Pending review",

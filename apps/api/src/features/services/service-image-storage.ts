@@ -236,6 +236,14 @@ export function profileImagePublicUrl(
   path: string | null,
   fallback?: string | null,
 ) {
+  if (
+    path &&
+    localName.test(path) &&
+    process.env.NODE_ENV === "development" &&
+    process.env.SERVICE_IMAGE_STORAGE === "local"
+  ) {
+    return serviceImagePublicUrl(path)
+  }
   return safeHttpsUrl(serviceImagePublicUrl(path) || fallback)
 }
 

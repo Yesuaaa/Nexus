@@ -220,7 +220,7 @@ fun MessagesScreen(
         contentPadding = PaddingValues(top = 20.dp, bottom = 20.dp + LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item { SplitHero(if (state.archived) "Archived messages" else "Messages") }
+        item { SplitHero(if (state.archived) "Archived messages" else "Messages", compact = true) }
         if (state.archived) item {
             TextButton(onClick = { viewModel.setArchived(false) }, contentPadding = PaddingValues(0.dp), shape = NexusButtonShape) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, null, Modifier.size(18.dp))
@@ -506,9 +506,9 @@ fun ChatScreen(
 
     if (state.loading && state.history == null) { NexusSkeletonPage(SkeletonLayout.CHAT); return }
     Column(Modifier.fillMaxSize().imePadding().background(ConversationStyle.Background)) {
-        Row(Modifier.fillMaxWidth().height(60.dp).background(Color.White).padding(horizontal = 12.dp),
+        Row(Modifier.fillMaxWidth().heightIn(min = 64.dp).background(ConversationStyle.Background).padding(horizontal = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = onBack, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Back to messages", Modifier.size(20.dp), tint = ConversationStyle.Navy)
             }
             ChatAvatar(conversation?.head?.fullName ?: "CV", modifier = Modifier.size(36.dp))
@@ -518,10 +518,10 @@ fun ChatScreen(
                     fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 Text("${conversation?.department?.name.orEmpty()} \u00B7 ${conversation?.bookings?.size ?: 0} bookings", fontSize = 11.sp, lineHeight = 16.sp, color = ConversationStyle.Muted, maxLines = 1)
             }
-            IconButton(onClick = viewModel::profile, enabled = conversation?.head != null, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = viewModel::profile, enabled = conversation?.head != null, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.PersonOutline, "View specialist profile", Modifier.size(20.dp), tint = ConversationStyle.Navy)
             }
-            IconButton(onClick = ::openDetails, modifier = Modifier.size(36.dp)) {
+            IconButton(onClick = ::openDetails, modifier = Modifier.size(48.dp)) {
                 Icon(Icons.Outlined.Info, "Conversation details", Modifier.size(20.dp), tint = ConversationStyle.Navy)
             }
         }
@@ -584,6 +584,8 @@ fun ChatScreen(
                     canSend = canSend
                 )
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
+                    Text(if (own) "You" else message.sender.fullName ?: "Project team",
+                        Modifier.padding(bottom = 4.dp), fontSize = 12.sp, color = ConversationStyle.Muted)
                     ChatMessageBubble(own, deleted = isDeleted) {
                         message.replyTo?.let { reply ->
                             Surface(color = ConversationStyle.Notice, shape = NexusCardShape) {
@@ -641,7 +643,7 @@ fun ChatScreen(
             }
             items(visiblePending, key = { it.clientMessageId }) { pending ->
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
-                    Surface(shape = NexusCardShape, color = ConversationStyle.Notice) { Text(pending.body, Modifier.padding(12.dp), fontSize = 14.sp) }
+                    ChatMessageBubble(own = true) { Text(pending.body) }
                     if (pending.failed) {
                         pending.failureReason?.let { Text(it, color = NexusColors.ErrorRed, fontSize = 12.sp) }
                         TextButton(shape = NexusButtonShape, onClick = { viewModel.retry(pending) }) { Text("Send failed - Retry", fontSize = 12.sp) }

@@ -69,7 +69,12 @@ fun CalendarScreen(onBooking: () -> Unit, onEvent: (CalendarEvent) -> Unit, view
     ProjectLoadEffect("calendar", viewModel::calendar)
     if (state.loading && state.events.isEmpty()) { NexusSkeletonPage(SkeletonLayout.CALENDAR); return }
     ProjectPage {
-        SplitHero("Schedule") { NexusButton("+  Book a consultation", onBooking, fillWidth = false) }
+        SplitHero("Schedule", compact = true) {
+            Button(onClick = onBooking, colors = ButtonDefaults.buttonColors(containerColor = NexusColors.ConverynBlue),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)) {
+                Text("Book a consultation", color = Color.White, fontSize = 14.sp)
+            }
+        }
         ProjectFeedback(state, viewModel::calendar)
         ProjectCard {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {

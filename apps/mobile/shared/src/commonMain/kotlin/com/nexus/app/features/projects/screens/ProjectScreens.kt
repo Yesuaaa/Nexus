@@ -114,10 +114,12 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
         ProjectBack("Back to My Projects", onBack)
         ProjectFeedback(state) { viewModel.open(id) }
         state.project?.let { project ->
-            ProjectHeading(project.name)
-            ProjectStatus(project.status)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                ProjectHeading(project.name)
+                project.request?.service?.name?.let { ProjectCopy(it) }
+                ProjectStatus(project.status)
+            }
             if (overview) {
-                ProjectCopy(listOfNotNull(project.request?.service?.name, project.request?.referenceNumber).joinToString(" · "))
                 OutlinedButton(
                     onClick = onEdit, modifier = Modifier.fillMaxWidth().heightIn(min = NexusButtonHeight), shape = NexusButtonShape,
                     border = BorderStroke(1.dp, NexusColors.PrimaryBlue),
@@ -134,20 +136,23 @@ fun ProjectScreen(id: String, overview: Boolean, onBack: () -> Unit, onOpen: () 
                         }
                     }
                 }
-            } else ProjectProgressBar(project.progress.completed, project.progress.total)
+            }
             NexusSlidingContent(tab, { value -> tabs.indexOfFirst { it.first == value } }) { visibleTab ->
                 when {
                     !overview || visibleTab == "OVERVIEW" -> {
+                        ProjectProgressBar(project.progress.completed, project.progress.total)
                         ProjectCard {
-                            if (overview) ProjectTitle("Project details")
+                            ProjectTitle("Project information")
                             ProjectField("Service", project.request?.service?.name ?: "—")
                             ProjectField("Request reference", project.request?.referenceNumber ?: project.request?.id ?: "—")
                             ProjectField("Status", statusLabel(project.status))
-                            if (!overview) ProjectField("Deliverables", "${project.deliverables.size} shared deliverables")
+                            ProjectField("Deliverables", "${project.deliverables.size} shared deliverables")
                             ProjectField("Started", displayDate(project.startDate))
-                            if (overview) ProjectProgressBar(project.progress.completed, project.progress.total)
                         }
-                        ProjectCard { ProjectTitle("Project brief"); ProjectCopy(project.description?.takeIf { it.isNotBlank() } ?: "No project brief added yet.") }
+                        ProjectCard {
+                            ProjectTitle("Project brief")
+                            ProjectCopy(project.description?.takeIf { it.isNotBlank() } ?: "No project brief added yet.")
+                        }
                         if (overview) {
                             ProjectCard {
                                 ProjectTitle("Project requests")

@@ -28,12 +28,12 @@ import com.nexus.app.features.projects.viewmodel.ProjectsState
 
 @Composable
 internal fun ProjectPage(content: @Composable ColumnScope.() -> Unit) {
-    Column(Modifier.fillMaxSize().background(NexusColors.SurfaceLight).imePadding()
+    Column(Modifier.fillMaxSize().background(com.nexus.app.core.theme.NexusDashboardCanvas).imePadding()
         .verticalScroll(rememberScrollState()).padding(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 8.dp + LocalNexusBottomPadding.current), verticalArrangement = Arrangement.spacedBy(18.dp), content = content)
 }
 @Composable
 internal fun ProjectCard(content: @Composable ColumnScope.() -> Unit) {
-    Surface(Modifier.fillMaxWidth(), shape = NexusCardShape, color = Color.White, border = BorderStroke(1.dp, NexusColors.Border)) {
+    Surface(Modifier.fillMaxWidth(), shape = com.nexus.app.core.theme.NexusClientCardShape, color = Color.White, shadowElevation = 1.dp) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
 }
@@ -61,14 +61,20 @@ internal fun ProjectStatus(status: String) {
 @Composable
 internal fun ProjectProgressBar(completed: Int, total: Int) {
     val fraction = progressFraction(completed, total)
-    Surface(color = Color(0xFFE2ECFF), shape = NexusCardShape, border = BorderStroke(1.dp, Color(0xFFACC8F5))) {
-        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Overall progress", fontSize = 12.sp, color = NexusColors.TextPrimary)
-                Text("${(fraction * 100).toInt()}%", fontSize = 12.sp, color = NexusColors.PrimaryBlue)
-            }
-            NexusProgressBar(fraction)
-            ProjectCopy("$completed of $total tasks complete")
+    Surface(
+        color = com.nexus.app.core.theme.NexusFeaturedBlue, contentColor = Color.White,
+        shape = com.nexus.app.core.theme.NexusClientCardShape, shadowElevation = 2.dp,
+    ) {
+        Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("Overall progress", style = MaterialTheme.typography.titleSmall)
+            Text("${(fraction * 100).toInt()}%", color = Color.White, style = MaterialTheme.typography.headlineLarge,
+                fontWeight = FontWeight.Bold)
+            NexusProgressBar(fraction, trackColor = Color.White.copy(alpha = .25f), segments = 24,
+                segmentFill = androidx.compose.ui.graphics.SolidColor(Color.White))
+            if (total > 0) {
+                Text("$completed of $total tasks complete · ${(total - completed).coerceAtLeast(0)} remaining",
+                    color = Color.White, style = MaterialTheme.typography.bodySmall)
+            } else Text("No tasks yet", color = Color.White, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

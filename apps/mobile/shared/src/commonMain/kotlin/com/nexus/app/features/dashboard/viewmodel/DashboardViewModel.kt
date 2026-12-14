@@ -48,16 +48,18 @@ class DashboardViewModel(
                     val values = communication.conversations(false)
                     val messages = values.conversations.mapNotNull { row -> row.lastMessage?.takeIf { it.deletedAt == null }?.let { message ->
                         val title = row.acceptedDepartment?.head?.fullName ?: row.acceptedDepartment?.name ?: row.title
+                        val sender = message.sender.fullName?.takeIf { it.isNotBlank() }
                         DashboardMessage(row.id, false, title, message.body ?: "Shared an attachment", message.createdAt,
-                            row.unreadCount, initials(title))
+                            row.unreadCount, initials(sender ?: title), sender)
                     } }
                     mutable.update { it.copy(messages = it.messages.filter { message -> message.project } + messages) }
                 } }
                 val team = async { read("project team") {
                     val values = communication.projectConversations()
                     val messages = values.conversations.mapNotNull { row -> row.lastMessage?.takeIf { it.deletedAt == null }?.let { message ->
-                        DashboardMessage(row.id, true, row.name, message.body ?: "Shared a deliverable", message.createdAt,
-                            row.unreadCount, initials(row.name))
+                        val sender = message.sender.fullName?.takeIf { it.isNotBlank() }
+                        DashboardMessage(row.id, true, row.name, message.body ?: if (message.deliverable != null) "Shared a deliverable" else "Shared an attachment", message.createdAt,
+                            row.unreadCount, initials(sender ?: row.name), sender)
                     } }
                     mutable.update { it.copy(teams = values.conversations.associate { row -> row.id to row.participants.mapNotNull { person -> person.fullName?.let(::initials) } },
                         messages = it.messages.filter { message -> !message.project } + messages) }

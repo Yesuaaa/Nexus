@@ -9,15 +9,15 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.components.StatusBadge
-import com.nexus.app.core.theme.NexusCardShape
+import com.nexus.app.core.theme.NexusClientCardShape
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.features.booking.model.RequestRecord
 
 @Composable
 fun BookedRequestCard(request: RequestRecord, onClick: () -> Unit, enabled: Boolean = true) {
     Card(onClick = onClick, enabled = enabled, modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color.White), shape = NexusCardShape,
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+        colors = CardDefaults.cardColors(containerColor = Color.White), shape = NexusClientCardShape,
+        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(request.title.ifBlank { request.service.name }, Modifier.weight(1f), fontSize = 15.sp,

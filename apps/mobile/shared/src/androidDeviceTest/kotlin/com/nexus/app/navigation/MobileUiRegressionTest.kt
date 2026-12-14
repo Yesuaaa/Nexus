@@ -900,28 +900,32 @@ class MobileUiRegressionTest {
                         workflows = WorkflowRepository(client),
                     )
                 }
-                com.nexus.app.features.dashboard.screens.DashboardScreen(
-                    accountName = "Jane Doe",
-                    onProject = { routedProject = it },
-                    onWorkflow = { id, docs -> routedWorkflow = id to docs },
-                    onDeliverable = { routedDeliverable = it },
-                    onBookService = { bookedAgainService = it },
-                    viewModel = vm,
-                )
+                Column {
+                    NexusTopAppBar(title = "Dashboard", accountName = "Jane Doe", dashboardHeader = true)
+                    com.nexus.app.features.dashboard.screens.DashboardScreen(
+                        modifier = Modifier.weight(1f),
+                        onProject = { routedProject = it },
+                        onWorkflow = { id, docs -> routedWorkflow = id to docs },
+                        onDeliverable = { routedDeliverable = it },
+                        onBookService = { bookedAgainService = it },
+                        viewModel = vm,
+                    )
+                    com.nexus.app.core.components.NexusBottomBar(BottomTab.DASHBOARD, {})
+                }
             }
         }
-        compose.waitUntil(10_000) { compose.onAllNodesWithText("Welcome back, Jane!").fetchSemanticsNodes().isNotEmpty() }
-        compose.onNodeWithText("Open project").performScrollTo().performClick()
+        compose.waitUntil(10_000) { compose.onAllNodesWithText("Needs attention").fetchSemanticsNodes().isNotEmpty() }
+        screenshot("client-dashboard")
+        compose.onNodeWithText("View project").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("proj-7", routedProject) }
-        compose.onNodeWithText("2 items need your response.").assertIsDisplayed()
-        compose.onNodeWithText("Review quotation  ›").performScrollTo().performClick()
+        compose.onNodeWithText("Review your quotation").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("req-5" to true, routedWorkflow) }
-        compose.onNodeWithText("Open deliverable  ›").performScrollTo().performClick()
+        compose.onNodeWithText("Review your deliverable").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("proj-7", routedDeliverable) }
-        compose.onNodeWithText("99+").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Projects").performScrollTo().performClick()
+        compose.onNodeWithContentDescription("150 unread messages", useUnmergedTree = true).performScrollTo().assertIsDisplayed()
+        compose.onNode(hasText("Active projects") and hasClickAction()).performScrollTo().performClick()
         compose.onNodeWithText("Mobile Portal").performScrollTo().assertIsDisplayed()
-        compose.onNodeWithText("Requests").performScrollTo().performClick()
+        compose.onNode(hasText("Requests") and isSelectable()).performClick()
         compose.onNodeWithText("Book Again  ›").performScrollTo().performClick()
         compose.runOnIdle { assertEquals("svc-ux", bookedAgainService) }
     }

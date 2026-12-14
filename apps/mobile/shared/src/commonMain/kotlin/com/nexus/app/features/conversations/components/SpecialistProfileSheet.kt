@@ -1,6 +1,5 @@
 package com.nexus.app.features.conversations.components
 
-import com.nexus.app.core.theme.NexusButtonHeight
 
 import com.nexus.app.core.theme.NexusCardShape
 
@@ -185,7 +184,7 @@ fun SpecialistProfileSheet(
                             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                 Text("Featured projects", fontSize = 16.sp, lineHeight = 24.sp, fontWeight = FontWeight.SemiBold, color = ConversationStyle.Ink)
                                 if (profile.projects.isEmpty()) Surface(color = ConversationStyle.Background, border = BorderStroke(1.dp, ConversationStyle.Divider), shape = NexusCardShape) {
-                                    Box(Modifier.fillMaxWidth().heightIn(min = 132.dp).padding(16.dp), contentAlignment = Alignment.CenterStart) {
+                                    Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.CenterStart) {
                                         Text("No featured projects have been added yet.", fontSize = 14.sp, lineHeight = 21.sp, color = ConversationStyle.Muted)
                                     }
                                 }
@@ -209,16 +208,11 @@ fun SpecialistProfileSheet(
                     }
                 }
             }
-            HorizontalDivider(color = ConversationStyle.Divider)
-            Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    if (allowSelection) "Availability and project fit are reviewed by the department before a specialist is confirmed."
-                    else "View the specialist's background and featured work from your request conversation.",
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                    color = ConversationStyle.Muted,
-                )
-                if (allowSelection && activeProject == null) {
+            if (allowSelection && activeProject == null) {
+                HorizontalDivider(color = ConversationStyle.Divider)
+                Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Availability and project fit are reviewed by the department before a specialist is confirmed.",
+                        fontSize = 12.sp, lineHeight = 18.sp, color = ConversationStyle.Muted)
                     Button(
                         onClick = { onChoose?.invoke(); onClose() },
                         enabled = !loading && error == null && !selected,
@@ -232,9 +226,6 @@ fun SpecialistProfileSheet(
                             fontSize = 13.sp,
                         )
                     }
-                }
-                OutlinedButton(onClick = onClose, modifier = Modifier.fillMaxWidth().height(NexusButtonHeight), shape = NexusButtonShape, border = BorderStroke(1.dp, ConversationStyle.Border)) {
-                    Text("Close profile", fontSize = 14.sp, color = ConversationStyle.Navy)
                 }
             }
         }

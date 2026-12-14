@@ -75,7 +75,7 @@ fun ClientProjectsScreen(
                 color = NexusColors.PrimaryBlue,
             )
         },
-        modifier = modifier.fillMaxSize().background(NexusCollectionStyle.Background),
+        modifier = modifier.fillMaxSize().background(com.nexus.app.core.theme.NexusDashboardCanvas),
     ) {
     Column(
         modifier = Modifier.fillMaxSize().imePadding()
@@ -83,7 +83,7 @@ fun ClientProjectsScreen(
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp + LocalNexusBottomPadding.current),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        SplitHero("My projects", "Follow project progress and review work shared with you.")
+        SplitHero("My projects", "Track progress and review shared work.", compact = true)
         NexusCollectionStats(listOf(state.activeCount to "Active projects", state.completedCount to "Completed",
             state.deliverableCount to "Shared deliverables"))
         NexusSearchField(state.query, viewModel::onQueryChange, "Search project, service or reference", soft = true)
@@ -192,9 +192,9 @@ fun ClientProjectsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable { viewModel.selectProject(project) },
-                    shape = NexusCardShape,
+                    shape = com.nexus.app.core.theme.NexusClientCardShape,
                     color = Color.White,
-                    shadowElevation = 3.dp
+                    shadowElevation = 1.dp
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
@@ -270,7 +270,7 @@ fun ClientProjectsScreen(
                                     color = NexusColors.PrimaryBlue
                                 )
                             }
-                            NexusProgressBar(fraction)
+                            NexusProgressBar(fraction, segments = 24)
                             Text(
                                 text = "${project.completedTasks} of ${project.taskCount} tasks complete",
                                 fontSize = 10.sp,

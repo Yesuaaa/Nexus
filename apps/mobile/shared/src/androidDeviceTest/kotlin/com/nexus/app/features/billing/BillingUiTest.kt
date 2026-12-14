@@ -38,7 +38,7 @@ class BillingUiTest {
     }
 
     @Test fun pendingSummaryShowsBreakdownAndNavigatesToPaymentAndChat() {
-        val payment = BillingPayment("pending", "booking", "Website development", "30.03", "PENDING",
+        val payment = BillingPayment("pending", "booking", "Website development", "30.03", status = "PENDING",
             bookingReference = "BK-123", approvedAt = "2026-11-13T00:00:00Z",
             lineItems = listOf(BillingLineItem("Design", 2, "10.01"), BillingLineItem("Hosting", 1, "10.01")))
         var pay: String? = null
@@ -59,7 +59,7 @@ class BillingUiTest {
     }
 
     @Test fun sandboxReceiptDownloadsWithoutImagePreview() {
-        val payment = BillingPayment("paid", "booking", "Website development", "30.03", "VERIFIED", sandbox = true,
+        val payment = BillingPayment("paid", "booking", "Website development", "30.03", status = "VERIFIED", sandbox = true,
             proofFile = BillingProofFile("receipt", "receipt.pdf", "application/pdf"))
         var saved: SelectedFile? = null
         val files = object : PlatformFiles {
@@ -85,7 +85,7 @@ class BillingUiTest {
             bitmap.recycle()
             output.toByteArray()
         }
-        val payment = BillingPayment("submitted", "booking", "Design", "30.03", "SUBMITTED",
+        val payment = BillingPayment("submitted", "booking", "Design", "30.03", status = "SUBMITTED",
             proofFile = BillingProofFile("proof", "proof.png", "image/png"))
         show(payment, proofBytes = png)
         compose.waitUntil(10_000) { compose.onAllNodesWithText("Awaiting verification").fetchSemanticsNodes().isNotEmpty() }
@@ -110,7 +110,7 @@ class BillingUiTest {
             DisposableEffect(client) { onDispose { client.close() } }
             MaterialTheme {
                 CompositionLocalProvider(LocalPlatformFiles provides files) {
-                    BillingLogsScreen(onChat, onPay, remember { BillingViewModel(BillingRepository(client)) })
+                    BillingLogsScreen(onChat, onPay, viewModel = remember { BillingViewModel(BillingRepository(client)) })
                 }
             }
         }

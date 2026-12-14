@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -40,8 +43,42 @@ fun NexusBottomBar(
     currentTab: BottomTab?,
     onTabSelected: (BottomTab) -> Unit,
     modifier: Modifier = Modifier,
-    conversationStyle: Boolean = false
+    conversationStyle: Boolean = false,
+    integrated: Boolean = false,
 ) {
+    if (integrated) {
+        Column(modifier.fillMaxWidth().background(NexusColors.Background).navigationBarsPadding()) {
+            HorizontalDivider(color = NexusColors.Border)
+            Row(Modifier.fillMaxWidth().selectableGroup()) {
+                BottomTab.entries.forEach { tab ->
+                    val selected = tab == currentTab
+                    val tint = if (selected) NexusColors.ConverynBlue else NexusColors.TextSecondary
+                    Column(
+                        Modifier.weight(1f).heightIn(min = 56.dp)
+                            .background(if (selected) NexusColors.SurfaceHover else Color.Transparent)
+                            .selectable(selected = selected, role = Role.Tab, onClick = { onTabSelected(tab) })
+                            .padding(horizontal = 2.dp, vertical = 7.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically),
+                    ) {
+                        Icon(tab.icon, null, Modifier.size(20.dp), tint = tint)
+                        Text(
+                            tab.label,
+                            color = tint,
+                            textAlign = TextAlign.Center,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis,
+                            fontSize = if (LocalNexusLayout.current.narrow) 10.sp else 11.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
     if (conversationStyle) {
         Column(modifier.fillMaxWidth().background(Color.White).navigationBarsPadding()) {
             HorizontalDivider(color = Color(0xFFECEEF1))

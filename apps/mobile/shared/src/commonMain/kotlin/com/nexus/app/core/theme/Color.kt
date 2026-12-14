@@ -41,3 +41,9 @@ object NexusColors {
     val ErrorLightBg = Color(0xFFFEE2E2)
 }
 
+
+internal val NexusFeaturedBlue = Color(0xFF2D4FA4)
+internal val NexusDashboardCanvas = Color(0xFFEDF2FC)
+internal val NexusDashboardGradient = androidx.compose.ui.graphics.Brush.linearGradient(
+    listOf(Color(0xFF3E64CD), NexusColors.ConverynBlue),
+)

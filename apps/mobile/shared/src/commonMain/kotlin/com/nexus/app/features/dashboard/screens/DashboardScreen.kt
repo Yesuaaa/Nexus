@@ -7,16 +7,23 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
-import androidx.compose.material.icons.outlined.ChatBubbleOutline
+import androidx.compose.material.icons.automirrored.filled.ArrowForwardIos
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import com.nexus.app.core.theme.NexusClientCardShape
+import com.nexus.app.core.theme.NexusFeaturedBlue
+import androidx.compose.material.icons.outlined.*
+import com.nexus.app.core.theme.NexusDashboardCanvas
+import com.nexus.app.core.theme.NexusDashboardGradient
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -27,7 +34,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.nexus.app.core.components.*
 import com.nexus.app.core.theme.NexusButtonHeight
 import com.nexus.app.core.theme.NexusButtonShape
-import com.nexus.app.core.theme.NexusCardShape
 import com.nexus.app.core.theme.NexusColors
 import com.nexus.app.core.theme.NexusCompactButtonHeight
 import com.nexus.app.features.booking.model.RequestRecord
@@ -38,14 +44,15 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 import org.koin.compose.viewmodel.koinViewModel
 
-private val Ink = Color(0xFF1A2233)
-private val Muted = Color(0xFF5A687E)
+private val Ink = NexusColors.TextPrimary
+private val Muted = NexusColors.TextSecondary
 private val Blue = NexusColors.ConverynBlue
 private val Hairline = NexusCollectionStyle.Divider
 
 @Composable
 fun DashboardScreen(
-    modifier: Modifier = Modifier, accountName: String? = null,
+    clientName: String = "",
+    modifier: Modifier = Modifier,
     onRequests: () -> Unit = {},
     onNewRequest: () -> Unit = onRequests,
     onProjects: () -> Unit = {}, onCalendar: () -> Unit = {}, onInbox: () -> Unit = {},
@@ -59,48 +66,35 @@ fun DashboardScreen(
     LaunchedEffect(viewModel, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { viewModel.load() }
     }
-    if (!state.loaded) { NexusSkeletonPage(SkeletonLayout.DASHBOARD, modifier); return }
-    val name = accountName?.trim()?.split(Regex("\\s+"))?.firstOrNull()?.takeIf { it.isNotBlank() }
+    if (!state.loaded) {
+        Box(modifier.fillMaxSize().background(NexusDashboardCanvas), contentAlignment = Alignment.TopCenter) {
+            NexusSkeletonPage(SkeletonLayout.DASHBOARD, Modifier.widthIn(max = 600.dp))
+        }
+        return
+    }
     var requestTab by rememberSaveable { mutableStateOf("") }
     val requestTabs = listOf("" to "All", "SUBMITTED" to "Pending", "UNDER_REVIEW" to "In review", "CLOSED" to "Closed")
     var pageName by rememberSaveable { mutableStateOf(DashboardPage.Overview.name) }
     val page = DashboardPage.valueOf(pageName)
 
-    Column(modifier.fillMaxSize().background(Color.White)) {
+    val layout = LocalNexusLayout.current
+    Box(modifier.fillMaxSize().background(NexusDashboardCanvas), contentAlignment = Alignment.TopCenter) {
         key(page) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, top = 24.dp, bottom = 24.dp + LocalNexusBottomPadding.current),
-                verticalArrangement = Arrangement.spacedBy(22.dp),
+                Modifier.widthIn(max = 600.dp).fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(start = layout.gutter, end = layout.gutter, top = 12.dp, bottom = 20.dp + LocalNexusBottomPadding.current),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 if (page == DashboardPage.Overview) {
-                    SplitHero(if (name == null) "Welcome back!" else "Welcome back, $name!",
-                        when {
-                            "actions" in state.errors -> "Some updates couldn't be loaded."
-                            state.actionCount == 0 -> "You're all caught up."
-                            state.actionCount == 1 -> "1 item needs your response."
-                            else -> "${state.actionCount} items need your response."
-                        }) {
-                        NexusButton("New request", onNewRequest, fillWidth = false)
-                    }
-                    state.activeProjects.firstOrNull()?.let { project ->
-                        Surface(onClick = { onProject(project.id) }, modifier = Modifier.fillMaxWidth(),
-                            shape = NexusCardShape, color = NexusColors.ConverynBlue, contentColor = Color.White) {
-                            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(project.name, fontSize = 13.sp)
-                                    Text("Open project", style = MaterialTheme.typography.titleLarge, color = Color.White)
-                                }
-                                Icon(Icons.AutoMirrored.Outlined.ArrowForward, null)
-                            }
+                    Heading(clientName.trim().substringBefore(' ').takeIf { it.isNotEmpty() }
+                        ?.let { "Welcome back, $it" } ?: "Welcome back", 20)
+                } else {
+                    SecondaryTabRow(selectedTabIndex = page.ordinal, containerColor = Color.White, contentColor = Blue) {
+                        DashboardPage.entries.forEach { destination ->
+                            Tab(selected = page == destination, onClick = { pageName = destination.name },
+                                selectedContentColor = Blue, unselectedContentColor = Muted,
+                                text = { Text(destination.name, fontWeight = FontWeight.SemiBold) })
                         }
-                    }
-                }
-                TabRow(selectedTabIndex = page.ordinal, containerColor = Color.White, contentColor = Blue) {
-                    DashboardPage.entries.forEach { destination ->
-                        Tab(selected = page == destination, onClick = { pageName = destination.name },
-                            selectedContentColor = Blue, unselectedContentColor = Muted,
-                            text = { Text(destination.name, fontWeight = FontWeight.SemiBold) })
                     }
                 }
                 if (state.errors.isNotEmpty()) {
@@ -118,7 +112,14 @@ fun DashboardScreen(
                 }
                 when (page) {
                     DashboardPage.Overview -> DashboardOverview(state, onCalendar, onRequests, onProjects,
-                        onInbox, onDeliverable, onWorkflow, onRequest, onConversation,)
+                        onInbox, onProject, onDeliverable, onWorkflow, onRequest, onConversation,
+                        onNewRequest = onNewRequest,
+                        onProjectSummary = { pageName = DashboardPage.Projects.name },
+                        onRequestSummary = { filter ->
+                            requestTab = filter
+                            pageName = DashboardPage.Requests.name
+                        },
+                    )
                     DashboardPage.Projects -> DashboardProjects(state, onProjects, onProject)
                     DashboardPage.Requests -> DashboardRequests(state, requestTab, requestTabs, { requestTab = it },
                         onNewRequest, onRequests, onRequest, onBookService,)
@@ -130,114 +131,163 @@ fun DashboardScreen(
 
 @Composable
 private fun DashboardOverview(
-    state: DashboardState, onCalendar: () -> Unit,
-    onRequests: () -> Unit, onProjects: () -> Unit, onInbox: () -> Unit, onDeliverable: (String) -> Unit,
-    onWorkflow: (String, Boolean) -> Unit, onRequest: (String) -> Unit, onConversation: (String, Boolean) -> Unit,
+    state: DashboardState,
+    onCalendar: () -> Unit,
+    onRequests: () -> Unit,
+    onProjects: () -> Unit,
+    onInbox: () -> Unit,
+    onProject: (String) -> Unit,
+    onDeliverable: (String) -> Unit,
+    onWorkflow: (String, Boolean) -> Unit,
+    onRequest: (String) -> Unit,
+    onConversation: (String, Boolean) -> Unit,
+    onNewRequest: () -> Unit,
+    onProjectSummary: () -> Unit,
+    onRequestSummary: (String) -> Unit,
 ) {
-    val next = state.events.filter { it.type in setOf("consultation", "meeting") && !it.completed && !it.pending &&
-        runCatching { Instant.parse(it.startsAt) >= Clock.System.now() }.getOrDefault(false) }.minByOrNull { it.startsAt }
+    ActiveProjects(state, previewCount = 1, onViewAll = onProjectSummary, onProject = onProject)
+    var expanded by rememberSaveable { mutableStateOf(false) }
     if (state.actions.isNotEmpty() || "actions" in state.errors) {
-        DashboardSection(
-            title = "Needs Your Input",
-            subtitle = if ("actions" in state.errors) "Some updates unavailable"
-                else "${state.actionCount} ${if (state.actionCount == 1) "action" else "actions"}",
-        ) {
+        DashboardSection(title = "Needs your attention",
+            onViewAll = if (state.actions.size > 1) ({ expanded = !expanded }) else null,
+            viewLabel = if (expanded) "Show less" else "View all") {
             if (state.actions.isEmpty()) {
-                EmptySection(true, "No items need your response right now.")
-            } else {
-                state.actions.take(3).forEachIndexed { index, action ->
-                    if (index > 0) HorizontalDivider(color = Hairline)
-                    Column(
-                        Modifier.fillMaxWidth().padding(vertical = 10.dp),
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Heading(action.title, 14)
-                        Copy(action.context, 12)
-                        TextButton(
-                            onClick = {
-                                when {
-                                    action.projectId != null -> onDeliverable(action.projectId)
-                                    action.workflowId != null -> onWorkflow(action.workflowId, action.documents)
-                                    action.requestId != null -> onRequest(action.requestId)
-                                }
-                            },
-                            modifier = Modifier.align(Alignment.Start),
-                            contentPadding = PaddingValues(0.dp),
-                            shape = NexusButtonShape,
-                        ) {
-                            Text("${action.action}  ›", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = Blue)
-                        }
-                    }
-                }
-                if (state.actionCount > state.actions.take(3).size) {
-                    HorizontalDivider(color = Hairline)
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        TextButton(onClick = onProjects, contentPadding = PaddingValues(0.dp), shape = NexusButtonShape) {
-                            Text("All projects", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        TextButton(onClick = onRequests, contentPadding = PaddingValues(0.dp), shape = NexusButtonShape) {
-                            Text("All requests", color = Blue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                    }
-                }
+                EmptySection(true, "")
             }
-        }
-    }
-    DashboardSection(title = "Next appointment", onViewAll = onCalendar, viewLabel = "View Calendar") {
-        when {
-            next != null -> {
-                Heading(next.title)
-                Copy(displayDate(next.startsAt) + " · " + calendarTime(next.startsAt) + " PHT")
-            }
-            "calendar" in state.errors -> Heading("Schedule unavailable")
-            else -> EmptySection(failed = false, empty = "No upcoming appointments")
-        }
-    }
-    DashboardSection(
-        title = "From Your Team",
-        onViewAll = onInbox,
-        viewLabel = "View inbox",
-        icon = Icons.Outlined.ChatBubbleOutline,
-    ) {
-        val messages = state.messages.sortedByDescending { it.createdAt }.take(2)
-        if (messages.isEmpty()) {
-            EmptySection(state.errors.any { it == "team messages" || it == "project team" }, "No messages from your team yet.")
-        } else {
-            messages.forEachIndexed { index, message ->
+            state.actions.take(if (expanded) state.actions.size else 1).forEachIndexed { index, action ->
                 if (index > 0) HorizontalDivider(color = Hairline)
+                val clickable = action.projectId != null || action.workflowId != null || action.requestId != null
                 Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { onConversation(message.id, message.project) }
-                        .padding(vertical = 12.dp),
+                    Modifier.fillMaxWidth().heightIn(min = 72.dp)
+                        .clickable(enabled = clickable, role = Role.Button, onClickLabel = action.action) {
+                            when {
+                                action.projectId != null -> onDeliverable(action.projectId)
+                                action.workflowId != null -> onWorkflow(action.workflowId, action.documents)
+                                action.requestId != null -> onRequest(action.requestId)
+                            }
+                        }
+                        .padding(vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Initials(message.initials, Modifier.size(36.dp))
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            Box(Modifier.weight(1f)) { Heading(message.title, 14) }
-                            Copy(displayDate(message.createdAt), 11)
-                        }
-                        Text(
-                            message.preview,
-                            color = Muted,
-                            fontSize = 12.sp,
-                            lineHeight = 17.sp,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (message.unread > 0) {
-                        Badge(containerColor = Blue) {
-                            Text(if (message.unread > 99) "99+" else message.unread.toString(), color = Color.White)
+                    Column(Modifier.weight(1f)) {
+                        Heading(action.title, 15)
+                        if (action.context.isNotBlank()) {
+                            Text(action.context, color = Muted, style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
-                    Text("›", color = Muted, fontSize = 16.sp)
+                    if (clickable) Text("Review", Modifier.background(Blue, RoundedCornerShape(50))
+                        .padding(horizontal = 16.dp, vertical = 10.dp), color = Color.White,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+            }
+            if (state.actionCount > state.actions.size) {
+                HorizontalDivider(color = Hairline)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = onProjects) { Text("All projects", color = Blue) }
+                    TextButton(onClick = onRequests) { Text("All requests", color = Blue) }
                 }
             }
         }
     }
+
+    if ("requests" !in state.errors && state.requests.summary.pending > 0) {
+        DashboardSection("Waiting for updates") {
+            Row(Modifier.fillMaxWidth().clickable(role = Role.Button) { onRequestSummary("SUBMITTED") }
+                .heightIn(min = 72.dp).padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.weight(1f)) {
+                    Heading("Requests awaiting review", 15)
+                    Copy("With the department head", 12)
+                }
+                Text(state.requests.summary.pending.toString(), color = Blue,
+                    fontSize = 26.sp, fontWeight = FontWeight.SemiBold)
+                Chevron()
+            }
+        }
+    }
+
+    DashboardSection(title = "From your team", onViewAll = onInbox, viewLabel = "View inbox") {
+        val messages = state.messages.sortedByDescending { it.createdAt }.take(2)
+        if (messages.isEmpty()) {
+            EmptySection(state.errors.any { it == "team messages" || it == "project team" }, "No messages from your team yet.")
+        }
+        messages.forEachIndexed { index, message ->
+            if (index > 0) HorizontalDivider(color = Hairline)
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    .clickable(role = Role.Button, onClickLabel = "Open conversation") {
+                        onConversation(message.id, message.project)
+                    }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                Initials(message.initials, Modifier.size(36.dp))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Heading(message.sender ?: message.title, 14)
+                    if (message.sender != null && message.sender != message.title) {
+                        Text(message.title, color = Muted, style = MaterialTheme.typography.bodySmall,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(message.preview + " · " + displayDate(message.createdAt), color = Muted,
+                        style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                if (message.unread > 0) {
+                    Badge(
+                        modifier = Modifier.clearAndSetSemantics { contentDescription = "${message.unread} unread messages" },
+                        containerColor = Blue,
+                    ) {
+                        Text(if (message.unread > 99) "99+" else message.unread.toString(), color = Color.White)
+                    }
+                }
+                Chevron()
+            }
+        }
+    }
+
+    val now = Clock.System.now()
+    val next = state.events.asSequence()
+        .filter { it.type in setOf("consultation", "meeting") && !it.completed && !it.pending }
+        .mapNotNull { event ->
+            runCatching { Instant.parse(event.startsAt) }.getOrNull()
+                ?.takeIf { it >= now }?.let { event to it }
+        }
+        .minByOrNull { it.second }?.first
+    if (next != null) {
+        Surface(
+            shape = RoundedCornerShape(19.dp),
+            shadowElevation = 4.dp,
+            color = Blue,
+        ) {
+            Column(Modifier.fillMaxWidth().background(NexusDashboardGradient).padding(14.dp)) {
+                Text("Next up", color = Color(0xFFE4EBFF), style = MaterialTheme.typography.labelLarge)
+                Text(next.title, color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(displayDate(next.startsAt) + " · " + calendarTime(next.startsAt), color = Color(0xFFE4EBFF), style = MaterialTheme.typography.bodySmall)
+                next.location?.takeIf { it.isNotBlank() }?.let {
+                    Text(it, color = Color(0xFFE4EBFF), style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton(onClick = onCalendar, modifier = Modifier.align(Alignment.End)) { Text("Calendar", color = Color.White) }
+            }
+        }
+    } else Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Heading("Next up", 16)
+            Copy(if ("calendar" in state.errors) "Calendar unavailable" else "No upcoming appointments")
+        }
+        OutlinedButton(onClick = onCalendar, shape = RoundedCornerShape(14.dp)) {
+            Icon(Icons.Outlined.DateRange, null, Modifier.size(18.dp), tint = Blue)
+            Spacer(Modifier.width(8.dp))
+            Text("Calendar", color = Blue)
+        }
+    }
+    TextButton(onClick = onNewRequest) { Text("New request", color = Blue) }
+}
+
+@Composable
+private fun Chevron() {
+    Icon(Icons.AutoMirrored.Filled.ArrowForwardIos, null, Modifier.size(14.dp), tint = Muted)
 }
 
 @Composable
@@ -247,49 +297,104 @@ private fun DashboardProjects(
     PageHeading("Project overview", "Progress across your active projects")
     SummaryStrip("Active projects", state.activeProjects.size, "On hold",
         state.activeProjects.count { it.status == "ON_HOLD" }, "projects" in state.errors)
-    DashboardSection(
-        title = "Active Projects",
-        subtitle = if ("projects" in state.errors) "Updates unavailable"
-            else null,
-        onViewAll = onProjects,
-    ) {
+    ActiveProjects(state, previewCount = 2, onViewAll = onProjects, onProject = onProject)
+}
+
+@Composable
+private fun ActiveProjects(
+    state: DashboardState,
+    previewCount: Int,
+    onViewAll: () -> Unit,
+    onProject: (String) -> Unit,
+) {
+    val title = if ("projects" in state.errors) "Active projects" else "Active projects (${state.activeProjects.size})"
+    DashboardSection(title = title, onViewAll = onViewAll, grouped = false) {
         if (state.activeProjects.isEmpty()) {
             EmptySection("projects" in state.errors, "No active projects yet. Your activated services will appear here.")
         } else {
-            state.activeProjects.take(2).forEachIndexed { index, project ->
-                if (index > 0) HorizontalDivider(color = Hairline)
-                Column(
-                    Modifier
-                        .fillMaxWidth()
-                        .clickable { onProject(project.id) }
-                        .padding(vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    TitleStatus(project.request?.service?.name ?: "Project", project.status)
-                    Heading(project.name, 15)
-                    val progress = progressFraction(project.completedTasks, project.taskCount)
-                    Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("${(progress * 100).toInt()}%", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Blue)
-                        Copy("complete", 12)
-                        Spacer(Modifier.weight(1f))
-                        Copy("${project.completedTasks} of ${project.taskCount} tasks", 12)
-                    }
-                    LinearProgressIndicator(
-                        progress = { progress },
-                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
-                        color = Blue,
-                        trackColor = Hairline,
+            Column(Modifier.padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.activeProjects.take(previewCount).forEach { project ->
+                    DashboardProjectCard(
+                        project,
+                        state.teams[project.id],
+                        reviews = state.actions.count { it.projectId == project.id },
+                        teamUnavailable = "project team" in state.errors,
+                        onClick = { onProject(project.id) },
                     )
-                    val team = state.teams[project.id].orEmpty()
-                    if (team.isNotEmpty()) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            team.take(3).forEach { initials -> Initials(initials, Modifier.padding(end = 4.dp).size(24.dp)) }
-                            if (team.size > 3) Text("+${team.size - 3}", fontSize = 11.sp, color = Muted)
-                            Spacer(Modifier.weight(1f))
-                            Text("View project  ›", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Blue)
-                        }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DashboardProjectCard(
+    project: ClientProjectSummary,
+    team: List<String>?,
+    reviews: Int,
+    teamUnavailable: Boolean,
+    onClick: () -> Unit,
+) {
+    val progress = progressFraction(project.completedTasks, project.taskCount)
+    val remaining = (project.taskCount - project.completedTasks).coerceAtLeast(0)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(26.dp),
+        color = NexusFeaturedBlue,
+        shadowElevation = 5.dp,
+    ) {
+        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (reviews > 0) {
+                    Text("●  $reviews to review", Modifier.background(Color.White, RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 4.dp), color = Blue, style = MaterialTheme.typography.labelSmall)
+                } else Spacer(Modifier.width(1.dp))
+                Row(Modifier.background(Color.White.copy(alpha = .16f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(7.dp).background(Color(0xFFFFCB63), RoundedCornerShape(50)))
+                    Spacer(Modifier.width(5.dp))
+                    Text(statusLabel(project.status), color = Color.White, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Text(project.name, fontWeight = FontWeight.Bold, fontSize = 21.sp, lineHeight = 24.sp,
+                color = Color.White, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            (project.request?.service?.name ?: project.description)?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Color.White, style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                itemVerticalAlignment = Alignment.Bottom) {
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text("${(progress * 100).toInt()}%", color = Color.White, fontSize = 46.sp,
+                        lineHeight = 50.sp, fontWeight = FontWeight.Bold)
+                    Text("complete", Modifier.padding(start = 6.dp, bottom = 5.dp), color = Color.White, fontSize = 13.sp)
+                }
+                Text("${project.taskCount} total tasks", Modifier.padding(bottom = 5.dp), color = Color.White, fontSize = 12.sp)
+            }
+            NexusProgressBar(progress, trackColor = Color.White.copy(alpha = .25f), segments = 24,
+                segmentFill = androidx.compose.ui.graphics.SolidColor(Color.White))
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                Text("■  ${project.completedTasks} completed", color = Color.White, fontSize = 12.sp)
+                Text("□  $remaining remaining", color = Color.White, fontSize = 12.sp)
+            }
+            HorizontalDivider(color = Color.White.copy(alpha = .2f))
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (team != null || teamUnavailable) Arrangement.SpaceBetween else Arrangement.End,
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (teamUnavailable) {
+                    Text("Team unavailable", color = Color.White, fontSize = 12.sp)
+                } else if (team != null) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        team.take(3).forEach { Initials(it, Modifier.size(24.dp)) }
+                        Text(if (team.size == 1) "1 member" else "${team.size} members", color = Color.White, fontSize = 12.sp)
                     }
                 }
+                Button(onClick = onClick, colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFFE6EEFF), contentColor = Blue)) { Text("View project") }
             }
         }
     }
@@ -363,7 +468,7 @@ private enum class DashboardPage { Overview, Projects, Requests }
 @Composable
 private fun PageHeading(title: String, detail: String) {
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineLarge, color = Ink)
+        Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, color = Ink)
         Copy(detail, 14)
     }
 }
@@ -440,34 +545,25 @@ private fun DashboardSection(
     subtitle: String? = null,
     onViewAll: (() -> Unit)? = null,
     viewLabel: String = "View all",
-    icon: ImageVector? = null,
+    grouped: Boolean = true,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            if (icon != null) {
-                Icon(icon, null, Modifier.size(18.dp), tint = Blue)
-                Spacer(Modifier.width(8.dp))
-            }
             Column(Modifier.weight(1f)) {
-                Heading(title, 19)
+                Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium, color = Ink, fontWeight = FontWeight.SemiBold)
                 subtitle?.let { Copy(it, 12) }
             }
             onViewAll?.let {
                 TextButton(onClick = it) { Text(viewLabel, color = Blue) }
             }
         }
-        Spacer(Modifier.height(8.dp))
-        HorizontalDivider(color = Hairline)
-        content()
-    }
-}
-
-@Composable
-private fun TitleStatus(title: String, status: String) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Top) {
-        Text(title, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 17.sp, color = Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        DashboardStatus(status)
+        if (grouped) {
+            Spacer(Modifier.height(6.dp))
+            Surface(Modifier.fillMaxWidth(), shape = NexusClientCardShape, color = Color.White, shadowElevation = 1.dp) {
+                Column(Modifier.padding(horizontal = 16.dp), content = content)
+            }
+        } else content()
     }
 }
 
@@ -499,7 +595,6 @@ private fun DashboardButton(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    light: Boolean = false,
     compact: Boolean = false,
 ) {
     Button(
@@ -507,8 +602,8 @@ private fun DashboardButton(
         modifier.heightIn(min = if (compact) NexusCompactButtonHeight else NexusButtonHeight),
         shape = NexusButtonShape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = if (light) Color.White else Blue,
-            contentColor = if (light) Blue else Color.White,
+            containerColor = Blue,
+            contentColor = Color.White,
         ),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
     ) {

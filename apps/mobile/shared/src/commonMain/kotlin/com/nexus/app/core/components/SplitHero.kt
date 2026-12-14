@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nexus.app.core.theme.NexusColors
@@ -26,7 +27,30 @@ fun LandingIllustration(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun SplitHero(title: String, detail: String = "", actions: @Composable () -> Unit = {}) {
+fun SplitHero(
+    title: String,
+    detail: String = "",
+    compact: Boolean = false,
+    actions: @Composable () -> Unit = {},
+) {
+    if (compact) {
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            itemVerticalAlignment = Alignment.CenterVertically,
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Column(Modifier.padding(end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, Modifier.semantics { heading() }, color = NexusColors.HeaderDarkNavy,
+                    fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.Bold)
+                if (detail.isNotBlank()) {
+                    Text(detail, color = NexusColors.TextSecondary, fontSize = 14.sp, lineHeight = 20.sp)
+                }
+            }
+            actions()
+        }
+        return
+    }
     Surface(
         modifier = Modifier.fillMaxWidth(),
         color = Color.White,

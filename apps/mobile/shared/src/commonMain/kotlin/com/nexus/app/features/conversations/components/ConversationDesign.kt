@@ -29,7 +29,7 @@ import com.nexus.app.features.workflow.model.*
 
 object ConversationStyle {
     val Navy = Color(0xFF253E92)
-    val Background = Color(0xFFF1F4FC)
+    val Background = com.nexus.app.core.theme.NexusDashboardCanvas
     val Ink = Color(0xFF1A2233)
     val Muted = Color(0xFF52627A)
     val Border = Color(0xFFE1E4EA)

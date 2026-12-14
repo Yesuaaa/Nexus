@@ -15,7 +15,7 @@ data class DashboardAction(
 )
 
 data class DashboardMessage(val id: String, val project: Boolean, val title: String,
-    val preview: String, val createdAt: String, val unread: Int, val initials: String)
+    val preview: String, val createdAt: String, val unread: Int, val initials: String, val sender: String? = null)
 
 data class DashboardState(
     val loading: Boolean = true, val loaded: Boolean = false,

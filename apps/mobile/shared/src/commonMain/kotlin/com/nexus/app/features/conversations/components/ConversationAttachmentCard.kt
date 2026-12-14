@@ -53,8 +53,8 @@ fun ConversationAttachmentCard(
         }
     }
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
-        Column(Modifier.widthIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(attachment.serviceName, fontSize = 11.sp, color = ConversationStyle.Muted)
+        ChatMessageBubble(own) {
+            Text(if (own) "You · ${attachment.serviceName}" else attachment.serviceName, fontSize = 12.sp)
             if (isImage) {
                 image?.let { content ->
                     AsyncImage(model = content.bytes, contentDescription = "Preview of ${file.name}",
@@ -66,8 +66,8 @@ fun ConversationAttachmentCard(
             }
             FileAttachmentCard(file, ::download)
             error?.let {
-                Text(it, color = MaterialTheme.colorScheme.error, fontSize = 12.sp)
-                if (isImage) TextButton(shape = NexusButtonShape, onClick = { retry++ }) { Text("Retry preview") }
+                Text(it, fontSize = 12.sp)
+                if (isImage) TextButton(shape = NexusButtonShape, onClick = { retry++ }) { Text("Retry preview", color = if (own) androidx.compose.ui.graphics.Color.White else ConversationStyle.Navy) }
             }
         }
     }

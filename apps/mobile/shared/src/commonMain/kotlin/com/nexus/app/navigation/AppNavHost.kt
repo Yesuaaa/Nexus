@@ -361,18 +361,33 @@ fun AppNavHost(modifier: Modifier = Modifier) {
     val showBars = user != null && !sessionState.signedOut && route in Routes.main
 
     val showBottomBar = showBars && !editingAccount && route !in setOf(Routes.CHAT, Routes.WORKFLOW, Routes.PROJECT_CHAT)
+    val showFloatingBar = showBottomBar
+    val isClientTabRoot = BottomTab.entries.any { it.route() == route }
+    val usesDashboardHeader = isClientTabRoot || route in setOf(
+        Routes.BILLING_LOGS, Routes.MESSAGES, Routes.HELP,
+        Routes.PROJECT_DETAILS, Routes.PROJECT_OVERVIEW,
+    )
+    val activeTab = if (accountMenuOpen) null else routeToTab(route)
+    val selectTab: (BottomTab) -> Unit = { tab ->
+        if (!loggingOut) {
+            navController.navigate(tab.route()) {
+                popUpTo(Routes.DASHBOARD)
+                launchSingleTop = true
+            }
+        }
+    }
     var floatingBarHeightPx by remember { mutableStateOf(0) }
     val density = LocalDensity.current
     val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     // Scaffold already reserves the system inset; only clear the floating bar itself.
-    val floatingBarPadding = if (showBottomBar) {
+    val floatingBarPadding = if (showFloatingBar) {
         (with(density) { floatingBarHeightPx.toDp() } - navigationInset).coerceAtLeast(0.dp)
     } else 0.dp
     CompositionLocalProvider(LocalNexusBottomPadding provides floatingBarPadding) {
     Box(modifier.fillMaxSize()) {
     Scaffold(
         topBar = {
-            if (showBars && route != Routes.CHAT) {
+            if (showBars && route !in setOf(Routes.CHAT, Routes.PROJECT_CHAT)) {
                 NexusTopAppBar(
                     title = pageTitle,
                     onNotificationClick = { toggleHeaderPage(Routes.NOTIFICATIONS) },
@@ -387,7 +402,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     onBillingLogsClick = { if (route != Routes.BILLING_LOGS) navController.navigate(Routes.BILLING_LOGS_BASE) { launchSingleTop = true } },
                     onHelpClick = { if (route != Routes.HELP) navController.navigate(Routes.HELP) { launchSingleTop = true } },
                     onLogoutClick = { logout() },
-                    accountName = user.fullName ?: "Your account",
+                    accountName = user.fullName?.takeIf { it.isNotBlank() } ?: "Your account",
                     accountEmail = user.email,
                     accountPageOpen = route in setOf(Routes.PROFILE, Routes.SETTINGS, Routes.BILLING_LOGS),
                     onCloseAccountPage = {
@@ -403,13 +418,14 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     chatUnread = conversationsState.page.unreadCount,
                     onAccountMenuChange = { accountMenuOpen = it },
                     notificationUnread = notificationState.feed.notifications.filter { it.readAt == null }.map { it.routingKey }.distinct().size,
-                    accountActionsEnabled = !loggingOut
+                    accountActionsEnabled = !loggingOut,
+                    dashboardHeader = usesDashboardHeader,
                 )
             }
         },
         // Public auth screens paint edge to edge and handle safe drawing / keyboard insets themselves.
         contentWindowInsets = if (route in Routes.publicRoutes) WindowInsets(0, 0, 0, 0) else ScaffoldDefaults.contentWindowInsets,
-        containerColor = NexusColors.SurfaceLight,
+        containerColor = if (usesDashboardHeader) com.nexus.app.core.theme.NexusDashboardCanvas else NexusColors.SurfaceLight,
         modifier = Modifier.fillMaxSize().nestedScroll(appBarScroll.nestedScrollConnection)
     ) { paddingValues ->
         Box(
@@ -609,7 +625,7 @@ fun AppNavHost(modifier: Modifier = Modifier) {
                     }
                     composable(Routes.DASHBOARD) {
                         DashboardScreen(
-                            accountName = user?.fullName,
+                            clientName = user?.fullName.orEmpty(),
                             onRequests = { navController.switchTab(Routes.BOOKED_REQUESTS) },
                             onNewRequest = { navController.switchTab(Routes.SERVICES) },
                             onProjects = { navController.switchTab(Routes.PROJECTS) },
@@ -692,18 +708,11 @@ fun AppNavHost(modifier: Modifier = Modifier) {
             }
         }
     }
-        if (showBottomBar) {
+        if (showFloatingBar) {
             NexusBottomBar(
-                currentTab = if (accountMenuOpen) null else routeToTab(route),
+                currentTab = activeTab,
                 modifier = Modifier.align(Alignment.BottomCenter).onSizeChanged { floatingBarHeightPx = it.height },
-                onTabSelected = { tab ->
-                    if (!loggingOut) {
-                        navController.navigate(tab.route()) {
-                            popUpTo(Routes.DASHBOARD)
-                            launchSingleTop = true
-                        }
-                    }
-                }
+                onTabSelected = selectTab,
             )
         }
     }

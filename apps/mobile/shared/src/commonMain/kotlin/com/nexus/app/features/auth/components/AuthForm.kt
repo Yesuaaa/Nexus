@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ArrowForward
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.*
@@ -139,14 +138,7 @@ fun AuthButton(text: String, loading: Boolean, onClick: () -> Unit) {
         if (loading) {
             CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
         } else {
-            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-                Icon(
-                    Icons.AutoMirrored.Outlined.ArrowForward,
-                    contentDescription = null,
-                    modifier = Modifier.align(Alignment.CenterEnd).size(22.dp),
-                )
-            }
+            Text(text, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
         }
     }
 }

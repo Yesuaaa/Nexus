@@ -127,8 +127,8 @@ fun ServicesScreen(
         return
     }
     LazyColumn(
-        modifier.fillMaxSize().background(NexusCollectionStyle.Background).imePadding(),
-        contentPadding = PaddingValues(start = if (state.step in 2..4) 12.dp else 24.dp, end = if (state.step in 2..4) 12.dp else 24.dp,
+        modifier.fillMaxSize().background(com.nexus.app.core.theme.NexusDashboardCanvas).imePadding(),
+        contentPadding = PaddingValues(start = if (state.step in 2..4) 12.dp else 16.dp, end = if (state.step in 2..4) 12.dp else 16.dp,
             top = when {
                 state.receipt != null -> 24.dp
                 state.step > 1 -> 0.dp
@@ -178,9 +178,9 @@ fun ServicesScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                     row.forEach { item ->
                         Card(onClick = { viewModel.showDetails(item) }, modifier = Modifier.weight(1f),
-                            shape = NexusCardShape,
-                            border = BorderStroke(1.dp, Color.White.copy(alpha = .18f)),
-                            colors = CardDefaults.cardColors(containerColor = NexusColors.ServiceCardNavy)) {
+                            shape = com.nexus.app.core.theme.NexusClientCardShape,
+                            elevation = CardDefaults.cardElevation(defaultElevation = 3.dp),
+                            colors = CardDefaults.cardColors(containerColor = com.nexus.app.core.theme.NexusFeaturedBlue)) {
                             Box(Modifier.fillMaxWidth().height(160.dp)) {
                                 ServiceCardArtwork(item, Modifier.matchParentSize())
                                 Column(Modifier.fillMaxSize().padding(12.dp)) {
