@@ -306,19 +306,19 @@ export function AuthContent({
   if (challenge) {
     return (
       <div className="flex flex-1 justify-center px-6 sm:px-9">
-        <div className="my-auto w-full max-w-[360px] py-6">
+        <div className="my-auto w-full max-w-[420px] py-6">
           <Link
             href="/"
             aria-label="EXP Digital Solutions home"
             data-auth-home-link
-            className={cn("mb-5 block w-fit rounded-sm", focusOutline)}
+            className={cn("mb-3 block w-fit rounded-sm", focusOutline)}
           >
             <img
               src="/auth/exp-logo.svg"
               alt="EXP"
-              className="h-auto w-20"
-              width={80}
-              height={40}
+              className="h-auto w-24"
+              width={96}
+              height={35}
             />
           </Link>
           <h1 className={formTitleClass}>{copy.verifyEmail}</h1>
@@ -407,21 +407,21 @@ export function AuthContent({
     >
       <div
         className={
-          workforce ? "w-full" : "my-auto w-full max-w-[360px] min-w-0 py-6"
+          workforce ? "w-full" : "my-auto w-full max-w-[420px] min-w-0 py-6"
         }
       >
         <Link
           href="/"
           aria-label="EXP Digital Solutions home"
           data-auth-home-link
-          className={cn("mb-5 block w-fit rounded-sm", focusOutline)}
+          className={cn("mb-3 block w-fit rounded-sm", focusOutline)}
         >
           <img
             src="/auth/exp-logo.svg"
             alt="EXP"
-            className="h-auto w-20"
-            width={80}
-            height={40}
+            className="h-auto w-24"
+            width={96}
+            height={35}
           />
         </Link>
         <h1 className={formTitleClass}>
@@ -542,7 +542,6 @@ export function AuthContent({
                 autoComplete="new-password"
                 minLength={12}
                 error={visibleError("password")}
-                helperText={mode === "register" ? copy.passwordHint : undefined}
                 copy={copy}
               />
               <PasswordField

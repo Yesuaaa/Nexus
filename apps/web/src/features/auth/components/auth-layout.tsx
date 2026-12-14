@@ -33,7 +33,7 @@ export function AuthLayout({
           <div className="flex min-w-0 flex-col">
             <div className="px-6 pt-2 sm:px-10 sm:pt-5">{header}</div>
             <section className="flex flex-1 items-center justify-center px-6 py-9 sm:px-10 sm:py-14">
-              <div className="w-full max-w-[344px]">{children}</div>
+              <div className="w-full max-w-[400px]">{children}</div>
             </section>
             {footer}
           </div>
