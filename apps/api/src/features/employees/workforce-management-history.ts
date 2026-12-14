@@ -46,6 +46,7 @@ type PayrollDocumentActivity =
   | "DISBURSEMENT_SIMULATED"
   | "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED"
   | "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
+  | "DISBURSEMENT_XENDIT_RESIDUAL_AUTHORIZED"
   | "DISBURSEMENT_BATCH_SUBMITTED"
   | "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED"
   | "RECONCILIATION_OBSERVED"
@@ -482,6 +483,7 @@ export async function writeWorkforceManagementChange(
                 v === "DISBURSEMENT_SIMULATED" ||
                 v === "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED" ||
                 v === "DISBURSEMENT_XENDIT_RETRY_SCHEDULED" ||
+                v === "DISBURSEMENT_XENDIT_RESIDUAL_AUTHORIZED" ||
                 v === "DISBURSEMENT_BATCH_SUBMITTED" ||
                 v === "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED" ||
                 v === "RECONCILIATION_OBSERVED" ||
@@ -507,6 +509,9 @@ export async function writeWorkforceManagementChange(
                 : {}),
               ...(input.changes?.activity === "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
                 ? { previousAttemptId: isRecordId, retryAttemptId: isRecordId }
+                : {}),
+              ...(input.changes?.activity === "DISBURSEMENT_XENDIT_RESIDUAL_AUTHORIZED"
+                ? { previousAttemptId: isRecordId, residualAttemptId: isRecordId }
                 : {}),
               ...(input.changes?.activity === "RECONCILIATION_DECIDED"
                 ? { decisionId: isRecordId }

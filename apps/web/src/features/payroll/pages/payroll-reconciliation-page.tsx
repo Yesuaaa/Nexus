@@ -116,6 +116,7 @@ type Exception = {
 
 type Employee = {
   payrollItemId: string
+  outstanding: string
   employeeName: string
   employeeNumber: string
   status: string
@@ -164,7 +165,7 @@ const amountLabels: Record<keyof Amounts, string> = {
   realPaid: "Verified external settlements",
   pending: "Pending",
   failed: "Failed",
-  unresolved: "Outstanding after recorded outcomes",
+  unresolved: "Unmatched after recorded outcomes",
   providerConfirmed: "Provider confirmed",
   uncertain: "Uncertain",
   reversed: "Reversed",
@@ -1330,10 +1331,8 @@ function ReconciliationDashboard() {
                         ]}
                       />
                       <InfoTip label="About outstanding balances" align="end">
-                        Outstanding reflects verified external settlements,
-                        provider-confirmed payouts, and simulated outcomes. A
-                        simulated success is not confirmation of an actual
-                        payment.
+                        Outstanding is approved net pay less verified settlements
+                        and reflects any linked reversals.
                       </InfoTip>
                     </div>
                   </div>
@@ -1372,7 +1371,7 @@ function ReconciliationDashboard() {
                       formatPayrollMoney(employee.amounts.approved),
                       formatPayrollMoney(employee.amounts.allocated),
                       formatPayrollMoney(employee.amounts.realPaid),
-                      formatPayrollMoney(employee.amounts.unresolved),
+                      formatPayrollMoney(employee.outstanding),
                       <Pill
                         key="source"
                         tone={

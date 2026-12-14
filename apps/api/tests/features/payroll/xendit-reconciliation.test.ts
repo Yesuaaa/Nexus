@@ -1,5 +1,8 @@
 import { processNextPayrollWebhook } from "../../../src/features/payroll/payroll-xendit-payout.js"
-import { payrollPayoutRequestHash, payrollXenditConfig } from "../../../src/features/payroll/payroll-xendit-payout.js"
+import { payrollPayoutRequestHash, payrollXenditConfig, sendPayrollAttempt } from "../../../src/features/payroll/payroll-xendit-payout.js"
+import { encryptPayrollDestination } from "../../../src/features/payroll/payroll-destination-encryption.js"
+import { billingPayrollReport } from "../../../src/features/billing/billing-payroll-report.js"
+import { billingCashPlanning } from "../../../src/features/billing/billing-cash-planning.js"
 import assert from "node:assert/strict"
 import { randomBytes, randomUUID } from "node:crypto"
 import { test, type TestContext } from "node:test"
@@ -20,7 +23,7 @@ async function startProviderFixture(t: TestContext) {
   assert.equal(process.env.DIRECT_URL, url.href)
   assert.equal(url.host, "127.0.0.1:5433")
   assert.equal(url.username, "nexus")
-  assert.match(url.pathname, /^\/nexus_r0172_test_(exact|mismatch)$/)
+  assert.match(url.pathname, /^\/nexus_(?:r0172_test_(?:exact|mismatch)|r0175_test)$/)
   const prisma = getPrisma()!
   t.after(disconnectPrisma)
   const [identity] = await prisma.$queryRaw<{ name: string; role: string }[]>`
@@ -117,6 +120,8 @@ test(
     assert.equal(first.status, 200)
     const result = (await first.json()) as {
       status: string
+      outstanding: string
+      employees: { rows: { outstanding: string }[] }
       amounts: {
         approved: string
         providerConfirmed: string
@@ -125,6 +130,8 @@ test(
       }
     }
     assert.equal(result.status, "MATCHED")
+    assert.equal(result.outstanding, "18.05")
+    assert.equal(result.employees.rows[0]?.outstanding, "18.05")
     assert.deepEqual(result.amounts, {
       ...result.amounts,
       approved: "18.05",
@@ -155,8 +162,6 @@ test(
       })
     }
     const originalFetch = globalThis.fetch
-    const legacyResponse: { evidence?: Record<string, unknown> } = {}
-    let legacyLookups = 0
     t.mock.method(
       globalThis,
       "fetch",
@@ -167,10 +172,6 @@ test(
         const target = new URL(String(input))
         if (target.hostname !== "api.xendit.co")
           return originalFetch(input, init)
-        if (legacyResponse.evidence && target.pathname === "/v3/payouts/po-legacy") {
-          legacyLookups++
-          return Response.json(legacyResponse.evidence)
-        }
         throw new Error("An authenticated webhook must not query Xendit")
       },
     )
@@ -296,19 +297,107 @@ test(
       itemId: legacyBatch.items[0]!.id, providerId: "po-legacy", status: "ACCEPTED",
       requestHash: payrollPayoutRequestHash(payrollXenditConfig()!, legacyBatch.items[0]!.amount),
     } })
-    legacyResponse.evidence = {
-      business_id: "test-business", payout_id: "po-legacy", reference_id: "payroll-test-" + legacy.id,
-      status: "SUCCEEDED", updated: reversedAt, destination_currency: "PHP", destination_amount: 1805,
+    const legacyEvidence = {
+      payout_id: "po-legacy",
+      status: "SUCCEEDED",
+      updated: reversedAt,
+      destination_currency: "PHP",
+      destination_amount: 1805,
     }
-    const legacyReceipt = await fetch(`${base}/webhooks/xendit/payroll-test`, {
-      method: "POST", headers: { "Content-Type": "application/json", "x-callback-token": "phase3-token" },
-      body: JSON.stringify({ event: "v3_payout.succeeded", business_id: "test-business", created: reversedAt, data: legacyResponse.evidence }),
-    })
-    assert.equal(legacyReceipt.status, 200)
-    assert.equal(legacyLookups, 0)
+    const postLegacy = (evidence: object) =>
+      fetch(base + "/webhooks/xendit/payroll-test", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-callback-token": "phase3-token",
+        },
+        body: JSON.stringify({
+          event: "v3_payout.succeeded",
+          business_id: "test-business",
+          created: reversedAt,
+          data: evidence,
+        }),
+      })
+    const reference_id = "payroll-test-" + legacy.id
+    const storedLegacy = { ...legacyEvidence, reference_id }
+    for (const receipt of await Promise.all([postLegacy(storedLegacy), postLegacy(storedLegacy)]))
+      assert.equal(receipt.status, 200)
+    await Promise.all([processNextPayrollWebhook(), processNextPayrollWebhook()])
+    assert.equal(await prisma.payrollXenditWebhookEvent.count({
+      where: { attemptId: null, processingState: "INVESTIGATE_LEGACY_REFERENCE" },
+    }), 1)
+
+    const evidenceCases = [
+      [legacyEvidence, "INVESTIGATE_MISSING_ATTEMPT"],
+      [{ ...storedLegacy, destination_amount: 1804 }, "INVESTIGATE_AMOUNT"],
+      [{ ...storedLegacy, destination_currency: "USD" }, "INVESTIGATE_CURRENCY"],
+      [{ ...legacyEvidence, reference_id: "payroll-test-attempt-" + randomUUID() }, "INVESTIGATE_UNKNOWN_ATTEMPT"],
+      [{ ...legacyEvidence, reference_id: "payroll-test-attempt-" + attempt.id }, "INVESTIGATE_PROVIDER_REFERENCE"],
+    ] as const
+    for (const [evidence, classification] of evidenceCases) {
+      assert.equal((await postLegacy(evidence)).status, 200)
+      await processNextPayrollWebhook()
+      const event = await prisma.payrollXenditWebhookEvent.findFirstOrThrow({
+        where: { attemptId: null, processingState: classification },
+      })
+      assert.equal((event.evidence as { payout_id: string }).payout_id, "po-legacy")
+    }
+    const originalEvents = await prisma.payrollXenditWebhookEvent.findMany({ orderBy: { id: "asc" } })
+    const heldEvent = originalEvents.find(
+      ({ processingState }) => processingState === "INVESTIGATE_LEGACY_REFERENCE",
+    )!
+    assert.equal((await reprocess(heldEvent.id, admin.headers)).status, 409)
+    assert.equal((await postLegacy(storedLegacy)).status, 200)
     await processNextPayrollWebhook()
-    assert.equal(legacyLookups, 1)
-    assert.equal((await prisma.payrollXenditPayout.findUniqueOrThrow({ where: { id: legacy.id } })).status, "SUCCEEDED")
+    assert.deepEqual(await prisma.payrollXenditWebhookEvent.findMany({ orderBy: { id: "asc" } }), originalEvents)
+
+    for (const { headers } of [admin, reader]) {
+      const response = await fetch(investigations, { headers })
+      assert.equal(response.status, 200)
+      const queue = await response.json() as { rows: { providerReference: string; attribution: string }[] }
+      assert.equal(queue.rows.filter(({ providerReference }) => providerReference === "po-legacy").length, 6)
+      assert.ok(queue.rows.every(({ attribution }) => attribution === "UNVERIFIED"))
+    }
+    const limited = await actor(prisma, "legacy-limited")
+    await prisma.user.update({ where: { id: limited.user.id }, data: { adminPageAccess: ["payroll-runs:read"] } })
+    for (const { headers } of [staff, client, limited])
+      assert.equal((await fetch(investigations, { headers })).status, 403)
+
+    const payoutPath = base + "/payroll/disbursements/" + legacyBatch.id + "/items/" + legacyBatch.items[0]!.id + "/xendit-test"
+    for (const body of [
+      { retry: true },
+      { resume: true },
+      {},
+      { residual: { requestId: randomUUID(), expectedAmount: "18.05" } },
+    ]) {
+      const response = await fetch(payoutPath, {
+        method: "POST", headers: { ...admin.headers, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      })
+      assert.equal(response.status, 409)
+    }
+    assert.deepEqual(await prisma.payrollXenditPayout.findUniqueOrThrow({ where: { id: legacy.id } }), legacy)
+    assert.equal(await prisma.payrollXenditAttempt.count({ where: { payoutId: legacy.id } }), 0)
+    assert.equal(await prisma.payrollVerifiedSettlement.count(), 0)
+    const legacyReconciliation = await fetch(base + "/payroll/runs/" + legacySource.run.id + "/reconciliation", { headers: admin.headers })
+    assert.equal(legacyReconciliation.status, 200)
+    const legacyView = await legacyReconciliation.json() as typeof reversed
+    assert.equal(legacyView.amounts.providerConfirmed, "0.00")
+    assert.equal(legacyView.amounts.unresolved, "18.05")
+    assert.ok(legacyView.exceptions.rows.some(({ category }) => category === "UNCERTAIN_PAYOUT"))
+    assert.equal((await postLegacy({ ...legacyEvidence, payout_id: "po-phase3" })).status, 200)
+    await processNextPayrollWebhook()
+    const blockedRetry = await fetch(
+      base + "/payroll/disbursements/" + batch.id + "/items/" + item.id + "/xendit-test",
+      {
+        method: "POST",
+        headers: { ...admin.headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ retry: true }),
+      },
+    )
+    assert.equal(blockedRetry.status, 409)
+    assert.match(((await blockedRetry.json()) as { error: string }).error, /Finance review/)
+    assert.equal(await prisma.payrollXenditAttempt.count({ where: { payoutId: attempt.payoutId } }), 1)
     assert.equal(reversed.amounts.reversed, "18.05")
     assert.equal(reversed.amounts.unresolved, "18.05")
     assert.ok(
@@ -620,3 +709,192 @@ test(
     assert.equal(((await reversed.json()) as typeof result).amounts.unresolved, "0.10")
   },
 )
+
+test("authorized residual payout reserves and dispatches only the verified balance", { timeout: 120_000 }, async (t) => {
+  const { prisma, base } = await startProviderFixture(t)
+  const admin = await actor(prisma, "residual-admin")
+  const finance = await actor(prisma, "residual-finance")
+  const superadmin = await actor(prisma, "residual-super", "SUPERADMIN")
+  const staff = await actor(prisma, "residual-staff", "STAFF")
+  const client = await actor(prisma, "residual-client", "USER")
+  const limited = await actor(prisma, "residual-limited")
+  await prisma.user.update({
+    where: { id: limited.user.id },
+    data: { adminPageAccess: ["payroll-runs:read"] },
+  })
+  const source = await sourceRun(prisma, admin.user.id, finance.user.id, "residual", [{ amount: "10000.00" }])
+  const batch = await seedBatch(prisma, source, admin.user.id, "residual-test", "BLOCKED")
+  const item = batch.items[0]!
+  const obligation = source.items[0]!
+  const settings = {
+    NODE_ENV: "test",
+    PAYROLL_XENDIT_TEST_ENABLED: "true",
+    PAYROLL_XENDIT_TEST_WALLET: "09000000000",
+    XENDIT_TEST_SECRET_KEY: "xnd_development_mock",
+    XENDIT_TEST_WEBHOOK_TOKEN: "residual-token",
+    PAYROLL_XENDIT_TEST_BUSINESS_ID: "test-business",
+    PAYROLL_XENDIT_PAUSE_NEW_DISPATCH: "false",
+    PAYROLL_DESTINATION_ENCRYPTION_KEY: "12".repeat(32),
+  }
+  for (const [key, value] of Object.entries(settings)) {
+    const previous = process.env[key]
+    process.env[key] = value
+    t.after(() => {
+      if (previous === undefined) delete process.env[key]
+      else process.env[key] = previous
+    })
+  }
+  const config = payrollXenditConfig()!
+  const destinationId = "residual-synthetic-destination"
+  const encrypted = encryptPayrollDestination("TEST-GCASH-0001", obligation.employeeId, destinationId)
+  await prisma.payrollEmployeeDestination.create({
+    data: {
+      id: destinationId, employeeId: obligation.employeeId, channel: "PH_GCASH",
+      holderName: "Synthetic", masked: "•••• 0001", status: "APPROVED",
+      submittedBy: admin.user.id, ciphertext: encrypted.ciphertext, nonce: encrypted.nonce,
+      tag: encrypted.tag, keyVersion: encrypted.version,
+    },
+  })
+  const payout = await prisma.payrollXenditPayout.create({
+    data: {
+      itemId: item.id, status: "ACCEPTED", providerId: "po-residual-original",
+      providerUpdatedAt: new Date("2026-01-01T00:00:00Z"),
+      requestHash: payrollPayoutRequestHash(config, item.amount),
+    },
+  })
+  const original = await prisma.payrollXenditAttempt.create({
+    data: {
+      payoutId: payout.id, destinationId, status: "ACCEPTED",
+      providerId: payout.providerId, providerUpdatedAt: payout.providerUpdatedAt,
+      amount: item.amount, requestedBy: admin.user.id, requestHash: "synthetic-original",
+    },
+  })
+  const dispatches: { key: string | null; amount: number }[] = []
+  const realFetch = globalThis.fetch
+  t.mock.method(globalThis, "fetch", async (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
+    const url = new URL(String(input))
+    if (url.hostname !== "api.xendit.co") {
+      assert.equal(url.hostname, "127.0.0.1")
+      return realFetch(input, init)
+    }
+    assert.equal(url.pathname, "/v3/payouts")
+    assert.equal(init?.method, "POST")
+    const body = JSON.parse(String(init.body)) as { reference_id: string; payout_details: { source_amount: number } }
+    const key = new Headers(init.headers).get("idempotency-key")
+    dispatches.push({ key, amount: body.payout_details.source_amount })
+    return Response.json({
+      payout_id: "po-" + key, reference_id: body.reference_id,
+      destination_currency: "PHP", destination_amount: body.payout_details.source_amount,
+      status: "ACCEPTED", updated: "2026-01-02T00:00:00Z",
+    })
+  })
+  const post = (url: string, body: object, headers: Record<string, string>) =>
+    fetch(base + url, {
+      method: "POST", headers: { ...headers, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    })
+  const route = "/payroll/disbursements/" + batch.id + "/items/" + item.id + "/xendit-test"
+  const authorize = (expectedAmount: string, requestId = randomUUID(), headers = admin.headers) =>
+    post(route, { residual: { requestId, expectedAmount } }, headers)
+  const success = async (attemptId: string, providerId: string, minor: number) => {
+    const time = "2026-01-03T00:00:00Z"
+    const response = await post("/webhooks/xendit/payroll-test", {
+      event: "v3_payout.succeeded", business_id: "test-business", created: time,
+      data: {
+        payout_id: providerId, reference_id: "payroll-test-attempt-" + attemptId,
+        destination_amount: minor, destination_currency: "PHP", status: "SUCCEEDED", updated: time,
+      },
+    }, { "x-callback-token": "residual-token" })
+    assert.equal(response.status, 200)
+    await processNextPayrollWebhook()
+  }
+  const settlementPath = "/payroll/runs/" + source.run.id + "/reconciliation/verified-settlements"
+  const confirm = (attemptId: string, amount: string, headers = finance.headers) =>
+    post(settlementPath, {
+      itemId: obligation.id, providerAttemptId: attemptId, currency: "PHP", amount,
+      paymentDate: "2026-01-03", method: "BANK_TRANSFER", reference: "receipt-" + attemptId,
+      evidence: "Synthetic independently verified payment", reason: "Independent verification", confirmedLive: true,
+    }, headers)
+  const counts = () => prisma.payrollXenditAttempt.count({ where: { payoutId: payout.id } })
+  const assertOutstanding = async (outstanding: string, settled: string) => {
+    const report = await billingPayrollReport({ from: "0001-01-01", to: "9999-12-31", asOf: "" })
+    const row = report.rows.find(({ id }) => id === source.run.id)
+    assert.deepEqual([row?.payroll.outstanding, row?.payroll.confirmed], [outstanding, settled])
+    const planning = await billingCashPlanning({ from: "", to: "", search: "", type: "", direction: "", status: "", sortBy: "", sortOrder: "" })
+    const planned = planning.rows.find(({ id }) => id === source.run.id)
+    assert.equal(planned?.cells[5], outstanding === "0.00" ? undefined : outstanding)
+    if (planned) assert.equal(planned.verifiedSettlements, settled)
+    const reconciliation = await fetch(base + "/payroll/runs/" + source.run.id + "/reconciliation", {
+      headers: finance.headers,
+    })
+    assert.equal(reconciliation.status, 200)
+    const snapshot = await reconciliation.json() as {
+      outstanding: string
+      amounts: { realPaid: string }
+      employees: { rows: { outstanding: string }[] }
+    }
+    assert.deepEqual(
+      [snapshot.outstanding, snapshot.amounts.realPaid, snapshot.employees.rows[0]?.outstanding],
+      [outstanding, settled, outstanding],
+    )
+  }
+
+  await assertOutstanding("10000.00", "0.00")
+  await success(original.id, original.providerId!, 400000)
+  assert.equal((await authorize("6000.00")).status, 409)
+  assert.equal((await post(route, { retry: true }, admin.headers)).status, 409)
+  assert.equal((await confirm(original.id, "4000.00", admin.headers)).status, 403)
+  assert.equal((await confirm(original.id, "4000.00")).status, 201)
+  await assertOutstanding("6000.00", "4000.00")
+  assert.equal((await authorize("10000.00")).status, 409)
+  for (const { headers } of [superadmin, staff, client, limited])
+    assert.equal((await authorize("6000.00", randomUUID(), headers)).status, 403)
+
+  const requestIds = [randomUUID(), randomUUID()]
+  const approvals = await Promise.all(requestIds.map((id) => authorize("6000.00", id)))
+  assert.deepEqual(approvals.map(({ status }) => status).sort(), [202, 409],
+    await Promise.all(approvals.map((response) => response.text())).then(JSON.stringify))
+  const first = requestIds[approvals.findIndex(({ status }) => status === 202)]!
+  assert.equal((await authorize("6000.00", first)).status, 202)
+  assert.equal(await counts(), 2)
+  assert.equal(dispatches.length, 0)
+  assert.deepEqual(await prisma.payrollXenditAttempt.findUnique({ where: { id: original.id } }), original)
+  assert.equal(await prisma.payrollVerifiedSettlement.count(), 1)
+  const abandonedClaim = randomUUID()
+  await prisma.payrollXenditAttempt.update({
+    where: { id: first },
+    data: { claimToken: abandonedClaim, claimExpiresAt: new Date(Date.now() - 1000) },
+  })
+  const claimed = await Promise.allSettled([sendPayrollAttempt(config, first), sendPayrollAttempt(config, first)])
+  assert.equal(claimed.filter(({ status }) => status === "fulfilled").length, 1)
+  assert.deepEqual(dispatches, [{ key: first, amount: 600000 }])
+  await assertOutstanding("6000.00", "4000.00")
+  await success(first, "po-" + first, 550000)
+  assert.equal((await authorize("500.00")).status, 409)
+  assert.equal((await confirm(first, "5500.00")).status, 201)
+  await assertOutstanding("500.00", "9500.00")
+  assert.equal(await counts(), 2)
+
+  const second = randomUUID()
+  assert.equal((await authorize("500.00", second)).status, 202)
+  await sendPayrollAttempt(config, second)
+  await success(second, "po-" + second, 50000)
+  const beforeFinance = await fetch(base + "/payroll/runs/" + source.run.id + "/reconciliation", {
+    headers: finance.headers,
+  })
+  assert.equal(beforeFinance.status, 200)
+  const reconciliation = await beforeFinance.json() as { amounts: { unresolved: string } }
+  assert.equal(reconciliation.amounts.unresolved, "500.00")
+  assert.equal((await confirm(second, "500.00")).status, 201)
+  await assertOutstanding("0.00", "10000.00")
+  assert.equal((await authorize("500.00")).status, 409)
+  const recorded = await prisma.payrollVerifiedSettlement.findUniqueOrThrow({ where: { reference: "receipt-" + second } })
+  assert.equal((await post(settlementPath, {
+    itemId: obligation.id, reversesId: recorded.id, amount: "500.00", paymentDate: "2026-01-03",
+    method: "BANK_TRANSFER", reference: "residual-reversal", evidence: "Synthetic reversal", reason: "Independent verification", confirmedLive: true,
+  }, finance.headers)).status, 201)
+  await assertOutstanding("500.00", "9500.00")
+  assert.equal((await authorize("500.00")).status, 409)
+  assert.equal(await counts(), 3)
+  assert.deepEqual(dispatches, [{ key: first, amount: 600000 }, { key: second, amount: 50000 }])
+})

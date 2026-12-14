@@ -16,7 +16,7 @@ import { requireUnusedPayrollEvidenceReference } from "./payroll-settlement-refe
 import { payrollPaymentDateIssues } from "./payroll-tax-payment-period.js"
 import { payrollWebhookReviewStates } from "./payroll-xendit-payout.js"
 
-const providerEvidencePrefix = "Payroll provider attempt: "
+import { isResidualPayoutAttempt, providerEvidencePrefix } from "./payroll-residual-payout.js"
 
 function bodyObject(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -242,6 +242,10 @@ export async function verifyPayrollSettlement(
             id: true,
             requestedBy: true,
             currency: true,
+            amount: true,
+            nextDispatchAt: true,
+            requestPayload: true,
+            payout: { select: { item: { select: { amount: true } } } },
             events: {
               where: {
                 event: "v3_payout.succeeded",
@@ -275,6 +279,11 @@ export async function verifyPayrollSettlement(
         )
       if (linkedAttempt.requestedBy === auth.user.id)
         fail(403, "An independent reviewer must verify the provider payment")
+      if (
+        isResidualPayoutAttempt(linkedAttempt, linkedAttempt.payout.item.amount) &&
+        amount.gt(linkedAttempt.amount)
+      )
+        fail(409, "Payment exceeds the dispatched residual amount")
       const prefix = providerEvidencePrefix + linkedAttempt.id + "\n"
       if (
         item.verifiedSettlements.some((entry) =>

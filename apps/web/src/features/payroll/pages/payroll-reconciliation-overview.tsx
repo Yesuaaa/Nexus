@@ -35,7 +35,8 @@ type Discrepancy = {
 type Result = {
   period: string
   status: string
-  amounts: { approved: string; realPaid: string; unresolved: string }
+  outstanding: string
+  amounts: { approved: string; realPaid: string }
   preview?: { totalEmployees: number; attentionEmployees: number }
   employees: { total: number }
   exceptions: { rows: Discrepancy[]; total: number; pageSize: number }
@@ -61,7 +62,7 @@ function Panel({ title, children, actions }: { title: string; children: ReactNod
 export function PayrollReconciliationOverview() {
   const overview = useAsyncResource(async (signal) => {
     const runs = await listPayrollRuns({ page: 1, status: "APPROVED", signal })
-    return Promise.all(runs.rows.filter((run) => run.latestCalculation).slice(0, 6).map(async (run) => {
+    const results = await Promise.all(runs.rows.filter((run) => run.latestCalculation).slice(0, 6).map(async (run) => {
       const url = `/api/payroll/runs/${encodeURIComponent(run.id)}/reconciliation`
       const result = await apiRequest<Result>(url, { signal })
       const rows = [...result.exceptions.rows]
@@ -71,8 +72,10 @@ export function PayrollReconciliationOverview() {
       }
       return { run, result, rows }
     }))
+    return { runs: results, loadedAt: Date.now() }
   }, [], { fallbackError: "Couldn't load reconciliation overview." })
-  const runs = overview.data ?? []
+  const runs = overview.data?.runs ?? []
+  const loadedAt = overview.data?.loadedAt
   const current = runs[0]
   const rows = runs.flatMap(({ run, result, rows }) => rows.map((row) => ({
     ...row, period: result.period, runId: run.id,
@@ -104,7 +107,7 @@ export function PayrollReconciliationOverview() {
                 <dl className="grid grid-cols-2 gap-3 border-t border-border pt-3 md:grid-cols-4">
                   <div><dt className="text-xs text-muted-foreground">Expected net</dt><dd className="m-0 font-medium">{formatPayrollMoney(current.result.amounts.approved)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Verified settlements</dt><dd className="m-0 font-medium">{formatPayrollMoney(current.result.amounts.realPaid)}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">Outstanding</dt><dd className="m-0 font-medium">{formatPayrollMoney(current.result.amounts.unresolved)}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Outstanding</dt><dd className="m-0 font-medium">{formatPayrollMoney(current.result.outstanding)}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Employees affected</dt><dd className="m-0 font-medium">{current.result.preview?.attentionEmployees ?? "—"}</dd></div>
                 </dl>
                 <div className="mt-4 flex flex-wrap gap-2">
@@ -157,7 +160,9 @@ export function PayrollReconciliationOverview() {
                 <thead className="text-muted-foreground"><tr>{["Employee", "Period", "Type", "Variance", "Status", "Age", "Action"].map((label) => <th key={label} scope="col" className="px-2 py-2 font-medium">{label}</th>)}</tr></thead>
                 <tbody>{rows.slice(0, 6).map((row) => {
                   const state = states[stateIndex(row)]!
-                  const age = row.firstDetectedAt ? Math.max(0, Math.floor((Date.now() - Date.parse(row.firstDetectedAt)) / 86_400_000)) : null
+                  const age = row.firstDetectedAt && loadedAt !== undefined
+                    ? Math.max(0, Math.floor((loadedAt - Date.parse(row.firstDetectedAt)) / 86_400_000))
+                    : null
                   return <tr key={`${row.runId}:${row.category}:${row.subjectId}`} className="border-t border-border">
                     <td className="px-2 py-2">{row.employeeName ?? "—"}</td><td className="px-2 py-2">{row.period}</td>
                     <td className="px-2 py-2">{humanizeEnum(row.category)}</td><td className="px-2 py-2 tabular-nums">{row.difference === null ? "—" : formatPayrollMoney(row.difference)}</td>

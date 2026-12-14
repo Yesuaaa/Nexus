@@ -19,7 +19,7 @@ import {
   paginate,
   parsePage,
 } from "../../shared/query/pagination.js"
-import { isRecordId, isUuidV4, recordIdParam } from "../../shared/validation.js"
+import { isPlainObject, isRecordId, isUuidV4, recordIdParam } from "../../shared/validation.js"
 import { requirePermission } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
 import { writeWorkforceManagementChange } from "../employees/workforce-management-history.js"
@@ -31,6 +31,7 @@ import {
 } from "../billing/billing-payroll-settlements.js"
 import { manilaToday } from "./payroll.service.js"
 import { isPayrollSimulatorEnabled as simulatorEnabled } from "./payroll-simulator.js"
+import { eligibleResidualPayout } from "./payroll-residual-payout.js"
 import {
   buildPayrollAttemptRequest,
   canRetryPayrollPayout,
@@ -42,7 +43,6 @@ import {
   payrollXenditConfig,
   refreshAttempt,
   sendPayrollAttempt,
-  submitSandboxPayrollPayout,
 } from "./payroll-xendit-payout.js"
 
 export const disbursementsRouter = Router()
@@ -352,7 +352,12 @@ disbursementsRouter.get("/disbursements", read, async (req, res) => {
 disbursementsRouter.get("/disbursements/webhook-investigations", read, async (req, res) => {
   const page = parsePage(req.query.page)
   if (page === null) fail(400, "Invalid page")
-  const where = { processingState: { startsWith: "INVESTIGATE" } }
+  const where = {
+    OR: [
+      { processingState: { startsWith: "INVESTIGATE" } },
+      { processingState: "PROCESSED", attemptId: null },
+    ],
+  }
   const result = await paginate(page, {
     count: (tx) => tx.payrollXenditWebhookEvent.count({ where }),
     rows: (tx, window) => tx.payrollXenditWebhookEvent.findMany({
@@ -361,14 +366,34 @@ disbursementsRouter.get("/disbursements/webhook-investigations", read, async (re
       orderBy: [{ observedAt: "desc" }, { id: "desc" }],
       select: {
         id: true, event: true, processingState: true, observedAt: true,
-        providerUpdatedAt: true, attemptId: true,
+        providerUpdatedAt: true, attemptId: true, evidence: true,
         attempt: { select: { providerId: true, payout: {
           select: { id: true, item: { select: { id: true, batchId: true } } },
         } } },
       },
     }),
   })
-  res.json(result)
+  res.set("Cache-Control", "private, no-store")
+  res.json({
+    ...result,
+    rows: result.rows.map(({ evidence, ...event }) => {
+      const data = isPlainObject(evidence) ? evidence : {}
+      return {
+        ...event,
+        attribution: event.attemptId ? "ATTEMPT_BACKED" : "UNVERIFIED",
+        classification: event.processingState === "PROCESSED"
+          ? "UNATTRIBUTED_HISTORY"
+          : event.processingState,
+        providerReference: typeof data.payout_id === "string" ? data.payout_id : null,
+        suppliedReference: typeof data.reference_id === "string" ? data.reference_id : null,
+        providerStatus: typeof data.status === "string" ? data.status : null,
+        reportedAmountMinor: typeof data.destination_amount === "number" && Number.isSafeInteger(data.destination_amount)
+          ? data.destination_amount
+          : null,
+        reportedCurrency: typeof data.destination_currency === "string" ? data.destination_currency : null,
+      }
+    }),
+  })
 })
 
 disbursementsRouter.post("/disbursements/webhook-investigations/:eventId/reprocess", manage, async (req, res) => {
@@ -838,6 +863,15 @@ disbursementsRouter.post(
     const itemId = String(req.params.itemId)
     if (req.body?.retry !== undefined && req.body.retry !== true)
       fail(400, "Invalid payout retry request")
+    const residual = req.body?.residual as unknown
+    if (residual !== undefined &&
+        (!isPlainObject(residual) ||
+          !isUuidV4(residual.requestId) ||
+          typeof residual.expectedAmount !== "string" ||
+          !/^\d{1,12}\.\d{2}$/.test(residual.expectedAmount) ||
+          req.body?.retry !== undefined || req.body?.resume !== undefined))
+      fail(400, "Provide a residual request ID and the reviewed PHP balance")
+    const residualRequest = residual as { requestId: string; expectedAmount: string } | undefined
     if (
       req.body?.resume !== undefined &&
       (req.body.resume !== true || req.body.retry)
@@ -862,29 +896,36 @@ disbursementsRouter.post(
       if (item.attempt)
         fail(409, "This payout already has local simulation history")
       const previous = item.xenditPayout?.attempts[0]
+      if (residualRequest) {
+        const existing = await tx.payrollXenditAttempt.findUnique({
+          where: { id: residualRequest.requestId },
+        })
+        if (existing) {
+          if (
+            existing.payoutId !== item.xenditPayout?.id ||
+            existing.requestedBy !== req.auth!.user.id ||
+            !existing.amount.lt(item.amount) ||
+            !existing.amount.eq(residualRequest.expectedAmount)
+          )
+            fail(409, "The residual request ID was already used")
+          return { kind: "residualReplay" as const, attempt: existing }
+        }
+        if (!previous || payrollNewDispatchPaused())
+          fail(409, "Residual dispatch requires an existing payout and enabled dispatch")
+      }
       if (previous && (req.body?.retry || req.body?.resume))
         await requirePayrollProviderReviewCleared(
           tx,
-          item.xenditPayout!.attempts.map(({ id }) => id),
+          item.xenditPayout!.attempts,
         )
-      if (item.xenditPayout && !previous) {
-        if (!item.xenditPayout.providerId)
-          fail(
-            409,
-            "The previous payout outcome is uncertain and needs provider investigation",
-          )
-        return {
-          kind: "legacy" as const,
-          payout: item.xenditPayout,
-          amount: item.amount,
-        }
-      }
-      if (previous && !req.body?.retry)
+      if (item.xenditPayout && !previous)
+        fail(409, "The original payout attempt is unavailable and requires Finance investigation")
+      if (previous && !req.body?.retry && !residualRequest)
         return { kind: "existing" as const, attempt: previous }
       if (req.body?.resume)
         fail(409, "There is no existing payout attempt to resume")
       if (
-        previous &&
+        previous && !residualRequest &&
         (!canRetryPayrollPayout(previous.status, previous.failureCode) ||
           !previous.providerId ||
           item.xenditPayout!.attempts.some(
@@ -903,10 +944,14 @@ disbursementsRouter.post(
         tx,
         item.batch.calculation.runId,
       )
+      const dispatchAmount = residualRequest
+        ? await eligibleResidualPayout(tx, item.xenditPayout!.id)
+        : item.amount
       if (
         !balances
           .find(({ id }) => id === item.payrollItemId)
-          ?.outstanding.eq(item.amount)
+          ?.outstanding.eq(dispatchAmount) ||
+        (residualRequest && !dispatchAmount.eq(residualRequest.expectedAmount))
       )
         fail(
           409,
@@ -943,13 +988,13 @@ disbursementsRouter.post(
             requestHash: payrollPayoutRequestHash(config, item.amount),
           },
         }))
-      const attemptId = randomUUID()
+      const attemptId = residualRequest?.requestId ?? randomUUID()
       const requestPayload = JSON.stringify(
         buildPayrollAttemptRequest(
           config,
           attemptId,
           destination.channel,
-          item.amount,
+          dispatchAmount,
         ),
       )
       const attempt = await tx.payrollXenditAttempt.create({
@@ -957,10 +1002,11 @@ disbursementsRouter.post(
           id: attemptId,
           payoutId: payout.id,
           destinationId: destination.id,
-          amount: item.amount,
+          amount: dispatchAmount,
           requestedBy: req.auth!.user.id,
           requestPayload,
-          ...(previous && { nextDispatchAt: new Date(Date.now() + payrollRetryDelayMs()) }),
+          ...(residualRequest ? { nextDispatchAt: new Date() } :
+            previous && { nextDispatchAt: new Date(Date.now() + payrollRetryDelayMs()) }),
           requestHash: payrollAttemptPayloadHash(
             config,
             destination.id,
@@ -986,8 +1032,11 @@ disbursementsRouter.post(
           subjectId: item.batch.calculation.runId,
           changedFields: [],
           changes: {
-            activity: previous ? "DISBURSEMENT_XENDIT_RETRY_SCHEDULED" : "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED",
-            ...(previous && { previousAttemptId: previous.id, retryAttemptId: attempt.id }),
+            activity: residualRequest ? "DISBURSEMENT_XENDIT_RESIDUAL_AUTHORIZED" :
+              previous ? "DISBURSEMENT_XENDIT_RETRY_SCHEDULED" : "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED",
+            ...(residualRequest
+              ? { previousAttemptId: previous!.id, residualAttemptId: attempt.id }
+              : previous && { previousAttemptId: previous.id, retryAttemptId: attempt.id }),
             calculationId: item.batch.calculationId,
             batchId: id,
           },
@@ -995,16 +1044,7 @@ disbursementsRouter.post(
       )
       return { kind: "new" as const, attempt }
     })
-    if (result.kind === "legacy")
-      return res.json({
-        id,
-        payout: await submitSandboxPayrollPayout(
-          config,
-          result.payout,
-          result.amount,
-        ),
-      })
-    if (result.kind === "new" && result.attempt.nextDispatchAt)
+    if (result.kind === "residualReplay" || (result.kind === "new" && result.attempt.nextDispatchAt))
       return res.status(202).json({
         id,
         payout: { id: result.attempt.id, status: result.attempt.status, nextDispatchAt: result.attempt.nextDispatchAt },
