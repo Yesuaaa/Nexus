@@ -9,7 +9,7 @@ import { fieldClass, labelClass } from "../styles/auth-styles"
 
 const compactLabelClass = "text-xs font-semibold text-foreground"
 const floatingLabelClass =
-  "pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 bg-white px-1 text-sm font-medium text-[#65718a] transition-[top,font-size,color] duration-200 group-focus-within/floating:top-0 group-focus-within/floating:text-[10px] group-focus-within/floating:text-[#203f8c] group-has-[input:not(:placeholder-shown)]/floating:top-0 group-has-[input:not(:placeholder-shown)]/floating:text-[10px] motion-reduce:transition-none"
+  "pointer-events-none absolute left-3 top-1/2 z-10 -translate-y-1/2 bg-white px-1 text-sm font-medium text-[#65718a] transition-[top,font-size,color] duration-200 group-focus-within/floating:top-0 group-focus-within/floating:text-[10px] group-focus-within/floating:text-[#203f8c] group-has-[input:not(:placeholder-shown)]/floating:top-0 group-has-[input:not(:placeholder-shown)]/floating:text-[10px] group-has-[input:autofill]/floating:top-0 group-has-[input:autofill]/floating:text-[10px] group-has-[input:-webkit-autofill]/floating:top-0 group-has-[input:-webkit-autofill]/floating:text-[10px] motion-reduce:transition-none"
 
 export function FieldError({
   id,
