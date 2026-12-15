@@ -364,6 +364,33 @@ function dayWorkMilliseconds(
   }
 }
 
+export function attendanceReviewHours(snapshot: unknown) {
+  const attendance = snapshot as
+    PayrollEmployeeCalculationInput["attendance"] | null
+  if (
+    !Array.isArray(attendance?.expectedWorkdays) ||
+    !Array.isArray(attendance.workdays)
+  )
+    return []
+  const days = new Map(attendance.workdays.map((day) => [day.workDate, day]))
+  return attendance.expectedWorkdays.map(({ workDate, requiredMinutes }) => {
+    const day = days.get(workDate)
+    return {
+      workDate,
+      expectedMinutes: requiredMinutes,
+      recordedMilliseconds: !day
+        ? 0
+        : day.sessions?.every(
+              (session) =>
+                Array.isArray(session.breaks) &&
+                Array.isArray(session.pendingCorrections),
+            )
+          ? dayWorkMilliseconds(day, [], [], false)
+          : null,
+    }
+  })
+}
+
 function hasAllowanceRule(component: PayrollCompensationComponentInput) {
   return (
     component.type === "ALLOWANCE" &&

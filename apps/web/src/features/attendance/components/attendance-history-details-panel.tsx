@@ -1,5 +1,6 @@
 "use client"
 
+import Link from "next/link"
 import { Button } from "@/components/ui/button"
 import { Pill } from "@/components/ui/pill"
 import { AttendanceScheduleDetails } from "./attendance-schedule-details"
@@ -34,12 +35,14 @@ export function AttendanceHistoryDetailsPanel({
   asOf,
   actionId,
   onCorrect,
+  canCorrect,
   onReconcile,
   onClose,
 }: {
   day: AttendanceWorkday
   asOf: number
   actionId: string
+  canCorrect?: (day: AttendanceWorkday) => boolean
   onCorrect?: (session: AttendanceSession, day: AttendanceWorkday) => void
   onReconcile?: (session: AttendanceSession, day: AttendanceWorkday) => void
   onClose: () => void
@@ -173,18 +176,38 @@ export function AttendanceHistoryDetailsPanel({
                         ))}
                       </div>
                     )}
-                    {onCorrect && (
+                    {session.adjustments?.map(({ id }) => (
                       <Button
+                        key={id}
+                        asChild
                         variant="brandOutline"
                         size="sm"
                         className="justify-self-start"
-                        onClick={() =>
-                          panel.close(() => onCorrect(session, day))
-                        }
                       >
-                        Request correction
+                        <Link
+                          href={
+                            "/attendance/requests/corrections?" +
+                            new URLSearchParams({ request: id })
+                          }
+                        >
+                          Open correction request
+                        </Link>
                       </Button>
-                    )}
+                    ))}
+                    {onCorrect &&
+                      (!canCorrect || canCorrect(day)) &&
+                      !session.adjustments?.length && (
+                        <Button
+                          variant="brandOutline"
+                          size="sm"
+                          className="justify-self-start"
+                          onClick={() =>
+                            panel.close(() => onCorrect(session, day))
+                          }
+                        >
+                          Request correction
+                        </Button>
+                      )}
                     {suspended && day.canReconcile && onReconcile && (
                       <Button
                         variant="brandOutline"
@@ -207,6 +230,15 @@ export function AttendanceHistoryDetailsPanel({
             </p>
           )}
         </SidePanelSection>
+        {canCorrect &&
+          !canCorrect(day) &&
+          day.sessions.length > 0 &&
+          !day.sessions.some((session) => session.adjustments?.length) && (
+            <p className="m-0 text-sm text-muted-foreground">
+              If these times are incorrect, the employee can submit a correction
+              from Check-Ins. Review it under Requests &amp; Approvals.
+            </p>
+          )}
       </SidePanelBody>
       <SidePanelFooter>
         <SidePanelButton onClick={() => panel.close()}>Done</SidePanelButton>

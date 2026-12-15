@@ -41,6 +41,7 @@ const historyGrid =
 export function AttendanceHistoryTable({
   days,
   onCorrect,
+  canCorrect,
   onReconcile,
   asOf,
   loading = false,
@@ -49,6 +50,7 @@ export function AttendanceHistoryTable({
 }: {
   days: AttendanceWorkday[]
   asOf: number
+  canCorrect?: (day: AttendanceWorkday) => boolean
   onCorrect?: (session: AttendanceSession, day: AttendanceWorkday) => void
   onReconcile?: (session: AttendanceSession, day: AttendanceWorkday) => void
   loading?: boolean
@@ -235,6 +237,7 @@ export function AttendanceHistoryTable({
           asOf={asOf}
           actionId={`attendance-history-actions-${currentDetails.id ?? `${currentDetails.employeeId}-${currentDetails.workDate}`}`}
           onCorrect={onCorrect}
+          canCorrect={canCorrect}
           onReconcile={onReconcile}
           onClose={() => setDetailsDay(null)}
         />

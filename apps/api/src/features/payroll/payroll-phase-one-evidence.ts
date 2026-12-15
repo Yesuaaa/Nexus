@@ -7,16 +7,24 @@ import { writeWorkforceManagementChange } from "../employees/workforce-managemen
 import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
 import { createManagementOperation } from "../../shared/management-history.js"
-import { isRecordId, isUuidV4 } from "../../shared/validation.js"
+import { isPlainObject, isRecordId, isUuidV4 } from "../../shared/validation.js"
 import { Prisma } from "../../generated/prisma/client.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import { payrollReleaseDeadline } from "./payroll-final-pay.js"
 import { manilaToday } from "./payroll.service.js"
 import { requireUnusedPayrollEvidenceReference } from "./payroll-settlement-references.js"
 import { payrollPaymentDateIssues } from "./payroll-tax-payment-period.js"
+import { auditBankAllocation } from "./payroll-bank-allocations.js"
+import { requireBankResponseSettlement } from "./payroll-bank-responses.js"
+import {
+  bankInstructionBalance,
+  bankResponseEvidenceWhere,
+  lockPayrollPaymentRun,
+  readPayrollAllocation,
+} from "./payroll-payment-allocation.js"
 import { payrollWebhookReviewStates } from "./payroll-xendit-payout.js"
 
-import { isResidualPayoutAttempt, providerEvidencePrefix } from "./payroll-residual-payout.js"
+import { providerEvidencePrefix } from "./payroll-residual-payout.js"
 
 function bodyObject(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value))
@@ -157,6 +165,24 @@ export async function verifyPayrollSettlement(
   const itemId = input.itemId
   const reversesId = input.reversesId ?? null
   const providerAttemptId = input.providerAttemptId ?? null
+  const bankInstructionId = input.bankInstructionId ?? null
+  const bankResponseRowId = input.bankResponseRowId ?? null
+  if (
+    bankResponseRowId !== null &&
+    (!isRecordId(bankResponseRowId) ||
+      (!bankInstructionId && !reversesId) ||
+      providerAttemptId ||
+      input.currency !== "PHP")
+  )
+    fail(400, "Enter valid bank response evidence and confirm PHP")
+  if (
+    bankInstructionId !== null &&
+    (!isRecordId(bankInstructionId) ||
+      reversesId ||
+      providerAttemptId ||
+      input.currency !== "PHP")
+  )
+    fail(400, "Enter a valid bank instruction and confirm PHP payment evidence")
   if (!isRecordId(itemId) || (reversesId !== null && !isRecordId(reversesId)))
     fail(400, "Enter valid payroll obligation and reversal references")
   if (
@@ -175,6 +201,8 @@ export async function verifyPayrollSettlement(
   if (paymentDay > manilaToday())
     fail(400, "Verification requires an actual payment date")
   const method = requiredText(input.method, "payment method", 80)
+  if (bankInstructionId && method !== "BANK_TRANSFER")
+    fail(400, "Bank instruction settlement requires the bank transfer method")
   if (!["BANK_TRANSFER", "CASH", "CHECK", "OTHER_LIVE"].includes(method))
     fail(400, "Choose a supported live payment method")
   const reference = requiredText(
@@ -189,7 +217,7 @@ export async function verifyPayrollSettlement(
   if (reason.length < 3 || input.confirmedLive !== true)
     fail(400, "Confirm that the supporting evidence is for a real payment")
   return getPrisma()!.$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+    await lockPayrollPaymentRun(tx, runId)
     await requireUnusedPayrollEvidenceReference(tx, reference)
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848232, hashtext(${itemId}))`
     await tx.$executeRaw`SELECT pg_advisory_xact_lock_shared(848234, 1)`
@@ -243,9 +271,6 @@ export async function verifyPayrollSettlement(
             requestedBy: true,
             currency: true,
             amount: true,
-            nextDispatchAt: true,
-            requestPayload: true,
-            payout: { select: { item: { select: { amount: true } } } },
             events: {
               where: {
                 event: "v3_payout.succeeded",
@@ -261,11 +286,6 @@ export async function verifyPayrollSettlement(
     const linkedAttempt = providerAttempts.find(
       ({ id }) => id === providerAttemptId,
     )
-    if (providerAttempts.length && !providerAttemptId)
-      fail(
-        409,
-        "Identify the original provider attempt before confirming this payment",
-      )
     let settlementEvidence = evidence
     if (providerAttemptId) {
       if (
@@ -279,10 +299,7 @@ export async function verifyPayrollSettlement(
         )
       if (linkedAttempt.requestedBy === auth.user.id)
         fail(403, "An independent reviewer must verify the provider payment")
-      if (
-        isResidualPayoutAttempt(linkedAttempt, linkedAttempt.payout.item.amount) &&
-        amount.gt(linkedAttempt.amount)
-      )
+      if (amount.gt(linkedAttempt.amount))
         fail(409, "Payment exceeds the dispatched residual amount")
       const prefix = providerEvidencePrefix + linkedAttempt.id + "\n"
       if (
@@ -314,12 +331,128 @@ export async function verifyPayrollSettlement(
         409,
         "Reversal must match an unreversed verified payment on this obligation",
       )
-    const { paid } = verifiedObligationBalance(
+    const linkedBankId =
+      typeof bankInstructionId === "string"
+        ? bankInstructionId
+        : original?.bankInstructionId
+    const bankInstruction = linkedBankId
+      ? await tx.payrollBankPaymentInstruction.findFirst({
+          where: { id: linkedBankId, payoutItem: { payrollItemId: itemId } },
+          select: {
+            id: true,
+            amount: true,
+            releasedAmount: true,
+            bankBatchId: true,
+            destinationSnapshot: true,
+            bankBatch: {
+              select: {
+                preparedById: true,
+                batchId: true,
+                batch: { select: { calculationId: true } },
+              },
+            },
+          },
+        })
+      : null
+    if (linkedBankId && !bankInstruction)
+      fail(409, "Bank instruction does not match this payroll obligation")
+    if (typeof bankResponseRowId === "string") {
+      if (!bankInstruction)
+        fail(409, "Bank response requires the original bank instruction")
+      if (bankInstruction.bankBatch.preparedById === auth.user.id)
+        fail(403, "An independent reviewer must verify this bank response")
+      await requireBankResponseSettlement(tx, auth.user.id, {
+        rowId: bankResponseRowId,
+        runId,
+        itemId,
+        instructionId: bankInstruction.id,
+        amount,
+        reference,
+        paymentDate: paymentDay,
+        reversalId: typeof reversesId === "string" ? reversesId : null,
+      })
+    } else if (
+      bankInstruction &&
+      (await tx.payrollBankResponseRow.findFirst({
+        where: {
+          ...bankResponseEvidenceWhere(
+            bankInstruction.bankBatchId,
+            bankInstruction.id,
+          ),
+          ...(original && {
+            classification: "RETURNED",
+            settlement: { is: null },
+            AND: [
+              {
+                OR: [
+                  { priorSettlementId: null },
+                  { priorSettlementId: original.id },
+                ],
+              },
+            ],
+          }),
+        },
+        select: { id: true },
+      }))
+    ) {
+      fail(
+        409,
+        "Review and link the imported bank response before recording this payment or reversal",
+      )
+    }
+    const bankBalance =
+      bankInstruction &&
+      bankInstructionBalance(bankInstruction, item.verifiedSettlements)
+    if (bankInstruction && bankBalance && !reversesId) {
+      if (bankInstruction.bankBatch.preparedById === auth.user.id)
+        fail(403, "An independent reviewer must verify this bank payment")
+      const destination = bankInstruction.destinationSnapshot
+      if (
+        !isPlainObject(destination) ||
+        destination.environment !== "REAL" ||
+        destination.channel !== "BANK_TRANSFER"
+      )
+        fail(409, "Finance confirmation requires a live bank destination")
+      if (bankBalance.reversed)
+        fail(
+          409,
+          "Resolve the returned bank instruction before another payment",
+        )
+      if (amount.gt(bankBalance.reserved))
+        fail(409, "Payment exceeds the remaining bank allocation")
+    }
+    const { paid, inconsistent } = verifiedObligationBalance(
       item.netAmount,
       item.verifiedSettlements,
     )
+    if (!reversesId && inconsistent)
+      fail(409, "Verified settlement evidence is inconsistent")
     if (!reversesId && paid.plus(amount).gt(item.netAmount))
       fail(409, "Payment exceeds the outstanding obligation")
+    if (!reversesId && !bankInstruction) {
+      const allocation = await readPayrollAllocation(
+        tx,
+        itemId,
+        linkedAttempt?.id,
+      )
+      // Late provider evidence can arrive after a failed attempt freed capacity
+      // for a bank instruction. Resolve that reservation before recognizing it.
+      if (
+        linkedAttempt &&
+        amount.gt(allocation.outstanding.minus(allocation.bankReserved))
+      )
+        fail(
+          409,
+          "Resolve the conflicting bank allocation before confirming this provider payment",
+        )
+      if (!linkedAttempt && amount.gt(allocation.available))
+        fail(
+          409,
+          allocation.providerReserved.gt(0) && providerAttempts.length
+            ? "Identify the original provider attempt before confirming this payment"
+            : "Payment exceeds the unallocated outstanding balance",
+        )
+    }
     if (
       reversesId &&
       (await tx.payrollDeductionEvidence.findFirst({
@@ -346,6 +479,8 @@ export async function verifyPayrollSettlement(
         evidence: settlementEvidence,
         verifiedById: auth.user.id,
         reversesId,
+        ...(bankInstruction ? { bankInstructionId: bankInstruction.id } : {}),
+        ...(typeof bankResponseRowId === "string" ? { bankResponseRowId } : {}),
       },
     })
     await writeWorkforceManagementChange(tx, createManagementOperation(auth), {
@@ -356,6 +491,29 @@ export async function verifyPayrollSettlement(
       changedFields: ["previousVersionId", "versionId", "reason"],
       changes: { previousVersionId: reversesId, versionId: record.id, reason },
     })
+    if (bankInstruction && bankBalance) {
+      await auditBankAllocation(
+        tx,
+        auth,
+        {
+          runId,
+          batchId: bankInstruction.bankBatch.batchId,
+          calculationId: bankInstruction.bankBatch.batch.calculationId,
+        },
+        {
+          activity: reversesId
+            ? "DISBURSEMENT_BANK_REOPENED"
+            : "DISBURSEMENT_BANK_CONSUMED",
+          bankBatchId: bankInstruction.bankBatchId,
+          bankInstructionId: bankInstruction.id,
+          settlementId: record.id,
+          reservedBefore: bankBalance.reserved,
+          reservedAfter: reversesId
+            ? bankBalance.reserved.plus(amount)
+            : bankBalance.reserved.minus(amount),
+        },
+      )
+    }
     const approvedPayDate = item.components.find((line) => line.taxSnapshot)
       ?.taxSnapshot?.payDate
     const deadline = !reversesId

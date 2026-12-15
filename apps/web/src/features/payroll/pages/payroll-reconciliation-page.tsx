@@ -4,6 +4,7 @@ import { AccordionSection } from "@/components/ui/simple-accordion"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { FormTextarea } from "@/components/ui/form-input"
+import { PayrollBankResponseReconciliation } from "../components/payroll-bank-response-reconciliation"
 
 import { Suspense, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
@@ -1413,6 +1414,15 @@ function ReconciliationDashboard() {
               </section>
             )}
             {section === "exceptions" && (
+              <PayrollBankResponseReconciliation
+                key={runId}
+                runId={runId}
+                exceptions
+                manage={manage}
+                onChange={resource.retry}
+              />
+            )}
+            {section === "exceptions" && (
               <SidePanelSection
                 title="Exception records"
                 className="[&>div:first-child]:flex-wrap"
@@ -1835,6 +1845,14 @@ function ReconciliationDashboard() {
                     <PayoutHistoryDetails
                       path={path}
                       payrollItemId={selected.employee.payrollItemId}
+                    />
+                    <PayrollBankResponseReconciliation
+                      key={selected.employee.payrollItemId}
+                      runId={runId}
+                      itemId={selected.employee.payrollItemId}
+                      exceptions={false}
+                      manage={manage}
+                      onChange={resource.retry}
                     />
                     <PayrollTransitionReview
                       linkedRunId={runId}

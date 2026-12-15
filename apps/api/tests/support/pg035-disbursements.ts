@@ -15,6 +15,39 @@ export const disbursements = "/payroll/disbursements"
 export const simulationKey = "55ac1828-e12c-47a5-8e13-9ab05cf67132"
 export const sortIds = { id: "asc" } as const
 
+export async function withRejectedBankAudit<T>(
+  prisma: PrismaClient,
+  activity:
+    | "DISBURSEMENT_FILE_EXPORTED"
+    | "DISBURSEMENT_RESPONSE_IMPORTED"
+    | "DISBURSEMENT_RESPONSE_REPLAYED"
+    | "DISBURSEMENT_RESPONSE_REVIEWED"
+    | "DISBURSEMENT_BANK_CONSUMED"
+    | "DISBURSEMENT_BANK_REOPENED"
+    | "DISBURSEMENT_BANK_PREPARED"
+    | "DISBURSEMENT_BANK_RELEASED",
+  execute: () => Promise<T>,
+): Promise<T> {
+  await prisma.$executeRawUnsafe(`
+    CREATE FUNCTION reject_bank_audit_fixture() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      RAISE EXCEPTION 'Synthetic bank audit failure';
+    END;
+    $$
+  `)
+  try {
+    await prisma.$executeRawUnsafe(`
+      CREATE TRIGGER reject_bank_audit_fixture BEFORE INSERT ON "WorkforceManagementChange"
+      FOR EACH ROW WHEN (NEW.changes->>'activity' = '${activity}')
+      EXECUTE FUNCTION reject_bank_audit_fixture()
+    `)
+    return await execute()
+  } finally {
+    await prisma.$executeRaw`DROP TRIGGER IF EXISTS reject_bank_audit_fixture ON "WorkforceManagementChange"`
+    await prisma.$executeRaw`DROP FUNCTION reject_bank_audit_fixture()`
+  }
+}
+
 export function requireEmbedded() {
   assert.equal(
     process.env.DATABASE_URL === embedded &&

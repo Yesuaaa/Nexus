@@ -95,6 +95,7 @@ import {
   allowanceTransitionIssue,
   calculatePayrollEmployee,
   type PayrollEmployeeCalculationInput,
+  attendanceReviewHours,
 } from "./payroll-calculator.js"
 
 const calculationSummarySelect = {
@@ -550,6 +551,7 @@ function itemView<
     netAmount: value.netAmount ? moneyString(value.netAmount) : null,
     compensationSnapshot: value.compensationSnapshot,
     attendanceSnapshot: value.attendanceSnapshot,
+    attendanceReviewHours: attendanceReviewHours(value.attendanceSnapshot),
     warnings: value.warnings,
     blocks: value.blocks,
     calculation: {

@@ -273,6 +273,10 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
             label: "Payout Destinations",
             ariaLabel: "Disbursement Payout Destinations",
           },
+          {
+            href: "/module/payroll/disbursements/bank-formats",
+            label: "Bank Formats",
+          },
         ],
       },
       {

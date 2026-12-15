@@ -9,7 +9,14 @@ import {
 } from "../request-workflow/xendit-client.js"
 import { decryptPayrollDestination } from "./payroll-destination-encryption.js"
 import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
-import { eligibleResidualPayout, isResidualPayoutAttempt } from "./payroll-residual-payout.js"
+import {
+  lockPayrollPaymentRun,
+  requirePayrollAllocationCapacity,
+} from "./payroll-payment-allocation.js"
+import {
+  eligibleResidualPayout,
+  isResidualPayoutAttempt,
+} from "./payroll-residual-payout.js"
 
 export const livePayrollDisbursements = {
   enabled: false,
@@ -83,14 +90,16 @@ export async function requirePayrollProviderReviewCleared(
           },
         },
         ...(providerId && businessId
-          ? [{
-              attemptId: null,
-              event: "v3_payout.succeeded",
-              AND: [
-                { evidence: { path: ["payout_id"], equals: providerId } },
-                { evidence: { path: ["business_id"], equals: businessId } },
-              ],
-            }]
+          ? [
+              {
+                attemptId: null,
+                event: "v3_payout.succeeded",
+                AND: [
+                  { evidence: { path: ["payout_id"], equals: providerId } },
+                  { evidence: { path: ["business_id"], equals: businessId } },
+                ],
+              },
+            ]
           : []),
       ]),
     },
@@ -119,7 +128,10 @@ export function payrollPayoutInternalStatus(status: string) {
   if (["ROUTING", "READY", "LOCKED"].includes(status)) return "PROCESSING"
   return "PENDING"
 }
-export function canRetryPayrollPayout(status: string, failureCode: string | null) {
+export function canRetryPayrollPayout(
+  status: string,
+  failureCode: string | null,
+) {
   // Unknown failures and compliance or destination rejections require review.
   // A missing provider code is not evidence that a new payout is safe.
   return status === "FAILED" && failureCode === "TEMPORARY_TRANSFER_ERROR"
@@ -171,12 +183,26 @@ async function recordAttempt(
   const { payout_id: providerId, status, updated } = payload
   const providerUpdatedAt = new Date(typeof updated === "string" ? updated : "")
   const db = getPrisma()!
-  const lookup = await (processingTx ?? db).payrollXenditAttempt.findUniqueOrThrow({
+  const lookup = await (
+    processingTx ?? db
+  ).payrollXenditAttempt.findUniqueOrThrow({
     where: { id },
-    select: { payout: { select: { item: { select: { batchId: true } } } } },
+    select: {
+      payout: {
+        select: {
+          item: {
+            select: {
+              batchId: true,
+              batch: { select: { calculation: { select: { runId: true } } } },
+            },
+          },
+        },
+      },
+    },
   })
   const apply = async (tx: Prisma.TransactionClient) => {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848228, hashtext(${lookup.payout.item.batchId}))`
+    await lockPayrollPaymentRun(tx, lookup.payout.item.batch.calculation.runId)
     const attempt = await tx.payrollXenditAttempt.findUniqueOrThrow({
       where: { id },
     })
@@ -330,10 +356,16 @@ export async function sendPayrollAttempt(config: Config, id: string) {
     where: { id },
     include: {
       destination: true,
-      payout: { select: { item: { select: {
-        batchId: true,
-        batch: { select: { calculation: { select: { runId: true } } } },
-      } } } },
+      payout: {
+        select: {
+          item: {
+            select: {
+              batchId: true,
+              batch: { select: { calculation: { select: { runId: true } } } },
+            },
+          },
+        },
+      },
     },
   })
   if (initial.providerId) return refreshAttempt(config, id, initial.providerId)
@@ -341,7 +373,7 @@ export async function sendPayrollAttempt(config: Config, id: string) {
     async (tx) => {
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848228, hashtext(${initial.payout.item.batchId}))`
       const runId = initial.payout.item.batch.calculation.runId
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+      await lockPayrollPaymentRun(tx, runId)
       await tx.$executeRaw`SELECT pg_advisory_xact_lock(848242, hashtext(${initial.destination.employeeId}))`
       const attempt = await tx.payrollXenditAttempt.findUniqueOrThrow({
         where: { id },
@@ -355,20 +387,36 @@ export async function sendPayrollAttempt(config: Config, id: string) {
         where: { payoutId: attempt.payoutId },
         select: { id: true, providerId: true },
       })
-      const residual = isResidualPayoutAttempt(attempt, attempt.payout.item.amount)
+      const residual = isResidualPayoutAttempt(
+        attempt,
+        attempt.payout.item.amount,
+      )
       if (residual) {
         await requirePayrollProviderReviewCleared(tx, [attempt])
         const batch = await tx.payrollDisbursementBatch.findFirst({
           where: {
             id: attempt.payout.item.batchId,
             status: "BLOCKED",
-            calculation: { is: { ...approvedSnapshotWhere, runId, run: { status: "APPROVED" } } },
+            calculation: {
+              is: {
+                ...approvedSnapshotWhere,
+                runId,
+                run: { status: "APPROVED" },
+              },
+            },
           },
           select: { id: true },
         })
-        if (!batch ||
-            !(await eligibleResidualPayout(tx, attempt.payoutId, id)).eq(attempt.amount))
-          fail(409, "Residual authorization no longer matches the outstanding obligation")
+        if (
+          !batch ||
+          !(await eligibleResidualPayout(tx, attempt.payoutId, id)).eq(
+            attempt.amount,
+          )
+        )
+          fail(
+            409,
+            "Residual authorization no longer matches the outstanding obligation",
+          )
       } else await requirePayrollProviderReviewCleared(tx, lineage)
       if (
         attempt.destination.status !== "APPROVED" ||
@@ -393,6 +441,12 @@ export async function sendPayrollAttempt(config: Config, id: string) {
           409,
           "Restore the original sandbox configuration before resolving this payout",
         )
+      await requirePayrollAllocationCapacity(
+        tx,
+        attempt.payout.item.payrollItemId,
+        attempt.amount,
+        id,
+      )
       const destination = attempt.destination
       const marker = decryptPayrollDestination(
         {
@@ -464,7 +518,10 @@ export function payrollPayoutRequestHash(
     .digest("hex")
 }
 
-export async function processSandboxPayrollWebhook(body: unknown, token?: string) {
+export async function processSandboxPayrollWebhook(
+  body: unknown,
+  token?: string,
+) {
   const config = payrollXenditConfig()
   if (!config) fail(403, "Xendit sandbox payroll is disabled")
   requireXenditWebhookToken(token, config.token)
@@ -472,35 +529,65 @@ export async function processSandboxPayrollWebhook(body: unknown, token?: string
     fail(400, "Invalid Xendit payout webhook")
   if (!body.event.startsWith("v3_payout.")) return
   const data = isPlainObject(body.data) ? body.data : null
-  if (!/^v3_payout\.[a-z_]{1,40}$/.test(body.event) || !data ||
-      !isRecordId(body.business_id) || !isRecordId(data.payout_id) ||
-      !data.payout_id.startsWith("po-") ||
-      (data.reference_id != null && !isRecordId(data.reference_id)) ||
-      typeof data.status !== "string" || !/^[A-Z_]{1,80}$/.test(data.status) ||
-      typeof body.created !== "string" || !Number.isFinite(Date.parse(body.created)) ||
-      typeof data.updated !== "string" || !Number.isFinite(Date.parse(data.updated)) ||
-      !Number.isSafeInteger(data.destination_amount) ||
-      typeof data.destination_currency !== "string" || !/^[A-Z]{3}$/.test(data.destination_currency) ||
-      (data.source_amount !== undefined && !Number.isSafeInteger(data.source_amount)) ||
-      (data.source_currency !== undefined && (typeof data.source_currency !== "string" || !/^[A-Z]{3}$/.test(data.source_currency))))
+  if (
+    !/^v3_payout\.[a-z_]{1,40}$/.test(body.event) ||
+    !data ||
+    !isRecordId(body.business_id) ||
+    !isRecordId(data.payout_id) ||
+    !data.payout_id.startsWith("po-") ||
+    (data.reference_id != null && !isRecordId(data.reference_id)) ||
+    typeof data.status !== "string" ||
+    !/^[A-Z_]{1,80}$/.test(data.status) ||
+    typeof body.created !== "string" ||
+    !Number.isFinite(Date.parse(body.created)) ||
+    typeof data.updated !== "string" ||
+    !Number.isFinite(Date.parse(data.updated)) ||
+    !Number.isSafeInteger(data.destination_amount) ||
+    typeof data.destination_currency !== "string" ||
+    !/^[A-Z]{3}$/.test(data.destination_currency) ||
+    (data.source_amount !== undefined &&
+      !Number.isSafeInteger(data.source_amount)) ||
+    (data.source_currency !== undefined &&
+      (typeof data.source_currency !== "string" ||
+        !/^[A-Z]{3}$/.test(data.source_currency)))
+  )
     fail(400, "Invalid Xendit payout webhook evidence")
 
   const evidence = {
     business_id: body.business_id,
     created: body.created,
     payout_id: data.payout_id,
-    ...(typeof data.reference_id === "string" && { reference_id: data.reference_id }),
+    ...(typeof data.reference_id === "string" && {
+      reference_id: data.reference_id,
+    }),
     status: data.status,
     updated: data.updated,
     destination_amount: Number(data.destination_amount),
     destination_currency: data.destination_currency,
-    ...(typeof data.source_amount === "number" && { source_amount: data.source_amount }),
-    ...(typeof data.source_currency === "string" && { source_currency: data.source_currency }),
-    ...(typeof data.failure_code === "string" && /^[A-Z_]{1,80}$/.test(data.failure_code) && { failure_code: data.failure_code }),
+    ...(typeof data.source_amount === "number" && {
+      source_amount: data.source_amount,
+    }),
+    ...(typeof data.source_currency === "string" && {
+      source_currency: data.source_currency,
+    }),
+    ...(typeof data.failure_code === "string" &&
+      /^[A-Z_]{1,80}$/.test(data.failure_code) && {
+        failure_code: data.failure_code,
+      }),
   }
-  const id = createHash("sha256").update(JSON.stringify([body.event, evidence])).digest("hex")
+  const id = createHash("sha256")
+    .update(JSON.stringify([body.event, evidence]))
+    .digest("hex")
   await getPrisma()!.payrollXenditWebhookEvent.createMany({
-    data: [{ id, event: body.event, evidence, processingState: "PENDING", providerUpdatedAt: new Date(data.updated) }],
+    data: [
+      {
+        id,
+        event: body.event,
+        evidence,
+        processingState: "PENDING",
+        providerUpdatedAt: new Date(data.updated),
+      },
+    ],
     skipDuplicates: true,
   })
 }
@@ -510,7 +597,10 @@ const webhookStatuses: Record<string, readonly string[]> = {
   "v3_payout.failed": ["FAILED"],
   "v3_payout.reversed": ["REVERSED"],
   "v3_payout.rejected": ["REJECTED", "COMPLIANCE_REJECTED"],
-  "v3_payout.pending_compliance": ["PENDING_COMPLIANCE_ASSESSMENT", "PENDING_COMPLIANCE"],
+  "v3_payout.pending_compliance": [
+    "PENDING_COMPLIANCE_ASSESSMENT",
+    "PENDING_COMPLIANCE",
+  ],
 }
 
 export async function processNextPayrollWebhook() {
@@ -540,63 +630,119 @@ export async function processNextPayrollWebhook() {
         AND "nextProcessAt" > clock_timestamp() FOR UPDATE
     `
     if (!claim) return
-    const event = await tx.payrollXenditWebhookEvent.findUniqueOrThrow({ where: { id: claim.id } })
+    const event = await tx.payrollXenditWebhookEvent.findUniqueOrThrow({
+      where: { id: claim.id },
+    })
     const finish = (processingState: string, attemptId?: string) =>
-      tx.payrollXenditWebhookEvent.update({ where: { id: event.id }, data: { processingState, attemptId } })
+      tx.payrollXenditWebhookEvent.update({
+        where: { id: event.id },
+        data: { processingState, attemptId },
+      })
     const data = event.evidence
     const businessId = process.env.PAYROLL_XENDIT_TEST_BUSINESS_ID?.trim()
     if (!isPlainObject(data)) return finish("INVESTIGATE_EVIDENCE")
     if (!businessId || data.business_id !== businessId)
       return finish("INVESTIGATE_BUSINESS")
-    if (typeof data.status !== "string" || !webhookStatuses[event.event]?.includes(data.status))
+    if (
+      typeof data.status !== "string" ||
+      !webhookStatuses[event.event]?.includes(data.status)
+    )
       return finish("INVESTIGATE_EVENT_STATUS")
-    if (typeof data.reference_id !== "string") return finish("INVESTIGATE_MISSING_ATTEMPT")
+    if (typeof data.reference_id !== "string")
+      return finish("INVESTIGATE_MISSING_ATTEMPT")
     if (!data.reference_id.startsWith(attemptPrefix)) {
-      if (!data.reference_id.startsWith(referencePrefix)) return finish("INVESTIGATE_REFERENCE")
+      if (!data.reference_id.startsWith(referencePrefix))
+        return finish("INVESTIGATE_REFERENCE")
       const id = data.reference_id.slice(referencePrefix.length)
-      if (!isUuidV4(id) || !isRecordId(data.payout_id)) return finish("INVESTIGATE_LEGACY_REFERENCE")
-      const payout = await tx.payrollXenditPayout.findUnique({
-        where: { id }, include: { item: true, _count: { select: { attempts: true } } },
-      })
-      if (!payout || payout._count.attempts || payout.providerId !== data.payout_id ||
-          payout.requestHash !== payrollPayoutRequestHash(config, payout.item.amount))
+      if (!isUuidV4(id) || !isRecordId(data.payout_id))
         return finish("INVESTIGATE_LEGACY_REFERENCE")
-      if (data.destination_currency !== "PHP" || (data.source_currency !== undefined && data.source_currency !== "PHP"))
+      const payout = await tx.payrollXenditPayout.findUnique({
+        where: { id },
+        include: { item: true, _count: { select: { attempts: true } } },
+      })
+      if (
+        !payout ||
+        payout._count.attempts ||
+        payout.providerId !== data.payout_id ||
+        payout.requestHash !==
+          payrollPayoutRequestHash(config, payout.item.amount)
+      )
+        return finish("INVESTIGATE_LEGACY_REFERENCE")
+      if (
+        data.destination_currency !== "PHP" ||
+        (data.source_currency !== undefined && data.source_currency !== "PHP")
+      )
         return finish("INVESTIGATE_CURRENCY")
       const amount = payout.item.amount.mul(100).toNumber()
-      if (data.destination_amount !== amount || (data.source_amount !== undefined && data.source_amount !== amount))
+      if (
+        data.destination_amount !== amount ||
+        (data.source_amount !== undefined && data.source_amount !== amount)
+      )
         return finish("INVESTIGATE_AMOUNT")
       return finish("INVESTIGATE_LEGACY_REFERENCE")
     }
     const id = data.reference_id.slice(attemptPrefix.length)
     if (!isUuidV4(id)) return finish("INVESTIGATE_REFERENCE")
     const lookup = await tx.payrollXenditAttempt.findUnique({
-      where: { id }, select: { payout: { select: { item: { select: { batchId: true } } } } },
+      where: { id },
+      select: {
+        payout: {
+          select: {
+            item: {
+              select: {
+                batchId: true,
+                batch: { select: { calculation: { select: { runId: true } } } },
+              },
+            },
+          },
+        },
+      },
     })
     if (!lookup) return finish("INVESTIGATE_UNKNOWN_ATTEMPT")
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848228, hashtext(${lookup.payout.item.batchId}))`
+    await lockPayrollPaymentRun(tx, lookup.payout.item.batch.calculation.runId)
     const attempt = await tx.payrollXenditAttempt.findUniqueOrThrow({
-      where: { id }, include: { destination: true, payout: { include: { item: { include: { payrollItem: true } } } } },
+      where: { id },
+      include: {
+        destination: true,
+        payout: { include: { item: { include: { payrollItem: true } } } },
+      },
     })
     const amount = attempt.amount.mul(100).toNumber()
-    if (attempt.destination.environment !== "XENDIT_TEST" ||
-        attempt.destination.employeeId !== attempt.payout.item.payrollItem.employeeId)
+    if (
+      attempt.destination.environment !== "XENDIT_TEST" ||
+      attempt.destination.employeeId !==
+        attempt.payout.item.payrollItem.employeeId
+    )
       return finish("INVESTIGATE_DESTINATION", id)
-    if (!isRecordId(data.payout_id) || !data.payout_id.startsWith("po-") ||
-        (attempt.providerId && attempt.providerId !== data.payout_id))
+    if (
+      !isRecordId(data.payout_id) ||
+      !data.payout_id.startsWith("po-") ||
+      (attempt.providerId && attempt.providerId !== data.payout_id)
+    )
       return finish("INVESTIGATE_PROVIDER_REFERENCE")
-    if (attempt.currency !== "PHP" || data.destination_currency !== "PHP" ||
-        (data.source_currency !== undefined && data.source_currency !== "PHP"))
+    if (
+      attempt.currency !== "PHP" ||
+      data.destination_currency !== "PHP" ||
+      (data.source_currency !== undefined && data.source_currency !== "PHP")
+    )
       return finish("INVESTIGATE_CURRENCY", id)
-    if ((!attempt.amount.eq(attempt.payout.item.amount) &&
-         !isResidualPayoutAttempt(attempt, attempt.payout.item.amount)) || data.destination_amount !== amount ||
-        (data.source_amount !== undefined && data.source_amount !== amount))
+    if (
+      (!attempt.amount.eq(attempt.payout.item.amount) &&
+        !isResidualPayoutAttempt(attempt, attempt.payout.item.amount)) ||
+      data.destination_amount !== amount ||
+      (data.source_amount !== undefined && data.source_amount !== amount)
+    )
       return finish("INVESTIGATE_AMOUNT", id)
-    if (data.status === "REVERSED" && !["SUCCEEDED", "REVERSED"].includes(attempt.status)) {
+    if (
+      data.status === "REVERSED" &&
+      !["SUCCEEDED", "REVERSED"].includes(attempt.status)
+    ) {
       if (Date.now() - event.observedAt.getTime() >= 15 * 60_000)
         return finish("INVESTIGATE_REVERSAL_ORDER", id)
       await tx.payrollXenditWebhookEvent.update({
-        where: { id: event.id }, data: { attemptId: id, nextProcessAt: new Date(Date.now() + 1000) },
+        where: { id: event.id },
+        data: { attemptId: id, nextProcessAt: new Date(Date.now() + 1000) },
       })
       return
     }

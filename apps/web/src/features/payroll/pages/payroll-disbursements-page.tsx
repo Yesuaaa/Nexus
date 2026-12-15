@@ -5,6 +5,7 @@ import { HoverTooltip } from "@/components/ui/hover-tooltip"
 
 import { useState } from "react"
 import { PayrollPayoutDetailsPanel } from "../components/payroll-payout-details-panel"
+import { PayrollBankFilePreparation } from "../components/payroll-bank-file-preparation"
 import {
   Ban,
   Check,
@@ -895,6 +896,9 @@ export function PayrollDisbursementsPage({
                 <TabsTrigger value="activity" variant="underline">
                   Activity history
                 </TabsTrigger>
+                <TabsTrigger value="bank-files" variant="underline">
+                  Bank files
+                </TabsTrigger>
               </TabsList>
             </div>
             <SidePanelBody>
@@ -916,6 +920,13 @@ export function PayrollDisbursementsPage({
                 !cancel && <Alert role="alert">{error}</Alert>}
               {batch && !detail.error && (
                 <>
+                  <TabsContent value="bank-files" className="mt-0">
+                    <PayrollBankFilePreparation
+                      key={batch.id}
+                      batchId={batch.id}
+                      manage={manage}
+                    />
+                  </TabsContent>
                   <TabsContent
                     value="source"
                     className="mt-0 grid gap-5 outline-none"

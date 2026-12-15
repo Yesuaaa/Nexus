@@ -200,6 +200,11 @@ export type PayrollRunItem = {
       allowanceAllocation?: string
     }[]
   }[]
+  attendanceReviewHours?: {
+    workDate: string
+    expectedMinutes: number
+    recordedMilliseconds: number | null
+  }[]
   attendanceSnapshot: {
     policyMissing: boolean
     expectedWorkdays: { workDate: string; requiredMinutes: number }[]

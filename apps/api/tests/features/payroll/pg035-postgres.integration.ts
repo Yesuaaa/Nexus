@@ -698,3 +698,176 @@ test(
       )
   },
 )
+
+// These tests use the established PG035 disposable PostgreSQL binding and
+// identity checks above. The embedded tests do not cover PostgreSQL lock waits.
+test(
+  "native bank allocations serialize preparation, replay, Finance and provider claims",
+  { timeout: 90_000 },
+  async (t) => {
+    const { prisma, owner, second, base, source } = await setup(
+      t,
+      "bank-exclusive",
+    )
+    const holder = await sqlClient(t)
+    const observer = await sqlClient(t)
+    for (const [key, value] of Object.entries({
+      NODE_ENV: "test",
+      PAYROLL_XENDIT_TEST_ENABLED: "true",
+      PAYROLL_XENDIT_PAUSE_NEW_DISPATCH: "false",
+      PAYROLL_XENDIT_TEST_WALLET: "09000000000",
+      XENDIT_TEST_SECRET_KEY: "xnd_development_mock",
+      XENDIT_TEST_WEBHOOK_TOKEN: "fixture-token",
+    })) {
+      const previous = process.env[key]
+      process.env[key] = value
+      t.after(() => {
+        if (previous === undefined) delete process.env[key]
+        else process.env[key] = previous
+      })
+    }
+    for (const race of ["bank", "replay", "manual", "provider"] as const) {
+      const label = "bank-exclusive-" + race
+      const payroll = await source(label, [{ amount: "10000.00" }])
+      const parent = await seedBatch(
+        prisma,
+        payroll,
+        owner.user.id,
+        label,
+        "BLOCKED",
+      )
+      const item = parent.items[0]!
+      const obligation = payroll.items[0]!
+      const destination = await prisma.payrollEmployeeDestination.create({
+        data: {
+          id: randomUUID(),
+          employeeId: obligation.employeeId,
+          environment: "REAL",
+          status: "APPROVED",
+          channel: "BANK_TRANSFER",
+          holderName: "Synthetic",
+          masked: "**** 0001",
+          ciphertext: "fixture",
+          nonce: "fixture",
+          tag: "fixture",
+          submittedBy: owner.user.id,
+          reviewedBy: second.user.id,
+        },
+      })
+      if (race === "provider") {
+        await prisma.payrollEmployeeDestination.create({
+          data: {
+            id: randomUUID(),
+            employeeId: obligation.employeeId,
+            environment: "XENDIT_TEST",
+            status: "APPROVED",
+            channel: "PH_BPI",
+            holderName: "Synthetic",
+            masked: "**** 0001",
+            ciphertext: "fixture",
+            nonce: "fixture",
+            tag: "fixture",
+            submittedBy: owner.user.id,
+            reviewedBy: second.user.id,
+          },
+        })
+      }
+      const request = {
+        requestId: randomUUID(),
+        items: [
+          {
+            payoutItemId: item.id,
+            destinationId: destination.id,
+            amount: "10000.00",
+            expectedAvailable: "10000.00",
+          },
+        ],
+      }
+      const prepare = (body: typeof request) =>
+        call(base, owner.headers, "/" + parent.id + "/bank-batches", body)
+      const manual = async () => {
+        const response = await fetch(
+          base +
+            "/payroll/runs/" +
+            payroll.run.id +
+            "/reconciliation/verified-settlements",
+          {
+            method: "POST",
+            headers: { ...second.headers, "Content-Type": "application/json" },
+            body: JSON.stringify({
+              itemId: obligation.id,
+              amount: "10000.00",
+              reference: randomUUID(),
+              evidence: "Synthetic settlement",
+              reason: "Synthetic settlement review",
+              method: "BANK_TRANSFER",
+              paymentDate: "2026-01-01",
+              confirmedLive: true,
+            }),
+          },
+        )
+        return {
+          status: response.status,
+          json: (await response.json()) as unknown,
+        }
+      }
+
+      await holder.client.query("BEGIN")
+      await holder.client.query(
+        "SELECT pg_advisory_xact_lock(848225, hashtext($1))",
+        [payroll.run.id],
+      )
+      let first: ReturnType<typeof prepare> | undefined
+      let secondRequest: Promise<{ status: number; json: unknown }> | undefined
+      try {
+        first = prepare(request)
+        await until(
+          () =>
+            observer.client.query<{ waiting: boolean }>(
+              "SELECT EXISTS(SELECT FROM pg_locks WHERE locktype='advisory' AND classid=848225 AND NOT granted) AS waiting",
+            ),
+          ({ rows }) => rows[0]?.waiting === true,
+          "Bank preparation did not wait on the existing Payroll run lock",
+        )
+        if (race === "manual") secondRequest = manual()
+        else if (race === "provider")
+          secondRequest = call(
+            base,
+            second.headers,
+            "/" + parent.id + "/submit",
+            {},
+          )
+        else
+          secondRequest = prepare(
+            race === "replay"
+              ? request
+              : { ...request, requestId: randomUUID() },
+          )
+      } finally {
+        await holder.client.query("ROLLBACK")
+      }
+      const [left, right] = await Promise.all([first, secondRequest])
+      assert.ok(left && right)
+      assert.deepEqual(
+        [left.status, right.status].sort(),
+        race === "replay" ? [200, 201] : [201, 409],
+      )
+      if (race === "replay") assert.deepEqual(left.json, right.json)
+      const instructions = await prisma.payrollBankPaymentInstruction.findMany({
+        where: { payoutItemId: item.id },
+      })
+      const settlements = await prisma.payrollVerifiedSettlement.findMany({
+        where: { itemId: obligation.id },
+      })
+      const providerAttempts = await prisma.payrollXenditAttempt.count({
+        where: { payout: { itemId: item.id } },
+      })
+      assert.equal(providerAttempts, 0)
+      assert.equal(instructions.length + settlements.length, 1)
+      assert.equal(
+        (instructions[0]?.amount ?? settlements[0]?.amount)?.toFixed(2),
+        "10000.00",
+      )
+    }
+  },
+)

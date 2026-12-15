@@ -27,6 +27,7 @@ import {
   readReconciliationPayoutHistory,
 } from "./payroll-reconciliation.service.js"
 import { disbursementsRouter } from "./payroll-disbursements.controller.js"
+import { bankResponsesRouter } from "./payroll-bank-responses.controller.js"
 import { adminDestinationsRouter } from "./payroll-destinations.controller.js"
 import { Router } from "express"
 import {
@@ -112,6 +113,7 @@ payrollRouter.use(requireAuth, guardAdminPages(payrollPageGrants))
 payrollRouter.use(
   payrollDocumentsRouter,
   adminDestinationsRouter,
+  bankResponsesRouter,
   disbursementsRouter,
 )
 

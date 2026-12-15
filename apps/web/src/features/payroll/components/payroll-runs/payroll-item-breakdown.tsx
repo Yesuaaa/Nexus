@@ -1,6 +1,8 @@
 "use client"
 
 import { useRef, type ReactNode } from "react"
+import Link from "next/link"
+import { minutesAsHours } from "@/features/attendance/model/attendance"
 import { Button } from "@/components/ui/button"
 import { AccordionSection } from "@/components/ui/simple-accordion"
 import { Alert } from "@/components/ui/alert"
@@ -71,7 +73,8 @@ function calculationIssueAction(code: string): {
       destination: "compensation",
     }
   if (code.includes("ATTENDANCE")) return { title: "Attendance evidence" }
-  if (code.startsWith("PREMIUM_")) return { title: "Overtime and pay differential review" }
+  if (code.startsWith("PREMIUM_"))
+    return { title: "Overtime and pay differential review" }
   if (code.startsWith("STATUTORY_"))
     return { title: "Statutory contribution review" }
   if (code.startsWith("WITHHOLDING_")) return { title: "Withholding review" }
@@ -325,6 +328,67 @@ export function PayrollItemBreakdown({
                         </Pill>
                       </div>
                       <p className="m-0">{action.message ?? issue.message}</p>
+                      {issue.code.startsWith("ATTENDANCE_") && (
+                        <ul className="m-0 grid list-none gap-2 p-0 empty:hidden">
+                          {issue.references
+                            .filter((reference) =>
+                              /^\d{4}-\d{2}-\d{2}$/.test(reference),
+                            )
+                            .map((date) => {
+                              const hours = item.attendanceReviewHours?.find(
+                                (entry) => entry.workDate === date,
+                              )
+                              const logs = new URLSearchParams({
+                                employee: item.employeeId,
+                                date,
+                              })
+                              const leave = new URLSearchParams({
+                                employee: item.employeeNumber,
+                                date,
+                              })
+                              return (
+                                <li
+                                  key={date}
+                                  className="flex flex-wrap items-center gap-2"
+                                >
+                                  <strong>{formatPayrollDate(date)}</strong>
+                                  {hours && (
+                                    <span>
+                                      {minutesAsHours(hours.expectedMinutes)} h
+                                      expected ·{" "}
+                                      {hours.recordedMilliseconds === null
+                                        ? "Recorded hours unavailable"
+                                        : minutesAsHours(
+                                            hours.recordedMilliseconds / 60_000,
+                                          ) + " h recorded"}
+                                    </span>
+                                  )}
+                                  <Button asChild size="sm" variant="outline">
+                                    <Link
+                                      href={
+                                        "/attendance/time-logs/records?" + logs
+                                      }
+                                    >
+                                      Open time log
+                                    </Link>
+                                  </Button>
+                                  {issue.code ===
+                                    "ATTENDANCE_RECORD_MISSING" && (
+                                    <Button asChild size="sm" variant="outline">
+                                      <Link
+                                        href={
+                                          "/attendance/requests/leave?" + leave
+                                        }
+                                      >
+                                        Find leave request
+                                      </Link>
+                                    </Button>
+                                  )}
+                                </li>
+                              )
+                            })}
+                        </ul>
+                      )}
                       {incompatible.length > 0 && (
                         <ul className="m-0 list-disc ps-4">
                           {incompatible.map(({ version, line }) => (
@@ -558,7 +622,8 @@ export function PayrollItemBreakdown({
         )}
       {premiumCategory && premium?.status === "NOT_APPLICABLE" && (
         <p className="m-0 text-xs text-muted-foreground">
-          Overtime and pay differential evidence is not applicable in this saved calculation.
+          Overtime and pay differential evidence is not applicable in this saved
+          calculation.
         </p>
       )}
       {premium && premium.status !== "NOT_APPLICABLE" && (
