@@ -119,6 +119,8 @@ export function ApprovedRunDetailsSidebar({
 
   return (
     <SidePanel
+      readable
+      layout="responsive"
       open={panel.open}
       onOpenChange={panel.onOpenChange}
       busy={busy}
@@ -331,14 +333,7 @@ export function ApprovedRunDetailsSidebar({
           </TabsContent>
         </SidePanelBody>
       </Tabs>
-      <SidePanelFooter className="justify-between max-[560px]:items-stretch">
-        <SidePanelButton
-          variant="secondary"
-          disabled={busy}
-          onClick={() => panel.close()}
-        >
-          Close
-        </SidePanelButton>
+      <SidePanelFooter>
         {canPublish && run.data && (
           <div className="flex flex-wrap justify-end gap-2">
             <SidePanelButton

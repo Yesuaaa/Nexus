@@ -22,7 +22,7 @@ gsap.registerPlugin(ScrollTrigger)
 
 const approachClass = [
   'relative isolate z-[51] bg-(--landing-ink) py-22 text-(color:--landing-paper) before:pointer-events-none before:absolute before:z-20 before:[inset:0_var(--landing-frame-inset)] before:border-x before:border-white/15 before:content-[""]',
-  "max-[761px]:py-16",
+  "max-[1025px]:py-16",
 ].join(" ")
 
 const steps = [
@@ -201,7 +201,7 @@ export function ApproachCarousel() {
 
     const media = gsap.matchMedia()
     media.add(
-      { desktop: "(width > 761px)", mobile: "(width <= 761px)" },
+      { desktop: "(min-width: 1025px)", mobile: "(width < 1025px)" },
       ({ conditions }) => {
         const articles = Array.from(stages.children)
         const headerHeight = () =>
@@ -214,7 +214,7 @@ export function ApproachCarousel() {
           const header = headerHeight()
           const center = conditions?.desktop
             ? header + panel.offsetHeight / 2
-            : (header + panel.offsetHeight + window.innerHeight) / 2
+            : window.innerHeight / 2
           const index = articles.findIndex(
             (article) => article.getBoundingClientRect().bottom > center,
           )
@@ -224,7 +224,8 @@ export function ApproachCarousel() {
         ScrollTrigger.create({
           trigger: panel,
           endTrigger: stages,
-          start: () => `top top+=${headerHeight()}`,
+          start: () =>
+            conditions?.desktop ? `top top+=${headerHeight()}` : "top 80%",
           end: "bottom top",
           onUpdate: syncStage,
           onEnter: syncStage,
@@ -250,16 +251,16 @@ export function ApproachCarousel() {
         aria-hidden="true"
         className="pointer-events-none absolute inset-0 bg-[repeating-linear-gradient(135deg,transparent_0_10px,rgba(255,255,255,0.025)_10px_12px,transparent_12px_20px)]"
       ></div>
-      <div className="relative mx-auto grid max-w-[1360px] grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-x-16 px-12 max-[1101px]:gap-x-10 max-[1101px]:px-8 max-[761px]:flex max-[761px]:flex-col max-[761px]:px-6 max-[761px]:[--approach-chat-height:clamp(260px,43svh,360px)]">
+      <div className="relative mx-auto grid max-w-[1360px] grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)] gap-x-16 px-12 max-[1101px]:gap-x-10 max-[1101px]:px-8 max-[1025px]:flex max-[1025px]:flex-col max-[1025px]:px-6 max-[1025px]:[--approach-chat-height:clamp(260px,43svh,360px)]">
         <div
           ref={stagesRef}
-          className="min-[762px]:pb-(--landing-header-height)"
+          className="min-[1025px]:pb-(--landing-header-height)"
         >
           {steps.map((step) => (
             <article
               key={step.number}
               data-flow-step
-              className="relative flex min-h-[calc(100svh-var(--landing-header-height))] flex-col justify-center py-16 max-[761px]:min-h-[calc(100svh-var(--landing-header-height)-var(--approach-chat-height)-32px)] max-[761px]:py-12"
+              className="relative flex min-h-[calc(100svh-var(--landing-header-height))] flex-col justify-center py-16 max-[1025px]:min-h-0 max-[1025px]:py-12"
             >
               <motion.div
                 data-flow-content
@@ -280,10 +281,10 @@ export function ApproachCarousel() {
                 <h3 className="mt-6 max-w-[470px] text-[clamp(32px,3.2vw,48px)] leading-[1.1] font-medium tracking-[-0.05em]">
                   {step.title}
                 </h3>
-                <p className="mt-7 max-w-[455px] text-[15px] leading-[1.9] text-[rgb(242_241_238_/_72%)] max-[761px]:text-[14px]">
+                <p className="mt-7 max-w-[455px] text-[15px] leading-[1.9] text-[rgb(242_241_238_/_72%)] max-[1025px]:text-[14px]">
                   {step.description}
                 </p>
-                <ul className="mt-8 grid max-w-[455px] grid-cols-3 gap-x-5 gap-y-4 max-[761px]:mt-6 max-[381px]:gap-x-3">
+                <ul className="mt-8 grid max-w-[455px] grid-cols-3 gap-x-5 gap-y-4 max-[1025px]:mt-6 max-[381px]:gap-x-3">
                   {step.features.map(({ label, icon: Icon }) => (
                     <li
                       key={label}
@@ -319,7 +320,7 @@ export function ApproachCarousel() {
 
         <aside
           ref={panelRef}
-          className="sticky top-(--landing-header-height) z-10 flex h-[calc(100svh-var(--landing-header-height))] self-start items-center max-[761px]:order-first max-[761px]:-mx-6 max-[761px]:h-auto max-[761px]:self-stretch max-[761px]:bg-(--landing-ink) max-[761px]:px-6 max-[761px]:pb-3"
+          className="relative z-10 flex h-[calc(100svh-var(--landing-header-height))] self-start items-center min-[1025px]:sticky min-[1025px]:top-(--landing-header-height) max-[1025px]:order-first max-[1025px]:-mx-6 max-[1025px]:h-auto max-[1025px]:self-stretch max-[1025px]:bg-(--landing-ink) max-[1025px]:px-6 max-[1025px]:pb-3"
         >
           <div className="mx-auto w-full max-w-[540px]">
             <div ref={chatTransitionRef}>
@@ -331,7 +332,7 @@ export function ApproachCarousel() {
             <div
               aria-live="polite"
               aria-atomic="true"
-              className="mt-5 flex items-center justify-between text-[12px] [font-variant-numeric:tabular-nums] text-[rgb(242_241_238_/_72%)] max-[761px]:mt-2"
+              className="mt-5 flex items-center justify-between text-[12px] [font-variant-numeric:tabular-nums] text-[rgb(242_241_238_/_72%)] max-[1025px]:mt-2"
             >
               <span>{selected.name}</span>
               <span>

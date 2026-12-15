@@ -107,7 +107,10 @@ export const authService = {
       // The registration form's name rule, as in Employee Management.
       !isPersonName(fullName)
     ) {
-      throw new AuthError(400, "Provide a valid name and contact number")
+      throw new AuthError(
+        400,
+        "Provide a valid name and contact number if provided",
+      )
     }
 
     const existingUser = await authRepository.findUserByEmail(cleanEmail)
@@ -142,7 +145,9 @@ export const authService = {
         {
           email: cleanEmail,
           fullName,
-          contactNumber: (contactNumber as string).trim(),
+          ...(typeof contactNumber === "string" && {
+            contactNumber: contactNumber.trim(),
+          }),
           passwordHash: await hashPassword(password),
         },
         proof,
@@ -223,6 +228,11 @@ export const authService = {
     if (!(await verifyPassword(currentPassword, input.currentPasswordHash))) {
       throw new AuthError(400, "Current password is incorrect")
     }
+    if (newPassword === currentPassword)
+      throw new AuthError(
+        400,
+        "Choose a password that is different from your current one",
+      )
     const newPasswordHash = await hashPassword(newPassword)
     const updated = await authRepository.updatePassword(
       input.userId,

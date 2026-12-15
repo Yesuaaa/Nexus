@@ -1456,13 +1456,31 @@ test(
         { status: "DRAFT", search: targetLabel, page: null },
         "ADMIN",
       )
-      sees(
-        batches,
-        `"id":"${batchId}"`,
-        `"runId":"${runId}"`,
-        `"revision":2,"period":"${targetLabel}"`,
-        '"employeeCount":19',
-        '"total":1',
+      const listed = JSON.parse(batches.seen).body
+      const expectedRun = await prisma.payrollRun.findUniqueOrThrow({
+        where: { id: runId },
+        select: { reference: true },
+      })
+      assert.equal(listed.total, 1)
+      assert.equal(listed.rows.length, 1)
+      const {
+        id,
+        runId: listedRunId,
+        runReference,
+        revision,
+        period,
+        employeeCount,
+      } = listed.rows[0]
+      assert.deepEqual(
+        { id, listedRunId, runReference, revision, period, employeeCount },
+        {
+          id: batchId,
+          listedRunId: runId,
+          runReference: expectedRun.reference,
+          revision: 2,
+          period: targetLabel,
+          employeeCount: 19,
+        },
       )
       const batch = await smoke.ok(
         "get_payroll_disbursement",

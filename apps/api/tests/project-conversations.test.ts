@@ -214,6 +214,8 @@ test(
         serviceId: service.id,
         title: "Brand project",
         acceptedDepartmentId: department.id,
+        agreedPrice: 0,
+        currency: "PHP",
         workflow: { create: { state: "ACTIVE_PROJECT" } },
       },
     })
@@ -638,7 +640,7 @@ test(
       3,
     )
     await t.test(
-      "workspace submissions publish scoped deliverable cards without bypassing review",
+      "project staff attach privately and only the sole assignee or Team Lead can deliver",
       async () => {
         const booking = await prisma.serviceRequest.create({
           data: {
@@ -695,12 +697,16 @@ test(
             deliverable: { id: string; kind: string; fileName: string } | null
           }[]
           canSubmitDeliverables: boolean
+          canShareDeliverables: boolean
+          deliverables: { id: string; canSendToClient: boolean }[]
           archived: boolean
         }
         const historyFor = async (who: { token: string }) =>
           (await (await call(who, `/${work.id}`)).json()) as DeliverableHistory
         assert.equal((await historyFor(client)).canSubmitDeliverables, false)
-        assert.equal((await historyFor(staff)).canSubmitDeliverables, true)
+        assert.equal((await historyFor(client)).canShareDeliverables, false)
+        assert.equal((await historyFor(staff)).canSubmitDeliverables, false)
+        assert.equal((await historyFor(staff)).canShareDeliverables, true)
         for (const who of [client, outsider, head])
           assert.ok(
             [403, 404].includes(
@@ -764,6 +770,11 @@ test(
           1,
         )
         const staffHistory = await historyFor(staff)
+        assert.equal(
+          staffHistory.deliverables.find(({ id }) => id === milestone.id)
+            ?.canSendToClient,
+          true,
+        )
         assert.equal(staffHistory.messages.length, 1)
         assert.equal(staffHistory.messages[0].deliverable?.id, milestone.id)
         assert.equal(staffHistory.messages[0].deliverable?.kind, "submission")
@@ -869,10 +880,9 @@ test(
           })
         assert.equal((await download()).status, 404)
         assert.equal((await act(staff, `${milestone.id}/approve`)).status, 403)
-        assert.equal((await act(head, `${milestone.id}/send`)).status, 409)
-        assert.equal((await act(head, `${milestone.id}/approve`)).status, 200)
+        assert.equal((await act(head, `${milestone.id}/send`)).status, 403)
         assert.equal((await historyFor(client)).messages.length, 0)
-        assert.equal((await act(head, `${milestone.id}/send`)).status, 200)
+        assert.equal((await act(staff, `${milestone.id}/send`)).status, 200)
         const delivered = await historyFor(client)
         assert.equal(delivered.messages.length, 1)
         assert.equal(delivered.messages[0].deliverable?.kind, "delivery")
@@ -888,6 +898,145 @@ test(
         )
         assert.equal((await download()).status, 200)
         assert.equal(await (await download()).text(), "Brand guide")
+        const teamMilestone = work.milestones[1]
+        const teamAssignment = await prisma.projectStaff.create({
+          data: {
+            projectId: work.id,
+            employeeId: teammateEmployee.id,
+            approvedById: head.id,
+          },
+        })
+        const teamChat = await prisma.internalConversation.findUniqueOrThrow({
+          where: { projectId: work.id },
+        })
+        const internalCall = (
+          who: { token: string },
+          suffix = "",
+          body?: unknown,
+        ) =>
+          fetch(`${base}/internal-conversations/${teamChat.id}${suffix}`, {
+            headers: {
+              authorization: `Bearer ${who.token}`,
+              "content-type": "application/json",
+            },
+            ...(body === undefined
+              ? {}
+              : { method: "POST", body: JSON.stringify(body) }),
+          })
+        const teamHistoryFor = async (who: { token: string }) => {
+          const response = await internalCall(who)
+          assert.equal(response.status, 200, await response.clone().text())
+          return (await response.json()) as DeliverableHistory
+        }
+        assert.equal((await historyFor(staff)).canShareDeliverables, false)
+        assert.equal((await teamHistoryFor(staff)).canSubmitDeliverables, true)
+        assert.equal(
+          (await teamHistoryFor(teammate)).canSubmitDeliverables,
+          true,
+        )
+        assert.equal(
+          (await teamHistoryFor(teammate)).canShareDeliverables,
+          false,
+        )
+        assert.equal((await internalCall(client)).status, 403)
+        assert.equal((await internalCall(outsider)).status, 404)
+        const teamUpload = {
+          ...upload,
+          uploadId: randomUUID(),
+          internalConversationId: teamChat.id,
+        }
+        assert.equal(
+          (
+            await act(staff, `${teamMilestone.id}/attachment`, {
+              ...teamUpload,
+              internalConversationId: staffChat.id,
+            })
+          ).status,
+          404,
+        )
+        assert.equal(
+          (await act(staff, `${teamMilestone.id}/attachment`, teamUpload))
+            .status,
+          201,
+        )
+        assert.equal(
+          (await act(staff, `${teamMilestone.id}/attachment`, teamUpload))
+            .status,
+          201,
+        )
+        const teamHistory = await teamHistoryFor(teammate)
+        assert.equal(teamHistory.messages.length, 1)
+        assert.equal(teamHistory.messages[0].deliverable?.kind, "submission")
+        assert.equal(
+          teamHistory.messages[0].deliverable?.fileName,
+          teamUpload.name,
+        )
+        assert.equal((await historyFor(teammate)).messages.length, 2)
+        assert.equal(
+          (
+            await internalCall(teammate, "/messages", {
+              body: "Reply to attachment",
+              clientMessageId: randomUUID(),
+              replyToId: teamHistory.messages[0].id,
+            })
+          ).status,
+          400,
+        )
+        assert.equal((await historyFor(client)).messages.length, 1)
+        assert.equal((await act(staff, `${teamMilestone.id}/send`)).status, 403)
+        assert.equal((await act(head, `${teamMilestone.id}/send`)).status, 403)
+        await prisma.projectStaff.update({
+          where: { id: teamAssignment.id },
+          data: { isTeamLead: true },
+        })
+        assert.equal(
+          (await teamHistoryFor(teammate)).canShareDeliverables,
+          true,
+        )
+        assert.equal(
+          (await teamHistoryFor(teammate)).deliverables.find(
+            ({ id }) => id === teamMilestone.id,
+          )?.canSendToClient,
+          true,
+        )
+        assert.equal(
+          (
+            await act(teammate, `${teamMilestone.id}/send`, {
+              workflowFileId: saved.workflowFileId,
+              internalConversationId: teamChat.id,
+            })
+          ).status,
+          409,
+        )
+        assert.equal((await historyFor(client)).messages.length, 1)
+        assert.deepEqual(
+          (
+            await Promise.all([
+              act(teammate, `${teamMilestone.id}/send`, {
+                internalConversationId: teamChat.id,
+              }),
+              act(teammate, `${teamMilestone.id}/send`, {
+                internalConversationId: teamChat.id,
+              }),
+            ])
+          )
+            .map(({ status }) => status)
+            .sort(),
+          [200, 409],
+        )
+        const sent = await prisma.projectMilestone.findUniqueOrThrow({
+          where: { id: teamMilestone.id },
+          include: {
+            workflowFile: { include: { deliverableSubmission: true } },
+          },
+        })
+        assert.equal(sent.sentToClientById, teammate.id)
+        assert.equal(sent.reviewedById, null)
+        assert.equal(sent.workflowFile?.uploaderId, staff.id)
+        assert.equal(
+          sent.workflowFile?.deliverableSubmission?.status,
+          "SENT_TO_CLIENT",
+        )
         await prisma.project.update({
           where: { id: work.id },
           data: { status: "COMPLETED" },
@@ -902,15 +1051,633 @@ test(
           409,
         )
         assert.equal((await historyFor(staff)).canSubmitDeliverables, false)
-        assert.equal((await historyFor(client)).messages.length, 1)
+        assert.equal((await teamHistoryFor(staff)).canShareDeliverables, false)
+        assert.equal((await teamHistoryFor(staff)).messages.length, 1)
+        assert.equal((await historyFor(client)).messages.length, 2)
         assert.equal((await historyFor(client)).archived, true)
         assert.equal(
           await prisma.projectMessage.count({ where: { projectId: work.id } }),
-          2,
+          3,
         )
         assert.equal(
           await prisma.workflowFile.count({ where: { requestId: booking.id } }),
-          1,
+          2,
+        )
+      },
+    )
+    await t.test(
+      "one-to-one project attachments are ordinary files visible to both chat participants",
+      async () => {
+        const booking = await prisma.serviceRequest.create({
+          data: {
+            clientId: client.id,
+            serviceId: service.id,
+            title: "Shared files",
+            acceptedDepartmentId: department.id,
+          },
+        })
+        const work = await prisma.project.create({
+          data: {
+            name: "Shared files",
+            requestId: booking.id,
+            clientId: client.id,
+            startDate: new Date(),
+            status: "IN_PROGRESS",
+            staff: {
+              create: { employeeId: employee.id, approvedById: head.id },
+            },
+            milestones: { create: { title: "Independent deliverable" } },
+          },
+        })
+        const path = `/${work.id}`
+        const history = (await (await call(staff, path)).json()) as {
+          canAttachFiles: boolean
+        }
+        assert.equal(history.canAttachFiles, true)
+        const data = {
+          uploadId: randomUUID(),
+          name: "reference.txt",
+          mimeType: "text/plain",
+          content: Buffer.from("Reference only").toString("base64"),
+        }
+        for (const sender of [staff, client]) {
+          const payload = { ...data, uploadId: randomUUID() }
+          const upload = () =>
+            call(sender, path + "/attachments", "POST", payload)
+          const response = await upload()
+          assert.equal(response.status, 201, await response.clone().text())
+          const { message } = (await response.json()) as {
+            message: { id: string; deliverable: null; attachment: unknown }
+          }
+          assert.equal(message.deliverable, null)
+          assert.deepEqual(message.attachment, {
+            name: data.name,
+            mimeType: data.mimeType,
+            size: 14,
+          })
+          assert.deepEqual(await (await upload()).json(), { message })
+          const receiver = sender === staff ? client : staff
+          const recipientHistory = (await (
+            await call(receiver, path)
+          ).json()) as { messages: { id: string; attachment: unknown }[] }
+          assert.deepEqual(
+            recipientHistory.messages.find(({ id }) => id === message.id)
+              ?.attachment,
+            message.attachment,
+          )
+          const file = await call(
+            receiver,
+            path + `/messages/${message.id}/attachment`,
+          )
+          assert.equal(file.status, 200)
+          assert.equal(await file.text(), "Reference only")
+          assert.equal(
+            (await call(outsider, path + `/messages/${message.id}/attachment`))
+              .status,
+            404,
+          )
+        }
+        assert.equal(
+          await prisma.projectMessageAttachment.count({
+            where: { message: { projectId: work.id } },
+          }),
+          2,
+        )
+        const milestone = await prisma.projectMilestone.findFirstOrThrow({
+          where: { projectId: work.id },
+        })
+        assert.equal(milestone.deliveryStatus, "NOT_SUBMITTED")
+        assert.equal(milestone.workflowFileId, null)
+        await prisma.projectStaff.create({
+          data: {
+            projectId: work.id,
+            employeeId: teammateEmployee.id,
+            approvedById: head.id,
+          },
+        })
+        assert.equal(
+          (await call(staff, path + "/attachments", "POST", data)).status,
+          409,
+        )
+      },
+    )
+    await t.test(
+      "project consultations stay in their chat and share appointment conflicts with service meetings",
+      async () => {
+        const headEmployee = await prisma.employee.create({
+          data: {
+            employeeId: "CHAT-HEAD",
+            fullName: "Head",
+            userId: head.id,
+            departmentId: department.id,
+          },
+        })
+        const serviceChat = await prisma.requestConversation.upsert({
+          where: {
+            clientId_departmentId: {
+              clientId: client.id,
+              departmentId: department.id,
+            },
+          },
+          create: { clientId: client.id, departmentId: department.id },
+          update: {},
+        })
+        const booking = await prisma.serviceRequest.create({
+          data: {
+            title: "Consultation booking",
+            clientId: client.id,
+            serviceId: service.id,
+            status: "ACTIVATED",
+            acceptedDepartmentId: department.id,
+            conversationId: serviceChat.id,
+            workflow: { create: { state: "ACTIVE_PROJECT" } },
+          },
+        })
+        const work = await prisma.project.create({
+          data: {
+            name: "Project consultation",
+            clientId: client.id,
+            requestId: booking.id,
+            status: "IN_PROGRESS",
+            startDate: new Date(),
+            staff: {
+              create: [headEmployee.id, employee.id].map((employeeId) => ({
+                employeeId,
+                approvedById: head.id,
+              })),
+            },
+          },
+        })
+        const path = `/${work.id}/meetings`
+        const startsAt = new Date(Date.now() + 86_400_000)
+        const input = {
+          clientActionId: randomUUID(),
+          startsAt: startsAt.toISOString(),
+          endsAt: new Date(startsAt.getTime() + 30 * 60_000).toISOString(),
+          location: "https://example.com/consultation",
+          notes: "Review the handoff",
+        }
+        for (const who of [client, staff, outsider, superadmin]) {
+          const reply = await call(who, path, "POST", input)
+          assert.equal(reply.status, who === outsider ? 404 : 403)
+        }
+        const scheduled = await call(head, path, "POST", input)
+        assert.equal(scheduled.status, 201, await scheduled.clone().text())
+        const { meeting } = (await scheduled.json()) as {
+          meeting: { id: string; version: number }
+        }
+        assert.equal((await call(head, path, "POST", input)).status, 201)
+        assert.equal(
+          (
+            await call(head, path, "POST", {
+              ...input,
+              notes: "Different topic",
+            })
+          ).status,
+          409,
+        )
+        assert.equal(
+          (
+            await call(head, path, "POST", {
+              ...input,
+              clientActionId: randomUUID(),
+            })
+          ).status,
+          409,
+        )
+
+        const servicePath = `${base}/request-conversations/${serviceChat.id}`
+        const headHeaders = {
+          authorization: `Bearer ${head.token}`,
+          "content-type": "application/json",
+        }
+        assert.equal(
+          (
+            await fetch(`${servicePath}/meetings`, {
+              method: "POST",
+              headers: headHeaders,
+              body: JSON.stringify({
+                ...input,
+                bookingIds: [],
+                clientActionId: randomUUID(),
+              }),
+            })
+          ).status,
+          409,
+        )
+        const serviceHistory = await fetch(servicePath, {
+          headers: headHeaders,
+        })
+        assert.equal(serviceHistory.status, 200)
+        assert.doesNotMatch(await serviceHistory.text(), /Review the handoff/)
+
+        const history = (await (await call(client, `/${work.id}`)).json()) as {
+          messages: {
+            id: string
+            meeting?: { id: string; notes: string; invitationHash?: string }
+          }[]
+        }
+        assert.equal(history.messages.length, 1)
+        assert.equal(history.messages[0].meeting?.id, meeting.id)
+        assert.equal(history.messages[0].meeting?.notes, input.notes)
+        assert.equal(history.messages[0].meeting?.invitationHash, undefined)
+        assert.equal(
+          (
+            await call(
+              head,
+              `/${work.id}/messages/${history.messages[0].id}`,
+              "DELETE",
+            )
+          ).status,
+          404,
+        )
+        for (const who of [client, head]) {
+          const calendar = await fetch(
+            `${base}/projects/calendar?month=${input.startsAt.slice(0, 7)}`,
+            {
+              headers: { authorization: `Bearer ${who.token}` },
+            },
+          )
+          assert.equal(calendar.status, 200)
+          type Event = { id: string; href: string }
+          const result = (await calendar.json()) as
+            Event[] | { events: Event[] }
+          const events = Array.isArray(result) ? result : result.events
+          assert.equal(
+            events.find((item) => item.id === `meeting-${meeting.id}`)?.href,
+            `/messages?project=${work.id}`,
+          )
+        }
+
+        const meetingPath = `${path}/${meeting.id}`
+        const reschedule = {
+          type: "REQUEST_RESCHEDULE",
+          expectedVersion: meeting.version,
+          startsAt: new Date(startsAt.getTime() + 3_600_000).toISOString(),
+          note: "Please move the meeting",
+        }
+        assert.equal(
+          (await call(staff, meetingPath, "PATCH", reschedule)).status,
+          403,
+        )
+        assert.equal(
+          (await call(client, meetingPath, "PATCH", reschedule)).status,
+          200,
+        )
+        const cancel = { type: "CANCEL", expectedVersion: meeting.version + 1 }
+        assert.equal(
+          (await call(client, meetingPath, "PATCH", cancel)).status,
+          403,
+        )
+        assert.equal(
+          (await call(head, meetingPath, "PATCH", cancel)).status,
+          200,
+        )
+        assert.equal(
+          (
+            await db.query(
+              "SELECT event FROM realtime.test_broadcasts WHERE topic = $1 AND event = $2",
+              [`project-conversation:${work.id}`, "messages-changed"],
+            )
+          ).rows.length,
+          3,
+        )
+        const scheduledAgain = await call(head, path, "POST", {
+          ...input,
+          clientActionId: randomUUID(),
+        })
+        assert.equal(
+          scheduledAgain.status,
+          201,
+          await scheduledAgain.clone().text(),
+        )
+        const next = (await scheduledAgain.json()) as {
+          meeting: { id: string }
+        }
+        const replaceHead = (headId: string) =>
+          fetch(`${base}/departments/${department.id}`, {
+            method: "PUT",
+            headers: {
+              authorization: `Bearer ${superadmin.token}`,
+              "content-type": "application/json",
+            },
+            body: JSON.stringify({ headId }),
+          })
+        const handoff = await replaceHead(teammate.id)
+        assert.equal(handoff.status, 200, await handoff.text())
+        assert.equal((await call(teammate, `/${work.id}`)).status, 404)
+        const cancelledByHandoff =
+          await prisma.projectConsultation.findUniqueOrThrow({
+            where: { id: next.meeting.id },
+          })
+        assert.equal(cancelledByHandoff.status, "CANCELLED")
+        assert.equal(cancelledByHandoff.version, 1)
+        const otherServiceChat = await prisma.requestConversation.upsert({
+          where: {
+            clientId_departmentId: {
+              clientId: otherClient.id,
+              departmentId: department.id,
+            },
+          },
+          create: { clientId: otherClient.id, departmentId: department.id },
+          update: {},
+        })
+        await prisma.serviceRequest.create({
+          data: {
+            title: "Replacement head booking",
+            clientId: otherClient.id,
+            serviceId: service.id,
+            status: "UNDER_REVIEW",
+            acceptedDepartmentId: department.id,
+            conversationId: otherServiceChat.id,
+          },
+        })
+        const successorBooking = await fetch(
+          `${base}/request-conversations/${otherServiceChat.id}/meetings`,
+          {
+            method: "POST",
+            headers: {
+              ...headHeaders,
+              authorization: `Bearer ${teammate.token}`,
+            },
+            body: JSON.stringify({
+              ...input,
+              bookingIds: [],
+              clientActionId: randomUUID(),
+            }),
+          },
+        )
+        assert.equal(
+          successorBooking.status,
+          201,
+          await successorBooking.text(),
+        )
+        const restored = await replaceHead(head.id)
+        assert.equal(restored.status, 200, await restored.text())
+
+        const archiveStart = new Date(startsAt.getTime() + 86_400_000)
+        const archiveSlot = {
+          ...input,
+          startsAt: archiveStart.toISOString(),
+          endsAt: new Date(archiveStart.getTime() + 30 * 60_000).toISOString(),
+        }
+        const inviteBeforeClose = await call(head, path, "POST", {
+          ...archiveSlot,
+          clientActionId: randomUUID(),
+        })
+        assert.equal(
+          inviteBeforeClose.status,
+          201,
+          await inviteBeforeClose.clone().text(),
+        )
+        const closing = (await inviteBeforeClose.json()) as {
+          meeting: { id: string }
+        }
+        await prisma.serviceRequest.create({
+          data: {
+            title: "Another booking",
+            clientId: client.id,
+            serviceId: service.id,
+            status: "UNDER_REVIEW",
+            acceptedDepartmentId: department.id,
+            conversationId: serviceChat.id,
+          },
+        })
+        const archived = await fetch(
+          `${base}/project-workspace/${work.id}/cancel`,
+          {
+            method: "POST",
+            headers: headHeaders,
+          },
+        )
+        assert.equal(archived.status, 200, await archived.text())
+        const released = await prisma.projectConsultation.findUniqueOrThrow({
+          where: { id: closing.meeting.id },
+        })
+        assert.equal(released.status, "CANCELLED")
+        assert.equal(released.version, 1)
+        const replacement = await fetch(`${servicePath}/meetings`, {
+          method: "POST",
+          headers: headHeaders,
+          body: JSON.stringify({
+            ...archiveSlot,
+            bookingIds: [],
+            clientActionId: randomUUID(),
+          }),
+        })
+        assert.equal(replacement.status, 201, await replacement.text())
+        assert.equal(
+          (
+            await call(head, path, "POST", {
+              ...input,
+              clientActionId: randomUUID(),
+            })
+          ).status,
+          409,
+        )
+      },
+    )
+    await t.test(
+      "clients can pay before delivery and settlement unlocks both file routes",
+      async () => {
+        const booking = await prisma.serviceRequest.create({
+          data: {
+            clientId: client.id,
+            serviceId: service.id,
+            title: "Deliverable balance",
+            status: "ACTIVATED",
+            agreedPrice: "1000",
+            acceptedDepartmentId: department.id,
+            workflow: { create: { state: "ACTIVE_PROJECT" } },
+          },
+        })
+        const work = await prisma.project.create({
+          data: {
+            name: booking.title,
+            clientId: client.id,
+            requestId: booking.id,
+            status: "IN_PROGRESS",
+            startDate: new Date(),
+            staff: {
+              create: [
+                {
+                  employeeId: employee.id,
+                  approvedById: head.id,
+                  isTeamLead: true,
+                },
+                { employeeId: teammateEmployee.id, approvedById: head.id },
+              ],
+            },
+          },
+        })
+        const date = manilaCalendarDay()
+        const deposit = await prisma.invoice.create({
+          data: {
+            invoiceNumber: "PROJECT-BALANCE-DEPOSIT",
+            requestId: booking.id,
+            clientId: client.id,
+            projectId: work.id,
+            createdById: head.id,
+            status: "ISSUED",
+            total: "250",
+            description: "Deposit",
+            issueDate: date,
+            dueDate: date,
+            payments: {
+              create: {
+                paidAt: date,
+                amount: "250",
+                createdById: head.id,
+                idempotencyKey: randomUUID(),
+              },
+            },
+          },
+        })
+        const attachment = {
+          name: "report.txt",
+          mimeType: "text/plain",
+          content: Buffer.from("Final report").toString("base64"),
+        }
+        const staffCall = (suffix: string, body: unknown) =>
+          fetch(
+            `${base}/project-workspace/${work.id}/projects/${work.id}/deliverables${suffix}`,
+            {
+              method: "POST",
+              headers: {
+                authorization: `Bearer ${staff.token}`,
+                "content-type": "application/json",
+              },
+              body: JSON.stringify(body),
+            },
+          )
+        const balance = (actor: { token: string }) =>
+          call(actor, `/${work.id}/balance-payment`, "POST")
+        const reminderId = randomUUID()
+        const reminder = (actor: { token: string }) =>
+          call(actor, `/${work.id}/balance-reminder`, "POST", {
+            clientMessageId: reminderId,
+          })
+        const projectStatus = async () =>
+          (await prisma.project.findUniqueOrThrow({ where: { id: work.id } }))
+            .status
+        const clientCall = (path: string, body?: unknown) =>
+          fetch(`${base}${path}`, {
+            headers: {
+              authorization: `Bearer ${client.token}`,
+              "content-type": "application/json",
+            },
+            ...(body === undefined
+              ? {}
+              : { method: "POST", body: JSON.stringify(body) }),
+          })
+
+        const initialChat = await call(client, `/${work.id}`)
+        assert.equal(initialChat.status, 200)
+        const { canPayBalance, messages } = (await initialChat.json()) as {
+          canPayBalance: boolean
+          messages: unknown[]
+        }
+        assert.equal(canPayBalance, true)
+        assert.deepEqual(messages, [])
+        assert.equal((await balance(staff)).status, 403)
+        assert.equal((await reminder(teammate)).status, 403)
+        assert.equal((await reminder(client)).status, 403)
+        assert.equal((await balance(outsider)).status, 404)
+        const response = await balance(client)
+        assert.equal(response.status, 200, await response.clone().text())
+        const { invoices } = (await response.json()) as {
+          invoices: { id: string; amount: string }[]
+        }
+        assert.equal(invoices.length, 1)
+        const [payment] = invoices
+        assert.equal(payment.amount, "750.00")
+        assert.notEqual(payment.id, deposit.id)
+        const retry = await balance(client)
+        assert.equal(retry.status, 200)
+        assert.deepEqual(await retry.json(), { invoices })
+        const posted = await reminder(staff)
+        assert.equal(posted.status, 200, await posted.clone().text())
+        const { message } = (await posted.json()) as {
+          message: { id: string; paymentReminder: boolean }
+        }
+        assert.equal(message.paymentReminder, true)
+        const repeated = await reminder(staff)
+        assert.equal(repeated.status, 200)
+        assert.deepEqual(await repeated.json(), { message })
+        assert.equal(
+          await prisma.invoice.count({ where: { requestId: booking.id } }),
+          2,
+        )
+
+        const shared = await staffCall("", {
+          title: "Draft report",
+          description: "The requested report is ready for review.",
+          uploadId: randomUUID(),
+          attachment,
+        })
+        assert.equal(shared.status, 201, await shared.text())
+        const first = await prisma.projectMilestone.findFirstOrThrow({
+          where: { projectId: work.id },
+        })
+        const firstPath = `/projects/${work.id}/deliverables/${first.id}`
+        assert.equal(await projectStatus(), "CLIENT_REVIEW")
+        assert.equal((await clientCall(`${firstPath}/file`)).status, 403)
+        const projectDetails = await clientCall(`/projects/${work.id}`)
+        assert.equal(projectDetails.status, 200)
+        assert.match(
+          await projectDetails.text(),
+          /The requested report is ready for review/,
+        )
+        const revision = await clientCall(`${firstPath}/review`, {
+          decision: "REVISION_REQUESTED",
+          note: "Please update the summary.",
+        })
+        assert.equal(revision.status, 200, await revision.text())
+        assert.equal(await projectStatus(), "IN_PROGRESS")
+
+        const uploaded = await staffCall(`/${first.id}/attachment`, {
+          ...attachment,
+          uploadId: randomUUID(),
+        })
+        assert.equal(uploaded.status, 201, await uploaded.text())
+        const submitted = await staffCall(`/${first.id}/send`, {})
+        assert.equal(submitted.status, 200, await submitted.text())
+        const revised = await prisma.projectMilestone.findUniqueOrThrow({
+          where: { id: first.id },
+        })
+        assert.notEqual(first.workflowFileId, revised.workflowFileId)
+        assert.equal(await projectStatus(), "CLIENT_REVIEW")
+        const revisedPath = `/projects/${work.id}/deliverables/${revised.id}`
+        const genericFile = `/request-workflows/${booking.id}/files/${revised.workflowFileId}`
+        assert.equal((await clientCall(genericFile)).status, 403)
+        const approval = await clientCall(`${revisedPath}/review`, {
+          decision: "APPROVED",
+          expectedWorkflowFileId: revised.workflowFileId,
+        })
+        assert.equal(approval.status, 200, await approval.text())
+        assert.equal(await projectStatus(), "IN_PROGRESS")
+        const chat = await call(client, `/${work.id}`)
+        assert.equal(chat.status, 200)
+        assert.match(await chat.text(), /"paymentReminder":true/)
+        assert.equal((await clientCall(`${revisedPath}/file`)).status, 403)
+
+        await prisma.invoicePayment.create({
+          data: {
+            invoiceId: payment.id,
+            amount: "750",
+            paidAt: date,
+            createdById: head.id,
+            idempotencyKey: randomUUID(),
+          },
+        })
+        assert.equal((await balance(client)).status, 409)
+        assert.equal(
+          await (await clientCall(`${revisedPath}/file`)).text(),
+          "Final report",
+        )
+        assert.equal(
+          await (await clientCall(genericFile)).text(),
+          "Final report",
         )
       },
     )

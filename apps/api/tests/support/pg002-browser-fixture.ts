@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto"
 import { createServer, type Server } from "node:http"
 import { PGlite } from "@electric-sql/pglite"
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { Role } from "../../src/generated/prisma/client.js"
 import { createApp } from "../../src/app.js"
@@ -44,7 +45,7 @@ function json(
   response.end(JSON.stringify(value))
 }
 
-const database = new PGlite()
+const database = new PGlite({ extensions: { btree_gist } })
 await database.waitReady
 await applyMigrations(database)
 const socket = new PGLiteSocketServer({

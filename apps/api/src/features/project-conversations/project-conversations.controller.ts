@@ -21,8 +21,14 @@ import {
   listProjectConversations,
   markProjectConversationRead,
   sendProjectMessage,
+  sendProjectAttachment,
+  getProjectAttachment,
   changeProjectMessage,
   refreshProjectMessages,
+  scheduleProjectMeeting,
+  updateProjectMeeting,
+  prepareProjectBalancePayment,
+  sendProjectBalanceReminder,
 } from "./project-conversations.service.js"
 
 export function createProjectConversationsRouter(
@@ -38,6 +44,8 @@ export function createProjectConversationsRouter(
     next()
   })
   router.param("id", recordIdParam("Invalid project ID"))
+  router.param("meetingId", recordIdParam("Invalid meeting ID"))
+  router.param("messageId", recordIdParam("Invalid message ID"))
   router.post(
     "/:id/typing",
     authRateLimit(60),
@@ -86,6 +94,33 @@ export function createProjectConversationsRouter(
       ),
     )
   })
+  router.post(
+    "/:id/balance-payment",
+    authRateLimit(30),
+    async (request, response) => {
+      response.json(
+        await prepareProjectBalancePayment(
+          request.auth!.user.id,
+          String(request.params.id),
+        ),
+      )
+    },
+  )
+  router.post(
+    "/:id/balance-reminder",
+    authRateLimit(30),
+    async (request, response) => {
+      const clientMessageId: unknown = request.body?.clientMessageId
+      if (!isUuidV4(clientMessageId))
+        return response.status(400).json({ error: "Invalid reminder ID" })
+      const message = await sendProjectBalanceReminder(
+        request.auth!.user.id,
+        String(request.params.id),
+        clientMessageId,
+      )
+      response.json({ message })
+    },
+  )
   router.post("/:id/messages", async (request, response) => {
     const input: unknown = request.body
     if (
@@ -108,6 +143,57 @@ export function createProjectConversationsRouter(
     )
     response.status(201).json({ message })
   })
+  router.post(
+    "/:id/attachments",
+    authRateLimit(30),
+    async (request, response) => {
+      const message = await sendProjectAttachment(
+        request.auth!.user.id,
+        String(request.params.id),
+        request.body,
+      )
+      response.status(201).json({ message })
+    },
+  )
+  router.get(
+    "/:id/messages/:messageId/attachment",
+    async (request, response) => {
+      const file = await getProjectAttachment(
+        request.auth!.user.id,
+        String(request.params.id),
+        String(request.params.messageId),
+      )
+      response
+        .set({
+          "Content-Type": file.mimeType,
+          "Content-Length": String(file.size),
+          "X-Content-Type-Options": "nosniff",
+        })
+        .attachment(file.name)
+        .send(Buffer.from(file.data))
+    },
+  )
+  router.post("/:id/meetings", authRateLimit(30), async (request, response) => {
+    const meeting = await scheduleProjectMeeting(
+      request.auth!.user.id,
+      String(request.params.id),
+      request.body,
+    )
+    response.status(201).json({ meeting })
+  })
+  router.patch(
+    "/:id/meetings/:meetingId",
+    authRateLimit(30),
+    async (request, response) => {
+      const meeting = await updateProjectMeeting(
+        request.auth!.user.id,
+        String(request.params.id),
+        String(request.params.meetingId),
+        request.body,
+      )
+      response.json({ meeting })
+    },
+  )
   registerMessageActions(router, {
     refresh: (actor, id, ids) => refreshProjectMessages(actor.id, id, ids),
     change: (actor, id, messageId, body) =>

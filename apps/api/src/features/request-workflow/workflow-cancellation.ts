@@ -34,12 +34,12 @@ export async function requireCancellablePayments(
   // A held capture must be refunded here, since applying it would leave the
   // booking with a payment.
   await requireSettledInvoiceCheckouts(tx, requestIds)
-  const paidInvoice = await tx.invoice.findFirst({
-    where: {
-      requestId: { in: requestIds },
-      payments: { some: { amount: { gt: 0 } } },
-    },
-    select: { id: true },
+  const [paidInvoice] = await tx.invoicePayment.groupBy({
+    by: ["invoiceId"],
+    where: { invoice: { requestId: { in: requestIds } } },
+    having: { amount: { _sum: { not: 0 } } },
+    orderBy: { invoiceId: "asc" },
+    take: 1,
   })
   if (paidInvoice)
     fail(409, "This booking has an invoice payment and cannot be cancelled.")

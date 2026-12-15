@@ -26,9 +26,9 @@ import type {
 
 const tableRowKey = (item: Department) => item.id
 const departmentGrid =
-  "grid grid-cols-[minmax(160px,1.5fr)_minmax(130px,1.3fr)_minmax(65px,.55fr)_minmax(75px,.65fr)_minmax(70px,.6fr)_112px] items-center gap-3.5 @max-[820px]:grid-cols-[minmax(0,1fr)_auto]"
+  "grid grid-cols-[minmax(160px,1.5fr)_minmax(130px,1.3fr)_minmax(65px,.55fr)_minmax(75px,.65fr)_minmax(70px,.6fr)_112px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
 const projectManagementGrid =
-  "grid grid-cols-[minmax(160px,1.5fr)_minmax(130px,1.3fr)_minmax(75px,.6fr)_minmax(95px,.8fr)_112px] items-center gap-3.5 @max-[820px]:grid-cols-[minmax(0,1fr)_auto]"
+  "grid grid-cols-[minmax(160px,1.5fr)_minmax(130px,1.3fr)_minmax(75px,.6fr)_minmax(95px,.8fr)_112px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
 
 type SortKey =
   "name" | "head" | "members" | "projects" | "teams" | "employees" | "services"
@@ -249,7 +249,8 @@ export function DepartmentTable({
         aria-busy={ariaBusy || searchPending || table.searchPending}
       >
         <ResponsiveDataTableHeader
-          className="@max-[820px]:sr-only"
+          className="@max-[1000px]:hidden"
+          compactSortClassName="@min-[1000px]:hidden"
           rowClassName={rowGrid}
         >
           {projectManagement ? (
@@ -327,24 +328,24 @@ export function DepartmentTable({
                 label="departments"
                 rowClassName={cn(
                   rowGrid,
-                  "min-h-[58px] px-4 py-[7px] @max-[820px]:gap-x-4 @max-[820px]:gap-y-[10px] @max-[820px]:py-[14px]",
+                  "min-h-[58px] px-4 py-[7px] @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-[10px] @max-[1000px]:py-[14px]",
                 )}
                 cellClassNames={
                   projectManagement
                     ? [
-                        "@max-[820px]:col-start-1 @max-[820px]:row-start-1",
-                        "@max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-2",
-                        "@max-[820px]:col-start-1 @max-[820px]:row-start-3",
-                        "@max-[820px]:col-start-2 @max-[820px]:row-start-3",
-                        "@max-[820px]:col-start-2 @max-[820px]:row-start-1 @max-[820px]:justify-self-end",
+                        "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+                        "@max-[1000px]:col-span-2 @max-[1000px]:col-start-1 @max-[1000px]:row-start-2",
+                        "@max-[1000px]:col-start-1 @max-[1000px]:row-start-3",
+                        "@max-[1000px]:col-start-2 @max-[1000px]:row-start-3",
+                        "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end",
                       ]
                     : [
-                        "@max-[820px]:col-start-1 @max-[820px]:row-start-1",
-                        "@max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-2",
-                        "@max-[820px]:col-start-1 @max-[820px]:row-start-3",
-                        "@max-[820px]:col-start-2 @max-[820px]:row-start-3",
-                        "@max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-4",
-                        "@max-[820px]:col-start-2 @max-[820px]:row-start-1 @max-[820px]:justify-self-end",
+                        "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+                        "@max-[1000px]:col-span-2 @max-[1000px]:col-start-1 @max-[1000px]:row-start-2",
+                        "@max-[1000px]:col-start-1 @max-[1000px]:row-start-3",
+                        "@max-[1000px]:col-start-2 @max-[1000px]:row-start-3",
+                        "@max-[1000px]:col-span-2 @max-[1000px]:col-start-1 @max-[1000px]:row-start-4",
+                        "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end",
                       ]
                 }
                 cellSkeletonClassNames={
@@ -384,7 +385,7 @@ export function DepartmentTable({
             rowClassName={(_item, _index, isLast) =>
               cn(
                 rowGrid,
-                "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] px-4 py-[7px] text-xs text-foreground  hover:bg-[var(--portal-hover,#e8eef2)] @max-[820px]:gap-x-4 @max-[820px]:gap-y-[10px] @max-[820px]:py-[14px]",
+                "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] px-4 py-[7px] text-xs text-foreground  hover:bg-[var(--portal-hover,#e8eef2)] @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-[10px] @max-[1000px]:py-[14px]",
                 isLast && "rounded-b-[7px] border-b-0",
               )
             }
@@ -404,7 +405,7 @@ export function DepartmentTable({
               <>
                 <div
                   role="rowheader"
-                  className="min-w-0 @max-[820px]:col-start-1 @max-[820px]:row-start-1"
+                  className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1"
                 >
                   <span className="group relative inline-block max-w-full">
                     {projectManagement ? (
@@ -432,9 +433,9 @@ export function DepartmentTable({
                 </div>
                 <div
                   role="cell"
-                  className="min-w-0 break-words @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-2"
+                  className="min-w-0 break-words @max-[1000px]:col-span-2 @max-[1000px]:col-start-1 @max-[1000px]:row-start-2"
                 >
-                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                     {projectManagement ? "Department Head" : "Head"}
                   </span>
                   {department.head ? (
@@ -449,18 +450,18 @@ export function DepartmentTable({
                   <>
                     <div
                       role="cell"
-                      className="tabular-nums @max-[820px]:col-start-1 @max-[820px]:row-start-3"
+                      className="tabular-nums @max-[1000px]:col-start-1 @max-[1000px]:row-start-3"
                     >
-                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                         Members
                       </span>
                       {department.memberCount}
                     </div>
                     <div
                       role="cell"
-                      className="tabular-nums @max-[820px]:col-start-2 @max-[820px]:row-start-3"
+                      className="tabular-nums @max-[1000px]:col-start-2 @max-[1000px]:row-start-3"
                     >
-                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                         No. of Projects
                       </span>
                       {department.projectCount ?? 0}
@@ -470,27 +471,27 @@ export function DepartmentTable({
                   <>
                     <div
                       role="cell"
-                      className="tabular-nums @max-[820px]:col-start-1 @max-[820px]:row-start-3"
+                      className="tabular-nums @max-[1000px]:col-start-1 @max-[1000px]:row-start-3"
                     >
-                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                         Teams
                       </span>
                       {department.teamCount ?? 0}
                     </div>
                     <div
                       role="cell"
-                      className="tabular-nums @max-[820px]:col-start-2 @max-[820px]:row-start-3"
+                      className="tabular-nums @max-[1000px]:col-start-2 @max-[1000px]:row-start-3"
                     >
-                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                         Employees
                       </span>
                       {department.memberCount}
                     </div>
                     <div
                       role="cell"
-                      className="tabular-nums @max-[820px]:col-span-2 @max-[820px]:col-start-1 @max-[820px]:row-start-4"
+                      className="tabular-nums @max-[1000px]:col-span-2 @max-[1000px]:col-start-1 @max-[1000px]:row-start-4"
                     >
-                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
+                      <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[1000px]:inline">
                         Services
                       </span>
                       {department.serviceCount ?? 0}
@@ -499,7 +500,7 @@ export function DepartmentTable({
                 )}
                 <div
                   role="cell"
-                  className="@max-[820px]:col-start-2 @max-[820px]:row-start-1 @max-[820px]:justify-self-end"
+                  className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end"
                 >
                   <DepartmentRowActions
                     department={department}

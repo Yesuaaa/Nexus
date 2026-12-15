@@ -13,8 +13,7 @@ import {
 import { PageHeader } from "@/components/layout/page-header"
 import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
 import { contentClass } from "@/components/layout/styles"
-import { Alert } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { DataTableErrorState } from "@/components/ui/responsive-data-table"
 import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { KpiCards } from "@/components/ui/kpi-cards"
 import { KpiDistributionChart } from "@/components/ui/kpi-distribution-chart"
@@ -46,6 +45,7 @@ const emptyProjectCounts = {
   byStatus: {
     PLANNED: 0,
     IN_PROGRESS: 0,
+    CLIENT_REVIEW: 0,
     ON_HOLD: 0,
     COMPLETED: 0,
     CANCELLED: 0,
@@ -56,6 +56,7 @@ const activeStatusOptions = [
   { value: "all", label: "All active" },
   { value: "PLANNED", label: "Planned" },
   { value: "IN_PROGRESS", label: "In progress" },
+  { value: "CLIENT_REVIEW", label: "Client review" },
   { value: "ON_HOLD", label: "On hold" },
 ]
 const archivedStatusOptions = [
@@ -181,10 +182,13 @@ function StaffProjectWorkspacePage() {
     })
   }, [settledSearch, status, view, workspaces])
 
-  const activeCount = projectCounts.byStatus.IN_PROGRESS
+  const activeCount =
+    projectCounts.byStatus.IN_PROGRESS +
+    (projectCounts.byStatus.CLIENT_REVIEW ?? 0)
   const openCount =
     projectCounts.byStatus.PLANNED +
     projectCounts.byStatus.IN_PROGRESS +
+    (projectCounts.byStatus.CLIENT_REVIEW ?? 0) +
     projectCounts.byStatus.ON_HOLD
   const archivedCount =
     projectCounts.byStatus.COMPLETED + projectCounts.byStatus.CANCELLED
@@ -436,16 +440,7 @@ function StaffProjectWorkspacePage() {
         )}
 
         {error ? (
-          <Alert as="div" className="rounded-xl p-5 text-sm">
-            {error}
-            <Button
-              variant="outline"
-              className="ml-3 h-8 text-xs"
-              onClick={refresh}
-            >
-              Try again
-            </Button>
-          </Alert>
+          <DataTableErrorState message={error} onRetry={refresh} />
         ) : (
           <WorkspaceListTable
             workspaces={filtered}

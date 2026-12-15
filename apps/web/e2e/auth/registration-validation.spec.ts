@@ -7,13 +7,9 @@ import {
 
 configureRegressionTest()
 
-const contactError =
-  "Enter a valid contact number, such as 09123456789 or +63 912 345 6789."
-
 const validRegistration = {
   firstName: "Taylor",
   lastName: "Tester",
-  contactNumber: "09123456789",
   email: "taylor@example.com",
   password: "CorrectHorse123!",
   confirmPassword: "CorrectHorse123!",
@@ -33,15 +29,13 @@ async function fillRegistration(
     .getByLabel("Last name", { exact: true })
     .fill(registration.lastName)
   await page
-    .getByLabel("Contact number", { exact: true })
-    .fill(registration.contactNumber)
-  await page
     .getByLabel("Email address", { exact: true })
     .fill(registration.email)
   await page.getByLabel("Password", { exact: true }).fill(registration.password)
   await page
     .getByLabel("Confirm Password", { exact: true })
     .fill(registration.confirmPassword)
+  await page.locator("#registration-terms").check()
 }
 
 function createAccountButton(page: Page) {
@@ -49,13 +43,6 @@ function createAccountButton(page: Page) {
 }
 
 const invalidFields = [
-  {
-    field: "Contact number",
-    value: "091234",
-    error: contactError,
-    password: "CorrectHorse123!",
-    confirmation: "CorrectHorse123!",
-  },
   {
     field: "Email address",
     value: "not-an-email",
@@ -93,11 +80,6 @@ for (const scenario of invalidFields) {
     await page.getByLabel("First name", { exact: true }).fill("Taylor")
     await page.getByLabel("Last name", { exact: true }).fill("Tester")
     await page
-      .getByLabel("Contact number", { exact: true })
-      .fill(
-        scenario.field === "Contact number" ? scenario.value : "09123456789",
-      )
-    await page
       .getByLabel("Email address", { exact: true })
       .fill(
         scenario.field === "Email address"
@@ -132,7 +114,6 @@ test("registration renders required fields, password controls, and Login navigat
   ).toBeVisible()
   const firstName = page.getByLabel("First name", { exact: true })
   const lastName = page.getByLabel("Last name", { exact: true })
-  const contactNumber = page.getByLabel("Contact number", { exact: true })
   const email = page.getByLabel("Email address", { exact: true })
   const password = page.getByLabel("Password", { exact: true })
   const confirmation = page.getByLabel("Confirm Password", { exact: true })
@@ -144,10 +125,9 @@ test("registration renders required fields, password controls, and Login navigat
     await expect(name).toHaveAttribute("minlength", "1")
     await expect(name).toHaveAttribute("maxlength", "100")
   }
-  await expect(contactNumber).toHaveAttribute("type", "tel")
-  await expect(contactNumber).toHaveAttribute("autocomplete", "tel")
-  await expect(contactNumber).not.toHaveAttribute("maxlength")
-  await expect(contactNumber).toHaveJSProperty("required", true)
+  await expect(page.getByLabel("Contact number", { exact: true })).toHaveCount(
+    0,
+  )
   await expect(email).toHaveAttribute("type", "email")
   await expect(email).toHaveAttribute("autocomplete", "email")
   await expect(email).toHaveAttribute("maxlength", "254")
@@ -186,7 +166,6 @@ test("empty and whitespace-only registration input focuses each required field w
   await page.goto("/register")
   const firstName = page.getByLabel("First name", { exact: true })
   const lastName = page.getByLabel("Last name", { exact: true })
-  const contactNumber = page.getByLabel("Contact number", { exact: true })
   const email = page.getByLabel("Email address", { exact: true })
   const password = page.getByLabel("Password", { exact: true })
   const confirmation = page.getByLabel("Confirm Password", { exact: true })
@@ -214,13 +193,6 @@ test("empty and whitespace-only registration input focuses each required field w
   await expect(lastName).toBeFocused()
 
   await lastName.fill("Tester")
-  await submit.click()
-  await expect(
-    page.getByText("Enter your contact number.", { exact: true }),
-  ).toBeVisible()
-  await expect(contactNumber).toBeFocused()
-
-  await contactNumber.fill("09123456789")
   await submit.click()
   await expect(
     page.getByText("Enter your email address.", { exact: true }),
@@ -308,76 +280,6 @@ test("registration rejects unsupported name characters and keeps the punctuation
   await expect(page).toHaveURL(/\/dashboard$/)
 })
 
-test("registration accepts the contact numbers and emails the API accepts", async ({
-  page,
-}) => {
-  await mockApi(page, "USER")
-  let registrationRequests = 0
-  await page.route("**/api/auth/register", async (route) => {
-    registrationRequests += 1
-    await route.fallback()
-  })
-  await page.goto("/register")
-  await fillRegistration(page, {
-    contactNumber: "1".repeat(21),
-    email: "member@example",
-  })
-  await createAccountButton(page).click()
-  await expect(page.getByText(contactError, { exact: true })).toBeVisible()
-  expect(registrationRequests).toBe(0)
-
-  await page.getByLabel("Contact number", { exact: true }).fill("02-8123-4567")
-  await createAccountButton(page).click()
-  await expect(
-    page.getByText("Enter a valid email address, such as name@example.com.", {
-      exact: true,
-    }),
-  ).toBeVisible()
-  expect(registrationRequests).toBe(0)
-
-  await page
-    .getByLabel("Email address", { exact: true })
-    .fill("o'brien_@example.ph")
-  const submitted = page.waitForRequest("**/api/auth/register")
-  await createAccountButton(page).click()
-  expect((await submitted).postDataJSON() as { email: string }).toMatchObject({
-    contactNumber: "02-8123-4567",
-    email: "o'brien_@example.ph",
-  })
-  expect(registrationRequests).toBe(1)
-  await expect(page).toHaveURL(/\/dashboard$/)
-})
-
-test("registration keeps an autofilled international contact number whole", async ({
-  page,
-}) => {
-  await mockApi(page, "USER")
-  await page.goto("/register")
-  await fillRegistration(page, { contactNumber: "+639171234567" })
-  const contactNumber = page.getByLabel("Contact number", { exact: true })
-  await expect(contactNumber).toHaveValue("+639171234567")
-
-  const submitted = page.waitForRequest("**/api/auth/register")
-  await createAccountButton(page).click()
-  expect((await submitted).postDataJSON()).toMatchObject({
-    contactNumber: "+639171234567",
-  })
-  await expect(page).toHaveURL(/\/dashboard$/)
-})
-
-test("registration ignores characters no contact number uses", async ({
-  page,
-}) => {
-  await page.goto("/register")
-  const contactNumber = page.getByLabel("Contact number", { exact: true })
-  await contactNumber.fill("(0917) 123-4567")
-  await expect(contactNumber).toHaveValue("0917 123-4567")
-
-  await contactNumber.fill("")
-  await contactNumber.pressSequentially("+63 917 abc 1234567")
-  await expect(contactNumber).toHaveValue("+63 917  1234567")
-})
-
 test("registration accepts the 254-character email boundary", async ({
   page,
 }) => {
@@ -403,7 +305,6 @@ test("registration trims profile fields and preserves password whitespace", asyn
   await fillRegistration(page, {
     firstName: " 明 ",
     lastName: " 李 ",
-    contactNumber: "08123456789",
     email: " User@Example.PH ",
     password: " CorrectHorse123! ",
     confirmPassword: " CorrectHorse123! ",
@@ -416,7 +317,6 @@ test("registration trims profile fields and preserves password whitespace", asyn
   expect(await request.headerValue("authorization")).toBeNull()
   expect(request.postDataJSON()).toEqual({
     fullName: "明 李",
-    contactNumber: "08123456789",
     email: "User@Example.PH",
     password: " CorrectHorse123! ",
   })
@@ -723,7 +623,7 @@ test("a malformed successful registration response cannot establish a session", 
           id: "registration-user",
           email: validRegistration.email,
           fullName: "Taylor Tester",
-          contactNumber: validRegistration.contactNumber,
+          contactNumber: null,
           role: "USER",
           isActive: true,
           permissions: [],

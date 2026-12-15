@@ -88,8 +88,10 @@ async function fetchXendit(
   body?: object,
   headers?: Record<string, string>,
 ): Promise<unknown> {
+  const payout = /^\/v3\/payouts(?:\/|$)/.test(path)
+  let response: Response
   try {
-    const response = await fetch(`https://api.xendit.co${path}`, {
+    response = await fetch(`https://api.xendit.co${path}`, {
       method: body ? "POST" : "GET",
       headers: {
         Authorization: `Basic ${Buffer.from(`${apiKey}:`).toString("base64")}`,
@@ -104,11 +106,63 @@ async function fetchXendit(
       redirect: "error",
       signal: AbortSignal.timeout(6_000),
     })
-    if (!response.ok) fail("Xendit checkout is unavailable. Try again.", 502)
-    return (await response.json()) as unknown
-  } catch {
+  } catch (error) {
+    if (payout)
+      fail(
+        error instanceof Error && error.name === "TimeoutError"
+          ? "Xendit payout request timed out. Its outcome is unknown. Check the existing attempt."
+          : "Xendit payout could not be reached. Its outcome is unknown. Check the existing attempt.",
+        502,
+      )
     fail("Xendit checkout is unavailable. Try again.", 502)
   }
+  if (!response.ok && !payout)
+    fail("Xendit checkout is unavailable. Try again.", 502)
+  const payload: unknown = await response.json().catch(() => null)
+  if (!response.ok) {
+    const code = isPlainObject(payload) ? payload.error_code : null
+    fail(payoutErrorMessage(response.status, code), 502)
+  }
+  if (payload === null)
+    fail(
+      payout
+        ? "Xendit returned an unreadable payout response. Check the existing attempt."
+        : "Xendit checkout is unavailable. Try again.",
+      502,
+    )
+  return payload
+}
+
+export function payoutErrorMessage(status: number, code: unknown) {
+  switch (code) {
+    case "INVALID_DESTINATION":
+    case "ACCOUNT_NAME_MISMATCH":
+    case "DESTINATION_MAXIMUM_LIMIT":
+      return "Xendit rejected the payout destination. Review its details or limits."
+    case "INSUFFICIENT_BALANCE":
+      return "Xendit reported insufficient payout balance."
+    case "REQUEST_FORBIDDEN_ERROR":
+    case "INVALID_MERCHANT_SETTINGS":
+      return "Xendit account permissions or payout settings require review."
+    case "COMPLIANCE_REJECTED":
+    case "SLS_SENDER":
+    case "SLS_RECIPIENT":
+      return "Xendit reported a payout compliance rejection."
+    case "REJECTED_BY_CHANNEL":
+      return "The payout channel rejected the request."
+    case "TEMPORARY_TRANSFER_ERROR":
+    case "SERVER_ERROR":
+      return "Xendit reported a temporary payout error. Check the existing attempt."
+    case "DUPLICATE_ERROR":
+      return "Xendit reported an idempotency conflict. Check the existing attempt."
+  }
+  if (status === 401 || status === 403)
+    return "Xendit payout authentication or permission failed."
+  if (status === 429)
+    return "Xendit rate limited the payout request. Check the existing attempt later."
+  if (status === 400 || status === 422)
+    return "Xendit rejected the payout request. Review its configuration."
+  return "Xendit returned an unknown payout outcome. Check the existing attempt."
 }
 
 export async function requestXendit(

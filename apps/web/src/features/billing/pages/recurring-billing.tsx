@@ -40,8 +40,6 @@ import {
   DetailList,
   DetailItem,
   SidePanelSection,
-  SidePanelFooter,
-  SidePanelButton,
   SidePanelHeader,
   useSidePanel,
 } from "@/components/ui/side-panel"
@@ -75,7 +73,12 @@ type Page<T> = { rows: T[]; pageSize: number; total: number }
 type Cycle = {
   id: string
   billingDate: string
-  invoice: { invoiceNumber: string; status: string; total: string }
+  invoice: {
+    invoiceNumber: string
+    status: string
+    total: string
+    currency: string
+  }
 }
 const path = "/api/billing/recurring"
 const dateLabel = (value: string | null) => (value ? day(value) : "—")
@@ -210,7 +213,10 @@ function CycleHistory({
                         {item.quantity}
                       </TableCell>
                       <TableCell className="text-right tabular-nums">
-                        {money(item.unitPrice)}
+                        {money(
+                          item.unitPrice,
+                          schedule.request.currency ?? undefined,
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}
@@ -218,7 +224,10 @@ function CycleHistory({
               </Table>
               <DetailList layout="stacked">
                 <DetailItem label="Discount">
-                  {money(schedule.template.discount)}
+                  {money(
+                    schedule.template.discount,
+                    schedule.request.currency ?? undefined,
+                  )}
                 </DetailItem>
                 <DetailItem label="Tax rate">
                   {schedule.template.taxRate}%
@@ -288,7 +297,7 @@ function CycleHistory({
                           <Pill>{row.invoice.status}</Pill>
                         </TableCell>
                         <TableCell className="text-right tabular-nums">
-                          {money(row.invoice.total)}
+                          {money(row.invoice.total, row.invoice.currency)}
                         </TableCell>
                       </TableRow>
                     ))}
@@ -320,11 +329,6 @@ function CycleHistory({
           </TabsContent>
         </Tabs>
       </SidePanelBody>
-      <SidePanelFooter>
-        <SidePanelButton variant="secondary" onClick={() => panel.close()}>
-          Close
-        </SidePanelButton>
-      </SidePanelFooter>
     </SidePanel>
   )
 }

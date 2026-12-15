@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http"
 import { purgeServiceLogs } from "./features/service-operation-logs/log-retention.js"
 import { purgeProjectLogs } from "./features/project-management-logs/retention.js"
+import { purgeExpiredWorkforceLogWindows } from "./features/workforce-compliance-logs/pagination-window.js"
 import { generateDueRecurringDrafts } from "./features/billing/recurring-invoices.js"
 import { captureDueInvoiceReminders } from "./features/billing/invoice-delivery.js"
 import { createApp } from "./app.js"
@@ -17,7 +18,10 @@ import {
 } from "./features/request-conversations/request-conversations.service.js"
 import { getPrisma } from "./lib/db.js"
 import { createGracefulShutdown } from "./graceful-shutdown.js"
-import { checkSchemaReadiness } from "./features/health/schema-readiness.js"
+import {
+  checkSchemaReadiness,
+  readSchemaReadiness,
+} from "./features/health/schema-readiness.js"
 
 type DatabaseEnvironment = {
   NODE_ENV?: string
@@ -105,6 +109,17 @@ export function startApi(): {
           ),
           purgeProjectLogs().catch(() =>
             console.error("Unable to purge expired Project Management logs"),
+          ),
+          (async () => {
+            if (
+              !production ||
+              (await readSchemaReadiness()).workforceLogWindows
+            )
+              await purgeExpiredWorkforceLogWindows()
+          })().catch(() =>
+            console.error(
+              "Unable to purge expired Workforce Compliance log windows",
+            ),
           ),
         ])
       })

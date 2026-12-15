@@ -6,6 +6,7 @@ export type ProjectManagementOverview = {
     totalProjects: number
     planned: number
     inProgress: number
+    clientReview: number
     onHold: number
     completed: number
     cancelled: number
@@ -28,6 +29,7 @@ export type ProjectManagementOverview = {
     projectCount: number
     planned: number
     inProgress: number
+    clientReview: number
     onHold: number
     completed: number
     cancelled: number

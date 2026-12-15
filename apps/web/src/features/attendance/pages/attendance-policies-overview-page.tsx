@@ -11,7 +11,7 @@ import {
   InlineBar,
   OverviewPanel,
   RowsSkeleton,
-  tableClass,
+  paddedTableClass as tableClass,
 } from "@/components/ui/overview-panel"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { attendancePolicies } from "../api/attendance-api"

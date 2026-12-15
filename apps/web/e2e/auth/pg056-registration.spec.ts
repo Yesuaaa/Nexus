@@ -104,7 +104,6 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
       })
       const name = form.getByLabel("First name", { exact: true })
       const lastName = form.getByLabel("Last name", { exact: true })
-      const phone = form.getByLabel("Contact number", { exact: true })
       const email = form.getByLabel("Email address", { exact: true })
       const password = form.getByLabel("Password", { exact: true })
       const confirmation = form.getByLabel("Confirm Password", { exact: true })
@@ -112,17 +111,10 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
         name: "Create Account",
         exact: true,
       })
-      for (const field of [
-        name,
-        lastName,
-        phone,
-        email,
-        password,
-        confirmation,
-      ])
+      for (const field of [name, lastName, email, password, confirmation])
         await expect(field).toBeVisible()
       const photo = page.getByRole("complementary", {
-        name: "Converyn community",
+        name: "EXP Digital Solutions community",
         includeHidden: true,
       })
       if (width >= 850) await expect(photo).toBeVisible()
@@ -131,7 +123,6 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
         for (const [field, autocomplete] of [
           [name, "given-name"],
           [lastName, "family-name"],
-          [phone, "tel"],
           [email, "email"],
           [password, "new-password"],
           [confirmation, "new-password"],
@@ -143,8 +134,6 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
       await name.focus()
       await page.keyboard.press("Tab")
       await expect(lastName).toBeFocused()
-      await page.keyboard.press("Tab")
-      await expect(phone).toBeFocused()
       await page.keyboard.press("Tab")
       await expect(email).toBeFocused()
       await page.keyboard.press("Tab")
@@ -335,9 +324,6 @@ test("PG-056-T019 obsolete session and registration responses", async ({
     async function fill(address: string) {
       await form.getByLabel("First name", { exact: true }).fill("QA")
       await form.getByLabel("Last name", { exact: true }).fill("Session")
-      await form
-        .getByLabel("Contact number", { exact: true })
-        .fill("09123456789")
       await form.getByLabel("Email address", { exact: true }).fill(address)
       await form.getByLabel("Password", { exact: true }).fill(password)
       await form.getByLabel("Confirm Password", { exact: true }).fill(password)

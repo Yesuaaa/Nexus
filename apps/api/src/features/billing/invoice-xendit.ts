@@ -15,21 +15,37 @@ import {
   xenditSession,
 } from "../request-workflow/xendit-client.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
+import { refreshReadiness } from "../request-workflow/workflow-readiness.js"
+import { bookingClosedForBilling } from "./booking-collections.js"
 import { invoiceSummary } from "./billing-summary.js"
 import {
-  requireInvoiceCollectionCapacity,
+  hasInvoiceCurrencyHold,
+  invoiceCurrencyHoldMessage,
+} from "./invoice-currency.js"
+import {
+  invoiceCollectionCapacity,
   requireNoLiveInvoiceCheckout,
-  unbillableRequestStatuses,
   withInvoice,
 } from "./billing-writes.js"
 
 type Config = NonNullable<ReturnType<typeof xenditConfig>>
 type Session = Awaited<ReturnType<typeof xenditSession>>
 
-export function invoiceXenditReturn(invoiceId: string) {
+const capturedBookingLimit =
+  "The captured payment exceeds the remaining agreed booking balance. Refund the excess in Xendit before applying the payment."
+
+export function invoiceXenditReturn(invoiceId: string, projectId: unknown) {
   const config = xenditConfig() ?? xenditConfig("test")
   if (!config) fail(403, "Xendit checkout is disabled")
-  const destination = new URL("/billing-logs", config.webOrigin)
+  const fromProject = isRecordId(projectId)
+  const destination = new URL(
+    fromProject ? "/messages" : "/billing-logs",
+    config.webOrigin,
+  )
+  if (fromProject) {
+    destination.searchParams.set("scope", "project")
+    destination.searchParams.set("project", projectId)
+  }
   destination.searchParams.set("invoice", invoiceId)
   return destination.href
 }
@@ -48,18 +64,31 @@ function requireMatchingSession(
 
 async function reconcile(
   tx: Prisma.TransactionClient,
-  invoice: { id: string; requestId: string; clientId: string },
+  invoice: {
+    id: string
+    requestId: string
+    clientId: string
+    currency: string
+  },
   attempt: InvoiceCheckout,
   outstanding: Prisma.Decimal,
   config: Config,
 ) {
   const session = await xenditSession(config.apiKey, attempt.xenditSessionId!)
   requireMatchingSession(session, attempt)
+  const currencyHold = await hasInvoiceCurrencyHold(tx, invoice)
+  const capacity =
+    !attempt.isTest && !currencyHold
+      ? await invoiceCollectionCapacity(tx, invoice, attempt.id)
+      : null
+  const exceedsBooking = capacity !== null && attempt.amount.gt(capacity)
   if (session.status === "ACTIVE")
-    return {
-      status: "checkout" as const,
-      checkoutUrl: xenditHostedUrl(session.payment_link_url, config.isTest),
-    }
+    return currencyHold || exceedsBooking || attempt.amount.gt(outstanding)
+      ? { status: "confirming" as const }
+      : {
+          status: "checkout" as const,
+          checkoutUrl: xenditHostedUrl(session.payment_link_url, config.isTest),
+        }
   if (session.status === "EXPIRED" || session.status === "CANCELED") {
     await tx.invoiceCheckout.update({
       where: { id: attempt.id },
@@ -82,10 +111,15 @@ async function reconcile(
     paid.capturedAmount !== expected
   )
     fail(502, "Xendit capture does not match the checkout amount or currency")
-  const exception =
-    !attempt.isTest && !outstanding.eq(attempt.amount)
-      ? "The captured payment no longer matches the invoice balance"
-      : null
+  const exception = attempt.isTest
+    ? null
+    : currencyHold
+      ? invoiceCurrencyHoldMessage
+      : outstanding.lt(attempt.amount)
+        ? "The captured payment no longer matches the invoice balance"
+        : exceedsBooking
+          ? capturedBookingLimit
+          : null
   await tx.invoiceCheckout.update({
     where: { id: attempt.id },
     data: {
@@ -108,6 +142,7 @@ async function reconcile(
         idempotencyKey: randomUUID(),
       },
     })
+    await refreshReadiness(tx, invoice.requestId, null)
     await writeServiceLog(
       tx,
       "INVOICE_PAYMENT_RECORDED",
@@ -129,13 +164,18 @@ export async function actOnXenditInvoice(
   clientId: string,
   action: "start" | "check",
   config: Config,
+  fromProjectMessages = false,
 ) {
   return withInvoice(
     invoiceId,
     async (tx, invoice) => {
       const request = await tx.serviceRequest.findUniqueOrThrow({
         where: { id: invoice.requestId },
-        select: { clientId: true, status: true },
+        select: {
+          clientId: true,
+          status: true,
+          project: { select: { id: true } },
+        },
       })
       if (
         invoice.clientId !== clientId ||
@@ -143,6 +183,8 @@ export async function actOnXenditInvoice(
         invoice.status !== "ISSUED"
       )
         fail(404, "Issued invoice not found")
+      if (action === "start" && (await hasInvoiceCurrencyHold(tx, invoice)))
+        fail(409, invoiceCurrencyHoldMessage)
       const outstanding = new Prisma.Decimal(
         invoiceSummary(invoice).outstanding,
       )
@@ -187,20 +229,29 @@ export async function actOnXenditInvoice(
       if (
         outstanding.lte(0) ||
         invoice.currency !== "PHP" ||
-        unbillableRequestStatuses.some((status) => status === request.status)
+        bookingClosedForBilling(request.status)
       )
         fail(409, "Invoice has no payable balance")
       if (current?.status === "SUCCEEDED" && config.isTest)
         return { status: "verified" as const }
       await requireNoLiveInvoiceCheckout(tx, { invoiceId })
-      requireXenditCardAmount(outstanding.toNumber(), 409)
-      if (!config.isTest)
-        await requireInvoiceCollectionCapacity(tx, invoice, outstanding)
+      const capacity = config.isTest
+        ? null
+        : await invoiceCollectionCapacity(tx, invoice)
+      const amount = capacity
+        ? Prisma.Decimal.min(capacity, outstanding)
+        : outstanding
+      if (amount.lte(0)) fail(409, "Invoice has no payable booking balance")
+      requireXenditCardAmount(amount.toNumber(), 409)
       const reference = `INVOICE-${randomUUID()}`
-      const returnUrl = `${config.publicApiOrigin}/api/webhooks/xendit/invoice-return/${invoiceId}`
+      const returnUrl = new URL(
+        `${config.publicApiOrigin}/api/webhooks/xendit/invoice-return/${invoiceId}`,
+      )
+      if (fromProjectMessages && request.project)
+        returnUrl.searchParams.set("project", request.project.id)
       const attempt = {
         reference,
-        amount: outstanding,
+        amount,
         currency: invoice.currency,
       }
       const expiry = new Date(Date.now() + 30 * 60_000)
@@ -216,8 +267,8 @@ export async function actOnXenditInvoice(
         amount: attempt.amount.toNumber(),
         expires_at: expiry.toISOString(),
         description: "Invoice payment",
-        success_return_url: returnUrl,
-        cancel_return_url: returnUrl,
+        success_return_url: returnUrl.href,
+        cancel_return_url: returnUrl.href,
       })
       requireMatchingSession(session, attempt)
       if (session.status !== "ACTIVE")
@@ -427,6 +478,7 @@ export async function reconcileXenditInvoiceRefund(
           idempotencyKey: randomUUID(),
         },
       })
+      await refreshReadiness(tx, invoice.requestId, null)
       await writeServiceLog(
         tx,
         "INVOICE_PAYMENT_RECORDED",
@@ -577,11 +629,13 @@ export async function applyHeldInvoiceCapture(
           409,
           "Only an issued invoice can receive a held card payment. Refund the payment in Xendit instead.",
         )
+      if (await hasInvoiceCurrencyHold(tx, invoice))
+        fail(409, invoiceCurrencyHoldMessage)
       const request = await tx.serviceRequest.findUniqueOrThrow({
         where: { id: invoice.requestId },
         select: { status: true },
       })
-      if (unbillableRequestStatuses.some((status) => status === request.status))
+      if (bookingClosedForBilling(request.status))
         fail(
           409,
           "The service request is closed or cancelled. Refund the held card payment in Xendit instead.",
@@ -612,6 +666,9 @@ export async function applyHeldInvoiceCapture(
         return {
           refusal: `The held card payment (PHP ${value.toFixed(2)}) is more than the invoice's remaining balance (PHP ${outstanding.toFixed(2)}). Refund PHP ${value.minus(outstanding).toFixed(2)} in Xendit first, then apply the remainder.`,
         }
+      const capacity = await invoiceCollectionCapacity(tx, invoice, held.id)
+      if (capacity && value.gt(capacity))
+        return { refusal: capturedBookingLimit }
       await tx.invoiceCheckout.update({
         where: { id: held.id },
         data: { status: "SUCCEEDED" },
@@ -630,6 +687,7 @@ export async function applyHeldInvoiceCapture(
           idempotencyKey: randomUUID(),
         },
       })
+      await refreshReadiness(tx, invoice.requestId, null)
       await writeServiceLog(
         tx,
         "INVOICE_PAYMENT_RECORDED",

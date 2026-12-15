@@ -9,9 +9,13 @@ import type {
 export const isProjectEnded = (status: ProjectStatus) =>
   status === "COMPLETED" || status === "CANCELLED"
 
+export const canEditProjectPlan = (stream: ProjectWorkspaceWorkstream) =>
+  !isProjectEnded(stream.status) &&
+  Boolean(stream.isDepartmentHead || stream.isTeamLead)
+
 /** Files can be submitted only while a project is running. */
 export const acceptsSubmissions = (status: ProjectStatus) =>
-  status === "IN_PROGRESS" || status === "ON_HOLD"
+  ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(status)
 
 /** Staff owe a file: none yet, one rejected, or one the client sent back. */
 export const awaitsSubmission = ({
@@ -57,7 +61,7 @@ export function currentClientFeedback({
 
 /** Staffing follows the API, which pauses team changes while on hold. */
 export const canChangeTeam = (status: ProjectStatus) =>
-  status === "PLANNED" || status === "IN_PROGRESS"
+  ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW"].includes(status)
 
 /**
  * Why a workspace cannot be completed yet, or null when it can. Cancelled
@@ -71,7 +75,7 @@ export function completionBlocker(workstreams: ProjectWorkspaceWorkstream[]) {
   if (!running.length)
     return "This workspace has no active services to complete."
   if (
-    remaining.some(
+    running.some(
       ({ plan }) =>
         !plan ||
         plan.phases.some((phase) =>
@@ -81,7 +85,7 @@ export function completionBlocker(workstreams: ProjectWorkspaceWorkstream[]) {
   )
     return "Finish every project task first."
   if (
-    remaining.some((stream) =>
+    running.some((stream) =>
       stream.milestones?.some(
         (deliverable) => deliverable.deliveryStatus !== "SENT_TO_CLIENT",
       ),
@@ -90,10 +94,33 @@ export function completionBlocker(workstreams: ProjectWorkspaceWorkstream[]) {
     return "Send every deliverable to the client first."
   if (running.some((stream) => stream.milestones?.some(awaitsSubmission)))
     return "Send the client the revisions they asked for first."
+  const unpaid = running.find(
+    ({ completionPaymentStatus }) =>
+      completionPaymentStatus === "BALANCE_DUE" ||
+      completionPaymentStatus === "INVOICE_BALANCE_DUE" ||
+      completionPaymentStatus === "AMOUNT_UNKNOWN" ||
+      completionPaymentStatus === "DRAFT_INVOICES",
+  )
+  if (unpaid)
+    return unpaid.completionPaymentStatus === "BALANCE_DUE"
+      ? `${unpaid.name} must be paid in full first.`
+      : unpaid.completionPaymentStatus === "INVOICE_BALANCE_DUE"
+        ? `Reconcile outstanding issued invoices for ${unpaid.name} first.`
+        : unpaid.completionPaymentStatus === "DRAFT_INVOICES"
+          ? `Issue or cancel draft invoices for ${unpaid.name} first.`
+          : `Confirm the agreed price or issue an invoice for ${unpaid.name} first.`
+  if (
+    running.some((stream) =>
+      stream.milestones?.some(
+        ({ clientReview }) => clientReview?.status !== "APPROVED",
+      ),
+    )
+  )
+    return "The client must accept every deliverable first."
   return null
 }
 
-/** What the client is still waiting on, or still has to answer. */
+/** Client requests the department head still needs to answer. */
 export function openClientItems(workstreams: ProjectWorkspaceWorkstream[]) {
   const running = workstreams.filter(({ status }) => acceptsSubmissions(status))
   const requests = running.flatMap((stream) =>
@@ -103,13 +130,6 @@ export function openClientItems(workstreams: ProjectWorkspaceWorkstream[]) {
     changes: requests.filter(({ kind }) => kind === "CHANGE").length,
     cancellations: requests.filter(({ kind }) => kind === "CANCELLATION")
       .length,
-    unreviewed: running.flatMap((stream) =>
-      (stream.milestones ?? []).filter(
-        (deliverable) =>
-          deliverable.deliveryStatus === "SENT_TO_CLIENT" &&
-          !deliverable.clientReview,
-      ),
-    ).length,
   }
 }
 

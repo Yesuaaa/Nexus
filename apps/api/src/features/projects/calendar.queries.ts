@@ -66,3 +66,36 @@ export function meetingCalendarWhere(
         : {}),
   }
 }
+
+export function projectConsultationCalendarWhere(
+  filter: CalendarFilter,
+): Prisma.ProjectConsultationWhereInput {
+  const { scope } = filter
+  return {
+    ...timedEventFilter(filter),
+    projectMessage: {
+      clientVisible: true,
+      project: {
+        ...(filter.scheduledOnly
+          ? {
+              status: {
+                in: ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD", "PLANNED"],
+              },
+            }
+          : {}),
+        ...(scope.kind === "HEAD"
+          ? {
+              request: {
+                acceptedDepartment: { headId: scope.userId },
+                ...(scope.departmentId
+                  ? { acceptedDepartmentId: scope.departmentId }
+                  : {}),
+              },
+            }
+          : scope.kind === "CLIENT"
+            ? { clientId: scope.userId }
+            : {}),
+      },
+    },
+  }
+}

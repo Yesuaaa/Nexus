@@ -1,6 +1,6 @@
 "use client"
 
-import Link from "next/link"
+import { WorkloadOverview } from "../components/workload-overview"
 import { FormInput } from "@/components/ui/form-input"
 
 import { Form } from "@/components/ui/form"
@@ -29,7 +29,7 @@ import { TableSkeletonBody } from "@/components/ui/data-table-skeleton"
 import { useLocalTable } from "@/components/ui/use-local-table"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import { useMemo, useState } from "react"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import { ApiError, apiRequest } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
@@ -164,7 +164,11 @@ export function WorkloadPage({
   const [confirmation, setConfirmation] = useState<
     (Assignment & { employeeName: string }) | null
   >(null)
-  async function mutate(path: string, method: string, body?: unknown) {
+  const [replacement, setReplacement] = useState<{
+    body: object
+    message: string
+  } | null>(null)
+  async function mutate(path: string, method: string, body?: object) {
     if (administrative) return
     setBusy(true)
     setActionError("")
@@ -177,8 +181,12 @@ export function WorkloadPage({
       setCapacityTarget(null)
       setAllocation(null)
       setConfirmation(null)
+      setReplacement(null)
     } catch (e) {
-      setActionError(errorMessage(e, "Unable to save"))
+      const message = errorMessage(e, "Unable to save")
+      if (body && e instanceof ApiError && e.code === "ALLOCATION_REPLACED")
+        setReplacement({ body, message })
+      else setActionError(message)
     } finally {
       setBusy(false)
     }
@@ -318,7 +326,7 @@ export function WorkloadPage({
     <>
       <PageHeader
         mobileActions="stack"
-        title={overview ? "Staff Workload Overview" : "Staff Workload"}
+        title="Staff Workload"
         description={
           <>
             Monitor capacity, assignments, and availability
@@ -356,20 +364,20 @@ export function WorkloadPage({
   )
   const pageClass = cn(contentClass, "p-[clamp(16px,2.1vw,32px)]")
   if (overview) {
-    const managementHref = administrative
-      ? "/module/project-management/workload"
-      : "/staff-workload"
     return (
-      <main className={pageClass}>
-        {summary}
-        {error && (
-          <p className="mt-4" role="alert">
-            {error}
-          </p>
-        )}
-        <Button asChild variant="outline" className="mt-4">
-          <Link href={managementHref}>Open Staff Workload Management</Link>
-        </Button>
+      <main className={cn(pageClass, "@container")}>
+        <WorkloadOverview
+          week={week}
+          onWeekChange={(value) => {
+            workload.setData(() => undefined)
+            setWeek(value)
+          }}
+          administrative={administrative}
+          department={data?.department?.name ?? account.headOf?.name}
+          staff={data && !error ? staff : undefined}
+          loading={loading}
+          error={error}
+        />
       </main>
     )
   }
@@ -1097,6 +1105,27 @@ export function WorkloadPage({
           ))}
         </ModalBody>
       </Modal>
+      {!administrative && replacement && (
+        <ConfirmationDialog
+          title="Replace the current allocation?"
+          description={replacement.message}
+          confirmLabel="Replace allocation"
+          pendingLabel="Saving…"
+          pending={busy}
+          error={actionError}
+          onClose={() => {
+            if (busy) return
+            setReplacement(null)
+            setActionError("")
+          }}
+          onConfirm={() =>
+            void mutate("/assignment", "PUT", {
+              ...replacement.body,
+              replaceCurrent: true,
+            })
+          }
+        />
+      )}
       {!administrative && confirmation && (
         <ConfirmationDialog
           title="Unassign staff?"

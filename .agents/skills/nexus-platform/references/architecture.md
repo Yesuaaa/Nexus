@@ -19,6 +19,12 @@ Verified against the working tree on 2026-11-15. Paths are repository-relative. 
 
 Supporting context: `docs/filestructure.md`, `docs/modularization.md`, `docs/session.md`, and relevant feature records. Verify older starter/session prose against source.
 
+The explicitly staged Payroll migrations allow core API traffic to use the earlier schema. Payroll routes, payroll summaries, and Cash Planning require the complete Payroll schema and its access-control migrations. Hosted releases use the verified dedicated API runtime role for private payroll and compensation tables. See the [Supabase release procedure](../../../../docs/prismaGuide.md#releasing-to-supabase) for deployment order.
+
+Hosted releases verify that the configured API role matches the installed Auth Email, Project Chats consultation, and Workforce Logs window policies before running migrations. After migration, the release verifies those policies and table permissions using the runtime connection.
+
+The manual [Database seed workflow](../../../../.github/workflows/seed.yml) uses the production runtime role and verifies the configured Supabase project before seeding. It shares the release concurrency group and offers bootstrap accounts, the initial service catalog with departments, or both. See the [production seed procedure](../../../../docs/prismaGuide.md#seeding-accounts-and-departments).
+
 ## Commands and test mechanics
 
 | Purpose             | Command / evidence                                                                                                                                                                                                                                                                                          |

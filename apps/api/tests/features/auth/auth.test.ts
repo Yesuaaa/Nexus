@@ -45,10 +45,12 @@ test("email normalization accepts the same input for signup and seed", () => {
   assert.equal(normalizedEmail("invalid"), undefined)
 })
 
-test("registration requires a valid name and contact number", () => {
+test("registration requires a valid name and validates an optional contact number", () => {
   assert.equal(validRegistrationProfile("Jane Doe", "+63 912 345 6789"), true)
   assert.equal(validRegistrationProfile(undefined, "+63 912 345 6789"), false)
-  assert.equal(validRegistrationProfile("Jane Doe", undefined), false)
+  assert.equal(validRegistrationProfile("Jane Doe", undefined), true)
+  assert.equal(validRegistrationProfile("Jane Doe", ""), false)
+  assert.equal(validRegistrationProfile("Jane Doe", null), false)
   assert.equal(validRegistrationProfile("J", "+63 912 345 6789"), false)
   assert.equal(validRegistrationProfile("Jane Doe", "not a number"), false)
 })

@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import type { ReactNode } from "react"
 import localFont from "next/font/local"
+import { headers } from "next/headers"
 import { AuthProvider } from "@/features/auth/providers/auth-provider"
 import { IconButtonTooltips } from "@/components/ui/icon-button-tooltips"
 import "../fonts.css"
@@ -19,18 +20,31 @@ const inter = localFont({
 })
 
 export const metadata: Metadata = {
-  title: "Converyn",
-  description: "Sign in or create your Converyn account.",
+  title: "EXP Digital Solutions",
+  description: "Sign in or create your EXP Digital Solutions account.",
   icons: {
-    icon: "/favicon.svg",
+    icon: "/favicon.svg?v=exp",
   },
 }
 
 export const dynamic = "force-dynamic"
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+const portalLoadingAppearance = `try{if(sessionStorage.getItem("nexus.auth.token")?.trim()&&sessionStorage.getItem("nexus.portal.appearance")==="dark")document.documentElement.dataset.portalLoadingAppearance="dark"}catch{}`
+
+export default async function RootLayout({
+  children,
+}: {
+  children: ReactNode
+}) {
+  const nonce = (await headers()).get("x-nonce") ?? undefined
   return (
-    <html lang="en" className={inter.variable}>
+    <html lang="en" className={inter.variable} suppressHydrationWarning>
+      <head>
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: portalLoadingAppearance }}
+        />
+      </head>
       <body suppressHydrationWarning>
         <AuthProvider>{children}</AuthProvider>
         <IconButtonTooltips />

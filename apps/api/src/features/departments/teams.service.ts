@@ -1,7 +1,7 @@
 import { EmployeeStatus, Role } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import type { ManagementOperation } from "../../shared/management-history.js"
-import { lockRows } from "../../shared/db/locks.js"
+import { lockRows, lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import {
   readEmployeeMemberState,
   readUserMemberState,
@@ -52,6 +52,7 @@ export const teamsService = {
 
     try {
       const team = await prisma.$transaction(async (tx) => {
+        if (leadId) await lockPayrollPremiumSources(tx, "source")
         await lockRows(tx, "Department", departmentId, "share")
         const states = new Map<string, MemberState>()
         if (leadId) {
@@ -195,6 +196,7 @@ export const teamsService = {
 
     try {
       const updated = await prisma.$transaction(async (tx) => {
+        await lockPayrollPremiumSources(tx, "source")
         await lockRows(tx, "Department", departmentId, "share")
         const states = new Map<string, MemberState>()
         if (leadId) {
@@ -298,6 +300,7 @@ export const teamsService = {
     }
 
     await prisma.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       const before = await readTeamDeletionState(tx, departmentId, teamId)
       await tx.user.updateMany({
         where: { teamId },

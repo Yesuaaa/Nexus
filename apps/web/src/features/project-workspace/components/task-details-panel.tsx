@@ -27,6 +27,7 @@ export function TaskDetailsPanel({
   stream,
   onClose,
   onEdit,
+  editLabel = "Edit task",
   editDisabled = false,
 }: {
   task: ProjectTask
@@ -34,6 +35,7 @@ export function TaskDetailsPanel({
   onClose: () => void
   /** Leave out when the task can only be viewed. */
   onEdit?: () => void
+  editLabel?: string
   editDisabled?: boolean
 }) {
   const { formatDateOnly } = useDatePreferences()
@@ -110,7 +112,7 @@ export function TaskDetailsPanel({
             onClick={() => panel.close(onEdit)}
           >
             <Pencil size={14} aria-hidden="true" />
-            Edit task
+            {editLabel}
           </SidePanelButton>
         )}
         <SheetClose asChild>

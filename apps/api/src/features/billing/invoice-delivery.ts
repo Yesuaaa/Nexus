@@ -7,6 +7,14 @@ import { isUuidV4 } from "../../shared/validation.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { billingSimulatorEnabled } from "./billing-simulator.js"
 import { invoiceSummary } from "./billing-summary.js"
+import {
+  invoicePayableBalance,
+  readBookingPayableBalances,
+} from "./booking-collections.js"
+import {
+  hasInvoiceCurrencyHold,
+  invoiceCurrencyHoldMessage,
+} from "./invoice-currency.js"
 import { withInvoice } from "./billing-writes.js"
 
 const enabled = () => billingSimulatorEnabled("BILLING_LOCAL_DELIVERY")
@@ -52,7 +60,17 @@ async function capture(
       if (reminder) return null
       fail(409, "Only issued invoices can be sent")
     }
+    if (await hasInvoiceCurrencyHold(tx, invoice)) {
+      if (reminder) return null
+      fail(409, invoiceCurrencyHoldMessage)
+    }
     const { outstanding } = invoiceSummary(invoice)
+    const balances = await readBookingPayableBalances(tx, [invoice.requestId])
+    const payable = invoicePayableBalance(
+      outstanding,
+      balances.get(invoice.requestId),
+      false,
+    )
     if (reminder) {
       await lockRows(tx, "BillingConfiguration", "global", "share")
       const configuration = await tx.billingConfiguration.findUniqueOrThrow({
@@ -60,7 +78,7 @@ async function capture(
       })
       if (
         configuration.reminderOffset !== source.offset ||
-        Number(outstanding) <= 0 ||
+        Number(payable) <= 0 ||
         invoice.dueDate.getTime() + source.offset * dayMs >
           source.today.getTime()
       )
@@ -84,7 +102,7 @@ async function capture(
       (reminder ? "Payment reminder for " : "Invoice ") + invoice.invoiceNumber
     const body = [
       subject,
-      "Amount due: " + invoice.currency + " " + outstanding,
+      "Amount due: " + invoice.currency + " " + payable,
       "Due date: " + invoice.dueDate.toISOString().slice(0, 10),
       "View your invoice after signing in: /billing-logs",
     ].join("\n")

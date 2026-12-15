@@ -74,6 +74,7 @@ export function ConversationHeader({
   subtitle,
   listHref,
   backLabel = "All conversations",
+  showBack = false,
   actions,
   tabs,
   archived = false,
@@ -83,6 +84,7 @@ export function ConversationHeader({
   subtitle: ReactNode
   listHref: string
   backLabel?: string
+  showBack?: boolean
   actions?: ReactNode
   tabs?: ReactNode
   archived?: boolean
@@ -99,7 +101,8 @@ export function ConversationHeader({
           href={listHref}
           aria-label={backLabel}
           className={cn(
-            "hidden size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-hover,#f1f1ee)] max-[767px]:flex",
+            "size-8 shrink-0 items-center justify-center rounded-full text-[color:var(--portal-secondary-text,#52627a)] hover:bg-[var(--portal-hover,#f1f1ee)]",
+            showBack ? "flex" : "hidden max-[767px]:flex",
             focusRing,
           )}
         >
@@ -163,6 +166,7 @@ export function ConversationMessage({
       data-conversation-message-id={messageId}
       className={cn(
         "group/message relative flex w-fit max-w-[85%] items-end gap-2 pb-1 max-[767px]:max-w-[92%]",
+        cardClassName && "max-[767px]:w-full max-[767px]:max-w-full",
         grouped ? "mt-1" : "mt-4",
         own ? "ml-auto flex-row-reverse" : "mr-auto",
       )}
@@ -180,7 +184,7 @@ export function ConversationMessage({
       )}
       <div
         className={cn(
-          "min-w-0",
+          "min-w-0 max-w-full",
           cardClassName && "[&_section]:my-0",
           cardClassName,
         )}

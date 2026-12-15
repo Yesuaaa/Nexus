@@ -69,6 +69,110 @@ async function mockSettings(page: Page) {
   return writes
 }
 
+for (const appearance of ["light", "dark"] as const) {
+  test(`Payroll settings sidebar navigates and restores pages in ${appearance} mode`, async ({
+    page,
+  }) => {
+    await restoreSession(page, "ADMIN")
+    await mockSettings(page)
+    await page.route("**/api/auth/settings", (route) =>
+      route.fulfill({ json: { preferences: { appearance }, sessions: [] } }),
+    )
+    await page.route("**/api/payroll/settings/preferences", (route) =>
+      route.fulfill({
+        json: {
+          revision: 1,
+          showCompanyLogo: true,
+          showEmployeeId: true,
+          requirePublicationConfirmation: true,
+          requireSimulationConfirmation: true,
+        },
+      }),
+    )
+    await page.route("**/api/payroll/settings/readiness", (route) =>
+      route.fulfill({ json: { capabilities: [], permissions: [] } }),
+    )
+    await page.route("**/api/payroll/settings/audit?**", (route) =>
+      route.fulfill({ json: { rows: [], page: 1, pageSize: 10, total: 0 } }),
+    )
+    await page.goto("/module/payroll/settings")
+    await expect(page).toHaveURL(/\/settings\/schedule$/, { timeout: 20_000 })
+    await expect(page.locator("body")).toHaveAttribute(
+      "data-portal-appearance",
+      appearance,
+    )
+    const sidebar = page.getByRole("complementary", {
+      name: "Primary navigation",
+    })
+    const settings = sidebar.getByRole("button", {
+      name: "Settings",
+      exact: true,
+    })
+    await expect(settings).toHaveAttribute("aria-expanded", "true")
+    await settings.click()
+    await expect(settings).toHaveAttribute("aria-expanded", "false")
+    await settings.click()
+    for (const [label, slug] of [
+      ["Schedule", "schedule"],
+      ["Payslips", "payslips"],
+      ["Disbursements", "disbursements"],
+      ["Readiness", "readiness"],
+      ["Audit History", "audit-history"],
+    ] as const) {
+      const link = sidebar.getByRole("link", {
+        name: "Payroll settings " + label,
+      })
+      await link.click()
+      await expect(page).toHaveURL(new RegExp("/settings/" + slug + "$"))
+      await expect(
+        page.getByRole("heading", { name: label, exact: true }),
+      ).toBeVisible()
+      await expect(link).toHaveAttribute("aria-current", "page")
+      await expect(settings).toHaveAttribute("aria-expanded", "true")
+      await expect(
+        page.getByRole("button", { name: "Add schedule" }),
+      ).toHaveCount(slug === "schedule" ? 1 : 0)
+      await expect(
+        page.getByRole("navigation", { name: "Breadcrumb" }),
+      ).toContainText("Settings")
+      await expect(
+        page.getByRole("navigation", { name: "Breadcrumb" }),
+      ).toContainText(label)
+    }
+    await page.reload()
+    await expect(
+      page.getByRole("heading", { name: "Audit History", exact: true }),
+    ).toBeVisible()
+    await page.goBack()
+    await expect(
+      page.getByRole("heading", { name: "Readiness", exact: true }),
+    ).toBeVisible()
+    await page.goForward()
+    await expect(
+      page.getByRole("heading", { name: "Audit History", exact: true }),
+    ).toBeVisible()
+    await page.goto("/module/payroll/settings/payslips")
+    await expect(
+      page.getByRole("heading", { name: "Payslips", exact: true }),
+    ).toBeVisible()
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.getByRole("button", { name: "Open navigation menu" }).click()
+    await expect(settings).toHaveAttribute("aria-expanded", "true")
+    await sidebar
+      .getByRole("link", { name: "Payroll settings Readiness" })
+      .click()
+    await expect(page).toHaveURL(/\/settings\/readiness$/)
+    await expect(
+      page.getByRole("heading", { name: "Readiness", exact: true }),
+    ).toBeVisible()
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true)
+  })
+}
+
 test("[PG-040-F001-A008-T008] Audit category selects by keyboard and resets page", async ({
   browser,
   baseURL,
@@ -136,7 +240,7 @@ test("[PG-040-F001-A008-T008] Audit category selects by keyboard and resets page
         })
         await page.goto("/module/payroll/settings")
         await page
-          .getByRole("tab", { name: "Audit History", exact: true })
+          .getByRole("link", { name: "Payroll settings Audit History" })
           .click()
         await expect(
           page.getByRole("cell", { name: /^Synthetic audit actor 10\b/ }),
@@ -496,7 +600,7 @@ test("[PG-040-F001-A006-T006] Preference conflict reloads the current revision b
     return route.fulfill({ json: stored })
   })
   await page.goto("/module/payroll/settings")
-  await page.getByRole("tab", { name: "Payslips", exact: true }).click()
+  await page.getByRole("link", { name: "Payroll settings Payslips" }).click()
   const employeeId = page.getByRole("switch", { name: "Show employee ID" })
   const logo = page.getByRole("switch", { name: "Show company logo" })
   const save = page.getByRole("button", { name: "Save changes" })
@@ -572,8 +676,7 @@ test("[PG-040-F001-A006-T006] Preference conflict reloads the current revision b
     await page.getByRole("link", { name: "Switch Workspace" }).click()
     await expect(page).toHaveURL(/\/module$/)
     await page.goBack()
-    await expect(page).toHaveURL(/\/module\/payroll\/settings$/)
-    await page.getByRole("tab", { name: "Payslips", exact: true }).click()
+    await expect(page).toHaveURL(/\/module\/payroll\/settings\/payslips$/)
     await expect(logo).not.toBeChecked()
     const delivery = page.waitForResponse(
       async (response) =>
@@ -675,7 +778,9 @@ test("[PG-040-F001-A007-T007] Readiness retries and opens the mapped workflows",
           })
         })
         await page.goto("/module/payroll/settings")
-        await page.getByRole("tab", { name: "Readiness", exact: true }).click()
+        await page
+          .getByRole("link", { name: "Payroll settings Readiness" })
+          .click()
         await expect(
           page.getByRole("tabpanel").getByRole("alert"),
         ).toContainText("Readiness temporarily unavailable")
@@ -703,8 +808,8 @@ test("[PG-040-F001-A007-T007] Readiness retries and opens the mapped workflows",
         ).toHaveCount(0)
         await page.getByRole("button", { name: "Open Schedule" }).click()
         await expect(
-          page.getByRole("tab", { name: "Schedule", exact: true }),
-        ).toHaveAttribute("aria-selected", "true")
+          page.getByRole("heading", { name: "Schedule", exact: true }),
+        ).toBeVisible()
         expect(failedAttempts).toBeGreaterThan(0)
         expect(attempts).toBe(failedAttempts + 1)
         expect(writes).toEqual([])
@@ -775,16 +880,16 @@ test("[PG-040-F001-A001-T001] Payroll Settings admission follows the portal role
             .soft(page)
             .toHaveURL(role === "USER" ? /\/dashboard$/ : /\/module$/)
           await expect
-            .soft(page.getByRole("heading", { name: "Payroll Settings" }))
+            .soft(page.getByRole("heading", { name: "Schedule", exact: true }))
             .toHaveCount(0)
           expect.soft(reads).toEqual([])
         } else {
           await expect
-            .soft(page.getByRole("heading", { name: "Payroll Settings" }))
+            .soft(page.getByRole("heading", { name: "Schedule", exact: true }))
             .toBeVisible()
           await expect
-            .soft(page.getByRole("tab", { name: "Schedule", exact: true }))
-            .toHaveAttribute("aria-selected", "true")
+            .soft(page.getByRole("link", { name: "Payroll settings Schedule" }))
+            .toHaveAttribute("aria-current", "page")
           await expect
             .soft(page.getByText("Synthetic initial schedule").first())
             .toBeVisible()

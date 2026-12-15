@@ -16,7 +16,9 @@ import {
 } from "@/components/ui/side-panel"
 import { Form } from "@/components/ui/form"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
+import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { Alert } from "@/components/ui/alert"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Pill } from "@/components/ui/pill"
 import {
   DropdownMenu,
@@ -41,7 +43,9 @@ import {
   type ProjectTaskStatus,
 } from "../api/project-workspace-api"
 import { taskStatusLabels } from "../model/task-status"
+import { canEditProjectPlan } from "../model/project-editing"
 import { TaskRowActions } from "./task-row-actions"
+import { WorkspacePlanSummary } from "./workspace-plan-summary"
 
 const statuses: ProjectTaskStatus[] = ["NOT_STARTED", "IN_PROGRESS", "DONE"]
 const statusDots: Record<ProjectTaskStatus, string> = {
@@ -88,7 +92,8 @@ export function WorkspaceBoard({
       !["COMPLETED", "CANCELLED"].includes(stream.status) &&
       (stream.plan?.phases.length ?? 0) > 0,
   )
-  const selected = available.find((stream) => stream.id === projectId)
+  const editable = available.filter(canEditProjectPlan)
+  const selected = editable.find((stream) => stream.id === projectId)
   const rows = workspace.workstreams.flatMap((stream) =>
     (stream.plan?.phases ?? []).flatMap((phase) =>
       phase.tasks.map((task) => ({ stream, phase, task })),
@@ -236,6 +241,27 @@ export function WorkspaceBoard({
   }
   return (
     <div>
+      <PageHeader
+        title="Work"
+        actions={
+          <>
+            {viewSwitcher}
+            {workspace.canManage && (
+              <PageHeaderButton
+                disabled={busy || !available.length}
+                onClick={() => {
+                  setError("")
+                  setPlacement("END")
+                  setColumnEdit({ id: null, name: "" })
+                }}
+              >
+                <Plus size={14} aria-hidden="true" />
+                Add column
+              </PageHeaderButton>
+            )}
+          </>
+        }
+      />
       <SidePanel
         open={!!columnEdit}
         onOpenChange={(open) => {
@@ -350,7 +376,7 @@ export function WorkspaceBoard({
           if (deleting) void saveColumn("delete", deleting.id)
         }}
       />
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="mt-[18px] mb-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2 max-[560px]:w-full max-[560px]:flex-auto">
           <SearchField
             label="Search tasks"
@@ -375,26 +401,12 @@ export function WorkspaceBoard({
             ]}
           />
         </div>
-        <div className="flex flex-wrap items-center gap-3">
-          {viewSwitcher}
-          {workspace.canManage && (
-            <Button
-              variant="brandOutline"
-              disabled={busy || !workspace.canManage || !available.length}
-              onClick={() => {
-                setError("")
-                setPlacement("END")
-                setColumnEdit({ id: null, name: "" })
-              }}
-            >
-              <Plus size={14} aria-hidden="true" />
-              Add column
-            </Button>
-          )}
-        </div>
+      </div>
+      <div className="mb-5">
+        <WorkspacePlanSummary workstreams={workspace.workstreams} />
       </div>
       <SidePanel
-        open={adding}
+        open={adding && Boolean(selected)}
         onOpenChange={(open) => {
           if (!open) {
             setAdding(false)
@@ -438,7 +450,7 @@ export function WorkspaceBoard({
                 onValueChange={(value) => {
                   setProjectId(value)
                   setPhaseId(
-                    available.find((stream) => stream.id === value)?.plan
+                    editable.find((stream) => stream.id === value)?.plan
                       ?.phases[0]?.id ?? "",
                   )
                 }}
@@ -447,7 +459,7 @@ export function WorkspaceBoard({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {available.map((stream) => (
+                  {editable.map((stream) => (
                     <SelectItem key={stream.id} value={stream.id}>
                       {stream.serviceName}
                     </SelectItem>
@@ -496,16 +508,16 @@ export function WorkspaceBoard({
       </SidePanel>
       {!adding && !columnEdit && !deleting && error && <Alert>{error}</Alert>}
       {filtering && filteredRows.length === 0 && (
-        <p
+        <EmptyState
           role="status"
-          className="mb-3 text-xs text-[color:var(--portal-muted-foreground,#65718a)]"
-        >
-          No tasks match these filters.
-        </p>
+          size="xs"
+          className="mb-3"
+          description="No tasks match these filters."
+        />
       )}
-      {busy && <p role="status">Saving task status…</p>}
       <div
         aria-label="Task board"
+        aria-busy={busy}
         role="region"
         tabIndex={0}
         className="@container max-w-full overflow-x-auto focus-visible:outline-2 focus-visible:outline-[color:var(--portal-ring,#294a9b)]"
@@ -596,9 +608,10 @@ export function WorkspaceBoard({
                   )}
                 </h2>
                 {items.length === 0 && (
-                  <p className="px-3 py-4 text-center text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-                    {filtering ? "No matching tasks" : "No tasks"}
-                  </p>
+                  <EmptyState
+                    size="xs"
+                    description={filtering ? "No matching tasks" : "No tasks"}
+                  />
                 )}
                 <div className="space-y-2">
                   {items.map(({ stream, phase, task }) => {
@@ -638,6 +651,7 @@ export function WorkspaceBoard({
                           task={task}
                           onUpdated={onUpdated}
                           disabled={busy || terminal}
+                          viewOnly={terminal}
                           cardContent={
                             <>
                               <Pill
@@ -688,58 +702,18 @@ export function WorkspaceBoard({
                             </>
                           }
                         />
-                        <div className="absolute top-1 right-1">
-                          <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="boardAction"
-                                disabled={busy || terminal}
-                                aria-label={`Change status for ${task.title}`}
-                              >
-                                <MoreHorizontal size={16} aria-hidden="true" />
-                              </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent
-                              align="end"
-                              aria-label={`Change status for ${task.title}`}
-                            >
-                              {columns.map((next) => (
-                                <DropdownMenuItem
-                                  key={next.id}
-                                  variant="compact"
-                                  onSelect={() =>
-                                    void changeStatus(
-                                      stream.id,
-                                      task.id,
-                                      next.status,
-                                      statuses.includes(
-                                        next.id as ProjectTaskStatus,
-                                      )
-                                        ? null
-                                        : next.id,
-                                    )
-                                  }
-                                >
-                                  {next.name}
-                                </DropdownMenuItem>
-                              ))}
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </div>
                       </article>
                     )
                   })}
                 </div>
-                {status === "NOT_STARTED" && (
+                {status === "NOT_STARTED" && editable.length > 0 && (
                   <div className="mt-2 flex justify-center">
                     <Button
                       size="touch"
                       variant="ghost"
-                      disabled={busy || !available.length}
+                      disabled={busy}
                       onClick={() => {
-                        const first = available[0]
+                        const first = editable[0]
                         setProjectId(first?.id ?? "")
                         setPhaseId(first?.plan?.phases[0]?.id ?? "")
                         setError("")

@@ -1,5 +1,5 @@
 "use client"
-import { useRef, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import {
   SidePanel,
   SidePanelHeader,
@@ -28,11 +28,13 @@ import {
   submissionRefused,
 } from "../model/expense-submission"
 import { keepTyped, staleSaveMessage } from "../model/stale-save"
+import { money } from "../model/format"
 
 type BillingRequest = {
   id: string
   title: string
   referenceNumber: string | null
+  currency: string | null
   client: { fullName: string | null; email: string }
   project: { id: string; name: string } | null
   workflow: { quotations: { total: string; currency: string }[] } | null
@@ -127,6 +129,7 @@ function savedRequest(
     id: invoice.requestId,
     title: invoice.request.title,
     referenceNumber: invoice.request.referenceNumber,
+    currency: invoice.request.currency ?? invoice.currency,
     client: invoice.client,
     project: invoice.request.project,
     workflow: null,
@@ -223,6 +226,10 @@ export function InvoiceDraftPanel({
   const [submission, setSubmission] = useState<InvoiceSubmission | null>()
   const [discarding, setDiscarding] = useState(false)
   const submitting = useRef(false)
+  const errorRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "nearest" })
+  }, [error])
   const isCreate = !recurring && (!invoice || replacement)
   // Reused on every retry, so the API never creates the schedule twice.
   const [scheduleKey] = useState(() => crypto.randomUUID())
@@ -531,6 +538,7 @@ export function InvoiceDraftPanel({
     }
   }
   const quote = selected?.workflow?.quotations[0]
+  const currency = quote?.currency ?? selected?.currency ?? "PHP"
   return (
     <>
       <SidePanel
@@ -733,7 +741,7 @@ export function InvoiceDraftPanel({
                           }
                         />
                         <label htmlFor={`item-price-${index}`}>
-                          Unit price (PHP)
+                          Unit price ({currency})
                         </label>
                         <MoneyInput
                           id={`item-price-${index}`}
@@ -778,7 +786,9 @@ export function InvoiceDraftPanel({
                       Add item
                     </Button>
                     <div className="grid gap-2">
-                      <label htmlFor="draft-discount">Discount (PHP)</label>
+                      <label htmlFor="draft-discount">
+                        Discount ({currency})
+                      </label>
                       <MoneyInput
                         id="draft-discount"
                         value={discount}
@@ -797,8 +807,9 @@ export function InvoiceDraftPanel({
                       />
                       {preview && (
                         <p>
-                          Subtotal ₱{preview.subtotal} · Tax ₱{preview.tax} ·
-                          Total ₱{preview.total}
+                          Subtotal {money(preview.subtotal, currency)} · Tax{" "}
+                          {money(preview.tax, currency)} · Total{" "}
+                          {money(preview.total, currency)}
                         </p>
                       )}
                       <p>
@@ -809,7 +820,7 @@ export function InvoiceDraftPanel({
                   </SidePanelSection>
                 ) : (
                   <>
-                    <label htmlFor="draft-total">Total (PHP)</label>
+                    <label htmlFor="draft-total">Total ({currency})</label>
                     <MoneyInput
                       id="draft-total"
                       value={total}
@@ -879,7 +890,11 @@ export function InvoiceDraftPanel({
                 )}
               </>
             )}
-            {error && <Alert>{error}</Alert>}
+            {error && (
+              <div ref={errorRef}>
+                <Alert>{error}</Alert>
+              </div>
+            )}
           </SidePanelBody>
           <SidePanelFooter>
             <SidePanelButton

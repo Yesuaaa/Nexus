@@ -307,10 +307,8 @@ export function EmployeeManagementPage() {
                       ({ user }) => setAccountTarget({ account: user, action }),
                       (failure: unknown) =>
                         sileo.error({
-                          title: errorMessage(
-                            failure,
-                            "Couldn't load the account.",
-                          ),
+                          title: "Couldn't load the account",
+                          description: errorMessage(failure, ""),
                         }),
                     )
                 }

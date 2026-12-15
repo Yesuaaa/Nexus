@@ -33,23 +33,35 @@ export function ModulePage() {
           role="status"
           className="mt-6 max-w-[960px]"
         />
-      ) : modules.length > 5 ? (
-        <div className="-mx-[clamp(16px,2.1vw,32px)] flex min-h-0 flex-1">
-          <ModuleCarousel modules={modules} />
-        </div>
       ) : (
-        <section
-          aria-label="Available workspaces"
-          className="mx-auto my-auto w-full max-w-[1616px] shrink-0 overflow-x-auto py-6"
-        >
-          <div className="flex w-max min-w-full justify-center gap-5 px-1">
+        <>
+          <section
+            aria-label="Available workspaces"
+            className="grid w-full grid-cols-1 gap-3 py-6 min-[640px]:grid-cols-2 min-[1025px]:hidden"
+          >
             {modules.map((module) => (
-              <div key={module.id} className="w-[280px] shrink-0">
-                <ModuleCard module={module} />
-              </div>
+              <ModuleCard key={module.id} module={module} />
             ))}
-          </div>
-        </section>
+          </section>
+          {modules.length > 5 ? (
+            <div className="-mx-[clamp(16px,2.1vw,32px)] hidden min-h-0 flex-1 min-[1025px]:flex">
+              <ModuleCarousel modules={modules} />
+            </div>
+          ) : (
+            <section
+              aria-label="Available workspaces"
+              className="mx-auto my-auto hidden w-full max-w-[1616px] shrink-0 overflow-x-auto py-6 min-[1025px]:block"
+            >
+              <div className="flex w-max min-w-full justify-center gap-5 px-1">
+                {modules.map((module) => (
+                  <div key={module.id} className="w-[280px] shrink-0">
+                    <ModuleCard module={module} />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </>
       )}
     </main>
   )

@@ -1,3 +1,7 @@
+"use client"
+
+import { useId, useState } from "react"
+import { motion, useReducedMotion } from "motion/react"
 import type { LucideIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { focusRing } from "./styles"
@@ -27,12 +31,15 @@ export function ManagementViewToggle<T extends string | boolean>({
   compact?: boolean
   onChange: (value: T) => void
 }) {
+  const indicatorId = useId()
+  const [interacted, setInteracted] = useState(false)
+  const reducedMotion = useReducedMotion()
   return (
     <div
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "inline-flex flex-none rounded-lg border border-[color:var(--portal-border,#e1e4ea)] p-0.5",
+        "inline-flex max-w-full flex-none flex-wrap rounded-lg border border-[color:var(--portal-border,#e1e4ea)] p-0.5",
         surface === "card"
           ? "bg-card"
           : "bg-[var(--portal-neutral-surface,#f3f5f8)]",
@@ -47,18 +54,45 @@ export function ManagementViewToggle<T extends string | boolean>({
             type="button"
             aria-pressed={selected}
             disabled={disabled}
-            onClick={() => onChange(value)}
+            onClick={() => {
+              if (!selected) setInteracted(true)
+              onChange(value)
+            }}
             className={cn(
-              "inline-flex min-h-[30px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 px-3 text-xs font-semibold whitespace-nowrap transition-[background-color,color,box-shadow] duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
+              "relative inline-flex min-h-[30px] flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-md border-0 px-3 text-xs font-semibold whitespace-nowrap max-[560px]:px-2 transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none",
               compact && "px-1 max-[767px]:px-3",
               selected
-                ? "bg-[var(--portal-selected,var(--background))] text-[color:var(--portal-selected-text,var(--foreground))] shadow-[0_1px_2px_rgb(20_45_97_/_12%)]"
+                ? "text-[color:var(--portal-selected-text,var(--foreground))]"
                 : "bg-transparent text-[color:var(--portal-muted-foreground,#647087)] hover:text-foreground",
               focusRing,
             )}
           >
-            {Icon && <Icon size={14} aria-hidden="true" />}
-            <span className={cn(compact && "sr-only max-[767px]:not-sr-only")}>
+            {selected && (
+              <motion.span
+                layoutId={indicatorId}
+                className="pointer-events-none absolute inset-0"
+                transition={
+                  reducedMotion
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 500, damping: 38 }
+                }
+              >
+                <span
+                  key={String(value)}
+                  className={cn(
+                    "absolute inset-0 rounded-md bg-[var(--portal-selected,var(--background))] shadow-[0_1px_2px_rgb(20_45_97_/_12%)]",
+                    interacted && !reducedMotion && "management-toggle-stretch",
+                  )}
+                />
+              </motion.span>
+            )}
+            {Icon && <Icon className="relative" size={14} aria-hidden="true" />}
+            <span
+              className={cn(
+                "relative",
+                compact && "sr-only max-[767px]:not-sr-only",
+              )}
+            >
               {label}
             </span>
           </button>

@@ -25,7 +25,7 @@ import type {
   AssistantTool,
   PlannedRequest,
 } from "../../src/features/assistant/tools/kit.js"
-import { seedShowcase } from "../../prisma/seed/showcase-core.js"
+import { seedShowcase } from "../../prisma/demo-seed/showcase-core.js"
 import { startPgliteApp } from "./pglite-app.js"
 
 export const smokePassword = "smoke-password-1"

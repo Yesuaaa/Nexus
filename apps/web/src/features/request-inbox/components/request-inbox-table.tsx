@@ -21,12 +21,12 @@ import { cn } from "@/lib/utils"
 import type { InboxRequest, InboxSort } from "../api/request-inbox-api"
 
 const grid =
-  "grid grid-cols-[minmax(120px,1.2fr)_minmax(120px,1.2fr)_minmax(130px,1.2fr)_minmax(100px,1fr)_minmax(100px,1fr)_112px] items-center gap-3.5 @max-[800px]:grid-cols-[minmax(0,1fr)_auto]"
+  "grid grid-cols-[minmax(120px,1.2fr)_minmax(120px,1.2fr)_minmax(130px,1.2fr)_minmax(100px,1fr)_minmax(100px,1fr)_112px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
 
 function rowClass(_request: InboxRequest, _index: number, isLast: boolean) {
   return cn(
     grid,
-    "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground transition-colors hover:bg-[var(--portal-hover,#e8eef2)] @max-[800px]:h-[210px] @max-[800px]:gap-y-2",
+    "h-[58px] border-b border-[color:var(--portal-border,#eceef1)] bg-background px-4 py-[7px] text-xs text-foreground transition-colors hover:bg-[var(--portal-hover,#e8eef2)] @max-[1000px]:h-auto @max-[1000px]:px-3 @max-[1000px]:py-2.5 @max-[1000px]:gap-y-2",
     isLast && "rounded-b-[7px] border-b-0",
   )
 }
@@ -143,11 +143,10 @@ export function RequestInboxTable({
       aria-busy={loading}
     >
       <ResponsiveDataTableHeader
+        className="@max-[1000px]:hidden"
+        compactSortClassName="@min-[1000px]:hidden"
         style={{ color: "var(--portal-foreground, #070f1f)" }}
-        rowClassName={cn(
-          grid,
-          "!text-foreground @max-[800px]:flex @max-[800px]:flex-wrap @max-[800px]:gap-x-4 @max-[800px]:gap-y-0",
-        )}
+        rowClassName={cn(grid, "!text-foreground")}
       >
         {(
           [
@@ -173,14 +172,14 @@ export function RequestInboxTable({
             <TableSortButton
               label={label}
               direction={sortBy === column ? sortDir : null}
-              className="min-h-9 whitespace-nowrap !text-[color:var(--portal-foreground,#070f1f)] @max-[800px]:min-h-11"
+              className="min-h-9 whitespace-nowrap !text-[color:var(--portal-foreground,#070f1f)] @max-[1000px]:min-h-11"
               ariaLabel={`Sort by ${label.toLowerCase()}${sortBy === column ? `, ${sortDir === "asc" ? "ascending" : "descending"}` : ""}`}
               onClick={() => onSort(column)}
             />
           </ResponsiveDataTableColumnHeader>
         ))}
         <ResponsiveDataTableColumnHeader
-          className="flex items-center justify-end !text-[color:var(--portal-foreground,#070f1f)] @max-[800px]:hidden"
+          className="flex items-center justify-end !text-[color:var(--portal-foreground,#070f1f)] @max-[1000px]:hidden"
           style={{ color: "var(--portal-foreground, #070f1f)" }}
         >
           Actions
@@ -192,15 +191,15 @@ export function RequestInboxTable({
             label="requests"
             rowClassName={cn(
               grid,
-              "h-[58px] px-4 py-[7px] @max-[800px]:h-[210px] @max-[800px]:gap-y-2",
+              "h-[58px] px-4 py-[7px] @max-[1000px]:h-auto @max-[1000px]:px-3 @max-[1000px]:py-2.5 @max-[1000px]:gap-y-2",
             )}
             cellClassNames={[
-              "@max-[800px]:col-start-1 @max-[800px]:row-start-1",
-              "@max-[800px]:col-span-2 @max-[800px]:row-start-2",
-              "@max-[800px]:col-span-2 @max-[800px]:row-start-3",
-              "@max-[800px]:col-span-2 @max-[800px]:row-start-4",
-              "@max-[800px]:col-span-2 @max-[800px]:row-start-5",
-              "@max-[800px]:col-start-2 @max-[800px]:row-start-1",
+              "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+              "@max-[1000px]:col-span-2 @max-[1000px]:row-start-2",
+              "@max-[1000px]:col-span-2 @max-[1000px]:row-start-3",
+              "@max-[1000px]:col-span-2 @max-[1000px]:row-start-4",
+              "@max-[1000px]:col-span-2 @max-[1000px]:row-start-5",
+              "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1",
             ]}
           />
         </ResponsiveDataTableBody>
@@ -225,10 +224,10 @@ export function RequestInboxTable({
             <>
               <div
                 role="cell"
-                className="min-w-0 @max-[800px]:col-start-1 @max-[800px]:row-start-1"
+                className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1"
               >
                 <p className="m-0 truncate font-semibold">
-                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[800px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                     Service
                   </span>
                   {request.service.name}
@@ -236,10 +235,10 @@ export function RequestInboxTable({
               </div>
               <div
                 role="cell"
-                className="min-w-0 @max-[800px]:col-span-2 @max-[800px]:row-start-2"
+                className="min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-2"
               >
                 <p className="m-0 truncate text-[11px] text-[color:var(--portal-secondary-text,#52627a)]">
-                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[800px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                     Reference
                   </span>
                   <span>{request.referenceNumber || request.id}</span>
@@ -247,10 +246,10 @@ export function RequestInboxTable({
               </div>
               <div
                 role="cell"
-                className="min-w-0 @max-[800px]:col-span-2 @max-[800px]:row-start-3"
+                className="min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-3"
               >
                 <p className="m-0 truncate font-medium">
-                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[800px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                     Client
                   </span>
                   {request.client.fullName || "Client"}
@@ -261,15 +260,15 @@ export function RequestInboxTable({
               </div>
               <div
                 role="cell"
-                className="@max-[800px]:col-span-2 @max-[800px]:row-start-4"
+                className="@max-[1000px]:col-span-2 @max-[1000px]:row-start-4"
               >
                 <StatusCell request={request} />
               </div>
               <div
                 role="cell"
-                className="text-[color:var(--portal-secondary-text,#52627a)] @max-[800px]:col-span-2 @max-[800px]:row-start-5"
+                className="text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-5"
               >
-                <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[800px]:inline">
+                <span className="mr-2 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                   Requested
                 </span>
                 <time dateTime={request.createdAt}>
@@ -278,7 +277,7 @@ export function RequestInboxTable({
               </div>
               <div
                 role="cell"
-                className="flex items-center justify-end @max-[800px]:col-start-2 @max-[800px]:row-start-1 @max-[800px]:justify-self-end"
+                className="flex items-center justify-end @max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end"
               >
                 <RequestInboxRowActions
                   request={request}

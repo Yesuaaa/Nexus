@@ -864,6 +864,7 @@ test("PG-054-T011 team lead", async (t) => {
 test("PG-054-T012 lifecycle", async (t) => {
   const f = await fixture(t)
   const project = f.assignedA
+  assert.ok(project.requestId)
   const sibling = "pg054-project-a-unassigned"
   const group = "pg054-lifecycle"
   const task = {
@@ -890,11 +891,25 @@ test("PG-054-T012 lifecycle", async (t) => {
     where: { id: sibling },
     data: { status: "COMPLETED" },
   })
+  const file = await f.prisma.workflowFile.create({
+    data: {
+      requestId: project.requestId,
+      uploaderId: f.staffA.id,
+      uploadId: "pg054-lifecycle-deliverable",
+      name: "delivery.txt",
+      mimeType: "text/plain",
+      size: 8,
+      sha256: createHash("sha256").update("Delivery").digest("hex"),
+      data: Buffer.from("Delivery"),
+      clientVisible: true,
+    },
+  })
   const milestone = await f.prisma.projectMilestone.create({
     data: {
       projectId: project.id,
       title: "Synthetic delivery",
       deliveryStatus: "SENT_TO_CLIENT",
+      workflowFileId: file.id,
     },
   })
   const submit = (action: string, actor = f.headA.id) =>
@@ -973,6 +988,58 @@ test("PG-054-T012 lifecycle", async (t) => {
   await reject("V085", "INVALID", [400])
   await reject("V086-staff", "ON_HOLD", [403], f.staffA.id)
   await reject("V086-foreign", "ON_HOLD", [404], f.headB.id)
+  const invoiceData = {
+    requestId: project.requestId,
+    clientId: f.client.id,
+    createdById: f.headA.id,
+    description: "Legacy service charge",
+    total: 100,
+    issueDate: new Date(),
+    dueDate: new Date(),
+  }
+  const invoice = await f.prisma.invoice.create({
+    data: {
+      ...invoiceData,
+      invoiceNumber: "PG054-LEGACY-BALANCE",
+      status: "ISSUED",
+    },
+  })
+  const unpaid = await submit("COMPLETE")
+  assert.equal(unpaid.status, 409)
+  assert.match(await unpaid.text(), /paid in full/)
+  await f.prisma.invoicePayment.create({
+    data: {
+      invoiceId: invoice.id,
+      amount: 100,
+      paidAt: new Date(),
+      createdById: f.headA.id,
+      idempotencyKey: "pg054-legacy-settlement",
+    },
+  })
+  const draft = await f.prisma.invoice.create({
+    data: { ...invoiceData, invoiceNumber: "PG054-LEGACY-DRAFT" },
+  })
+  const waitingForBilling = await submit("COMPLETE")
+  assert.equal(waitingForBilling.status, 409)
+  assert.match(await waitingForBilling.text(), /draft invoices/)
+  await f.prisma.invoice.update({
+    where: { id: draft.id },
+    data: { status: "CANCELLED" },
+  })
+  const waitingForClient = await submit("COMPLETE")
+  assert.equal(waitingForClient.status, 409)
+  assert.match(
+    await waitingForClient.text(),
+    /client must accept every deliverable/,
+  )
+  await f.prisma.projectDeliverableClientReview.create({
+    data: {
+      milestoneId: milestone.id,
+      workflowFileId: file.id,
+      clientId: f.client.id,
+      status: "APPROVED",
+    },
+  })
   for (const [variant, action, status, event] of [
     ["V079", "ON_HOLD", "ON_HOLD", "WORKSPACE_ON_HOLD"],
     ["V080", "RESUME", "IN_PROGRESS", "WORKSPACE_RESUMED"],
@@ -1961,7 +2028,7 @@ test("PG-054-T017 deliverable metadata and review", async (t) => {
     })
   for (const [variant, id, operation, status, body] of [
     ["V110", "other-milestone", "", 404, { title: "Foreign metadata" }],
-    ["V115", "deliver-approve", "send", 409, undefined],
+    ["V115", "deliver-approve", "send", 403, undefined],
   ] as const) {
     await t.test(variant, async () => {
       const before = await protectedSnapshot(f.db)
@@ -2249,7 +2316,7 @@ test("PG-054-T017 deliverable metadata and review", async (t) => {
     "V114",
     "deliver-approve",
     "send",
-    head,
+    uploader,
     "PROJECT_DELIVERABLE_SENT_TO_CLIENT",
     "DELIVERABLE_SHARED",
   )
@@ -2818,6 +2885,13 @@ test("PG-054-T008 task creation", async (t) => {
   await denied("V056", f.headA.id, "pg054-other-phase", "Synthetic task", 404)
   await denied("V058", f.headA.id, phase.id, " ", 400)
   await denied("V059", "pg054-staff-b", phase.id, "Synthetic task", 404)
+  await denied(
+    "Assigned staff cannot add tasks",
+    f.staffA.id,
+    phase.id,
+    "Synthetic task",
+    403,
+  )
   await f.prisma.project.update({
     where: { id: project.id },
     data: {
@@ -3021,6 +3095,17 @@ test("PG-054-T007 plan save and stale version", async (t) => {
   const assignedEdit = {
     phases: [{ ...approvedPlan.phases[0], title: "Updated delivery" }],
   }
+  await denied(
+    "Assigned staff cannot save plans",
+    f.staffA.id,
+    403,
+    await latest(),
+    assignedEdit,
+  )
+  await f.prisma.projectStaff.update({
+    where: { id: assignment.id },
+    data: { isTeamLead: true },
+  })
   await successful("V051", f.staffA.id, await latest(), assignedEdit)
   await denied("V052", f.staffA.id, 403, await latest(), plan)
   await t.test("V054", async () => {

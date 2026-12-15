@@ -13,7 +13,11 @@ import {
   isDepartmentHeadTitle,
   leadershipCandidateWhere,
 } from "../departments/leadership.policy.js"
-import { lockRows, lockRowsReturning } from "../../shared/db/locks.js"
+import {
+  lockRows,
+  lockRowsReturning,
+  lockPayrollPremiumSources,
+} from "../../shared/db/locks.js"
 import {
   notifyPendingLeaveAfterHeadChange,
   notifyPendingLeaveAfterPlacement,
@@ -37,6 +41,13 @@ import {
 } from "../../shared/validation.js"
 import { assertRecordUnchanged } from "../../shared/record-version.js"
 import type { AuthContext } from "../auth/auth.middleware.js"
+import {
+  allowsAdminPage,
+  hasPermission,
+  Permission,
+} from "../auth/auth.permissions.js"
+import { hashPassword } from "../auth/auth.password.js"
+import { assertStrongPassword } from "../../shared/password-policy.js"
 import {
   createManagementOperation,
   type ManagementOperation,
@@ -1002,7 +1013,7 @@ export async function syncEmployeeForUser(
 
   const employee = await tx.employee.findUnique({
     where: { userId },
-    select: { id: true, departmentId: true },
+    select: { id: true, departmentId: true, position: true },
   })
   if (
     !employee &&
@@ -1035,7 +1046,8 @@ export async function syncEmployeeForUser(
   const assignment = {
     departmentId,
     teamId,
-    position: user.position,
+    // A login without a title must not erase the one on the employee record.
+    position: user.position ?? employee?.position ?? null,
   }
 
   if (employee) {
@@ -1116,6 +1128,73 @@ export async function changeEmployeeAccountStatus(
   )
 }
 
+/** Resets another Staff login without granting general account management. */
+export async function changeEmployeePassword(
+  auth: AuthContext,
+  employeeId: string,
+  newPassword: unknown,
+) {
+  if (
+    (auth.user.role !== Role.ADMIN && auth.user.role !== Role.SUPERADMIN) ||
+    !hasPermission(auth.user, Permission.EMPLOYEES_MANAGE) ||
+    !allowsAdminPage(auth.user, "employees", "edit")
+  )
+    throw new EmployeeError(403, "Insufficient employee management permissions")
+  assertStrongPassword(
+    newPassword,
+    (message) => new EmployeeError(400, message),
+  )
+  const passwordHash = await hashPassword(newPassword)
+  await getPrisma()!.$transaction(async (tx) => {
+    const employee = await directoryLogin(tx, employeeId)
+    if (!employee) throw new EmployeeError(404, "Employee not found")
+    const account = employee.user
+    if (account.accountDeletedAt)
+      throw new EmployeeError(409, "Employee has no login account")
+    assertNotSelf(
+      auth.user.id,
+      account.id,
+      "You cannot change your own password through employee management",
+    )
+    if (account.role !== Role.STAFF)
+      throw new EmployeeError(403, "Only Staff passwords can be changed here")
+    const current = await tx.user.findUnique({
+      where: { id: account.id },
+      select: { passwordHash: true },
+    })
+    if (!current)
+      throw new EmployeeError(
+        409,
+        "Employee account changed; refresh and retry",
+      )
+    const { count } = await tx.user.updateMany({
+      where: {
+        id: account.id,
+        role: Role.STAFF,
+        accountDeletedAt: null,
+        passwordHash: current.passwordHash,
+        ...(!employeeId.startsWith("account:") && {
+          employee: { is: { id: employeeId } },
+        }),
+      },
+      data: { passwordHash },
+    })
+    if (!count)
+      throw new EmployeeError(
+        409,
+        "Employee account changed; refresh and retry",
+      )
+    await tx.session.deleteMany({ where: { userId: account.id } })
+    await writeAccountManagementChange(tx, createManagementOperation(auth), {
+      subjectAccountId: account.id,
+      action: "PASSWORD_RESET",
+      origin: "EMPLOYEE_MANAGEMENT",
+      changedFields: [],
+      changes: { sessionsRevoked: true },
+    })
+  })
+}
+
 /** Enables or disables the STAFF login linked to an employee directory entry. */
 export async function setEmployeeLoginStatus(
   auth: AuthContext,
@@ -1125,6 +1204,7 @@ export async function setEmployeeLoginStatus(
   const operation = createManagementOperation(auth)
   await getPrisma()!.$transaction(
     async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       const employee = await directoryLogin(tx, employeeId)
       if (!employee) throw new EmployeeError(404, "Employee not found")
       if (!employee.user || employee.user.accountDeletedAt) {

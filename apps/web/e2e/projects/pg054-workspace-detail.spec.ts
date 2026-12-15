@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises"
 import { expect, test, type Page } from "@playwright/test"
 import type { ProjectWorkspaceDetail } from "../../src/features/project-workspace/api/project-workspace-api"
+import { dropBoardTask } from "./board-test-support"
 import {
   accountFor,
   configureRegressionTest,
@@ -57,6 +58,7 @@ function workspace(
         staff: [],
         canUploadDeliverables: eligible,
         canAssign: eligible,
+        isDepartmentHead: eligible,
       },
     ],
   }
@@ -80,6 +82,120 @@ async function observeDetails(page: Page, eligible = true) {
   })
   return receipts
 }
+
+test("workspace Messages opens solo chats and offers both channels for teams", async ({
+  page,
+}) => {
+  await restoreSession(page, "STAFF", head)
+  const detail = workspace("group")
+  const stream = detail.workstreams[0]
+  const employee = {
+    id: "employee-1",
+    fullName: "First Staff",
+    position: null,
+    status: "ACTIVE",
+    profileSpecialties: [],
+    approvedAt: timestamp,
+    isTeamLead: false,
+  }
+  stream.staff = [employee]
+  let failClientChat = true
+  await page.route("**/api" + groupPath, (route) =>
+    route.fulfill({ json: detail }),
+  )
+  for (const [base, room] of [
+    ["project-conversations", encodeURIComponent(stream.id)],
+    ["internal-conversations", "staff-chat-1"],
+  ]) {
+    await page.route(`**/api/${base}/${room}/events`, (route) =>
+      route.fulfill({
+        contentType: "text/event-stream",
+        body: "event: connected\ndata: {}\n\n",
+      }),
+    )
+    await page.route(`**/api/${base}/${room}`, (route) => {
+      if (base === "project-conversations" && failClientChat) {
+        return route.fulfill({
+          status: 503,
+          json: { error: "Synthetic chat unavailable" },
+        })
+      }
+      return route.fulfill({
+        json: {
+          conversation: { fullName: "Synthetic workstream" },
+          messages: [],
+          nextCursor: null,
+          canSend: true,
+        },
+      })
+    })
+  }
+  await page.goto(groupPath + "?tab=messages")
+  await expect(
+    page.getByRole("heading", { name: "Synthetic group A", exact: true }),
+  ).toHaveCount(0)
+  const clientChat = page.getByRole("region", {
+    name: "Project conversation",
+    exact: true,
+  })
+  await expect(clientChat.getByRole("alert")).toContainText(
+    "Couldn't load this conversation.",
+  )
+  failClientChat = false
+  await clientChat.getByRole("button", { name: "Try again" }).click()
+  await expect(
+    clientChat.getByText("No messages yet. Start the conversation below."),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("link", { name: "Client-staff chat" }),
+  ).toHaveCount(0)
+
+  stream.staff.push({ ...employee, id: "employee-2", fullName: "Second Staff" })
+  stream.staffChatId = "staff-chat-1"
+  await page.reload()
+  const chatOptions = page.getByRole("region", { name: "Project chat options" })
+  const staffOption = page.getByRole("link", {
+    name: "Staff-only project chat",
+  })
+  const clientOption = page.getByRole("link", { name: "Client-staff chat" })
+  await expect(staffOption).toBeVisible()
+  await expect(clientOption).toBeVisible()
+  await expect(staffOption).toHaveCSS("border-top-width", "0px")
+  await expect(clientOption).toHaveCSS("border-top-width", "0px")
+  await expect(staffOption).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(clientOption).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  const [staffBox, clientBox, mainBox, optionsBox] = await Promise.all([
+    staffOption.boundingBox(),
+    clientOption.boundingBox(),
+    page.getByRole("main").boundingBox(),
+    chatOptions.boundingBox(),
+  ])
+  expect(optionsBox!.width).toBeCloseTo(mainBox!.width - 2, 0)
+  expect(optionsBox!.height).toBeCloseTo(mainBox!.height - 2, 0)
+  expect(staffBox!.y).toBeCloseTo(clientBox!.y, 0)
+  expect((staffBox!.x + clientBox!.x + clientBox!.width) / 2).toBeCloseTo(
+    mainBox!.x + mainBox!.width / 2,
+    0,
+  )
+  expect(staffBox!.y + staffBox!.height / 2).toBeCloseTo(
+    mainBox!.y + mainBox!.height / 2,
+    0,
+  )
+  await clientOption.click()
+  await expect(
+    page.getByRole("region", { name: "Project conversation", exact: true }),
+  ).toBeVisible()
+  await page.getByRole("link", { name: "Back to chat options" }).click()
+  await page.getByRole("link", { name: "Staff-only project chat" }).click()
+  const staffChat = page.getByRole("region", {
+    name: "Internal conversation",
+    exact: true,
+  })
+  await expect(
+    staffChat.getByText("No messages yet. Start the conversation below."),
+  ).toBeVisible()
+  await expect(page).toHaveURL(/tab=messages.*chat=staff/)
+})
 
 test("PG-054-T021 portal roles and typed detail navigation", async ({
   browser,
@@ -142,7 +258,7 @@ test("PG-054-T021 portal roles and typed detail navigation", async ({
     const entry = page.getByRole("main").locator('a[href$="?tab=work"]').first()
     await entry.click({ timeout: 5000 })
     await expect(page).toHaveURL(/\/group%3Apg054-synthetic\?tab=work$/)
-    await expect(title(page, "Synthetic group A")).toBeVisible()
+    await expect(title(page, "Work")).toBeVisible()
     await attach("V128", { url: page.url() })
   })
   await lane("V129 canonical breadcrumb", async (page) => {
@@ -168,7 +284,7 @@ test("PG-054-T021 portal roles and typed detail navigation", async ({
       if (eligible)
         await expect(chat).toHaveAttribute(
           "href",
-          "/messages?project=pg054-project%2Bdetail",
+          "/messages?project=pg054-project%2Bdetail&workspace=group%3Apg054-synthetic",
         )
       else await expect(chat).toHaveCount(0)
       await attach("V130", {
@@ -668,32 +784,21 @@ test("PG-054-T026 scoped Board and task recovery", async ({ page }, info) => {
     })
   })
   const move = main.getByRole("button", {
-    name: "Change status for Synthetic active task",
+    name: "View Synthetic active task",
   })
   await test.step("V151 terminal controls", async () => {
     await expect(
-      main.getByRole("button", {
-        name: "Change status for Synthetic terminal task",
-      }),
-    ).toBeDisabled()
+      main.getByRole("article").filter({ hasText: "Synthetic terminal task" }),
+    ).toHaveAttribute("draggable", "false")
   })
-  await test.step("V148 V149 keyboard movement attempt and recovery", async () => {
-    await move.focus()
-    await page.keyboard.press("Enter")
-    const item = page.getByRole("menuitem", {
-      name: "In progress",
-      exact: true,
-    })
-    await expect(item).toBeVisible()
-    await item.press("Enter")
+  await test.step("V148 V149 task movement and recovery", async () => {
+    await dropBoardTask(move, lastColumn)
     await expect(main.getByRole("alert")).toContainText(
       "Synthetic task save failed",
     )
     await expect(firstColumn).toContainText("Synthetic active task")
-    await expect(move).toBeEnabled()
     failure = false
-    await move.click()
-    await item.click()
+    await dropBoardTask(move, lastColumn)
     await expect(lastColumn).toContainText("Synthetic active task")
     expect(writes.filter(({ method }) => method === "PATCH")).toEqual([
       {
@@ -844,29 +949,39 @@ test("PG-054-T025 measured responsive layout and keyboard", async ({
       }
     })
   }
-  await test.step("V143 compact accessible header", async () => {
-    await page.goto(groupPath)
-    const opener = main.getByRole("button", { name: "Manage project status" })
-    const measurements = []
-    for (const width of [559, 560, 561]) {
-      await page.setViewportSize({ width, height: 844 })
-      await expect(opener).toBeVisible()
-      const sizes = await opener.evaluate((button) => ({
-        width: innerWidth,
-        button: button.getBoundingClientRect().width,
-        name: button.getAttribute("aria-label"),
-      }))
-      measurements.push(sizes)
-      expect(sizes.name).toBe("Manage project status")
+  await test.step("V143 section headers and actions", async () => {
+    for (const name of [
+      "Work",
+      "Deliverables",
+      "Notes",
+      "Requests",
+      "Team",
+      "Activity",
+    ]) {
+      await page.goto(groupPath + "?tab=" + name.toLowerCase())
+      await expect(
+        main.getByRole("heading", { level: 1, name, exact: true }),
+      ).toBeVisible()
+      await expect(
+        main.getByRole("button", { name: "Manage project status" }),
+      ).toHaveCount(0)
+      await expect(
+        main.getByRole("link", { name: /Chat with client/ }),
+      ).toHaveCount(0)
     }
-    await info.attach("V143", {
-      body: JSON.stringify(measurements),
-      contentType: "application/json",
-    })
-    expect(measurements[0].button).toBeLessThan(measurements[2].button)
+    await page.goto(groupPath + "?tab=work")
+    const header = main
+      .locator("header")
+      .filter({ has: page.getByRole("heading", { level: 1, name: "Work" }) })
+    await expect(header.getByRole("tab", { name: "List" })).toBeVisible()
+    await header.getByRole("tab", { name: "Board" }).click()
+    await expect(
+      header.getByRole("button", { name: "Add column" }),
+    ).toBeVisible()
   })
   await test.step("V144 keyboard menu and exact opener focus", async () => {
     await page.setViewportSize({ width: 390, height: 844 })
+    await page.goto(groupPath)
     const opener = main.getByRole("button", { name: "Manage project status" })
     await opener.focus()
     await page.keyboard.press("Enter")
@@ -912,13 +1027,18 @@ test("PG-054-T025 measured responsive layout and keyboard", async ({
       },
     )
     const trigger = main.getByRole("button", {
-      name: "Change status for Synthetic active task",
+      name: "View Synthetic active task",
     })
+    const card = main.getByRole("article").filter({
+      has: page.getByRole("button", { name: "View Synthetic active task" }),
+    })
+    const inProgress = main.getByRole("region", {
+      name: "In progress",
+      exact: true,
+    })
+    const taskBoard = main.getByRole("region", { name: "Task board" })
     try {
-      await trigger.click()
-      await page
-        .getByRole("menuitem", { name: "In progress", exact: true })
-        .click()
+      await dropBoardTask(trigger, inProgress)
       await Promise.race([
         entered.waiting,
         new Promise<void>((_, reject) =>
@@ -928,13 +1048,16 @@ test("PG-054-T025 measured responsive layout and keyboard", async ({
           ),
         ),
       ])
-      await expect(trigger).toBeDisabled()
-      await trigger.press("Enter")
+      await expect(card).toHaveAttribute("draggable", "false")
+      await expect(taskBoard).toHaveAttribute("aria-busy", "true")
+      await expect(main.getByText(/Saving task status/)).toHaveCount(0)
+      await dropBoardTask(trigger, inProgress)
       expect(writes).toBe(1)
     } finally {
       released.release()
     }
-    await expect(trigger).toBeEnabled()
+    await expect(card).toHaveAttribute("draggable", "true")
+    await expect(taskBoard).toHaveAttribute("aria-busy", "false")
     await info.attach("V146", {
       body: JSON.stringify({ writes, disabledDuringResponse: true }),
       contentType: "application/json",
@@ -1227,16 +1350,10 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
       })
       return route.fulfill({ status: 201, json: detail })
     }
-    if (pathname === deliveryPath + "/approve") {
-      Object.assign(deliverable, {
-        deliveryStatus: "APPROVED",
-        reviewedAt: timestamp,
-      })
-      return route.fulfill({ json: detail })
-    }
     if (pathname === deliveryPath + "/send") {
       Object.assign(deliverable, {
         deliveryStatus: "SENT_TO_CLIENT",
+        canSendToClient: false,
         sentToClientAt: timestamp,
       })
       return route.fulfill({ json: detail })
@@ -1266,7 +1383,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     await input.setInputFiles(file)
     const submission = page.getByRole("dialog", { name: "Submit deliverable" })
     await submission
-      .getByRole("button", { name: "Submit for review", exact: true })
+      .getByRole("button", { name: "Attach file", exact: true })
       .click()
     await expect(
       page.getByText("Synthetic attachment refused", { exact: true }),
@@ -1277,7 +1394,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     await expect(submission.getByText(file.name, { exact: true })).toBeVisible()
     await expect(
       submission.getByRole("button", {
-        name: "Submit for review",
+        name: "Attach file",
         exact: true,
       }),
     ).toBeEnabled()
@@ -1289,7 +1406,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
         name: "Submit deliverable",
       })
       await submission
-        .getByRole("button", { name: "Submit for review", exact: true })
+        .getByRole("button", { name: "Attach file", exact: true })
         .click()
       await Promise.race([
         held.waiting,
@@ -1300,7 +1417,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
           ),
         ),
       ])
-      const pending = submission.getByRole("button", { name: "Submitting…" })
+      const pending = submission.getByRole("button", { name: "Attaching…" })
       await expect(pending).toBeDisabled()
       await pending.press("Enter")
       expect(requests).toHaveLength(2)
@@ -1318,27 +1435,18 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     } finally {
       release.release()
     }
-    await expect(table.getByText("In review", { exact: true })).toBeVisible()
+    await expect(table.getByText("Attached", { exact: true })).toBeVisible()
   })
-  await test.step("V162 governed review and send", async () => {
-    stream.canUploadDeliverables = false
-    stream.isDepartmentHead = true
-    stream.hasTeamLead = false
+  await test.step("V162 sole assignee sends the attachment directly", async () => {
+    deliverable.canSendToClient = true
     await page.reload()
-    await page
-      .getByRole("button", { name: "Approve Synthetic deliverable" })
-      .click()
-    await expect(table.getByText("Approved", { exact: true })).toBeVisible()
     await page
       .getByRole("button", { name: "Send Synthetic deliverable to client" })
       .click()
     await expect(
       table.getByText("Sent to client", { exact: true }),
     ).toBeVisible()
-    expect(requests.slice(-2).map(({ path }) => path)).toEqual([
-      deliveryPath + "/approve",
-      deliveryPath + "/send",
-    ])
+    expect(requests.at(-1)?.path).toBe(deliveryPath + "/send")
   })
   await test.step("V163 restricted DTO", async () => {
     stream.isDepartmentHead = false
@@ -1346,7 +1454,7 @@ test("PG-054-T028 deliverable attachment UI", async ({ page }, info) => {
     detail.canManage = false
     Object.assign(deliverable, { deliveryStatus: "IN_REVIEW" })
     await page.reload()
-    await expect(table.getByText("In review", { exact: true })).toBeVisible()
+    await expect(table.getByText("Attached", { exact: true })).toBeVisible()
     await expect(
       page.getByRole("button", { name: "Approve Synthetic deliverable" }),
     ).toHaveCount(0)

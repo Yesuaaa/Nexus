@@ -1,6 +1,9 @@
 import { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
+import { manilaCalendarDay } from "../../shared/calendar-date.js"
+import { payrollRemittanceObligations } from "./payroll-agency-obligations.js"
+import { taxPaymentDiscrepancies } from "./payroll-tax-payment-period.js"
 import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import {
   evaluateReconciliation,
@@ -8,6 +11,15 @@ import {
 } from "./payroll-reconciliation.service.js"
 
 export const reportColumns = {
+  remittances: [
+    "Payroll period",
+    "Liability",
+    "Employee deductions",
+    "Employer expense",
+    "Approved payable",
+    "Verified remitted",
+    "Outstanding",
+  ],
   summary: [
     "Payroll period",
     "Approved runs",
@@ -56,6 +68,7 @@ const payoutLabels = {
   NO_PAYMENT: "No payment required",
 } as const
 const detectionLabels = {
+  TAX_PAYMENT_PERIOD_MISMATCH: "Tax payment period mismatch",
   AMOUNT_MISMATCH: "Amount mismatch",
   FAILED_PAYOUT: "Failed payout",
   MISSING_PAYOUT_RECORD: "Missing payout record",
@@ -339,6 +352,93 @@ export async function readPayrollReport(
         [row.runReference ?? "", ...row.cells].some((cell) =>
           cell.toLowerCase().includes(filters.search),
         )
+      if (filters.kind === "remittances") {
+        const entries = await payrollRemittanceObligations(tx, {
+          calculationIds: ids,
+          asOf: manilaCalendarDay(new Date()),
+        })
+        const selected = entries
+          .map((entry) => ({
+            entry,
+            row: {
+              id: entry.id,
+              targetId: entry.run.id,
+              runReference: entry.run.reference,
+              status: entry.state,
+              cells: [
+                entry.run.period.cutoffLabel,
+                entry.category === "EXTERNAL_LOAN"
+                  ? `${entry.recipient} (external loan)`
+                  : entry.recipient,
+                dollars(entry.employeeAmount),
+                dollars(entry.employerExpense),
+                dollars(entry.payable),
+                dollars(entry.paid),
+                dollars(entry.outstanding),
+              ],
+            },
+          }))
+          .filter(({ row }) => matches(row))
+        if (selected.length > (exporting ? exportLimit : dataLimit))
+          fail(422, "Too many payroll remittances. Narrow the report filters.")
+        const totals = selected.reduce(
+          (acc, { entry }) => ({
+            employee: acc.employee.plus(entry.employeeAmount),
+            employer: acc.employer.plus(entry.employerExpense),
+            remitted: acc.remitted.plus(entry.paid),
+            outstanding: acc.outstanding.plus(entry.outstanding),
+          }),
+          { employee: zero, employer: zero, remitted: zero, outstanding: zero },
+        )
+        const { skip, take } = pageWindow(page)
+        const matching = selected.map(({ row }) => row)
+        return {
+          columns: reportColumns.remittances,
+          ...(detailed
+            ? {
+                exportData: {
+                  details: matching.map((row) => ({
+                    ...row,
+                    cells: [...row.cells, row.runReference],
+                  })),
+                  approvedRows: [],
+                },
+              }
+            : {}),
+          rows: exporting ? matching : matching.slice(skip, skip + take),
+          total: matching.length,
+          page,
+          pageSize: PAGE_SIZE,
+          trend: [],
+          scope: {
+            periods: periods.length,
+            from: periods.at(-1)?.startDate ?? null,
+            to: periods[0]?.endDate ?? null,
+          },
+          metrics: [
+            {
+              label: "Employee deductions payable",
+              value: dollars(totals.employee),
+              money: true,
+            },
+            {
+              label: "Employer contribution expenses",
+              value: dollars(totals.employer),
+              money: true,
+            },
+            {
+              label: "Verified remitted",
+              value: dollars(totals.remitted),
+              money: true,
+            },
+            {
+              label: "Outstanding remittances",
+              value: dollars(totals.outstanding),
+              money: true,
+            },
+          ],
+        }
+      }
       for (const period of periods) {
         if (!period.run) continue
         const run = byRun.get(period.run.id)
@@ -530,7 +630,11 @@ export async function readPayrollReport(
         const key = (entry: { category: string; subjectId: string }) =>
           entry.category + ":" + entry.subjectId
         const stored = new Map(observed.map((entry) => [key(entry), entry]))
-        const current = new Set(evaluation.exceptions.map(key))
+        const currentExceptions = [
+          ...evaluation.exceptions,
+          ...(await taxPaymentDiscrepancies(tx, { calculationId: run.id })),
+        ]
+        const current = new Set(currentExceptions.map(key))
         const add = (
           entry: { category: string; subjectId: string },
           employeeItem: string,
@@ -576,7 +680,7 @@ export async function readPayrollReport(
               })
           }
         }
-        for (const entry of evaluation.exceptions) {
+        for (const entry of currentExceptions) {
           const saved = stored.get(key(entry))
           add(
             entry,

@@ -67,6 +67,7 @@ export function PortalLayout({ children }: { children: ReactNode }) {
   useLayoutEffect(() => {
     const cached = readCachedAppearance()
     if (cached) document.body.dataset.portalAppearance = cached
+    delete document.documentElement.dataset.portalLoadingAppearance
     return () => {
       delete document.body.dataset.portalAppearance
     }

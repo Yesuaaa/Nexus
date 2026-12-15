@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import { Alert } from "@/components/ui/alert"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Avatar } from "@/components/ui/avatar"
 import {
   DetailItem,
@@ -143,9 +144,10 @@ export function TeamMemberPanel({
               ))}
             </ul>
           ) : (
-            <p className="m-0 rounded-lg border border-[color:var(--portal-border,#e8ebef)] px-4 py-3 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-              No tasks assigned for this service yet.
-            </p>
+            <EmptyState
+              size="xs"
+              description="No tasks assigned for this service yet."
+            />
           )}
         </SidePanelSection>
       </SidePanelBody>

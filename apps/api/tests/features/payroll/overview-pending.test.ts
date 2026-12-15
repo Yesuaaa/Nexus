@@ -39,10 +39,39 @@ test(
       pendingApprovals: number
       scope: { periods: number }
       attention: object[]
+      currentRun: {
+        id: string
+        period: string
+        calculation: { status: string; employees: number } | null
+      }
     }>(await request(base, admin, "/payroll/overview?periods=3"))
     assert.equal(overview.scope.periods, 3)
     assert.equal(overview.pendingApprovals, 1)
     // The list below the cards still follows the selected range.
     assert.deepEqual(overview.attention, [])
+    assert.equal(overview.currentRun.period, "newer three")
+    assert.equal(overview.currentRun.calculation?.status, "COMPLETE")
+    assert.equal(overview.currentRun.calculation?.employees, 1)
+    const largerScope = await json<{ currentRun: { id: string } }>(
+      await request(base, admin, "/payroll/overview?periods=6"),
+    )
+    assert.equal(largerScope.currentRun.id, overview.currentRun.id)
+    const approved = await seedRun(
+      prisma,
+      admin.user.id,
+      admin.user.id,
+      "newest approved",
+    )
+    const approvedOverview = await json<{
+      currentRun: {
+        id: string
+        status: string
+        calculation: { status: string; employees: number } | null
+      }
+    }>(await request(base, admin, "/payroll/overview?periods=3"))
+    assert.equal(approvedOverview.currentRun.id, approved.run.id)
+    assert.equal(approvedOverview.currentRun.status, "APPROVED")
+    assert.equal(approvedOverview.currentRun.calculation?.status, "APPROVED")
+    assert.equal(approvedOverview.currentRun.calculation?.employees, 1)
   },
 )

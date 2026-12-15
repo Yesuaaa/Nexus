@@ -39,7 +39,8 @@ const tones = {
   Suspended: "danger",
 } as const
 const columns = ["Employee", "Department", "Check-in", "Check-out", "Status"]
-const grid = "grid items-center gap-3 grid-cols-2 md:grid-cols-5"
+const grid =
+  "grid min-w-0 grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.1fr)_minmax(0,1.1fr)_auto] items-center gap-3 @max-[1000px]:grid-cols-2"
 
 export function OrganizationAttendanceOverview() {
   const [range, setRange] = useState(defaultRange)
@@ -276,7 +277,10 @@ export function OrganizationAttendanceOverview() {
             label="Recent attendance activity"
             aria-busy={result.loading}
           >
-            <ResponsiveDataTableHeader rowClassName="hidden items-center gap-3 md:grid md:grid-cols-5">
+            <ResponsiveDataTableHeader
+              className="@max-[1000px]:hidden"
+              rowClassName={grid}
+            >
               {columns.map((column) => (
                 <ResponsiveDataTableColumnHeader key={column}>
                   {column}
@@ -298,22 +302,32 @@ export function OrganizationAttendanceOverview() {
                     className={grid + " text-xs"}
                   >
                     <ResponsiveDataTableCell className="min-w-0 break-words font-medium">
+                      <span className="mb-1 hidden text-[10px] font-normal text-muted-foreground @max-[1000px]:block">
+                        Employee
+                      </span>
                       {row.employeeName}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell className="min-w-0 break-words">
+                      <span className="mb-1 hidden text-[10px] text-muted-foreground @max-[1000px]:block">
+                        Department
+                      </span>
                       {row.department}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
-                      <span className="md:hidden">In: </span>
+                    <ResponsiveDataTableCell className="min-w-0 [overflow-wrap:anywhere]">
+                      <span className="mb-1 hidden text-[10px] text-muted-foreground @max-[1000px]:block">
+                        Check-in
+                      </span>
                       {formatDateTime(row.checkIn, row.timeZone)}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
-                      <span className="md:hidden">Out: </span>
+                    <ResponsiveDataTableCell className="min-w-0 [overflow-wrap:anywhere]">
+                      <span className="mb-1 hidden text-[10px] text-muted-foreground @max-[1000px]:block">
+                        Check-out
+                      </span>
                       {row.checkOut
                         ? formatDateTime(row.checkOut, row.timeZone)
                         : "—"}
                     </ResponsiveDataTableCell>
-                    <ResponsiveDataTableCell>
+                    <ResponsiveDataTableCell className="@max-[1000px]:col-span-2">
                       <Pill tone={tones[row.status]}>{row.status}</Pill>
                     </ResponsiveDataTableCell>
                   </ResponsiveDataTableRow>

@@ -2,12 +2,12 @@
 
 An active Superadmin with administrative module access and organization-wide read access can open **System Tool → Project Logs** from the Project Management sidebar at `/module/project-management/logs`. The read-only API is `GET /api/project-management-logs`. The viewer uses the shared audit-log table and details panel.
 
-| Area                 | Recorded success events                                                                                                |
-| -------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Workspaces           | Setup, Staff or Superadmin rename, cancellation, hold, resume, completion, and project team-lead assignment/removal    |
-| Plans and milestones | Plan edits, task creation/status, milestone completion/reopening                                                       |
-| Deliverables         | Metadata edits, attachment submission/replacement/removal, Department Head approval/rejection, sharing with the Client |
-| Client activity      | Brief edits, change/cancellation request submissions and decisions, Client deliverable decisions                       |
+| Area                 | Recorded success events                                                                                                                    |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| Workspaces           | Setup, Staff or Superadmin rename, cancellation, hold, resume, completion, and project team-lead assignment/removal                        |
+| Plans and milestones | Plan edits, task creation/status, milestone completion/reopening                                                                           |
+| Deliverables         | Metadata edits, attachment submission/replacement/removal, internal approval/rejection, sharing by the sole assignee or assigned Team Lead |
+| Client activity      | Brief edits, change/cancellation request submissions and decisions, Client deliverable decisions                                           |
 
 Entries include the authenticated actor snapshot, time, project and workspace IDs, affected record, safe field changes, and the server-assigned correlation ID. Grouped workspace actions retain one row per affected project with the same HTTP correlation ID. An unchanged business value or a recognized request replay adds no success entry. Workspace completion also retains the Service Operations request conclusion under the same correlation ID. Service Operations continues to record its workflow and workload mutations at their existing entry points.
 

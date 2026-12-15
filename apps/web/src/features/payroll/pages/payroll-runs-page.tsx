@@ -1,6 +1,6 @@
 ﻿"use client"
 
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import { CalendarRange, Eye, Plus } from "lucide-react"
 import { PageHeader, PageHeaderButton } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
@@ -55,6 +55,7 @@ import {
   runStatusLabel,
   calculationTone,
   calculationStatusLabel,
+  formatCalculatedTotal,
   formatMoney,
 } from "../model/payroll-run-view"
 import { PayrollActionPanel } from "../components/payroll-runs/payroll-action-panel"
@@ -118,6 +119,10 @@ export function PayrollRunsPage({
     initial: { rows: [], total: 0, page: 1, pageSize: 10 },
     fallbackError: "Couldn't load payroll runs.",
   })
+  const { onRowsSettled } = list
+  useEffect(() => {
+    if (!approvals) onRowsSettled()
+  }, [approvals, onRowsSettled])
 
   const hasFilters = Boolean(query || status || frequency)
   const approvalPage =
@@ -264,7 +269,7 @@ export function PayrollRunsPage({
               {approvals ? "Submission" : "Frequency"}
             </ResponsiveDataTableColumnHeader>
             <ResponsiveDataTableColumnHeader>
-              Status
+              {approvals ? "Status" : "Run status"}
             </ResponsiveDataTableColumnHeader>
             <ResponsiveDataTableColumnHeader
               className={
@@ -350,6 +355,9 @@ export function PayrollRunsPage({
                       <span className="block truncate font-semibold">
                         {run.period.cutoffLabel}
                       </span>
+                      {run.transitionTargetRunId && (
+                        <Pill tone="info">Transition adjustment</Pill>
+                      )}
                       {run.reference && (
                         <span className="block text-muted-foreground">
                           {run.reference}
@@ -368,7 +376,13 @@ export function PayrollRunsPage({
                         : frequencyLabel(run.period.frequency)}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell>
-                      <Pill tone={runStatusTones[run.status]}>
+                      <Pill
+                        tone={
+                          !approvals && run.status === "CALCULATED"
+                            ? "brand"
+                            : runStatusTones[run.status]
+                        }
+                      >
                         {runStatusLabel(run.status)}
                       </Pill>
                     </ResponsiveDataTableCell>
@@ -383,7 +397,7 @@ export function PayrollRunsPage({
                             {calculationStatusLabel(calculation.status)}
                           </Pill>
                           <span className="text-[10px] text-[color:var(--portal-muted-foreground,#738096)]">
-                            {calculation.reviewItemCount} review ·{" "}
+                            {calculation.reviewItemCount} review{" · "}
                             {calculation.blockedItemCount} blocked
                           </span>
                         </div>
@@ -396,11 +410,9 @@ export function PayrollRunsPage({
                     <ResponsiveDataTableCell
                       className={`text-right tabular-nums ${approvals ? "whitespace-nowrap" : ""} ${wideColumn}`}
                     >
-                      {formatMoney(
-                        approvals
-                          ? calculation?.netTotal
-                          : calculation?.grossTotal,
-                      )}
+                      {approvals
+                        ? formatMoney(calculation?.netTotal)
+                        : formatCalculatedTotal(calculation, "grossTotal")}
                     </ResponsiveDataTableCell>
                     <ResponsiveDataTableCell
                       className={`text-right tabular-nums ${wideColumn}`}

@@ -29,10 +29,11 @@ export function isLocalMigrationTarget(value) {
 
 /**
  * The workflow holds the hosted credentials. These checks also catch a release
- * started on the wrong branch or with secrets for the wrong Supabase project.
+ * started on the wrong branch or from a different workflow.
  * @param {NodeJS.ProcessEnv} env
+ * @param {string} workflow
  */
-function hostedProject(env) {
+function hostedProject(env, workflow) {
   const { GITHUB_REPOSITORY, SUPABASE_PROJECT_REF } = env
   if (
     env.GITHUB_ACTIONS !== "true" ||
@@ -40,12 +41,11 @@ function hostedProject(env) {
     env.GITHUB_REF !== "refs/heads/main" ||
     !GITHUB_REPOSITORY ||
     env.GITHUB_WORKFLOW_REF !==
-      `${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main` ||
-    env.NEXUS_MIGRATION_ENVIRONMENT !== "production" ||
+      `${GITHUB_REPOSITORY}/.github/workflows/${workflow}@refs/heads/main` ||
     !SUPABASE_PROJECT_REF ||
     !/^[a-z0-9]{20}$/.test(SUPABASE_PROJECT_REF)
   ) {
-    throw new Error("Hosted migrations require the approved release workflow")
+    return undefined
   }
   return SUPABASE_PROJECT_REF
 }
@@ -56,7 +56,32 @@ function hostedProject(env) {
  * @param {NodeJS.ProcessEnv} [env]
  */
 export function hostedDatabaseTarget(value, connection, env = process.env) {
-  const project = hostedProject(env)
+  const project = hostedProject(env, "release.yml")
+  if (!project || env.NEXUS_MIGRATION_ENVIRONMENT !== "production") {
+    throw new Error("Hosted migrations require the approved release workflow")
+  }
+  return supabaseDatabaseTarget(value, connection, project, env)
+}
+
+/**
+ * @param {string | undefined} value
+ * @param {NodeJS.ProcessEnv} [env]
+ */
+export function hostedSeedDatabaseTarget(value, env = process.env) {
+  const project = hostedProject(env, "seed.yml")
+  if (!project) {
+    throw new Error("Hosted seeding requires the production seed workflow")
+  }
+  return supabaseDatabaseTarget(value, "runtime", project, env)
+}
+
+/**
+ * @param {string | undefined} value
+ * @param {"runtime" | "migration"} connection
+ * @param {string} project
+ * @param {NodeJS.ProcessEnv} env
+ */
+function supabaseDatabaseTarget(value, connection, project, env) {
   const url = new URL(value ?? "")
   const port = url.port || "5432"
   const user = decodeURIComponent(url.username)

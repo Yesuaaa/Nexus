@@ -1,26 +1,39 @@
 import { recordedExpenseWhere } from "./recorded-expense.js"
 import { Prisma } from "../../generated/prisma/client.js"
-import { getPrisma } from "../../lib/db.js"
+import { readTransaction } from "../../lib/database-read.js"
 import {
   isSandboxWorkflowPayment,
   remainingCapturedAmount,
 } from "../request-workflow/workflow-payment.js"
+import { invoiceWorkflowPaymentSelect } from "./billing-summary.js"
+import { invoiceBookingTermsSelect } from "./invoice-currency.js"
 import {
-  invoiceSummary,
-  invoiceWorkflowPaymentSelect,
-} from "./billing-summary.js"
+  allocateInvoiceReceivables,
+  readBookingPayableBalances,
+} from "./booking-collections.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
+import {
+  cashInvoicePayment,
+  creditedPaymentId,
+} from "./commencement-credits.js"
 
 export async function billingOverview() {
-  const prisma = getPrisma()!
-  const [invoices, candidates, recentWorkflow, recentManual, expenses] =
-    await prisma.$transaction(
-      [
+  const {
+    invoices,
+    candidates,
+    recentWorkflow,
+    recentManual,
+    expenses,
+    bookingBalances,
+  } = await readTransaction(async (prisma) => {
+    const [invoices, candidates, recentWorkflow, recentManual, expenses] =
+      await Promise.all([
         prisma.invoice.findMany({
-          where: { status: "ISSUED" },
+          where: { status: "ISSUED", currency: "PHP" },
           include: {
             client: { select: { fullName: true, email: true } },
-            payments: { select: { amount: true } },
+            request: { select: invoiceBookingTermsSelect },
+            payments: { select: { amount: true, xenditReference: true } },
             workflowPayment: { select: invoiceWorkflowPaymentSelect },
           },
           orderBy: [{ dueDate: "asc" }, { id: "asc" }],
@@ -78,7 +91,13 @@ export async function billingOverview() {
           ],
         }),
         prisma.invoicePayment.findMany({
-          where: { invoice: { status: "ISSUED" } },
+          where: {
+            ...cashInvoicePayment,
+            invoice: {
+              status: { in: ["ISSUED", "CANCELLED"] },
+              currency: "PHP",
+            },
+          },
           include: {
             invoice: {
               select: { client: { select: { fullName: true, email: true } } },
@@ -90,13 +109,37 @@ export async function billingOverview() {
           where: recordedExpenseWhere,
           orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
         }),
-      ],
-      { isolationLevel: "RepeatableRead" },
+      ])
+    const bookingBalances = await readBookingPayableBalances(
+      prisma,
+      invoices.map(({ requestId }) => requestId),
     )
-  const unallocated = candidates.filter(
-    (payment) => !isSandboxWorkflowPayment(payment),
-  )
-  const today = manilaCalendarDay()
+    return {
+      invoices,
+      candidates,
+      recentWorkflow,
+      recentManual,
+      expenses,
+      bookingBalances,
+    }
+  })
+  const credits = new Map<string, Prisma.Decimal>()
+  for (const { payments } of invoices)
+    for (const payment of payments) {
+      const id = creditedPaymentId(payment.xenditReference)
+      if (id) credits.set(id, payment.amount.plus(credits.get(id) ?? 0))
+    }
+  const unallocated = candidates
+    .filter((payment) => !isSandboxWorkflowPayment(payment))
+    .map((payment) => ({
+      ...payment,
+      available: remainingCapturedAmount(payment).minus(
+        credits.get(payment.id) ?? 0,
+      ),
+    }))
+    .filter(({ available }) => available.gt(0))
+  const now = new Date()
+  const today = manilaCalendarDay(now)
   const months = Array.from({ length: 6 }, (_, index) => {
     const date = new Date(
       Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 5 + index, 1),
@@ -131,9 +174,11 @@ export async function billingOverview() {
     { clientName: string; balance: Prisma.Decimal }
   >()
   const aging = [0, 1, 2, 3].map(() => new Prisma.Decimal(0))
-  for (const invoice of invoices) {
-    const summary = invoiceSummary(invoice)
-    const balance = new Prisma.Decimal(summary.outstanding)
+  for (const {
+    invoice,
+    summary,
+    receivable: balance,
+  } of allocateInvoiceReceivables(invoices, bookingBalances, now)) {
     invoiced = invoiced.plus(invoice.total)
     addMonth(invoice.issueDate, invoice.total, "billed")
     collected = collected.plus(summary.collected)
@@ -152,7 +197,7 @@ export async function billingOverview() {
         dueDate: invoice.dueDate,
         daysLate,
         total: invoice.total.toFixed(2),
-        outstanding: summary.outstanding,
+        outstanding: balance.toFixed(2),
         status: summary.displayStatus,
       })
       const previousBalance = balancesByClient.get(invoice.clientId)?.balance
@@ -166,7 +211,7 @@ export async function billingOverview() {
     }
   }
   for (const payment of unallocated)
-    collected = collected.plus(remainingCapturedAmount(payment))
+    collected = collected.plus(payment.available)
   const recent = [
     ...recentWorkflow
       .filter(
@@ -284,10 +329,7 @@ export async function billingOverview() {
       overdue: overdue.toFixed(2),
       current: outstanding.minus(overdue).toFixed(2),
       unallocated: unallocated
-        .reduce(
-          (sum, row) => sum.plus(remainingCapturedAmount(row)),
-          new Prisma.Decimal(0),
-        )
+        .reduce((sum, row) => sum.plus(row.available), new Prisma.Decimal(0))
         .toFixed(2),
       expenses: totalExpenses.toFixed(2),
       netCollections: collected.minus(totalExpenses).toFixed(2),
@@ -316,7 +358,7 @@ export async function billingOverview() {
     outstandingInvoices: open.slice(0, 5),
     unallocated: unallocated.slice(0, 5).map((payment) => ({
       id: payment.id,
-      amount: remainingCapturedAmount(payment).toFixed(2),
+      amount: payment.available.toFixed(2),
       reference: payment.reference,
       clientName:
         payment.workflow.request.client.fullName ||

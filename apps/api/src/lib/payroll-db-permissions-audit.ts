@@ -5,7 +5,7 @@ import pg from "pg"
 import { databasePoolConfig } from "./postgres-connection.js"
 
 const guardMigration = "20261118160000_payroll_approved_snapshot_guard"
-const expectedTriggers = [
+const snapshotTriggers = [
   {
     name: "payroll_approved_run_guard",
     table: "PayrollRun",
@@ -31,8 +31,30 @@ const expectedTriggers = [
     eventType: 31,
   },
 ] as const
+const phaseThreeGuards = [
+  "20261208020000_payroll_allowance_rules",
+  "20261208040000_payroll_deduction_collections",
+  "20261208050000_payroll_deduction_carry_forward",
+  "20261208060000_payroll_employee_loans",
+  "20261208070000_payroll_employee_loan_changes",
+  "20261208080000_payroll_statutory_contributions",
+  "20261208090000_payroll_withholding_tax",
+  "20261208100000_payroll_agency_remittances",
+  "20261209120000_payroll_benefit_entitlements",
+  "20261209140000_payroll_final_pay",
+  "20261209160000_payroll_form_2316_history",
+] as const
 
-const protectedTables = expectedTriggers.map(({ table }) => table)
+const originalProtectedTables = [
+  ...snapshotTriggers.map(({ table }) => table),
+  "PayrollEmploymentPeriod",
+  "PayrollVerifiedSettlement",
+]
+const mutableEvidenceTables = new Set([
+  "PayrollEmploymentPeriod",
+  "PayrollDeductionCarryForward",
+  "PayrollReconciliationException",
+])
 
 export type PayrollAuditStatus =
   "PASS" | "FAIL" | "UNVERIFIED" | "NOT APPLICABLE"
@@ -126,6 +148,12 @@ function normalizeFunctionSource(source: string): string {
 function readExpectedGuardMigration(): {
   functions: Map<string, string>
   checksum?: string
+  triggers: {
+    name: string
+    table: string
+    functionName: string
+    eventType: number
+  }[]
 } {
   try {
     const path = new URL(
@@ -134,6 +162,8 @@ function readExpectedGuardMigration(): {
     )
     const migration = readFileSync(path, "utf8")
     const functions = new Map<string, string>()
+    const triggers: ReturnType<typeof readExpectedGuardMigration>["triggers"] =
+      [...snapshotTriggers]
     for (const name of [
       "guard_approved_payroll_run",
       "guard_approved_payroll_snapshot",
@@ -146,17 +176,66 @@ function readExpectedGuardMigration(): {
       if (!body) throw new Error("guard function missing from migration")
       functions.set(name, normalizeFunctionSource(body))
     }
+    for (const name of phaseThreeGuards) {
+      const sql = readFileSync(
+        new URL(
+          `../../prisma/migrations/${name}/migration.sql`,
+          import.meta.url,
+        ),
+        "utf8",
+      )
+      const declarations = [
+        ...sql.matchAll(
+          /CREATE\s+TRIGGER\s+(\w+)\s+BEFORE\s+(INSERT|UPDATE\s+OR\s+DELETE)\s+ON\s+"(\w+)"\s+FOR\s+EACH\s+ROW\s+EXECUTE\s+FUNCTION\s+(\w+)\(\);/gi,
+        ),
+      ]
+      if (!declarations.length)
+        throw new Error("Phase 3 trigger missing from migration")
+      for (const [, name, event, table, functionName] of declarations) {
+        triggers.push({
+          name: name!,
+          table: table!,
+          functionName: functionName!,
+          eventType: event!.toUpperCase() === "INSERT" ? 7 : 27,
+        })
+      }
+      for (const [, name, body] of sql.matchAll(
+        /CREATE\s+FUNCTION\s+(\w+)\s*\(\s*\)[\s\S]*?AS\s+\$\$([\s\S]*?)\$\$\s*;/gi,
+      )) {
+        functions.set(name!, normalizeFunctionSource(body!))
+      }
+    }
+    if (triggers.some(({ functionName }) => !functions.has(functionName)))
+      throw new Error("Phase 3 guard function missing")
     return {
       functions,
+      triggers,
       checksum: createHash("sha256").update(migration).digest("hex"),
     }
   } catch {
-    return { functions: new Map() }
+    return { functions: new Map(), triggers: [] }
   }
 }
 
 export function expectedPayrollGuardMigrationChecksum(): string | undefined {
   return readExpectedGuardMigration().checksum
+}
+
+export function payrollAppendOnlyTables() {
+  return [
+    ...new Set([
+      "PayrollVerifiedSettlement",
+      "PayrollReconciliationDecision",
+      "PayrollPremiumEvidence",
+      "PayrollPremiumClaim",
+      ...readExpectedGuardMigration()
+        .triggers.filter(
+          ({ name }) =>
+            !snapshotTriggers.some((trigger) => trigger.name === name),
+        )
+        .map(({ table }) => table),
+    ]),
+  ].filter((table) => !mutableEvidenceTables.has(table))
 }
 
 function roleFlags(role: AuditRole): string[] {
@@ -493,6 +572,20 @@ export async function auditPayrollDatabasePermissions(
       )
     } else {
       const tables = tableResult as unknown as PayrollTable[]
+      const phaseThreeTables = new Set(
+        readExpectedGuardMigration()
+          .triggers.filter(
+            ({ name }) =>
+              !snapshotTriggers.some((trigger) => trigger.name === name),
+          )
+          .map(({ table }) => table),
+      )
+      const protectedTables = [
+        ...originalProtectedTables,
+        ...phaseThreeTables,
+        "PayrollReconciliationException",
+        "PayrollReconciliationDecision",
+      ]
       const missingGuardTables = protectedTables.filter(
         (name) => !tables.some((table) => table.table_name === name),
       )
@@ -564,8 +657,26 @@ export async function auditPayrollDatabasePermissions(
       )
       const ownershipIssue =
         owners.length > 0 || inheritedObjectOwners.length > 0
+      const evidenceRights = tables.filter(
+        (table) =>
+          table.table_name === "PayrollVerifiedSettlement" ||
+          table.table_name === "PayrollEmploymentPeriod" ||
+          table.table_name === "PayrollReconciliationDecision" ||
+          table.table_name === "PayrollReconciliationException" ||
+          phaseThreeTables.has(table.table_name),
+      )
+      const evidencePrivilegeIssue = evidenceRights.some(
+        (table) =>
+          !table.can_select ||
+          !table.can_insert ||
+          table.can_delete ||
+          (mutableEvidenceTables.has(table.table_name)
+            ? !table.can_update
+            : table.can_update),
+      )
       const dangerousRights =
         missingGuardTables.length > 0 ||
+        evidencePrivilegeIssue ||
         ownershipIssue ||
         truncatable.length > 0 ||
         triggerCreators.length > 0 ||
@@ -576,7 +687,7 @@ export async function auditPayrollDatabasePermissions(
           "financial-table-privileges",
           dangerousRights ? "FAIL" : "PASS",
           dangerousRights
-            ? "The role can alter protected objects, truncate Payroll records, add triggers, create objects in a protected schema/database, or required tables are missing."
+            ? "Required Payroll tables or grants are missing, or the role has unsafe Payroll or evidence privileges."
             : "Payroll objects are not owned or alterable by the runtime role; no TRUNCATE or trigger-creation privilege was found.",
           [
             ...tables.map(
@@ -689,6 +800,7 @@ export async function auditPayrollDatabasePermissions(
       }
     }
 
+    const expectedMigration = readExpectedGuardMigration()
     const triggerRows = await safeProbe(
       client,
       "payroll-guard-triggers",
@@ -702,16 +814,10 @@ export async function auditPayrollDatabasePermissions(
        JOIN pg_catalog.pg_class c ON c.oid = t.tgrelid
        JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
        JOIN pg_catalog.pg_proc p ON p.oid = t.tgfoid
-       WHERE t.tgname IN (
-         'payroll_approved_run_guard',
-         'payroll_approved_calculation_guard',
-         'payroll_approved_item_guard',
-         'payroll_approved_component_guard'
-       ) AND NOT t.tgisinternal
+       WHERE t.tgname IN (${expectedMigration.triggers.map(({ name }) => `'${name}'`).join(", ") || "NULL"}) AND NOT t.tgisinternal
        ORDER BY t.tgname`,
       checks,
     )
-    const expectedMigration = readExpectedGuardMigration()
     if (!triggerRows) {
       checks.push(
         check(
@@ -720,7 +826,7 @@ export async function auditPayrollDatabasePermissions(
           "Could not inspect trigger and function catalogs.",
         ),
       )
-    } else if (expectedMigration.functions.size !== 2) {
+    } else if (!expectedMigration.triggers.length) {
       checks.push(
         check(
           "approved-snapshot-triggers",
@@ -732,7 +838,7 @@ export async function auditPayrollDatabasePermissions(
       const actual = triggerRows as unknown as TriggerRow[]
       const details: string[] = []
       const issues: string[] = []
-      for (const expected of expectedTriggers) {
+      for (const expected of expectedMigration.triggers) {
         const found = actual.find(
           (trigger) => trigger.trigger_name === expected.name,
         )

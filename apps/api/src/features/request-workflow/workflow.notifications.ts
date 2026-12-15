@@ -128,7 +128,7 @@ function serializeNotification({
     return {
       ...notification,
       source: "Attendance",
-      ...senderDetails(sender, automatic ? "Converyn" : null),
+      ...senderDetails(sender, automatic ? "EXP Digital Solutions" : null),
       subject: null,
     }
   }
@@ -142,7 +142,10 @@ function serializeNotification({
     const automatic = type === "LEAVE_ATTENDANCE_CONFLICT"
     const sender =
       type === "LEAVE_SUBMITTED" ? leaveRequest.requestedBy : decision?.actor
-    const details = senderDetails(sender, automatic ? "Converyn" : null)
+    const details = senderDetails(
+      sender,
+      automatic ? "EXP Digital Solutions" : null,
+    )
     return {
       ...notification,
       source: "Leave",
@@ -174,6 +177,15 @@ async function notificationScope(
   viewer?: InboxViewer,
 ): Promise<Prisma.WorkflowNotificationWhereInput> {
   const visibility: Prisma.WorkflowNotificationWhereInput[] = [
+    {
+      type: "PAYROLL_DESTINATION_DECIDED",
+      // The notification_source constraint requires a payroll destination for
+      // this source. These columns also exist before the payroll rollout.
+      requestId: null,
+      attendanceAdjustmentId: null,
+      leaveRequestId: null,
+      user: activeAccount,
+    },
     {
       leaveRequest: {
         requestedById: userId,

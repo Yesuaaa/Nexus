@@ -1,6 +1,7 @@
 import { recordedExpenseWhere } from "./recorded-expense.js"
+import { cashInvoicePayment } from "./commencement-credits.js"
 import { Prisma } from "../../generated/prisma/client.js"
-import { getPrisma } from "../../lib/db.js"
+import { readTransaction } from "../../lib/database-read.js"
 import { manilaCalendarDay } from "../../shared/calendar-date.js"
 import { PAGE_SIZE, pageWindow } from "../../shared/query/pagination.js"
 import { fail } from "../../shared/http-error.js"
@@ -12,6 +13,11 @@ import {
   invoiceSummary,
   invoiceWorkflowPaymentSelect,
 } from "./billing-summary.js"
+import { invoiceBookingTermsSelect } from "./invoice-currency.js"
+import {
+  allocateInvoiceReceivables,
+  readBookingPayableBalances,
+} from "./booking-collections.js"
 import {
   billingProjectLabel,
   billingProjectLabelSelect,
@@ -95,82 +101,60 @@ export async function billingDashboard(
         lt: next && new Date(next.getTime() - 28800000),
       }
     : undefined
-  const db = getPrisma()!
-  const [invoices, manual, workflow, expenses, refunds] = await db.$transaction(
-    [
-      db.invoice.findMany({
-        where: {
-          status: "ISSUED",
-          ...(kind === "receivables"
-            ? { dueDate: range }
-            : { issueDate: range }),
-        },
-        include: {
-          client: { select: { fullName: true, email: true } },
-          request: { select: { title: true } },
-          payments: { select: { amount: true } },
-          workflowPayment: { select: invoiceWorkflowPaymentSelect },
-        },
-        orderBy: [{ issueDate: "desc" }, { id: "desc" }],
-      }),
-      db.invoicePayment.findMany({
-        where: { invoice: { status: "ISSUED" }, paidAt: range },
-        include: {
-          invoice: {
-            select: {
-              invoiceNumber: true,
-              client: { select: { fullName: true, email: true } },
+  const { invoices, manual, workflow, expenses, refunds, bookingBalances } =
+    await readTransaction(async (db) => {
+      const [invoices, manual, workflow, expenses, refunds] = await Promise.all(
+        [
+          db.invoice.findMany({
+            where: {
+              status: "ISSUED",
+              currency: "PHP",
+              ...(kind === "receivables"
+                ? { dueDate: next ? { lt: next } : undefined }
+                : { issueDate: range }),
             },
-          },
-        },
-        orderBy: [{ paidAt: "desc" }, { id: "desc" }],
-      }),
-      db.workflowPayment.findMany({
-        where: {
-          status: "VERIFIED",
-          currency: "PHP",
-          amount: { gt: 0 },
-          verifiedAt: timestamps,
-          OR: [
-            { invoice: null },
-            { invoice: { status: "ISSUED" } },
-            { invoice: { status: "CANCELLED" }, refundedAmount: { gt: 0 } },
-          ],
-        },
-        include: {
-          invoice: { select: { invoiceNumber: true } },
-          workflow: {
-            select: {
+            include: {
+              client: { select: { fullName: true, email: true } },
               request: {
-                select: { client: { select: { fullName: true, email: true } } },
+                select: { title: true, ...invoiceBookingTermsSelect },
+              },
+              payments: { select: { amount: true } },
+              workflowPayment: { select: invoiceWorkflowPaymentSelect },
+            },
+            orderBy: [{ issueDate: "desc" }, { id: "desc" }],
+          }),
+          db.invoicePayment.findMany({
+            where: {
+              ...cashInvoicePayment,
+              invoice: {
+                status: { in: ["ISSUED", "CANCELLED"] },
+                currency: "PHP",
+              },
+              paidAt: range,
+            },
+            include: {
+              invoice: {
+                select: {
+                  invoiceNumber: true,
+                  client: { select: { fullName: true, email: true } },
+                },
               },
             },
-          },
-        },
-        orderBy: [
-          { verifiedAt: { sort: "desc", nulls: "last" } },
-          { id: "desc" },
-        ],
-      }),
-      db.expense.findMany({
-        where: { ...recordedExpenseWhere, expenseDate: range },
-        include: {
-          createdBy: { select: { fullName: true, email: true } },
-          project: { select: billingProjectLabelSelect },
-        },
-        orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
-      }),
-      db.workflowPaymentRefund.findMany({
-        where: {
-          refundedAt: timestamps,
-          payment: {
-            currency: "PHP",
-            isTest: false,
-          },
-        },
-        include: {
-          payment: {
-            select: {
+            orderBy: [{ paidAt: "desc" }, { id: "desc" }],
+          }),
+          db.workflowPayment.findMany({
+            where: {
+              status: "VERIFIED",
+              currency: "PHP",
+              amount: { gt: 0 },
+              verifiedAt: timestamps,
+              OR: [
+                { invoice: null },
+                { invoice: { status: "ISSUED" } },
+                { invoice: { status: "CANCELLED" }, refundedAmount: { gt: 0 } },
+              ],
+            },
+            include: {
               invoice: { select: { invoiceNumber: true } },
               workflow: {
                 select: {
@@ -182,12 +166,61 @@ export async function billingDashboard(
                 },
               },
             },
-          },
-        },
-      }),
-    ],
-    { isolationLevel: "RepeatableRead" },
-  )
+            orderBy: [
+              { verifiedAt: { sort: "desc", nulls: "last" } },
+              { id: "desc" },
+            ],
+          }),
+          db.expense.findMany({
+            where: { ...recordedExpenseWhere, expenseDate: range },
+            include: {
+              createdBy: { select: { fullName: true, email: true } },
+              project: { select: billingProjectLabelSelect },
+            },
+            orderBy: [{ expenseDate: "desc" }, { id: "desc" }],
+          }),
+          db.workflowPaymentRefund.findMany({
+            where: {
+              refundedAt: timestamps,
+              payment: {
+                currency: "PHP",
+                isTest: false,
+                OR: [
+                  { status: { not: "VERIFIED" } },
+                  { verifiedById: { not: null } },
+                  { reference: null },
+                  { reference: { not: { startsWith: "XENDIT-SANDBOX-" } } },
+                ],
+              },
+            },
+            include: {
+              payment: {
+                select: {
+                  invoice: { select: { invoiceNumber: true } },
+                  workflow: {
+                    select: {
+                      request: {
+                        select: {
+                          client: { select: { fullName: true, email: true } },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          }),
+        ],
+      )
+      const bookingBalances =
+        kind === "receivables"
+          ? await readBookingPayableBalances(
+              db,
+              invoices.map(({ requestId }) => requestId),
+            )
+          : new Map<string, Prisma.Decimal>()
+      return { invoices, manual, workflow, expenses, refunds, bookingBalances }
+    })
   const validWorkflow = workflow.filter((row) => !isSandboxWorkflowPayment(row))
   const zero = () => new Prisma.Decimal(0)
   const sum = (values: Prisma.Decimal[]) =>
@@ -412,16 +445,19 @@ export async function billingDashboard(
   } else if (kind === "receivables") {
     chartTitle = "Receivable Aging"
     breakdownTitle = "Due Status"
-    const balances = invoices
-      .map((invoice) => ({ invoice, summary: invoiceSummary(invoice, now) }))
-      .filter((item) => new Prisma.Decimal(item.summary.outstanding).gt(0))
-    const outstanding = sum(
-      balances.map((row) => new Prisma.Decimal(row.summary.outstanding)),
+    const balances = allocateInvoiceReceivables(
+      invoices,
+      bookingBalances,
+      now,
+    ).filter(
+      ({ invoice, receivable }) =>
+        receivable.gt(0) && (!start || invoice.dueDate >= start),
     )
+    const outstanding = sum(balances.map(({ receivable }) => receivable))
     const overdue = sum(
       balances
         .filter((row) => row.summary.displayStatus === "OVERDUE")
-        .map((row) => new Prisma.Decimal(row.summary.outstanding)),
+        .map(({ receivable }) => receivable),
     )
     metric("Total Receivables", outstanding, "Outstanding balances")
     metric("Current", outstanding.minus(overdue), "Not past due")
@@ -430,13 +466,13 @@ export async function billingDashboard(
     addGroup("Current", outstanding.minus(overdue))
     addGroup("Overdue", overdue)
     const buckets = [zero(), zero(), zero(), zero()]
-    for (const { invoice, summary } of balances) {
+    for (const { invoice, receivable } of balances) {
       const days = Math.max(
         0,
         Math.floor((today.getTime() - invoice.dueDate.getTime()) / 86400000),
       )
       const index = days <= 30 ? 0 : days <= 60 ? 1 : days <= 90 ? 2 : 3
-      buckets[index] = buckets[index].plus(summary.outstanding)
+      buckets[index] = buckets[index].plus(receivable)
     }
     aging = ["0–30 days", "31–60 days", "61–90 days", "90+ days"].map(
       (label, index) => ({ label, value: buckets[index].toFixed(2) }),
@@ -451,7 +487,7 @@ export async function billingDashboard(
       "Outstanding",
       "Status",
     ]
-    rows = balances.map(({ invoice, summary }) => ({
+    rows = balances.map(({ invoice, summary, receivable }) => ({
       id: invoice.id,
       clientId: invoice.clientId,
       status: summary.displayStatus,
@@ -469,7 +505,7 @@ export async function billingDashboard(
         ),
         summary.total,
         summary.collected,
-        summary.outstanding,
+        receivable.toFixed(2),
         summary.displayStatus,
       ],
     }))

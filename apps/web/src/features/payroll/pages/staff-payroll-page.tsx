@@ -27,6 +27,7 @@ import {
   type Payslip,
 } from "../model/payroll-documents"
 import { staffPayrollNavigation } from "../model/staff-payroll-navigation"
+import { PayrollDestinations } from "../components/payroll-destinations"
 
 const pageHeaders = {
   overview: {
@@ -91,15 +92,16 @@ function LatestPayslip({
 
   return (
     <OverviewPanel
-      title={payrollPeriodLabel(payslip.period.cutoffLabel)}
-      description={
+      accessibleLabel={payrollPeriodLabel(payslip.period.cutoffLabel)}
+      title={
         payslip.period.startDate && payslip.period.endDate
           ? payDate.formatRange(
               new Date(payslip.period.startDate),
               new Date(payslip.period.endDate),
             )
-          : undefined
+          : payrollPeriodLabel(payslip.period.cutoffLabel)
       }
+      description={payrollPeriodLabel(payslip.period.cutoffLabel)}
       inlineDescription
       action={
         payslip.publishedAt && (
@@ -229,6 +231,7 @@ export function StaffPayrollPage({
         )}
         {view === "overview" && (
           <>
+            {overview.data?.linked && <PayrollDestinations />}
             {overview.loading ? (
               <OverviewPanel title="Latest payslip">
                 <RowsSkeleton rows={3} />

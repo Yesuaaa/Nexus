@@ -142,11 +142,11 @@ export async function listWorkforceComplianceLogs(
       ]),
     )
     .digest("base64url")
-  const existingWindow = filters.snapshot
-    ? readLogWindow(filters.snapshot, scope, filters.asOf)
-    : undefined
-  const { window, ...result } = await getPrisma()!.$transaction(
+  return getPrisma()!.$transaction(
     async (tx) => {
+      const existingWindow = filters.snapshot
+        ? await readLogWindow(tx, filters.snapshot, scope, filters.asOf)
+        : undefined
       const window = existingWindow ?? (await newLogWindow(tx, scope, filters))
       const rowsInRange = history(
         window.from,
@@ -163,7 +163,7 @@ export async function listWorkforceComplianceLogs(
       `
       // Materialize text matches once. The joins below are only for display
       // when opening a page of an existing search window.
-      let matchingIds = existingWindow?.matchingIds
+      let matchingIds = search ? existingWindow?.matchingIds : undefined
       if (search && !existingWindow) {
         const matches = await tx.$queryRaw<{ groupId: string }[]>`
           SELECT "groupId" FROM (${matched}) groups
@@ -190,7 +190,9 @@ export async function listWorkforceComplianceLogs(
         `
         : []
       return {
-        window: { ...window, matchingIds },
+        snapshot:
+          filters.snapshot ??
+          (await saveLogWindow(tx, { ...window, matchingIds })),
         asOf: window.asOf,
         events: presentWorkforceComplianceLogs(result.ids, rows),
         total: result.total,
@@ -200,7 +202,6 @@ export async function listWorkforceComplianceLogs(
     },
     { isolationLevel: "RepeatableRead" },
   )
-  return { ...result, snapshot: filters.snapshot ?? saveLogWindow(window) }
 }
 
 async function newLogWindow(

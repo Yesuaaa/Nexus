@@ -8,6 +8,11 @@ import type { Prisma, ProjectStatus } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { lockRows } from "../../shared/db/locks.js"
 import { activeStaff } from "../../shared/query/accounts.js"
+import { readBookingSettlements } from "../billing/booking-collections.js"
+import {
+  currentRecordReview,
+  recordReviewSelect,
+} from "../projects/deliverable-reviews.js"
 import { ServiceRequestsError } from "../service-requests/service-requests.service.js"
 import { readWorkPlan } from "./templates.js"
 import {
@@ -60,7 +65,10 @@ export async function assignProjectTeamLead(
       current,
     )
     const project = workspace.projects.find(({ id }) => id === projectId)
-    if (!project || !["PLANNED", "IN_PROGRESS"].includes(project.status))
+    if (
+      !project ||
+      !["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW"].includes(project.status)
+    )
       throw new ServiceRequestsError(409, "Choose a planned or active project")
 
     const projectScope = workspace.groupId
@@ -154,7 +162,7 @@ export async function cancelProjectWorkspace(
         current,
       )
       const cancellable = workspace.projects.filter(({ status }) =>
-        ["PLANNED", "IN_PROGRESS", "ON_HOLD"].includes(status),
+        ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(status),
       )
       if (!cancellable.length)
         throw new ServiceRequestsError(409, "This project is already archived")
@@ -185,7 +193,9 @@ export async function cancelProjectWorkspace(
       const updated = await tx.project.updateMany({
         where: {
           id: { in: cancellable.map(({ id }) => id) },
-          status: { in: ["PLANNED", "IN_PROGRESS", "ON_HOLD"] },
+          status: {
+            in: ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"],
+          },
         },
         data: { status: "CANCELLED", updatedAt: new Date() },
       })
@@ -247,8 +257,8 @@ export async function updateProjectWorkspaceStatus(
     let summary: string
 
     if (action === "ON_HOLD") {
-      affected = workspace.projects.filter(
-        ({ status: currentStatus }) => currentStatus === "IN_PROGRESS",
+      affected = workspace.projects.filter(({ status: currentStatus }) =>
+        ["IN_PROGRESS", "CLIENT_REVIEW"].includes(currentStatus),
       )
       status = "ON_HOLD"
       eventType = "WORKSPACE_ON_HOLD"
@@ -281,7 +291,9 @@ export async function updateProjectWorkspaceStatus(
       if (
         remaining.some(
           ({ status: currentStatus }) =>
-            !["IN_PROGRESS", "ON_HOLD", "COMPLETED"].includes(currentStatus),
+            !["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD", "COMPLETED"].includes(
+              currentStatus,
+            ),
         )
       )
         throw new ServiceRequestsError(
@@ -289,22 +301,31 @@ export async function updateProjectWorkspaceStatus(
           "Start every service before completing the workspace",
         )
 
+      affected = remaining.filter(({ status }) => status !== "COMPLETED")
+      if (!affected.length)
+        throw new ServiceRequestsError(
+          409,
+          "This workspace is already complete",
+        )
       const projects = await tx.project.findMany({
-        where: { id: { in: remaining.map(({ id }) => id) } },
+        where: { id: { in: affected.map(({ id }) => id) } },
         select: {
-          id: true,
-          name: true,
-          status: true,
           clientId: true,
           workPlan: true,
           milestones: {
             select: {
+              id: true,
               deliveryStatus: true,
+              recordSentAt: true,
+              clientReviews: {
+                where: { recordSentAt: { not: null } },
+                select: recordReviewSelect,
+              },
               workflowFile: {
                 select: {
+                  clientVisible: true,
                   clientDeliverableReviews: {
-                    where: { status: "REVISION_REQUESTED" },
-                    select: { clientId: true },
+                    select: { milestoneId: true, clientId: true, status: true },
                   },
                 },
               },
@@ -337,16 +358,23 @@ export async function updateProjectWorkspaceStatus(
           409,
           "Send every deliverable to the client before completing the workspace",
         )
-      // Completed services take no new uploads, so only open ones can block.
       if (
-        projects.some(
-          (project) =>
-            project.status !== "COMPLETED" &&
-            project.milestones.some(({ workflowFile }) =>
-              workflowFile?.clientDeliverableReviews.some(
-                ({ clientId }) => clientId === project.clientId,
-              ),
-            ),
+        projects.some((project) =>
+          project.milestones.some(
+            ({ id, workflowFile, recordSentAt, clientReviews }) =>
+              workflowFile
+                ? workflowFile.clientDeliverableReviews.some(
+                    ({ milestoneId, clientId, status }) =>
+                      milestoneId === id &&
+                      clientId === project.clientId &&
+                      status === "REVISION_REQUESTED",
+                  )
+                : currentRecordReview(
+                    recordSentAt,
+                    project.clientId,
+                    clientReviews,
+                  )?.status === "REVISION_REQUESTED",
+          ),
         )
       )
         throw new ServiceRequestsError(
@@ -354,14 +382,47 @@ export async function updateProjectWorkspaceStatus(
           "Send the client the revisions they asked for before completing the workspace",
         )
 
-      affected = workspace.projects.filter(
-        ({ status: currentStatus }) =>
-          currentStatus === "IN_PROGRESS" || currentStatus === "ON_HOLD",
+      const settlements = await readBookingSettlements(
+        tx,
+        affected.flatMap(({ requestId }) => requestId ?? []),
       )
-      if (!affected.length)
+      for (const { name, requestId } of affected) {
+        const settlement = requestId ? settlements.get(requestId) : undefined
+        if (settlement === "PAID") continue
+        const requirement =
+          settlement === "BALANCE_DUE"
+            ? "The service must be paid in full before completing the workspace"
+            : settlement === "DRAFT_INVOICES"
+              ? "Issue or cancel draft invoices before completing the workspace"
+              : "Confirm the agreed service price or issue an invoice before completing the workspace"
         throw new ServiceRequestsError(
           409,
-          "This workspace is already complete",
+          affected.length === 1 ? requirement : `${name}: ${requirement}`,
+        )
+      }
+      if (
+        projects.some((project) =>
+          project.milestones.some(
+            ({ id, workflowFile, recordSentAt, clientReviews }) =>
+              workflowFile
+                ? !workflowFile.clientVisible ||
+                  !workflowFile.clientDeliverableReviews.some(
+                    ({ milestoneId, clientId, status }) =>
+                      milestoneId === id &&
+                      clientId === project.clientId &&
+                      status === "APPROVED",
+                  )
+                : currentRecordReview(
+                    recordSentAt,
+                    project.clientId,
+                    clientReviews,
+                  )?.status !== "APPROVED",
+          ),
+        )
+      )
+        throw new ServiceRequestsError(
+          409,
+          "The client must accept every deliverable before completing the workspace",
         )
       status = "COMPLETED"
       eventType = "WORKSPACE_COMPLETED"
@@ -373,10 +434,10 @@ export async function updateProjectWorkspaceStatus(
         id: { in: affected.map(({ id }) => id) },
         status:
           action === "ON_HOLD"
-            ? "IN_PROGRESS"
+            ? { in: ["IN_PROGRESS", "CLIENT_REVIEW"] }
             : action === "RESUME"
               ? "ON_HOLD"
-              : { in: ["IN_PROGRESS", "ON_HOLD"] },
+              : { in: ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"] },
       },
       data: { status, updatedAt: new Date() },
     })

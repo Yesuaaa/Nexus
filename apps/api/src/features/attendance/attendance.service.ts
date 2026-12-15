@@ -1,6 +1,10 @@
 import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
-import { lockRows, lockRowsReturning } from "../../shared/db/locks.js"
+import {
+  lockRows,
+  lockRowsReturning,
+  lockPayrollPremiumSources,
+} from "../../shared/db/locks.js"
 import { fail } from "../../shared/http-error.js"
 import {
   adminAccessRolePermissionsSelect,
@@ -300,6 +304,7 @@ export function createAttendanceService(clock: Clock = () => new Date()) {
     ) {
       return getPrisma()!.$transaction(
         async (tx) => {
+          await lockPayrollPremiumSources(tx, "source")
           const placement = await tx.employee.findUnique({
             where: { id: employeeId },
             select: { departmentId: true },
@@ -345,6 +350,7 @@ export function createAttendanceService(clock: Clock = () => new Date()) {
     ) {
       return getPrisma()!.$transaction(
         async (tx) => {
+          await lockPayrollPremiumSources(tx, "source")
           const employee =
             action === "clock-out"
               ? await selfEmployeeWithDepartmentLock(tx, userId)

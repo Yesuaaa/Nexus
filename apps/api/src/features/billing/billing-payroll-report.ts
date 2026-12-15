@@ -58,13 +58,14 @@ export async function billingPayrollReport({
   const cutoff = asOf ? paymentDate(asOf, "as-of date") : today
   if (start > end) fail(400, "Invalid report date range")
   const reporting = { from: day(start), to: day(end), asOf: day(cutoff) }
-  const settlements = payrollSettlements(
-    reporting.from,
-    reporting.to,
-    reporting.asOf,
-  )
   return getPrisma()!.$transaction(
     async (tx) => {
+      const settlements = await payrollSettlements(
+        tx,
+        reporting.from,
+        reporting.to,
+        reporting.asOf,
+      )
       const revisions = await tx.payrollRunCalculation.findMany({
         where: {
           ...approvedSnapshotWhere,
@@ -83,8 +84,14 @@ export async function billingPayrollReport({
             select: {
               calculationCount: true,
               reference: true,
+              transitionTargetRunId: true,
               period: {
-                select: { startDate: true, endDate: true, cutoffLabel: true },
+                select: {
+                  startDate: true,
+                  endDate: true,
+                  cutoffLabel: true,
+                  isBenefitRelease: true,
+                },
               },
             },
           },
@@ -161,8 +168,17 @@ export async function billingPayrollReport({
             ? []
             : (byRevision.get(revision.id) ?? [])
         const evaluation = evaluateReconciliation(
-          obligations,
-          evidence,
+          obligations.map(({ id, amount }) => ({
+            id,
+            amount: settlements.balance([{ id, amount }]).outstanding,
+          })),
+          evidence.map(({ id, batchId, payrollItemId, amount, attempt }) => ({
+            id,
+            batchId,
+            payrollItemId,
+            amount,
+            attempt,
+          })),
           batch?.status === "CANCELLED" ? undefined : batch?.id,
         )
         const discrepancies = new Set<string>()
@@ -180,8 +196,12 @@ export async function billingPayrollReport({
           attention.add(key)
           discrepancies.add(key)
         }
-        const { paid: confirmed, outstanding } =
-          settlements.balance(obligations)
+        const {
+          paid: confirmed,
+          outstanding,
+          inconsistent,
+        } = settlements.balance(obligations)
+        if (inconsistent) discrepancies.add(revision.id)
         const expectedPaymentDate =
           revision.paymentSchedule?.expectedPaymentDate
         const expectedDay = expectedPaymentDate
@@ -253,6 +273,11 @@ export async function billingPayrollReport({
             revision: revision.revision,
             revisionId: revision.id,
             cutoffLabel: period.cutoffLabel,
+            classification: period.isBenefitRelease
+              ? "December benefit release"
+              : revision.run.transitionTargetRunId
+                ? "Transition adjustment"
+                : "Regular payroll",
             cutoffFrom: day(period.startDate),
             batchId: batch?.id ?? null,
             paymentReferences: [
@@ -326,9 +351,7 @@ export async function billingPayrollReport({
           metric(
             "Confirmed Payouts",
             decimal(settlements.confirmed),
-            settlements.confirmed.gt(0)
-              ? "Live settlements by payment date"
-              : "No confirmed live payouts",
+            "Reviewer-verified payments less reversals by payment date",
           ),
           metric(
             "Outstanding Payroll",

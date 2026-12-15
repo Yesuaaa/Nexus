@@ -5,6 +5,7 @@ import { validProjectWorkPlansCte } from "../project-workspace/overview-query.js
 const projectStatuses: ProjectStatus[] = [
   "PLANNED",
   "IN_PROGRESS",
+  "CLIENT_REVIEW",
   "ON_HOLD",
   "COMPLETED",
   "CANCELLED",
@@ -16,6 +17,7 @@ type DepartmentAggregateRow = {
   projectCount: number
   planned: number
   inProgress: number
+  clientReview: number
   onHold: number
   completed: number
   cancelled: number
@@ -86,6 +88,7 @@ export async function getProjectManagementOverview() {
               COUNT(*)::int AS "projectCount",
               COUNT(*) FILTER (WHERE p."status" = 'PLANNED')::int AS planned,
               COUNT(*) FILTER (WHERE p."status" = 'IN_PROGRESS')::int AS "inProgress",
+              COUNT(*) FILTER (WHERE p."status" = 'CLIENT_REVIEW')::int AS "clientReview",
               COUNT(*) FILTER (WHERE p."status" = 'ON_HOLD')::int AS "onHold",
               COUNT(*) FILTER (WHERE p."status" = 'COMPLETED')::int AS completed,
               COUNT(*) FILTER (WHERE p."status" = 'CANCELLED')::int AS cancelled,
@@ -103,7 +106,7 @@ export async function getProjectManagementOverview() {
             WITH active_projects AS (
               SELECT p."id"
               FROM "Project" p
-              WHERE p."status" IN ('PLANNED', 'IN_PROGRESS', 'ON_HOLD')
+              WHERE p."status" IN ('PLANNED', 'IN_PROGRESS', 'CLIENT_REVIEW', 'ON_HOLD')
             ),
             assignment_counts AS (
               SELECT
@@ -122,7 +125,7 @@ export async function getProjectManagementOverview() {
                 SELECT COUNT(*)::int
                 FROM "ProjectStaff" ps
                 JOIN "Project" p ON p."id" = ps."projectId"
-                WHERE p."status" IN ('PLANNED', 'IN_PROGRESS', 'ON_HOLD')
+                WHERE p."status" IN ('PLANNED', 'IN_PROGRESS', 'CLIENT_REVIEW', 'ON_HOLD')
               ) AS "activeAssignments"
             FROM assignment_counts
           `
@@ -137,7 +140,7 @@ export async function getProjectManagementOverview() {
             JOIN "Project" p ON p."id" = ps."projectId"
             JOIN "Employee" e ON e."id" = ps."employeeId"
             LEFT JOIN "Department" d ON d."id" = e."departmentId"
-            WHERE p."status" IN ('PLANNED', 'IN_PROGRESS', 'ON_HOLD')
+            WHERE p."status" IN ('PLANNED', 'IN_PROGRESS', 'CLIENT_REVIEW', 'ON_HOLD')
             GROUP BY e."id", e."fullName", d."name"
             ORDER BY "activeProjects" DESC, e."fullName" ASC, e."id" ASC
             LIMIT 6
@@ -183,6 +186,7 @@ export async function getProjectManagementOverview() {
           totalProjects,
           planned: statusCounts.get("PLANNED") ?? 0,
           inProgress: statusCounts.get("IN_PROGRESS") ?? 0,
+          clientReview: statusCounts.get("CLIENT_REVIEW") ?? 0,
           onHold: statusCounts.get("ON_HOLD") ?? 0,
           completed: statusCounts.get("COMPLETED") ?? 0,
           cancelled: statusCounts.get("CANCELLED") ?? 0,

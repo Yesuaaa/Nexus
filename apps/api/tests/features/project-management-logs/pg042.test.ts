@@ -518,6 +518,8 @@ test(
           clientId: owner.user.id,
           serviceId: service.id,
           acceptedDepartmentId: department.id,
+          agreedPrice: 0,
+          currency: "PHP",
           workflow: { create: { state: "READY_FOR_ACTIVATION" } },
         },
       })

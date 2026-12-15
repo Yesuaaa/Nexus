@@ -153,7 +153,7 @@ Deploy `apps/web` to a Next.js-compatible Node.js host or Vercel with the reposi
 
 Set the server-only `API_PROXY_TARGET` before building to the Express API origin, such as `https://api.example.com`. Rewrites are resolved at build time, so rebuild when this target changes. Docker builds default to `http://api:3001` through a build argument of the same name. Leave `NEXT_PUBLIC_API_URL` empty to use same-origin `/api` calls, or set it at build time to a public API origin for direct browser requests. Direct requests require `WEB_ORIGIN` on the API to match the frontend's origin. Existing local `VITE_API_URL` settings must be renamed to `NEXT_PUBLIC_API_URL`.
 
-Deploy `apps/api` to a Node.js host with its production dependencies, built `dist`, the matching `prisma/migrations` directory, and `DATABASE_URL`. Set `NODE_ENV=production` and `WEB_ORIGIN` to the web app's public origin. For Supabase, run the [Database release workflow](docs/prismaGuide.md#releasing-to-supabase) from `main` before deploying the API. Deploy the same commit with `pnpm --filter @nexus/api start` and wait for `/api/ready` before promoting the web build.
+Deploy `apps/api` to a Node.js host with its production dependencies, built `dist`, the matching `prisma/migrations` directory, and `DATABASE_URL`. Set `NODE_ENV=production` and `WEB_ORIGIN` to the web app's public origin. For Supabase, follow the rollout order in the [Database release guide](docs/prismaGuide.md#releasing-to-supabase). Start the API with `pnpm --filter @nexus/api start` and wait for `/api/ready` before promoting the web build.
 
 ## Commands
 

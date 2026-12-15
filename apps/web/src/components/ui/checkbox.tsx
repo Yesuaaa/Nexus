@@ -9,7 +9,10 @@ type CheckboxProps = Omit<ComponentPropsWithoutRef<"input">, "type"> & {
 /** Styled native checkbox that keeps the input semantics and keyboard behavior. */
 export function Checkbox({ className, ...props }: CheckboxProps) {
   return (
-    <span className={cn("relative inline-flex size-4 flex-none", className)}>
+    <span
+      data-shake-target
+      className={cn("relative inline-flex size-4 flex-none", className)}
+    >
       <input
         {...props}
         type="checkbox"

@@ -21,6 +21,7 @@ test("project-management contracts retain the current API enum values", () => {
   assert.deepEqual(projectStatusValues, [
     "PLANNED",
     "IN_PROGRESS",
+    "CLIENT_REVIEW",
     "ON_HOLD",
     "COMPLETED",
     "CANCELLED",

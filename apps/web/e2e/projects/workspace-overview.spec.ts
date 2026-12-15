@@ -72,7 +72,12 @@ const fixture = {
       },
       milestones: [
         { id: "m-1", title: "Design", deliveryStatus: "SENT_TO_CLIENT" },
-        { id: "m-2", title: "Report", deliveryStatus: "NOT_SUBMITTED" },
+        {
+          id: "m-2",
+          title: "Report",
+          deliveryStatus: "APPROVED",
+          canSendToClient: true,
+        },
       ],
       staff: [
         {
@@ -104,18 +109,44 @@ const fixture = {
 test("overview shows authorized project progress and navigates to work", async ({
   page,
 }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
   await restoreSession(page, "STAFF", {
     account: { headOf: { id: "design", name: "Design" } },
   })
+  await page.route("**/api/auth/settings", (route) =>
+    route.request().method() === "PATCH"
+      ? route.fulfill({ json: route.request().postDataJSON() })
+      : route.fallback(),
+  )
   await page.route("**/api/project-workspace/**", (route) =>
     route.fulfill({ json: fixture }),
   )
   await page.goto("/project-workspace/group%3Aworkspace-1")
+  const main = page.getByRole("main")
+  const hero = main.locator("header")
+  await expect(
+    hero.getByRole("heading", { name: "Brand launch", level: 1 }),
+  ).toBeVisible()
+  await expect(main).toHaveCSS("border-top-width", "0px")
+  await expect(main).toHaveCSS("padding-left", "0px")
+  await expect(
+    hero.getByRole("link", { name: "View deliverables" }),
+  ).toHaveAttribute("href", /\?tab=deliverables$/)
   const summary = page.getByRole("region", { name: "Project summary" })
   await expect(summary).toContainText("67%")
   await expect(summary).toContainText("2 of 3 tasks complete")
   await expect(summary).toContainText("1 / 3")
   await expect(summary).toContainText("1 / 2")
+  await expect(
+    page
+      .getByRole("region", { name: "Project timeline" })
+      .locator('[aria-current="step"]'),
+  ).toContainText("Client review")
+  const desktopHero = (await hero.boundingBox())!
+  const desktopSummary = (await summary.boundingBox())!
+  expect(desktopSummary.x).toBeGreaterThanOrEqual(
+    desktopHero.x + desktopHero.width,
+  )
   await expect(
     page.getByRole("region", { name: "Phase progress" }),
   ).toContainText("No tasks")
@@ -128,11 +159,51 @@ test("overview shows authorized project progress and navigates to work", async (
   await expect(
     page.getByRole("region", { name: "Recent activity" }),
   ).toContainText("Updated the project task.")
+  const readyToSend = main.getByRole("link", {
+    name: "1 deliverable ready to send",
+  })
+  const blue = await page.evaluate(() => {
+    const sample = document.createElement("div")
+    sample.style.backgroundColor = "var(--color-blue-100)"
+    document.body.append(sample)
+    const color = getComputedStyle(sample).backgroundColor
+    sample.remove()
+    return color
+  })
+  await expect(readyToSend).toHaveCSS("background-color", blue)
+  await page.getByRole("button", { name: "Switch to dark mode" }).click()
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  const chromeColor = await page
+    .locator("[data-portal-topbar]")
+    .evaluate((element) => getComputedStyle(element).backgroundColor)
+  await expect(page.locator("#app-sidebar")).toHaveCSS(
+    "background-color",
+    chromeColor,
+  )
+  for (const panel of ["Project timeline", "Upcoming tasks"]) {
+    await expect(main.getByRole("region", { name: panel })).toHaveCSS(
+      "background-color",
+      chromeColor,
+    )
+  }
+  await expect(main.locator("[data-project-overview-hero]")).toHaveCSS(
+    "background-color",
+    "rgb(32, 42, 59)",
+  )
+  await page.getByRole("button", { name: "Switch to light mode" }).click()
   await page.screenshot({
     path: testInfo.outputPath("overview-desktop.png"),
     fullPage: true,
   })
   await page.setViewportSize({ width: 390, height: 844 })
+  const mobileHero = (await hero.boundingBox())!
+  const mobileSummary = (await summary.boundingBox())!
+  expect(mobileSummary.y).toBeGreaterThanOrEqual(
+    mobileHero.y + mobileHero.height,
+  )
   expect(
     await page.evaluate(
       () =>
@@ -145,6 +216,9 @@ test("overview shows authorized project progress and navigates to work", async (
     fullPage: true,
   })
   await page.getByRole("link", { name: "View work" }).first().click()
+  await expect(page).toHaveURL(/\?tab=work$/)
+  await expect(page.getByRole("region", { name: "Project plan" })).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 720 })
   await expect(
     page.getByRole("link", { name: "Work", exact: true }),
   ).toHaveAttribute("aria-current", "page")

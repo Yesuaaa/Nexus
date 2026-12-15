@@ -1,7 +1,11 @@
 import assert from "node:assert/strict"
+import { execFile } from "node:child_process"
 import { test } from "node:test"
+import { promisify } from "node:util"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
+import { purgeExpiredWorkforceLogWindows } from "../../../src/features/workforce-compliance-logs/pagination-window.js"
 import type { Role } from "../../../src/generated/prisma/client.js"
+import { disconnectPrisma } from "../../../src/lib/db.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 import { assertError, observe } from "../../support/pg032-logs.js"
 
@@ -217,9 +221,7 @@ test("WC-07-F02 keeps name-search membership across Workforce Logs pages", async
   assert.deepEqual(emptyTail.events, [])
   assert.deepEqual(await state(), beforeReads)
 
-  const pg032Time = Date.now()
-  const pg032Clock = t.mock.method(Date, "now", () => pg032Time)
-  try {
+  {
     const created = await read(query)
     const path = `${endpoint}?${pinned(2, created, query)}`
     const denied = await Promise.all(
@@ -250,9 +252,11 @@ test("WC-07-F02 keeps name-search membership across Workforce Logs pages", async
         return observe(await request(`${endpoint}?${params}`, reader.token))
       }),
     )
-    pg032Clock.mock.mockImplementation(() => pg032Time + 599_000)
     const valid = await observe(await request(path, reader.token))
-    pg032Clock.mock.mockImplementation(() => pg032Time + 600_000)
+    await prisma.$executeRaw`
+      UPDATE public."WorkforceLogWindow" SET "expiresAt" = clock_timestamp()
+      WHERE "id" = ${created.snapshot}::uuid
+    `
     const expired = await observe(await request(path, reader.token))
     assert.deepEqual(await state(), beforeReads)
     denied.forEach((result, i) => assertError(result, [401, 403, 409, 409][i]))
@@ -270,8 +274,6 @@ test("WC-07-F02 keeps name-search membership across Workforce Logs pages", async
       409,
       "This log window is no longer available. Refresh logs to start again.",
     )
-  } finally {
-    pg032Clock.mock.restore()
   }
 
   const pageTwo = `${endpoint}?${pinned(2)}`
@@ -311,16 +313,67 @@ test("WC-07-F02 keeps name-search membership across Workforce Logs pages", async
     400,
   )
 
-  const future = Date.now() + 11 * 60_000
-  const time = t.mock.method(Date, "now", () => future)
-  try {
-    const expired = await request(pageTwo, reader.token)
-    assert.equal(expired.status, 409)
-    assert.match(await expired.text(), /Refresh logs/)
-  } finally {
-    time.mock.restore()
-  }
+  await prisma.$executeRaw`
+    UPDATE public."WorkforceLogWindow" SET "expiresAt" = clock_timestamp()
+    WHERE "id" = ${first.snapshot}::uuid
+  `
+  await purgeExpiredWorkforceLogWindows()
+  assert.equal(
+    await prisma.workforceLogWindow.count({ where: { id: first.snapshot } }),
+    0,
+  )
+  const expired = await request(pageTwo, reader.token)
+  assert.equal(expired.status, 409)
+  assert.match(await expired.text(), /Refresh logs/)
+
   const revocable = await read(query)
+  const replicaPath = `${endpoint}?${pinned(2, revocable)}`
+  const appUrl = new URL("../../../src/app.js", import.meta.url).href
+  const dbUrl = new URL("../../../src/lib/db.js", import.meta.url).href
+  const fixtureUrl = new URL("../../support/pglite-app.js", import.meta.url)
+    .href
+  // Release the first process's pool so the disposable socket can serve the second.
+  await disconnectPrisma()
+  const { stdout } = await promisify(execFile)(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+      import { createApp } from ${JSON.stringify(appUrl)};
+      import { disconnectPrisma } from ${JSON.stringify(dbUrl)};
+      import { closeServer, listen } from ${JSON.stringify(fixtureUrl)};
+      const { server, origin } = await listen(createApp());
+      try {
+        const response = await fetch(origin + "/api" + process.env.WORKFORCE_TEST_PATH, {
+          headers: { authorization: "Bearer " + process.env.WORKFORCE_TEST_TOKEN },
+        });
+        const body = await response.json();
+        console.log(JSON.stringify({ status: response.status, body }));
+      } finally {
+        await closeServer(server);
+        await disconnectPrisma();
+      }
+    `,
+    ],
+    {
+      env: {
+        ...process.env,
+        WORKFORCE_TEST_PATH: replicaPath,
+        WORKFORCE_TEST_TOKEN: reader.token,
+      },
+      timeout: 15_000,
+      windowsHide: true,
+    },
+  )
+  const replica = JSON.parse(stdout) as {
+    status: number
+    body: typeof revocable
+  }
+  assert.equal(replica.status, 200, stdout)
+  assert.equal(replica.body.snapshot, revocable.snapshot)
+  assert.equal(replica.body.page, 2)
+  assert.equal(replica.body.total, revocable.total)
   assert.equal(
     (await request("/auth/logout", reader.token, "POST")).status,
     204,

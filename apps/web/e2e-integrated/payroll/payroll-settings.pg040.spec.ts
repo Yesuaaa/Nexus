@@ -63,7 +63,7 @@ test("[PG-040-F001-A015-T015] Settings reads and writes traverse the actual Next
     .click()
   expect((await created).status()).toBe(201)
   await expect(page.getByText(reason, { exact: true }).first()).toBeVisible()
-  await page.getByRole("tab", { name: "Payslips", exact: true }).click()
+  await page.getByRole("link", { name: "Payroll settings Payslips" }).click()
   await page.getByRole("switch", { name: "Show company logo" }).click()
   const saved = page.waitForResponse(
     (response) =>

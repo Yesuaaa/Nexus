@@ -56,7 +56,7 @@ export async function authEmailMigrationRecorded(client) {
   return rows.length > 0
 }
 
-async function authEmailPoliciesInstalled(client, runtimeOid) {
+export async function authEmailPoliciesInstalled(client, runtimeOid) {
   const {
     rows: [result],
   } = await client.query(
@@ -64,8 +64,8 @@ async function authEmailPoliciesInstalled(client, runtimeOid) {
      FROM pg_catalog.pg_policy AS policy
      JOIN pg_catalog.pg_class AS relation ON relation.oid = policy.polrelid
      WHERE policy.polname = 'auth_email_api_runtime'
-       AND relation.oid IN ('public."RegistrationEmailChallenge"'::regclass,
-                            'public."PasswordResetChallenge"'::regclass)
+       AND relation.oid IN (to_regclass('public."RegistrationEmailChallenge"'),
+                            to_regclass('public."PasswordResetChallenge"'))
        AND relation.relrowsecurity
        AND policy.polroles = ARRAY[$1::oid]
        AND policy.polcmd = '*'

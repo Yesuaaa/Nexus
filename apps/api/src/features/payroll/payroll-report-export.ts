@@ -38,6 +38,12 @@ export function serializePayrollExport(
     numeric: new Set([3]),
   })
   const sheets: Record<typeof filters.kind, PayrollSheet> = {
+    remittances: {
+      name: "Payroll Remittances",
+      columns: [...report.columns, "Payroll reference"],
+      rows: details,
+      currency: new Set([2, 3, 4, 5, 6]),
+    },
     summary: employeeSheet("Employee Payroll Details"),
     compensation: employeeSheet("Compensation & Deductions"),
     disbursements: {

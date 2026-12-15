@@ -2,7 +2,8 @@
 
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 
-import { FormInput, FormTextarea } from "@/components/ui/form-input"
+import { FormTextarea } from "@/components/ui/form-input"
+import { DeliverableFields } from "./deliverable-fields"
 
 import {
   useEffect,
@@ -159,7 +160,7 @@ function submissionStatusLabel(
 ) {
   switch (status) {
     case "IN_REVIEW":
-      return "In review"
+      return "Attached"
     case "ESCALATED":
       return "Head review"
     case "REJECTED":
@@ -236,24 +237,14 @@ function EditDeliverableDialog({
       />
       <form onSubmit={submit}>
         <ModalBody>
-          <label className="grid gap-1.5 text-xs font-medium">
-            Deliverable name
-            <FormInput
-              value={title}
-              maxLength={300}
-              onChange={(event) => setTitle(event.currentTarget.value)}
-            />
-          </label>
-          <label className="grid gap-1.5 text-xs font-medium">
-            Description
-            <FormTextarea
-              value={description}
-              maxLength={4000}
-              rows={4}
-              onChange={(event) => setDescription(event.currentTarget.value)}
-              placeholder="Describe what the staff member should prepare."
-            />
-          </label>
+          <DeliverableFields
+            title={title}
+            description={description}
+            titleLabel="Deliverable name"
+            descriptionPlaceholder="Describe what the staff member should prepare."
+            onTitleChange={setTitle}
+            onDescriptionChange={setDescription}
+          />
           <label className="grid gap-1.5 text-xs font-medium">
             Expected attachment
             <Select
@@ -425,9 +416,8 @@ function DeliverableDetailsPanel({
     !ended &&
     row.stream.isTeamLead &&
     currentSubmission?.status === "IN_REVIEW"
-  // Department Heads review files; the API takes uploads from other staff only.
-  const managesFile =
-    row.stream.canUploadDeliverables && !row.stream.isDepartmentHead && !ended
+  const managesFile = row.stream.canUploadDeliverables && !ended
+  const canSend = row.deliverable.canSendToClient && !ended
   const canUpload =
     managesFile &&
     acceptsSubmissions(row.stream.status) &&
@@ -488,14 +478,12 @@ function DeliverableDetailsPanel({
           </SidePanelSection>
         )}
         {row.deliverable.rejectionReason && (
-          <section className="rounded-lg border border-[color:var(--portal-danger-border,#f3c8cb)] bg-[var(--portal-danger-hover,#fff5f5)] p-3">
-            <h3 className="m-0 text-xs font-semibold text-[color:var(--portal-danger,#9f2d35)]">
-              Reason for rejection
-            </h3>
-            <p className="mt-2 mb-0 text-xs leading-5 whitespace-pre-wrap text-[color:var(--portal-danger,#80313a)]">
+          <Alert as="div" role="note">
+            <h3 className="m-0 text-xs font-semibold">Reason for rejection</h3>
+            <p className="mt-2 mb-0 leading-5 whitespace-pre-wrap">
               {row.deliverable.rejectionReason}
             </p>
-          </section>
+          </Alert>
         )}
         <SidePanelSection title="Attachment">
           {administrativeReadOnly ? (
@@ -628,33 +616,25 @@ function DeliverableDetailsPanel({
           <span className="mr-auto text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
             Read-only project inspection.
           </span>
-        ) : canReview ? (
+        ) : canReview || canEscalate || canSend || canUpload || canRemove ? (
           <div className="flex w-full flex-wrap justify-end gap-2">
             {canEscalate && (
               <Button variant="outline" disabled={busy} onClick={onEscalate}>
                 Escalate to Department Head
               </Button>
             )}
-            <Button variant="danger" disabled={busy} onClick={onReject}>
-              <X size={14} aria-hidden="true" />
-              Reject
-            </Button>
-            <Button variant="brand" disabled={busy} onClick={onApprove}>
-              <Check size={14} aria-hidden="true" />
-              Approve
-            </Button>
-          </div>
-        ) : row.stream.canAssign &&
-          !ended &&
-          row.deliverable.deliveryStatus === "APPROVED" ? (
-          <div className="flex w-full justify-end">
-            <Button variant="brand" disabled={busy} onClick={onSend}>
-              <Send size={14} aria-hidden="true" />
-              Send to client
-            </Button>
-          </div>
-        ) : canUpload || canRemove ? (
-          <div className="flex w-full justify-end gap-2">
+            {canReview && (
+              <>
+                <Button variant="danger" disabled={busy} onClick={onReject}>
+                  <X size={14} aria-hidden="true" />
+                  Reject
+                </Button>
+                <Button variant="brand" disabled={busy} onClick={onApprove}>
+                  <Check size={14} aria-hidden="true" />
+                  Approve
+                </Button>
+              </>
+            )}
             {canRemove && (
               <Button variant="danger" disabled={busy} onClick={onRemove}>
                 <Trash2 size={14} aria-hidden="true" />
@@ -667,6 +647,12 @@ function DeliverableDetailsPanel({
                 {row.deliverable.workflowFile
                   ? "Replace attachment"
                   : "Upload attachment"}
+              </Button>
+            )}
+            {canSend && (
+              <Button variant="brand" disabled={busy} onClick={onSend}>
+                <Send size={14} aria-hidden="true" />
+                Send to client
               </Button>
             )}
           </div>
@@ -790,7 +776,8 @@ export function WorkspaceDeliverables({
       return true
     } catch (reason) {
       sileo.error({
-        title: errorMessage(reason, "Could not update deliverable."),
+        title: "Could not update deliverable",
+        description: errorMessage(reason, ""),
       })
       return false
     } finally {
@@ -808,10 +795,8 @@ export function WorkspaceDeliverables({
       onUpdated(await getProjectWorkspace(workspace.id))
     } catch (reason) {
       sileo.error({
-        title: errorMessage(
-          reason,
-          "The submission was saved, but the list could not refresh.",
-        ),
+        title: "Submission saved. List refresh failed",
+        description: errorMessage(reason, ""),
       })
     } finally {
       setBusy(false)
@@ -830,7 +815,8 @@ export function WorkspaceDeliverables({
       )
     } catch (reason) {
       sileo.error({
-        title: errorMessage(reason, "Could not download attachment."),
+        title: "Could not download attachment",
+        description: errorMessage(reason, ""),
       })
     } finally {
       setBusy(false)
@@ -853,7 +839,8 @@ export function WorkspaceDeliverables({
       )
     } catch (reason) {
       sileo.error({
-        title: errorMessage(reason, "Could not download this submission."),
+        title: "Could not download this submission",
+        description: errorMessage(reason, ""),
       })
     } finally {
       setBusy(false)
@@ -936,6 +923,7 @@ export function WorkspaceDeliverables({
         workspace.id,
         row.stream.id,
         row.deliverable.id,
+        row.deliverable.workflowFileId,
       ),
       "Deliverable shared with client",
     )
@@ -1118,9 +1106,9 @@ export function WorkspaceDeliverables({
                       <ArrowUpRight size={16} aria-hidden="true" />
                     </ActionIcon>
                   )}
-                  {stream.canAssign &&
+                  {!administrativeReadOnly &&
                     !ended &&
-                    deliverable.deliveryStatus === "APPROVED" && (
+                    deliverable.canSendToClient && (
                       <ActionIcon
                         label={`Send ${deliverable.title} to client`}
                         variant="brand"

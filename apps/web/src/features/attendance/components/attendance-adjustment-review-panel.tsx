@@ -18,6 +18,14 @@ import {
 } from "@/components/ui/side-panel"
 import type { AttendanceAdjustment } from "../api/attendance-api"
 import { attendanceDate } from "../model/attendance"
+import { apiRequest } from "@/features/auth/api/auth-api"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import {
+  canUseAdminPage,
+  hasPermission,
+  Permissions,
+} from "@/features/auth/model/permissions"
+import { useAsyncResource } from "@/lib/use-async-resource"
 
 export function AttendanceAdjustmentReviewPanel({
   request,
@@ -42,6 +50,31 @@ export function AttendanceAdjustmentReviewPanel({
 }) {
   const panel = useSidePanel(onClose)
   const [note, setNote] = useState("")
+  const account = usePortalAccount()
+  const canViewClassification =
+    hasPermission(account, Permissions.PAYROLL_READ) &&
+    canUseAdminPage(account, "payroll-settings", "read")
+  const classification = useAsyncResource(
+    async (signal) => {
+      const query = new URLSearchParams({
+        employeeId: request.employeeId,
+        start: request.proposedStartedAt,
+        end: request.proposedEndedAt,
+      })
+      return apiRequest<{
+        review: string | null
+        segments: {
+          workDate: string
+          classification: string
+          eligibility: string
+          restDay: boolean | null
+          holidays: { id: string; name?: string; classification: string }[]
+        }[]
+      }>(`/api/payroll/settings/work-classification?${query}`, { signal })
+    },
+    [request.id],
+    { enabled: canViewClassification && request.type === "OVERTIME" },
+  )
   const readOnlyView = readOnly ?? decision === null
   const approving = decision === "APPROVED"
   const statusTone =
@@ -165,6 +198,62 @@ export function AttendanceAdjustmentReviewPanel({
               {workflowNote}
             </p>
           </SidePanelSection>
+          {request.type === "OVERTIME" && canViewClassification && (
+            <SidePanelSection title="Work classification">
+              {classification.loading && <p>Loading classification…</p>}
+              {classification.error && <Alert>{classification.error}</Alert>}
+              {!classification.loading &&
+                !classification.error &&
+                classification.data?.review && (
+                  <Pill tone="warning">
+                    {classification.data.review.replaceAll("_", " ")}
+                  </Pill>
+                )}
+              {!classification.loading &&
+                !classification.error &&
+                classification.data?.segments.map((segment, index) => (
+                  <DetailList key={`${segment.workDate}-${index}`}>
+                    <DetailItem label="Work date">
+                      {segment.workDate}
+                    </DetailItem>
+                    <DetailItem label="Classification">
+                      <Pill
+                        tone={
+                          segment.classification.includes("REVIEW") ||
+                          segment.classification.includes("UNAVAILABLE") ||
+                          segment.classification.includes("UNCONFIRMED") ||
+                          segment.classification.includes("CONFLICT")
+                            ? "warning"
+                            : "info"
+                        }
+                      >
+                        {segment.classification.replaceAll("_", " ")}
+                      </Pill>
+                    </DetailItem>
+                    <DetailItem label="Eligibility">
+                      {segment.eligibility.replaceAll("_", " ")}
+                    </DetailItem>
+                    <DetailItem label="Schedule">
+                      {segment.restDay === null
+                        ? "Unavailable"
+                        : segment.restDay
+                          ? "Rest day"
+                          : "Working day"}
+                    </DetailItem>
+                    <DetailItem label="Holidays">
+                      {segment.holidays.length
+                        ? segment.holidays
+                            .map(
+                              (holiday) =>
+                                `${holiday.name ?? "Holiday"} (${holiday.classification.replaceAll("_", " ")})`,
+                            )
+                            .join(", ")
+                        : "No matching holiday recorded"}
+                    </DetailItem>
+                  </DetailList>
+                ))}
+            </SidePanelSection>
+          )}
           {!readOnlyView && (
             <SidePanelSection
               title="Review note"

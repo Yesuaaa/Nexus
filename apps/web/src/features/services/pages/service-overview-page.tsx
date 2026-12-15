@@ -192,6 +192,7 @@ export function ServiceOverviewPage() {
   return (
     <main
       className={cn(contentClass, "p-[clamp(16px,2.1vw,32px)]")}
+      data-service-overview
       aria-label="Service overview"
     >
       <PageHeader
@@ -209,16 +210,20 @@ export function ServiceOverviewPage() {
           </Button>
         </div>
       )}
-      <KpiCards
-        label="Service figures"
-        metrics={metrics}
-        pending={loading}
-        unavailable={unavailable}
-        showCharts={false}
-        variant="compact"
-        className="mt-5 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3"
-      />
-      <div className="mt-4 grid min-w-0 gap-4 lg:grid-cols-2">
+      <section
+        aria-label="Service performance"
+        className="mt-5 grid min-w-0 gap-4 rounded-xl border p-3 sm:p-4 lg:grid-cols-2"
+        data-service-overview-section
+      >
+        <KpiCards
+          label="Service figures"
+          metrics={metrics}
+          pending={loading}
+          unavailable={unavailable}
+          showCharts={false}
+          variant="compact"
+          className="grid-cols-1 sm:grid-cols-2 lg:col-span-2 xl:grid-cols-3"
+        />
         <OverviewPanel
           title="Service Readiness"
           description="Pricing configuration across the service catalog"
@@ -285,227 +290,221 @@ export function ServiceOverviewPage() {
             />
           )}
         </OverviewPanel>
-      </div>
-      <div className="mt-4">
-        <OverviewPanel
-          title="Service Requirements"
-          description="Review prerequisites before work begins."
-          variant="compact"
+      </section>
+      <OverviewPanel
+        title="Service Requirements"
+        description="Review prerequisites before work begins."
+        variant="compact"
+        className="service-overview-requirements mt-4"
+      >
+        <div className={filterBarClass}>
+          <SearchField
+            label="Search services"
+            placeholder="Search services..."
+            value={search}
+            onChange={(event) => {
+              setSearch(event.target.value)
+              setPage(1)
+            }}
+          />
+          <FilterSelect
+            label="Filter by department"
+            value={department}
+            onChange={(value) => {
+              setDepartment(value)
+              setPage(1)
+            }}
+            options={[
+              { value: "", label: "All departments" },
+              ...departments.map(([value, label]) => ({ value, label })),
+            ]}
+          />
+          <FilterSelect<PricingFilter>
+            label="Filter by pricing"
+            value={pricing}
+            onChange={(value) => {
+              setPricing(value)
+              setPage(1)
+            }}
+            options={[
+              { value: "", label: "All pricing" },
+              { value: "configured", label: "Pricing configured" },
+              { value: "unconfigured", label: "Pricing not configured" },
+            ]}
+          />
+          {hasFilters && (
+            <ClearFiltersButton onClear={reset}>
+              Reset filters
+            </ClearFiltersButton>
+          )}
+        </div>
+        <div
+          className="mt-4 overflow-hidden rounded-lg"
+          data-service-overview-table
         >
-          <div className={filterBarClass}>
-            <SearchField
-              label="Search services"
-              placeholder="Search services..."
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value)
-                setPage(1)
-              }}
-            />
-            <FilterSelect
-              label="Filter by department"
-              value={department}
-              onChange={(value) => {
-                setDepartment(value)
-                setPage(1)
-              }}
-              options={[
-                { value: "", label: "All departments" },
-                ...departments.map(([value, label]) => ({ value, label })),
-              ]}
-            />
-            <FilterSelect<PricingFilter>
-              label="Filter by pricing"
-              value={pricing}
-              onChange={(value) => {
-                setPricing(value)
-                setPage(1)
-              }}
-              options={[
-                { value: "", label: "All pricing" },
-                { value: "configured", label: "Pricing configured" },
-                { value: "unconfigured", label: "Pricing not configured" },
-              ]}
-            />
-            {hasFilters && (
-              <ClearFiltersButton onClear={reset}>
-                Reset filters
-              </ClearFiltersButton>
-            )}
-          </div>
-          <div className="mt-4">
-            <Table
-              density="compact"
-              aria-label="Service requirements"
-              aria-busy={loading}
-            >
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Service</TableHead>
-                  {requirements.map((column) => (
-                    <TableHead key={column.key} className="text-center">
-                      <span
-                        aria-hidden="true"
-                        className="hidden max-[640px]:inline"
-                      >
-                        {column.short}
-                      </span>
-                      <span className="max-[640px]:sr-only">
-                        {column.label}
-                      </span>
-                    </TableHead>
-                  ))}
-                  <TableHead className={cn("text-right", wideOnly)}>
-                    Packages
-                  </TableHead>
-                  <TableHead className={wideOnly}>Pricing</TableHead>
-                  <TableHead className={wideOnly}>Department</TableHead>
-                </TableRow>
-              </TableHeader>
-              {loading ? (
-                <TableSkeletonBody
-                  label="service requirements"
-                  columns={8}
-                  rows={6}
-                />
-              ) : (
-                <TableBody>
-                  {!unavailable && !visible.length && (
-                    <TableEmptyRow
-                      colSpan={8}
-                      title={count ? "No matching services" : "No services yet"}
-                      description={
-                        hasFilters
-                          ? "Try another search or reset the filters."
-                          : undefined
-                      }
-                    />
-                  )}
-                  {visible.map((service) => (
-                    <TableRow
-                      key={service.id}
-                      className={
-                        service.isActive
-                          ? undefined
-                          : "text-[color:var(--portal-muted-foreground,#8a94a6)]"
-                      }
+          <Table
+            density="compact"
+            aria-label="Service requirements"
+            aria-busy={loading}
+          >
+            <TableHeader>
+              <TableRow>
+                <TableHead>Service</TableHead>
+                {requirements.map((column) => (
+                  <TableHead key={column.key} className="text-center">
+                    <span
+                      aria-hidden="true"
+                      className="hidden max-[640px]:inline"
                     >
-                      <TableCell className="min-w-36">
-                        <span
-                          className={
-                            service.isActive
-                              ? "font-medium text-[color:var(--portal-foreground,#182235)]"
-                              : "font-medium"
-                          }
-                        >
-                          {service.name}
-                        </span>
-                        {!service.isActive && (
-                          <span className="ml-2 text-[11px] text-[color:var(--portal-danger,#b4234d)]">
-                            inactive
-                          </span>
-                        )}
-                        <span className="mt-0.5 hidden text-[11px] text-[color:var(--portal-muted-foreground,#65718a)] max-[640px]:block">
-                          {service.packages.length}{" "}
-                          {service.packages.length === 1
-                            ? "package"
-                            : "packages"}{" "}
-                          · {pricingLabel(service)} ·{" "}
-                          {service.departments.length
-                            ? service.departments
-                                .map((item) => item.name)
-                                .join(", ")
-                            : "No department"}
-                        </span>
-                      </TableCell>
-                      {requirements.map((column) => (
-                        <TableCell key={column.key} className="text-center">
-                          <Mark on={Boolean(service[column.key])} />
-                        </TableCell>
-                      ))}
-                      <TableCell
-                        className={cn("text-right tabular-nums", wideOnly)}
-                      >
-                        {service.packages.length}
-                      </TableCell>
-                      <TableCell className={wideOnly}>
-                        {hasPricing(service) ? (
-                          pricingLabel(service)
-                        ) : (
-                          <span className="text-[color:var(--portal-warning,#a45b12)]">
-                            Not configured
-                          </span>
-                        )}
-                      </TableCell>
-                      <TableCell className={wideOnly}>
-                        {service.departments.length ? (
-                          service.departments
-                            .map((item) => item.name)
-                            .join(", ")
-                        ) : (
-                          <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
-                            None
-                          </span>
-                        )}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              )}
-              {!loading && !unavailable && count > 0 && (
-                <tfoot>
-                  <TableRow className="text-[color:var(--portal-muted-foreground,#65718a)]">
-                    <TableCell>Catalog total</TableCell>
-                    {requirements.map((column) => (
-                      <TableCell
-                        key={column.key}
-                        className="text-center tabular-nums"
-                      >
-                        {
-                          services.filter((service) => service[column.key])
-                            .length
+                      {column.short}
+                    </span>
+                    <span className="max-[640px]:sr-only">{column.label}</span>
+                  </TableHead>
+                ))}
+                <TableHead className={cn("text-right", wideOnly)}>
+                  Packages
+                </TableHead>
+                <TableHead className={wideOnly}>Pricing</TableHead>
+                <TableHead className={wideOnly}>Department</TableHead>
+              </TableRow>
+            </TableHeader>
+            {loading ? (
+              <TableSkeletonBody
+                label="service requirements"
+                columns={8}
+                rows={6}
+              />
+            ) : (
+              <TableBody>
+                {!unavailable && !visible.length && (
+                  <TableEmptyRow
+                    colSpan={8}
+                    title={count ? "No matching services" : "No services yet"}
+                    description={
+                      hasFilters
+                        ? "Try another search or reset the filters."
+                        : undefined
+                    }
+                  />
+                )}
+                {visible.map((service) => (
+                  <TableRow
+                    key={service.id}
+                    className={
+                      service.isActive
+                        ? undefined
+                        : "text-[color:var(--portal-muted-foreground,#8a94a6)]"
+                    }
+                  >
+                    <TableCell className="min-w-36">
+                      <span
+                        className={
+                          service.isActive
+                            ? "font-medium text-[color:var(--portal-foreground,#182235)]"
+                            : "font-medium"
                         }
+                      >
+                        {service.name}
+                      </span>
+                      {!service.isActive && (
+                        <span className="ml-2 text-[11px] text-[color:var(--portal-danger,#b4234d)]">
+                          inactive
+                        </span>
+                      )}
+                      <span className="mt-0.5 hidden text-[11px] text-[color:var(--portal-muted-foreground,#65718a)] max-[640px]:block">
+                        {service.packages.length}{" "}
+                        {service.packages.length === 1 ? "package" : "packages"}{" "}
+                        · {pricingLabel(service)} ·{" "}
+                        {service.departments.length
+                          ? service.departments
+                              .map((item) => item.name)
+                              .join(", ")
+                          : "No department"}
+                      </span>
+                    </TableCell>
+                    {requirements.map((column) => (
+                      <TableCell key={column.key} className="text-center">
+                        <Mark on={Boolean(service[column.key])} />
                       </TableCell>
                     ))}
                     <TableCell
                       className={cn("text-right tabular-nums", wideOnly)}
                     >
-                      {packages}
+                      {service.packages.length}
                     </TableCell>
                     <TableCell className={wideOnly}>
-                      {priced} of {count} priced
+                      {hasPricing(service) ? (
+                        pricingLabel(service)
+                      ) : (
+                        <span className="text-[color:var(--portal-warning,#a45b12)]">
+                          Not configured
+                        </span>
+                      )}
                     </TableCell>
-                    <TableCell className={wideOnly} />
+                    <TableCell className={wideOnly}>
+                      {service.departments.length ? (
+                        service.departments.map((item) => item.name).join(", ")
+                      ) : (
+                        <span className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                          None
+                        </span>
+                      )}
+                    </TableCell>
                   </TableRow>
-                </tfoot>
-              )}
-            </Table>
-            {!loading && unavailable && (
-              <EmptyState
-                size="sm"
-                title="Service data unavailable"
-                description={
-                  hasFilters
-                    ? "Try another search or reset the filters."
-                    : undefined
-                }
-              />
+                ))}
+              </TableBody>
             )}
-            {!loading && !unavailable && (
-              <TablePaginationFooter
-                {...range}
-                total={filtered.length}
-                page={currentPage}
-                totalPages={totalPages}
-                label="Service pages"
-                itemLabel="services"
-                onPageChange={setPage}
-                hidePaginationWhenSinglePage
-              />
+            {!loading && !unavailable && count > 0 && (
+              <tfoot>
+                <TableRow className="text-[color:var(--portal-muted-foreground,#65718a)]">
+                  <TableCell>Catalog total</TableCell>
+                  {requirements.map((column) => (
+                    <TableCell
+                      key={column.key}
+                      className="text-center tabular-nums"
+                    >
+                      {services.filter((service) => service[column.key]).length}
+                    </TableCell>
+                  ))}
+                  <TableCell
+                    className={cn("text-right tabular-nums", wideOnly)}
+                  >
+                    {packages}
+                  </TableCell>
+                  <TableCell className={wideOnly}>
+                    {priced} of {count} priced
+                  </TableCell>
+                  <TableCell className={wideOnly} />
+                </TableRow>
+              </tfoot>
             )}
-          </div>
-        </OverviewPanel>
-      </div>
+          </Table>
+          {!loading && unavailable && (
+            <EmptyState
+              size="sm"
+              title="Service data unavailable"
+              description={
+                hasFilters
+                  ? "Try another search or reset the filters."
+                  : undefined
+              }
+            />
+          )}
+          {!loading && !unavailable && (
+            <TablePaginationFooter
+              {...range}
+              total={filtered.length}
+              page={currentPage}
+              totalPages={totalPages}
+              label="Service pages"
+              itemLabel="services"
+              className="border-t border-[color:var(--portal-border,#eceef1)] px-3 py-3 max-[560px]:pt-3"
+              onPageChange={setPage}
+              hidePaginationWhenSinglePage
+            />
+          )}
+        </div>
+      </OverviewPanel>
     </main>
   )
 }

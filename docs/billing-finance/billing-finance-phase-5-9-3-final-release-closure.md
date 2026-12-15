@@ -1,5 +1,19 @@
 # Billing & Finance Phase 5.9.3 final release closure
 
+## Phase 7 final QA follow-up — December 11, 2026
+
+This follow-up records Phase 6 and Phase 7 evidence separately from the historical Phase 5.9.3 owner decisions below. Recommend a feature freeze after the remaining manual browser checks; this is not production activation or an assertion of a new release-owner acceptance.
+
+- The exact requested four-file API regression passed **17 of 17** using disposable fixtures and mocked Xendit responses. Logged 502 and 503 cases were expected provider-failure and pending-confirmation assertions. The earlier client-invoice assertion was updated to include the existing payment ID used for acknowledgment access.
+- The user reported the 17-test Billing browser regression passed. The held-capture navigation, document interactions, role boundaries and light/dark panel review still require the user's manual QA.
+- API and web TypeScript checks, targeted Billing lint, and `git diff --check` passed on the current working tree. The latter reported only the existing `apps/web/tsconfig.json` line-ending warning.
+- The synthetic quotation fixture verifies ₱30,000 issued, ₱15,000 commencement, ₱5,000 refunded, ₱10,000 net collections and ₱20,000 outstanding. It checks Overview, Payments, Invoices, Collections, Revenue, Receivables, Cash Planning, project attribution, client history and acknowledgment output. Other existing fixtures cover separate invoice payments, full refunds, held captures, duplicate protection, evidence access and test/live isolation. This evidence is limited to those fixtures and their date and attribution settings.
+- Reuse: invoice summaries and allocation stay in `billing-summary.ts` and `billing-writes.ts`; existing provider and held-capture services remain authoritative. The frontend reuses `InvoicePanel`, shared side panels and document preview/download components through `payment-evidence.tsx`; the acknowledgment uses the shared PDF utilities. No new financial record or calculation engine was introduced.
+- Manual QA: open a held live capture from Payments and use View invoice; check permitted review actions, both acknowledgment types and existing evidence preview/download, Admin and Superadmin permissions, client isolation, both themes and panel spacing. Do not initiate real provider transactions for this check.
+- Production-readiness limitations remain: provider-success/local-transaction-failure recovery is unresolved; external Xendit configuration and activation are unverified; Cash Planning does not establish a single cross-source snapshot under concurrent changes. Stable fixture reads do not resolve that race. The [Phase 6 limitation note](billing-phase-6-provider-recovery-limitation.md) retains the details.
+
+No application migration or commit was made as part of this follow-up.
+
 **Verdict: Approved for feature freeze with documented limitations and explicit release-owner acceptance.**
 
 ## Repository checkpoint

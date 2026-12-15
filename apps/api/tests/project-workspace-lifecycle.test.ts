@@ -148,6 +148,10 @@ test(
       where: { id: cancelled },
       data: { status: "CANCELLED", workPlan: planWith("NOT_STARTED") },
     })
+    await f.prisma.serviceRequest.update({
+      where: { id: f.assignedA.requestId! },
+      data: { agreedPrice: 0, currency: "PHP" },
+    })
     const response = await f.call(
       `/group:${group.id}/status`,
       f.headA.id,

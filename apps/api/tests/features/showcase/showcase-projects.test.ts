@@ -1,12 +1,13 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { PGlite } from "@electric-sql/pglite"
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist"
 import { PGLiteSocketServer } from "@electric-sql/pglite-socket"
 import { applyMigrations } from "../../support/pglite-app.js"
 import { getPrisma, disconnectPrisma } from "../../../src/lib/db.js"
-import { bootstrapShowcase } from "../../../prisma/seed/showcase-phase2-foundation.js"
-import { seedShowcase } from "../../../prisma/seed/showcase-core.js"
-import { seedShowcaseProjects } from "../../../prisma/seed/showcase-projects.js"
+import { bootstrapShowcase } from "../../../prisma/demo-seed/showcase-phase2-foundation.js"
+import { seedShowcase } from "../../../prisma/demo-seed/showcase-core.js"
+import { seedShowcaseProjects } from "../../../prisma/demo-seed/showcase-projects.js"
 import {
   getProjectWorkspace,
   updateProjectTask,
@@ -14,17 +15,17 @@ import {
 } from "../../../src/features/project-workspace/project-workspace.service.js"
 import { authService } from "../../../src/features/auth/auth.service.js"
 import { verifyAccessToken } from "../../../src/features/auth/auth.jwt.js"
-import { seedShowcaseCompensation } from "../../../prisma/seed/showcase-payroll.js"
+import { seedShowcaseCompensation } from "../../../prisma/demo-seed/showcase-payroll.js"
 import { randomBytes } from "node:crypto"
 import { listClientProjects } from "../../../src/features/projects/projects.service.js"
-import { showcaseId } from "../../../prisma/seed/showcase-plan.js"
-import { seedPayrollDashboard } from "../../../prisma/seed/showcase-payroll-dashboard.js"
+import { showcaseId } from "../../../prisma/demo-seed/showcase-plan.js"
+import { seedPayrollDashboard } from "../../../prisma/demo-seed/showcase-payroll-dashboard.js"
 import { readPayrollOverview } from "../../../src/features/payroll/payroll-overview.service.js"
-import { seedShowcaseWorkload } from "../../../prisma/seed/showcase-workload.js"
-import { seedFeaturedShowcase } from "../../../prisma/seed/showcase-featured.js"
-import { seedFeaturedDeliverables } from "../../../prisma/seed/showcase-deliverables.js"
-import { seedShowcaseOnHold } from "../../../prisma/seed/showcase-status.js"
-import { seedFinalShowcaseStaff } from "../../../prisma/seed/showcase-final-staff.js"
+import { seedShowcaseWorkload } from "../../../prisma/demo-seed/showcase-workload.js"
+import { seedFeaturedShowcase } from "../../../prisma/demo-seed/showcase-featured.js"
+import { seedFeaturedDeliverables } from "../../../prisma/demo-seed/showcase-deliverables.js"
+import { seedShowcaseOnHold } from "../../../prisma/demo-seed/showcase-status.js"
+import { seedFinalShowcaseStaff } from "../../../prisma/demo-seed/showcase-final-staff.js"
 
 test(
   "showcase workflows produce repeatable staffed boards and payroll",
@@ -35,7 +36,11 @@ test(
     await initial.exec("CREATE DATABASE nexus_showcase")
     const dump = await initial.dumpDataDir()
     await initial.close()
-    const db = new PGlite({ loadDataDir: dump, database: "nexus_showcase" })
+    const db = new PGlite({
+      loadDataDir: dump,
+      database: "nexus_showcase",
+      extensions: { btree_gist },
+    })
     await db.waitReady
     await applyMigrations(db)
     const socket = new PGLiteSocketServer({ db, port: 0, host: "127.0.0.1" })

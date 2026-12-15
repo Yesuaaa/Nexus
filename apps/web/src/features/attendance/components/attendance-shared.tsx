@@ -95,11 +95,11 @@ export function RangeFields({
   return (
     <div
       className={cn(
-        "flex min-w-0 flex-wrap items-center gap-[10px] max-[560px]:w-full",
+        "flex min-w-0 flex-wrap items-center gap-[10px] max-[560px]:grid max-[560px]:w-full max-[560px]:grid-cols-2 max-[360px]:grid-cols-1",
         compact && "gap-2",
       )}
     >
-      <label className="flex min-w-0 items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:flex-1">
+      <label className="flex min-w-0 items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:grid max-[560px]:gap-1">
         <span className={compact ? "sr-only" : undefined}>From</span>
         <DateInput
           aria-label="Attendance from date"
@@ -109,7 +109,7 @@ export function RangeFields({
           className={dateClass}
         />
       </label>
-      <label className="flex min-w-0 items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:flex-1">
+      <label className="flex min-w-0 items-center gap-2 text-[11px] text-[color:var(--portal-muted-foreground,#738096)] max-[560px]:grid max-[560px]:gap-1">
         <span className={compact ? "sr-only" : undefined}>Through</span>
         <DateInput
           aria-label="Attendance through date"

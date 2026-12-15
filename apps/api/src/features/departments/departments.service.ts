@@ -1,6 +1,6 @@
 import { EmployeeStatus, Prisma, Role } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
-import { lockRows } from "../../shared/db/locks.js"
+import { lockRows, lockPayrollPremiumSources } from "../../shared/db/locks.js"
 import {
   readEmployeeMemberState,
   readUserMemberState,
@@ -355,6 +355,7 @@ export const departmentsService = {
         )
       }
       await prisma.$transaction(async (tx) => {
+        await lockPayrollPremiumSources(tx, "source")
         await lockRows(tx, "Department", id, "share")
         const before = await readEmployeeMemberState(tx, employee.id)
         if (before.employee?.departmentId !== id)
@@ -391,6 +392,7 @@ export const departmentsService = {
     }
 
     await prisma.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       await lockRows(tx, "Department", id, "share")
       const before = await readUserMemberState(tx, user.id, false)
       if (before.user?.departmentId !== id)
@@ -511,6 +513,7 @@ export const departmentsService = {
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       const before = await readUserMemberState(tx, user!.id, true)
       if (position !== undefined)
         await assertDepartmentHeadTitle(tx, {

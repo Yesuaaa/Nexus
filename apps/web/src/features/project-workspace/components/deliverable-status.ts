@@ -3,11 +3,23 @@ import type { ProjectDeliverableStatus } from "@/features/project-management/mod
 import type { ProjectDeliverable } from "../api/project-workspace-api"
 
 type DisplayStatus =
-  ProjectDeliverableStatus | "CLIENT_APPROVED" | "REVISION_REQUESTED"
+  | ProjectDeliverableStatus
+  | "CLIENT_APPROVED"
+  | "REVISION_REQUESTED"
+  | "ESCALATED"
 
 export function deliverableDisplayStatus(
   deliverable: ProjectDeliverable,
 ): DisplayStatus {
+  if (
+    deliverable.deliveryStatus === "IN_REVIEW" &&
+    deliverable.submissions?.some(
+      ({ status, workflowFile }) =>
+        status === "ESCALATED" &&
+        workflowFile.id === deliverable.workflowFileId,
+    )
+  )
+    return "ESCALATED"
   if (deliverable.deliveryStatus === "SENT_TO_CLIENT") {
     if (deliverable.clientReview?.status === "APPROVED")
       return "CLIENT_APPROVED"
@@ -24,7 +36,9 @@ export function deliverableStatusLabel(status: DisplayStatus) {
     case "REVISION_REQUESTED":
       return "Revision requested"
     case "IN_REVIEW":
-      return "In review"
+      return "Attached"
+    case "ESCALATED":
+      return "Head review"
     case "REJECTED":
       return "Rejected"
     case "APPROVED":
@@ -39,6 +53,7 @@ export function deliverableStatusLabel(status: DisplayStatus) {
 export function deliverableStatusTone(status: DisplayStatus): PillTone {
   switch (status) {
     case "IN_REVIEW":
+    case "ESCALATED":
     case "REVISION_REQUESTED":
       return "warning"
     case "REJECTED":

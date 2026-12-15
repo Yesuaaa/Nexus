@@ -318,7 +318,7 @@ test(
     const beforePayment = await fetch(`${path}/${issued.id}/pdf`, { headers })
     assert.equal(beforePayment.status, 200)
     const issuedBytes = await beforePayment.text()
-    await prisma.invoicePayment.create({
+    const recordedPayment = await prisma.invoicePayment.create({
       data: {
         invoiceId: issued.id,
         amount: "25.50",
@@ -340,6 +340,7 @@ test(
     assert.equal(invoice.outstanding, "74.50")
     assert.deepEqual(invoice.payments, [
       {
+        id: recordedPayment.id,
         amount: "25.50",
         paidAt: "2026-01-05",
         source: "Invoice payment",
@@ -484,6 +485,8 @@ test(
         invoiceId: invoice.id,
         amount: "25.00",
         paidAt: new Date("2026-11-02"),
+        xenditReference: "py-invoice-fixture",
+        reference: "py-invoice-fixture",
         createdById: admin.id,
         idempotencyKey: "3e6d6842-17bf-4ef0-9d41-8b13e9ec797b",
       },
@@ -493,6 +496,273 @@ test(
       fetch(`${base}/billing/payments${query}`, {
         headers: { Authorization: `Bearer ${token}` },
       })
+    const adminHeaders = { Authorization: `Bearer ${token}` }
+    const invoicePayment = await prisma.invoicePayment.findFirstOrThrow({
+      where: { invoiceId: invoice.id, amount: { gt: 0 } },
+    })
+    const invoiceAck = await fetch(
+      `${base}/billing/invoices/${invoice.id}/payments/${invoicePayment.id}/acknowledgment`,
+      { headers: adminHeaders },
+    )
+    assert.equal(invoiceAck.status, 200)
+    assert.match(
+      await invoiceAck.text(),
+      /Original received amount: PHP 25,000\.00|Original received amount: PHP 25\.00/,
+    )
+    await prisma.invoiceCheckout.create({
+      data: {
+        invoiceId: invoice.id,
+        reference: "LIVE-EXCEPTION-FIXTURE",
+        amount: "10.00",
+        currency: "PHP",
+        status: "EXCEPTION",
+        isTest: false,
+        expiresAt: new Date("2099-01-01"),
+      },
+    })
+    const liveReconciliation = await fetch(
+      `${base}/billing/payments/reconciliation?filter=exceptions`,
+      { headers: adminHeaders },
+    )
+    assert.equal(liveReconciliation.status, 200)
+    assert.equal(
+      (
+        (await liveReconciliation.json()) as {
+          rows: { reference: string; isTest: boolean }[]
+        }
+      ).rows.some(
+        (row) => row.reference === "LIVE-EXCEPTION-FIXTURE" && !row.isTest,
+      ),
+      true,
+    )
+    const evidencePath = `${base}/billing/invoices/${invoice.id}/payment-evidence`
+    const emptyAck = await fetch(`${evidencePath}/acknowledgment`, {
+      headers: adminHeaders,
+    })
+    assert.equal(emptyAck.status, 200)
+    assert.match(await emptyAck.text(), /PAYMENT ACKNOWLEDGMENT/)
+    assert.deepEqual(
+      await (await fetch(evidencePath, { headers: adminHeaders })).json(),
+      { file: null, sandbox: false, quotation: null },
+    )
+    const file = await prisma.workflowFile.create({
+      data: {
+        requestId: request.id,
+        uploaderId: client.id,
+        uploadId: "a612bc35-e5f1-4dc9-8cd1-6df7352715ab",
+        name: "payment-proof.txt",
+        mimeType: "text/plain",
+        size: 5,
+        sha256: "a".repeat(64),
+        data: Buffer.from("proof"),
+        clientVisible: true,
+      },
+    })
+    await prisma.workflowPayment.update({
+      where: { id: workflow.id },
+      data: { proofFileId: file.id },
+    })
+    const paymentEvidencePath = `${base}/billing/payments/${workflow.id}/evidence`
+    assert.deepEqual(
+      await (
+        await fetch(paymentEvidencePath, { headers: adminHeaders })
+      ).json(),
+      {
+        file: { name: file.name, mimeType: file.mimeType },
+        sandbox: false,
+        quotation: null,
+      },
+    )
+    assert.equal(
+      await (
+        await fetch(`${evidencePath}/file`, { headers: adminHeaders })
+      ).text(),
+      "proof",
+    )
+    assert.equal(
+      await (
+        await fetch(`${paymentEvidencePath}/file`, { headers: adminHeaders })
+      ).text(),
+      "proof",
+    )
+    const superadmin = await prisma.user.create({
+      data: {
+        email: "evidence-super@example.test",
+        passwordHash: "test-only",
+        role: Role.SUPERADMIN,
+      },
+    })
+    const superSession = await issueSession(superadmin)
+    assert.equal(
+      (
+        await fetch(`${evidencePath}/acknowledgment`, {
+          headers: { Authorization: `Bearer ${superSession.token}` },
+        })
+      ).status,
+      200,
+    )
+    assert.equal(
+      (
+        await fetch(`${evidencePath}/file`, {
+          headers: { Authorization: `Bearer ${superSession.token}` },
+        })
+      ).status,
+      200,
+    )
+    const clientSession = await issueSession(client)
+    const clientHeaders = { Authorization: `Bearer ${clientSession.token}` }
+    assert.equal(
+      (
+        await fetch(
+          `${base}/request-workflows/billing/invoices/${invoice.id}/payments/${invoicePayment.id}/acknowledgment`,
+          { headers: clientHeaders },
+        )
+      ).status,
+      200,
+    )
+    assert.equal(
+      (
+        await fetch(
+          `${base}/request-workflows/billing/invoices/${invoice.id}/payment-acknowledgment`,
+          { headers: clientHeaders },
+        )
+      ).status,
+      200,
+    )
+    const clientDetail = await fetch(
+      `${base}/request-workflows/billing/invoices/${invoice.id}`,
+      { headers: clientHeaders },
+    )
+    assert.equal(clientDetail.status, 200)
+    assert.equal(
+      (
+        (await clientDetail.json()) as {
+          paymentEvidence: { file: { id: string } }
+        }
+      ).paymentEvidence.file.id,
+      file.id,
+    )
+    assert.equal(
+      await (
+        await fetch(
+          `${base}/request-workflows/${request.id}/files/${file.id}`,
+          { headers: clientHeaders },
+        )
+      ).text(),
+      "proof",
+    )
+    const other = await prisma.user.create({
+      data: {
+        email: "evidence-other@example.test",
+        passwordHash: "test-only",
+        role: Role.USER,
+      },
+    })
+    const otherSession = await issueSession(other)
+    const otherHeaders = { Authorization: `Bearer ${otherSession.token}` }
+    assert.equal(
+      (
+        await fetch(
+          `${base}/request-workflows/billing/invoices/${invoice.id}/payments/${invoicePayment.id}/acknowledgment`,
+          { headers: otherHeaders },
+        )
+      ).status,
+      404,
+    )
+    assert.equal(
+      (
+        await fetch(
+          `${base}/request-workflows/billing/invoices/${invoice.id}/payment-acknowledgment`,
+          { headers: otherHeaders },
+        )
+      ).status,
+      404,
+    )
+    assert.equal(
+      (
+        await fetch(
+          `${base}/request-workflows/billing/invoices/${invoice.id}`,
+          { headers: otherHeaders },
+        )
+      ).status,
+      404,
+    )
+    assert.equal(
+      (
+        await fetch(
+          `${base}/request-workflows/${request.id}/files/${file.id}`,
+          { headers: otherHeaders },
+        )
+      ).status,
+      404,
+    )
+    assert.equal(
+      (await fetch(`${paymentEvidencePath}/file`, { headers: otherHeaders }))
+        .status,
+      403,
+    )
+    await prisma.workflowFile.update({
+      where: { id: file.id },
+      data: { clientVisible: false },
+    })
+    const hiddenDetail = await fetch(
+      `${base}/request-workflows/billing/invoices/${invoice.id}`,
+      { headers: clientHeaders },
+    )
+    assert.equal(
+      ((await hiddenDetail.json()) as { paymentEvidence: unknown })
+        .paymentEvidence,
+      null,
+    )
+    assert.equal(
+      (
+        await fetch(
+          `${base}/request-workflows/${request.id}/files/${file.id}`,
+          { headers: clientHeaders },
+        )
+      ).status,
+      404,
+    )
+    await prisma.workflowFile.update({
+      where: { id: file.id },
+      data: { clientVisible: true },
+    })
+    await prisma.workflowPayment.update({
+      where: { id: workflow.id },
+      data: { isTest: true },
+    })
+    const testAck = await fetch(`${paymentEvidencePath}/acknowledgment`, {
+      headers: adminHeaders,
+    })
+    assert.match(await testAck.text(), /TEST DOCUMENT - NOT A LIVE PAYMENT/)
+    assert.equal(
+      (
+        (await (
+          await fetch(paymentEvidencePath, { headers: adminHeaders })
+        ).json()) as { sandbox: boolean }
+      ).sandbox,
+      true,
+    )
+    await prisma.workflowPayment.update({
+      where: { id: workflow.id },
+      data: { isTest: false },
+    })
+    await prisma.workflowPayment.update({
+      where: { id: workflow.id },
+      data: { status: "PENDING" },
+    })
+    assert.equal(
+      (
+        await fetch(`${paymentEvidencePath}/acknowledgment`, {
+          headers: adminHeaders,
+        })
+      ).status,
+      404,
+    )
+    await prisma.workflowPayment.update({
+      where: { id: workflow.id },
+      data: { status: "VERIFIED" },
+    })
     const response = await fetchPayments("?search=Payments%20Client")
     assert.equal(response.status, 200)
     const result = (await response.json()) as {
@@ -543,6 +813,7 @@ test(
         invoiceId: invoice.id,
         amount: "-10.00",
         xenditReference: "rfd-invoice",
+        reference: "py-invoice-fixture/rfd-invoice",
         paidAt: new Date("2026-11-03"),
         createdById: admin.id,
         idempotencyKey: "0f0c0dd1-9d0c-4b52-8a44-0c6a0a3a5f0e",
@@ -560,6 +831,19 @@ test(
         refundedAt: new Date("2026-11-04T04:00:00Z"),
       },
     })
+    const refundedInvoiceAck = await fetch(
+      `${base}/billing/payments/${invoicePayment.id}/invoice-acknowledgment`,
+      { headers: adminHeaders },
+    )
+    const refundedInvoicePdf = await refundedInvoiceAck.text()
+    assert.match(refundedInvoicePdf, /Original received amount: PHP 25\.00/)
+    assert.match(refundedInvoicePdf, /Refund 2026-11-03: PHP 10\.00/)
+    assert.equal(
+      await (
+        await fetch(`${paymentEvidencePath}/file`, { headers: adminHeaders })
+      ).text(),
+      "proof",
+    )
     const refunds = (await (
       await fetchPayments("?status=REFUNDED")
     ).json()) as { rows: { id: string; amount: string; status: string }[] }
@@ -593,6 +877,36 @@ test(
     ])
     assert.equal((await report("Invoice payment")).length, 1)
     assert.equal((await report("")).length, 4)
+    const legacyRequest = await prisma.serviceRequest.create({
+      data: {
+        clientId: client.id,
+        serviceId: service.id,
+        title: "Legacy test",
+        workflow: { create: {} },
+      },
+    })
+    const legacy = await prisma.workflowPayment.create({
+      data: {
+        requestId: legacyRequest.id,
+        amount: "500.00",
+        refundedAmount: "5.00",
+        currency: "PHP",
+        status: "VERIFIED",
+        reference: "XENDIT-SANDBOX-LEGACY",
+        isTest: false,
+      },
+    })
+    await prisma.workflowPaymentRefund.create({
+      data: {
+        id: "rfd-legacy-test",
+        paymentId: legacy.id,
+        amount: "5.00",
+        refundedAt: new Date("2026-11-04T04:00:00Z"),
+      },
+    })
+    assert.deepEqual(await report("Commencement refund"), [
+      ["rfd-commencement", "workflow-" + workflow.id, "-5.00", "Refunded"],
+    ])
   },
 )
 
@@ -908,7 +1222,7 @@ test(
         workflow: { create: {} },
       },
     })
-    await prisma.workflowPayment.create({
+    const legacyReportPayment = await prisma.workflowPayment.create({
       data: {
         requestId: sandboxRequest.id,
         amount: "500.00",
@@ -916,6 +1230,14 @@ test(
         status: "VERIFIED",
         reference: "XENDIT-SANDBOX-EXAMPLE",
         verifiedAt: new Date("2026-11-05T00:00:00Z"),
+      },
+    })
+    await prisma.workflowPaymentRefund.create({
+      data: {
+        id: "rfd-report-sandbox",
+        paymentId: legacyReportPayment.id,
+        amount: "5.00",
+        refundedAt: new Date("2026-11-05T00:00:00Z"),
       },
     })
     const { token } = await issueSession(admin)

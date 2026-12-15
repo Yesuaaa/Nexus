@@ -31,6 +31,16 @@
  */
 import { Prisma } from "../../generated/prisma/client.js"
 
+/** Acquire before the transaction's first read. The attendance table predates the Payroll rollout. */
+export async function lockPayrollPremiumSources(
+  tx: Prisma.TransactionClient,
+  mode: "approval" | "source",
+) {
+  if (mode === "approval")
+    await tx.$executeRaw`LOCK TABLE "AttendancePolicy" IN SHARE MODE`
+  else await tx.$executeRaw`LOCK TABLE "AttendancePolicy" IN ROW EXCLUSIVE MODE`
+}
+
 export type LockableTable =
   | "AttendanceAdjustment"
   | "LeaveRequest"

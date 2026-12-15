@@ -250,6 +250,7 @@ function AdministrativeProjectList() {
             ...[
               "PLANNED",
               "IN_PROGRESS",
+              "CLIENT_REVIEW",
               "ON_HOLD",
               "COMPLETED",
               "CANCELLED",

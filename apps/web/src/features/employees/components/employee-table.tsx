@@ -214,7 +214,8 @@ function EmployeeManagementTable({
   return (
     <ResponsiveDataTable label="Employees" aria-busy={loading}>
       <ResponsiveDataTableHeader
-        className="@max-[1000px]:sr-only"
+        className="@max-[1000px]:hidden"
+        compactSortClassName="@min-[1000px]:hidden"
         rowClassName={employeeGrid}
       >
         <ResponsiveDataTableColumnHeader>

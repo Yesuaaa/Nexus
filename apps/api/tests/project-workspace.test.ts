@@ -432,6 +432,82 @@ test(
     assert.equal(invalidResume.status, 409)
     assert.equal((await workspace(workspaceId)).status, "IN_PROGRESS")
 
+    await prisma.workflowPayment.createMany({
+      data: [
+        {
+          requestId: first.request.id,
+          amount: 100,
+          currency: "PHP",
+          status: "VERIFIED",
+        },
+        {
+          requestId: second.request.id,
+          amount: 40,
+          currency: "PHP",
+          status: "VERIFIED",
+        },
+      ],
+    })
+    const unpaidCompletion = await request(
+      `/${workspaceId}/status`,
+      head.id,
+      "POST",
+      { action: "COMPLETE" },
+    )
+    assert.equal(unpaidCompletion.status, 409)
+    assert.match(await unpaidCompletion.text(), /Booking second.*paid in full/)
+    assert.equal((await workspace(workspaceId)).status, "IN_PROGRESS")
+    await prisma.invoice.create({
+      data: {
+        invoiceNumber: "NEX003-REMAINING-BALANCE",
+        requestId: second.request.id,
+        clientId: client.id,
+        createdById: head.id,
+        status: "ISSUED",
+        description: "Remaining service balance",
+        total: 60,
+        issueDate: new Date(),
+        dueDate: new Date(),
+        payments: {
+          create: {
+            amount: 60,
+            paidAt: new Date(),
+            createdById: head.id,
+            idempotencyKey: "nex003-remaining-balance",
+          },
+        },
+      },
+    })
+    const firstPayment = { requestId: first.request.id }
+    for (const incomplete of [{ refundedAmount: 10 }, { isTest: true }]) {
+      await prisma.workflowPayment.update({
+        where: firstPayment,
+        data: incomplete,
+      })
+      const blocked = await request(`/${workspaceId}/status`, head.id, "POST", {
+        action: "COMPLETE",
+      })
+      assert.equal(blocked.status, 409)
+      assert.match(await blocked.text(), /Booking first.*paid in full/)
+      await prisma.workflowPayment.update({
+        where: firstPayment,
+        data: { refundedAmount: 0, isTest: false },
+      })
+    }
+
+    const oldInvoice = await prisma.invoice.create({
+      data: {
+        invoiceNumber: "NEX003-UNALLOCATED",
+        requestId: first.request.id,
+        clientId: client.id,
+        createdById: head.id,
+        status: "ISSUED",
+        description: "An issued invoice awaiting commencement allocation",
+        total: 50,
+        issueDate: new Date(),
+        dueDate: new Date(),
+      },
+    })
     const requestBefore = await prisma.serviceRequest.findUniqueOrThrow({
       where: { id: first.request.id },
       include: { service: true },
@@ -449,6 +525,11 @@ test(
     )
     const completed = (await completedResponse.json()) as Workspace
     assert.equal(completed.status, "COMPLETED")
+    assert.equal(
+      (await prisma.invoice.findUniqueOrThrow({ where: { id: oldInvoice.id } }))
+        .status,
+      "ISSUED",
+    )
     const completionTrace = completedResponse.headers.get("X-Correlation-ID")!
     const completionLogs = await prisma.projectManagementLog.findMany({
       where: { correlationId: completionTrace, event: "WORKSPACE_COMPLETED" },
@@ -670,16 +751,11 @@ test(
           },
         })
 
-        const addTask = await request(
-          `${projectPath}/tasks`,
-          staff.id,
-          "POST",
-          {
-            phaseId: "nex004-planning",
-            title: "  Prepare assets  ",
-            role: "Designer",
-          },
-        )
+        const addTask = await request(`${projectPath}/tasks`, head.id, "POST", {
+          phaseId: "nex004-planning",
+          title: "  Prepare assets  ",
+          role: "Designer",
+        })
         assert.equal(addTask.status, 200, await addTask.clone().text())
         const addedPlan = planFromResponse(
           (await addTask.json()) as WorkspacePlanResponse,
@@ -1159,7 +1235,7 @@ test(
         assert.equal((await milestone()).deliveryStatus, "IN_REVIEW")
 
         const prematureSend = await request(`${path}/send`, head.id, "POST")
-        assert.equal(prematureSend.status, 409)
+        assert.equal(prematureSend.status, 403)
         assert.equal((await milestone()).deliveryStatus, "IN_REVIEW")
         assert.equal((await milestone()).workflowFile?.clientVisible, false)
 
@@ -1199,8 +1275,8 @@ test(
         assert.equal(approvedMilestone.deliveryStatus, "APPROVED")
         assert.equal(approvedMilestone.workflowFile?.clientVisible, false)
 
-        const staffSend = await request(`${path}/send`, staff.id, "POST")
-        assert.equal(staffSend.status, 403)
+        const headSend = await request(`${path}/send`, head.id, "POST")
+        assert.equal(headSend.status, 403)
         assert.equal((await milestone()).deliveryStatus, "APPROVED")
 
         const lockedRemove = await request(
@@ -1211,12 +1287,13 @@ test(
         assert.equal(lockedRemove.status, 409)
         assert.equal((await milestone()).deliveryStatus, "APPROVED")
 
-        const sent = await request(`${path}/send`, head.id, "POST")
+        const sent = await request(`${path}/send`, staff.id, "POST")
         assert.equal(sent.status, 200, await sent.clone().text())
         const sentMilestone = await milestone()
         assert.equal(sentMilestone.deliveryStatus, "SENT_TO_CLIENT")
         assert.equal(sentMilestone.workflowFile?.clientVisible, true)
         assert.ok(sentMilestone.sentToClientAt)
+        assert.equal(sentMilestone.sentToClientById, staff.id)
 
         const editSent = await request(path, head.id, "PATCH", {
           title: "Changed after sharing",

@@ -1,8 +1,16 @@
 "use client"
 
+import { RequiredMark } from "@/components/ui/required-mark"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 
-import { useRef, useState, type FormEvent } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react"
+import Link from "next/link"
 import { Banknote, Eye, Plus, X } from "lucide-react"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
@@ -10,6 +18,12 @@ import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { DateInput } from "@/components/ui/date-input"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
   ClearFiltersButton,
@@ -29,6 +43,7 @@ import {
   DetailList,
   SidePanel,
   SidePanelBody,
+  SidePanelError,
   SidePanelButton,
   SidePanelFieldset,
   SidePanelFooter,
@@ -62,6 +77,7 @@ import {
   canUseAdminPage,
 } from "@/features/auth/model/permissions"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { decimalMoneyValue } from "@/lib/money-input"
 import { useAsyncResource } from "@/lib/use-async-resource"
@@ -72,16 +88,29 @@ import {
   getPayrollCompensationHistory,
   listPayrollCompensation,
   type CompensationComponentType,
+  type AllowanceBasis,
+  type AllowanceAllocation,
+  type AllowanceProration,
   type CompensationVersion,
   type PayrollCompensationRow,
   type PayrollPayType,
+  type RecurringDeductionRule,
   type CompensationConfigurationStatus,
 } from "../api/payroll-api"
+import {
+  getCurrentPayrollPeriod,
+  listPayrollRuns,
+  listPayrollRunItems,
+  type PayrollPage,
+  type PayrollRun,
+} from "../api/payroll-runs-api"
+import { PayrollBenefitForm } from "../components/payroll-runs/payroll-benefit-form"
+import { PayrollItemBreakdown } from "../components/payroll-runs/payroll-item-breakdown"
 import { earliestEffectiveDate } from "../model/effective-dates"
 import { formatPayrollMoney } from "../model/money"
 
 const payTypes: { value: PayrollPayType | ""; label: string }[] = [
-  { value: "", label: "All pay types" },
+  { value: "", label: "All rate bases" },
   { value: "MONTHLY", label: "Monthly" },
   { value: "DAILY", label: "Daily" },
   { value: "HOURLY", label: "Hourly" },
@@ -98,7 +127,7 @@ const configurationStatuses: {
 ]
 
 const compensationGrid =
-  "grid grid-cols-[minmax(105px,1.4fr)_minmax(70px,.9fr)_minmax(80px,1fr)_minmax(75px,.8fr)_minmax(95px,1fr)_minmax(90px,1fr)_minmax(95px,1fr)_56px] items-center gap-3"
+  "grid grid-cols-[minmax(150px,1.8fr)_minmax(100px,1.2fr)_minmax(110px,1.15fr)_minmax(85px,1fr)_minmax(110px,1.2fr)_minmax(110px,1.15fr)_minmax(100px,1fr)_56px] items-center gap-4"
 
 function todayInManila() {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -113,11 +142,11 @@ function todayInManila() {
   return `${values.year}-${values.month}-${values.day}`
 }
 
-function formatDate(value: string | null | undefined) {
+function formatDate(value: string | null | undefined, long = false) {
   if (!value) return "—"
   const [year, month, day] = value.slice(0, 10).split("-").map(Number)
-  return new Intl.DateTimeFormat("en-PH", {
-    dateStyle: "medium",
+  return new Intl.DateTimeFormat(long ? "en-GB" : "en-PH", {
+    dateStyle: long ? "long" : "medium",
     timeZone: "UTC",
   }).format(new Date(Date.UTC(year, month - 1, day)))
 }
@@ -127,6 +156,17 @@ function payTypeLabel(value: PayrollPayType | null | undefined) {
   if (value === "DAILY") return "Daily"
   if (value === "HOURLY") return "Hourly"
   return "—"
+}
+
+function employmentLabel(value: string) {
+  return value
+    .toLowerCase()
+    .replaceAll("_", " ")
+    .replace(/^./, (letter) => letter.toUpperCase())
+}
+
+function effectiveRange(version: CompensationVersion) {
+  return `${formatDate(version.effectiveFrom)} – ${version.effectiveTo ? formatDate(version.effectiveTo) : "Present"}`
 }
 
 function statusLabel(status: CompensationConfigurationStatus) {
@@ -310,7 +350,7 @@ export function PayrollCompensationPage() {
                   "Employee",
                   "Department",
                   "Employment type",
-                  "Pay type",
+                  "Rate basis",
                   "Base rate",
                   "Effective date",
                   "Status",
@@ -368,17 +408,15 @@ export function PayrollCompensationPage() {
                         {row.employee.department?.name ?? "—"}
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell className="text-xs @max-[820px]:hidden">
-                        {row.employee.employmentType
-                          .replaceAll("_", " ")
-                          .toLowerCase()}
+                        {employmentLabel(row.employee.employmentType)}
                       </ResponsiveDataTableCell>
                       <ResponsiveDataTableCell className="text-xs @max-[820px]:col-start-1 @max-[820px]:row-start-2">
                         <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
-                          Pay type
+                          Rate basis
                         </span>
                         {payTypeLabel(row.compensation?.payType)}
                       </ResponsiveDataTableCell>
-                      <ResponsiveDataTableCell className="text-xs font-semibold @max-[820px]:col-start-2 @max-[820px]:row-start-1 @max-[820px]:text-right">
+                      <ResponsiveDataTableCell className="text-xs font-semibold tabular-nums @max-[820px]:col-start-2 @max-[820px]:row-start-1 @max-[820px]:text-right">
                         <span className="mr-1.5 hidden font-normal text-[color:var(--portal-muted-foreground,#65718a)] @max-[820px]:inline">
                           Rate
                         </span>
@@ -459,19 +497,211 @@ type ComponentDraft = {
   type: CompensationComponentType
   name: string
   amount: string
+  allowanceBasis?: AllowanceBasis
+  allowanceAllocation?: AllowanceAllocation
+  allowanceProration?: AllowanceProration
+  allowanceLineageId?: string
+  deductionRule?: Partial<RecurringDeductionRule>
+  deductionLineageId?: string
+  carriedForward?: boolean
 }
 
-function CompensationPanel({
+type RevisionEarning = {
+  runId: string
+  runLabel: string
+  reference: string
+}
+
+type SavedRevisionEarning = {
+  id: string
+  reference: string
+  details: { kind: string; earningName?: string; amount?: string }
+}
+
+type CompensationPreview = {
+  status: "CALCULATED" | "REVIEW_REQUIRED" | "BLOCKED"
+  grossAmount: string | null
+  deductionsAmount: string | null
+  netAmount: string | null
+  blocks: { code: string; message: string }[]
+  warnings: { code: string; message: string }[]
+  components: {
+    name: string
+    amount: string | null
+    status: string
+    metadata: Record<string, unknown>
+  }[]
+}
+
+type EarningHistoryRow = {
+  id: string
+  reference: string
+  revision: number
+  recordedAt: string
+  kind: string
+  earningName: string | null
+  amount: string | null
+  run: { reference: string; period: { cutoffLabel: string } }
+}
+
+const allowanceOptions = {
+  allowanceBasis: [
+    ["MONTHLY", "Monthly amount"],
+    ["PER_CUTOFF", "Per cutoff"],
+  ],
+  allowanceAllocation: [
+    ["BOTH_CUTOFFS", "Both cutoffs"],
+    ["FIRST_CUTOFF_ONLY", "First cutoff only"],
+    ["SECOND_CUTOFF_ONLY", "Second cutoff only"],
+  ],
+  allowanceProration: [
+    ["PRORATABLE", "Proratable"],
+    ["NON_PRORATABLE", "Non-proratable"],
+  ],
+} as const
+
+const allowanceLabels = {
+  allowanceBasis: "Amount basis",
+  allowanceAllocation: "Cutoff allocation",
+  allowanceProration: "Proration",
+} as const
+
+const deductionOptions = {
+  basis: allowanceOptions.allowanceBasis,
+  allocation: allowanceOptions.allowanceAllocation,
+  proration: allowanceOptions.allowanceProration,
+  authorizationStatus: [
+    ["AUTHORIZED", "Active"],
+    ["REVOKED", "Inactive"],
+  ],
+} as const
+
+const deductionLabels = {
+  basis: "Deduction amount basis",
+  allocation: "Deduction cutoff allocation",
+  proration: "Deduction proration",
+  authorizationStatus: "Deduction authorization status",
+} as const
+
+const deductionText = {
+  recipient: "Deduction recipient",
+  legalBasis: "Deduction legal basis",
+  authorizationReference: "Employee authorization reference",
+} as const
+
+const deductionPolicy = {
+  allowPartial: "Partial collection",
+  allowCarryForward: "Carry-forward permission",
+} as const
+
+function allowanceRuleSummary(
+  component: CompensationVersion["components"][number],
+) {
+  const labels = (
+    Object.keys(allowanceOptions) as (keyof typeof allowanceOptions)[]
+  )
+    .map(
+      (field) =>
+        allowanceOptions[field].find(
+          ([value]) => value === component[field],
+        )?.[1],
+    )
+    .filter(Boolean)
+  if (labels.length === 0) return "Unclassified allowance"
+  return labels.length < 3
+    ? ["Incomplete allowance", ...labels].join(" · ")
+    : labels.join(" · ")
+}
+
+function deductionRuleSummary(
+  rule: Partial<RecurringDeductionRule> | undefined,
+) {
+  if (!rule) return "Unclassified deduction"
+  const details = [
+    ...Object.entries(deductionOptions).map(
+      ([field, options]) =>
+        options.find(
+          ([value]) => value === rule[field as keyof typeof deductionOptions],
+        )?.[1],
+    ),
+    rule.recipient,
+    rule.legalBasis,
+    rule.authorizationReference,
+    typeof rule.allowPartial === "boolean" &&
+      (rule.allowPartial
+        ? "Partial collection permitted"
+        : "Partial collection prohibited"),
+    typeof rule.allowCarryForward === "boolean" &&
+      (rule.allowCarryForward
+        ? "Carry-forward permitted"
+        : "Carry-forward prohibited"),
+    rule.authorizedFrom &&
+      (rule.authorizedThrough
+        ? formatDate(rule.authorizedFrom) +
+          " – " +
+          formatDate(rule.authorizedThrough)
+        : "Authorized from " + formatDate(rule.authorizedFrom)),
+  ]
+    .filter(Boolean)
+    .join(" · ")
+  const complete =
+    rule.basis &&
+    rule.allocation &&
+    rule.proration &&
+    rule.authorizationStatus &&
+    rule.authorizedFrom &&
+    rule.recipient &&
+    rule.legalBasis &&
+    rule.authorizationReference &&
+    typeof rule.allowPartial === "boolean" &&
+    typeof rule.allowCarryForward === "boolean" &&
+    (!rule.authorizedThrough || rule.authorizedThrough >= rule.authorizedFrom)
+  return complete
+    ? details
+    : ["Incomplete deduction rule", details].filter(Boolean).join(" · ")
+}
+
+function missingDeductionRequirements(rule: Partial<RecurringDeductionRule>) {
+  const missing = [
+    !rule.basis && "amount basis",
+    !rule.allocation && "cutoff allocation",
+    !rule.proration && "proration",
+    !rule.authorizationStatus && "authorization status",
+    !rule.authorizedFrom && "authorization start date",
+    !rule.recipient?.trim() && "recipient",
+    !rule.legalBasis?.trim() && "legal basis",
+    !rule.authorizationReference?.trim() && "authorization reference",
+    typeof rule.allowPartial !== "boolean" && "partial collection policy",
+    typeof rule.allowCarryForward !== "boolean" && "carry-forward policy",
+  ].filter(Boolean)
+  if (
+    rule.authorizedFrom &&
+    rule.authorizedThrough &&
+    rule.authorizedThrough < rule.authorizedFrom
+  )
+    missing.push("authorization end date on or after its start")
+  return missing
+}
+
+function focusAllowanceInput(input: HTMLInputElement | null) {
+  input?.focus()
+}
+
+export function CompensationPanel({
   employeeId,
+  focusAllowanceLineage,
   canManage,
   onClose,
   onSaved,
 }: {
   employeeId: string
+  focusAllowanceLineage?: string
   canManage: boolean
   onClose: () => void
   onSaved: () => void
 }) {
+  const account = usePortalAccount()
+  const schedule = useAsyncResource(getCurrentPayrollPeriod, [])
   const panel = useAsyncResource(
     async (signal) => {
       const [details, history] = await Promise.all([
@@ -484,53 +714,337 @@ function CompensationPanel({
     { fallbackError: "Couldn't load compensation details." },
   )
   const [editing, setEditing] = useState(false)
+  const [earningMode, setEarningMode] = useState(false)
+  const [earningType, setEarningType] = useState<
+    | "THIRTEENTH_MONTH"
+    | "FIXED_BONUS"
+    | "OTHER_EARNINGS"
+    | "OVERTIME"
+    | "HOLIDAY"
+    | "REST_DAY"
+    | "NIGHT"
+  >("THIRTEENTH_MONTH")
+  const premiumReview = ["OVERTIME", "HOLIDAY", "REST_DAY", "NIGHT"].includes(
+    earningType,
+  )
+  const [earningSaved, setEarningSaved] = useState(false)
+  const [earningSaving, setEarningSaving] = useState(false)
+  const reviewAfterEarning = useRef(false)
+  const revisionForm = useRef<HTMLFormElement>(null)
+  const [earningRun, setEarningRun] = useState<PayrollRun | null>(null)
+  const [previewRunId, setPreviewRunId] = useState("")
+  const [revisionEarnings, setRevisionEarnings] = useState<RevisionEarning[]>(
+    [],
+  )
+  const earningRuns = useAsyncResource(
+    async (signal) => {
+      const first = await listPayrollRuns({ page: 1, signal })
+      const rows = [...first.rows]
+      const pages = Math.ceil(first.total / first.pageSize)
+      for (let page = 2; page <= pages; page++) {
+        const next = await listPayrollRuns({ page, signal })
+        rows.push(...next.rows)
+      }
+      return { ...first, rows }
+    },
+    [],
+    {
+      enabled: earningMode || editing,
+      fallbackError: "Couldn't load payroll runs.",
+    },
+  )
+  const [discard, setDiscard] = useState(false)
+  const [closeAfterDiscard, setCloseAfterDiscard] = useState(false)
+  const originalDraft = useRef("")
+  const [tab, setTab] = useState("overview")
+  const [earningHistoryPage, setEarningHistoryPage] = useState(1)
   const [payType, setPayType] = useState<PayrollPayType | "">("")
   const [baseRate, setBaseRate] = useState("")
   const [effectiveFrom, setEffectiveFrom] = useState(todayInManila())
   const [minEffectiveDate, setMinEffectiveDate] = useState(todayInManila())
   const [changeReason, setChangeReason] = useState("")
   const [components, setComponents] = useState<ComponentDraft[]>([])
+  const [advancedComponents, setAdvancedComponents] = useState<Set<number>>(
+    () => new Set(),
+  )
   const nextComponentKey = useRef(0)
   const [formError, setFormError] = useState("")
   const [pending, setPending] = useState(false)
+  const saving = useRef(false)
   const [revision, setRevision] = useState<
     Parameters<typeof createPayrollCompensationVersion>[1] | null
   >(null)
+  useEffect(() => {
+    if (
+      reviewAfterEarning.current &&
+      editing &&
+      !earningMode &&
+      !earningSaving &&
+      revisionForm.current
+    ) {
+      reviewAfterEarning.current = false
+      revisionForm.current.requestSubmit()
+    }
+  }, [editing, earningMode, earningSaving, panel.loading])
   const employee = panel.data?.details.employee
+  const earningHistory = useAsyncResource(
+    (signal) =>
+      apiRequest<PayrollPage<EarningHistoryRow>>(
+        `/api/payroll/compensation/${encodeURIComponent(employeeId)}/additional-earnings?page=${earningHistoryPage}`,
+        { signal },
+      ),
+    [employeeId, earningHistoryPage],
+    {
+      enabled:
+        tab === "revisions" &&
+        !editing &&
+        canUseAdminPage(account, "payroll-runs", "read"),
+      fallbackError: "Couldn't load additional earnings.",
+    },
+  )
+  const calculationPreview = useAsyncResource(
+    (signal) =>
+      apiRequest<{ preview: CompensationPreview }>(
+        `/api/payroll/compensation/${encodeURIComponent(employeeId)}/preview`,
+        {
+          method: "POST",
+          body: JSON.stringify({ runId: previewRunId, proposed: revision }),
+          signal,
+        },
+      ),
+    [employeeId, previewRunId, JSON.stringify(revision)],
+    {
+      enabled: Boolean(
+        revision &&
+        previewRunId &&
+        canManage &&
+        canUseAdminPage(account, "payroll-runs", "read"),
+      ),
+      fallbackError: "Couldn't calculate the revision preview.",
+    },
+  )
+  const selectedPreviewRun =
+    earningRun?.id === previewRunId
+      ? earningRun
+      : earningRuns.data?.rows.find((run) => run.id === previewRunId)
+  const revisionAfterPeriod =
+    calculationPreview.error ===
+    "This revision takes effect after the selected payroll period. Choose a later run."
+  const earningReview = useAsyncResource(
+    async (signal) =>
+      Promise.all(
+        revisionEarnings.map(async (entry) => {
+          const inputs = await apiRequest<{ rows: SavedRevisionEarning[] }>(
+            `/api/payroll/runs/${encodeURIComponent(entry.runId)}/benefits/${encodeURIComponent(employeeId)}`,
+            { signal },
+          )
+          // The endpoint returns the latest revision first for each reference.
+          const input = inputs.rows.find(
+            (row) => row.reference === entry.reference,
+          )
+          let page = 1
+          let item = null
+          if (employee) {
+            for (;;) {
+              const result = await listPayrollRunItems(entry.runId, {
+                page,
+                search: employee.employeeId,
+                signal,
+              })
+              item =
+                result.rows.find((row) => row.employeeId === employeeId) ?? null
+              if (item || page * result.pageSize >= result.total) break
+              page++
+            }
+          }
+          const line =
+            input && item?.status === "CALCULATED" && item.grossAmount !== null
+              ? item.components.find(
+                  (component) =>
+                    component.status === "CALCULATED" &&
+                    component.metadata?.benefitInputId === input.id,
+                )
+              : undefined
+          return { ...entry, input, line }
+        }),
+      ),
+    [
+      employeeId,
+      employee?.employeeId,
+      JSON.stringify(revisionEarnings),
+      Boolean(revision),
+    ],
+    {
+      enabled: Boolean(revision && revisionEarnings.length),
+      fallbackError: "Couldn't load the saved earning or payroll calculation.",
+    },
+  )
+  const premiumItem = useAsyncResource(
+    async (signal) => {
+      if (!earningRun || !employee) return null
+      let page = 1
+      for (;;) {
+        const result = await listPayrollRunItems(earningRun.id, {
+          page,
+          search: employee.employeeId,
+          signal,
+        })
+        const match = result.rows.find((row) => row.employeeId === employeeId)
+        if (match) return match
+        if (page * result.pageSize >= result.total) return null
+        page++
+      }
+    },
+    [earningRun?.id, employee?.employeeId, employeeId],
+    {
+      enabled: earningMode && premiumReview && Boolean(earningRun && employee),
+      fallbackError: "Couldn't load this employee's calculation.",
+    },
+  )
   const current = panel.data?.details.current
   const future = panel.data?.details.future
   const history = panel.data?.history ?? []
+  const frequency = schedule.data?.candidate?.frequency
+  const scheduleLabel = schedule.loading
+    ? "Loading…"
+    : schedule.error
+      ? "Unavailable"
+      : frequency === "SEMI_MONTHLY"
+        ? "Semi-monthly (twice a month)"
+        : frequency === "MONTHLY"
+          ? "Monthly (once a month)"
+          : "No active schedule"
+  const revisionAction =
+    canManage && employee && employee.status !== "INACTIVE" ? (
+      <Button type="button" variant="outline" size="sm" onClick={beginEdit}>
+        {history.length || current || future
+          ? "Create revision"
+          : "Configure compensation"}
+      </Button>
+    ) : undefined
+
+  const [focusedAllowanceKey, setFocusedAllowanceKey] = useState<number>()
+  const openAllowanceEditor = useEffectEvent(() => {
+    const source = history[0] ?? current ?? future
+    if (
+      source?.components.some(
+        (component) =>
+          component.type === "ALLOWANCE" &&
+          component.allowanceLineageId === focusAllowanceLineage,
+      )
+    )
+      beginEdit()
+  })
+  const canOpenAllowanceEditor = Boolean(
+    focusAllowanceLineage && revisionAction && panel.data,
+  )
+  useEffect(() => {
+    if (canOpenAllowanceEditor) openAllowanceEditor()
+  }, [canOpenAllowanceEditor])
 
   function beginEdit() {
+    setRevisionEarnings([])
     // The new version follows the latest one, so a scheduled raise must carry
     // over instead of the pay it replaces.
-    const source = history[0]
+    const source = history[0] ?? current ?? future
     const today = todayInManila()
     const earliest = earliestEffectiveDate({
       latestStart: source?.effectiveFrom,
       today,
       firstFrom: employee?.startDate,
     })
+    const nextDate = earliest > today ? earliest : today
     setPayType(source?.payType ?? "")
     setBaseRate(source?.baseRate ?? "")
     setEffectiveFrom(earliest > today ? earliest : today)
     setMinEffectiveDate(earliest)
     setChangeReason("")
-    setComponents(
-      source?.components.map(({ type, name, amount }) => ({
-        key: nextComponentKey.current++,
-        type,
-        name,
-        amount,
-      })) ?? [],
-    )
+    const draftComponents =
+      source?.components.map(
+        ({
+          type,
+          name,
+          amount,
+          allowanceBasis,
+          allowanceAllocation,
+          allowanceProration,
+          allowanceLineageId,
+          deductionRule,
+          deductionLineageId,
+        }) => ({
+          key: nextComponentKey.current++,
+          type,
+          name,
+          amount,
+          allowanceBasis: allowanceBasis ?? undefined,
+          allowanceAllocation: allowanceAllocation ?? undefined,
+          allowanceProration: allowanceProration ?? undefined,
+          allowanceLineageId: allowanceLineageId ?? undefined,
+          deductionRule,
+          deductionLineageId: deductionLineageId ?? undefined,
+          carriedForward: true,
+        }),
+      ) ?? []
+    setComponents(draftComponents)
+    const allowance = focusAllowanceLineage
+      ? draftComponents.find(
+          ({ allowanceLineageId }) =>
+            allowanceLineageId === focusAllowanceLineage,
+        )
+      : undefined
+    setFocusedAllowanceKey(allowance?.key)
+    setAdvancedComponents(new Set(allowance ? [allowance.key] : []))
+    originalDraft.current = JSON.stringify([
+      source?.payType ?? "",
+      source?.baseRate ?? "",
+      nextDate,
+      "",
+      draftComponents,
+    ])
     setFormError("")
     setEditing(true)
   }
 
+  function cancelEdit(closePanel = false) {
+    const draft = JSON.stringify([
+      payType,
+      baseRate,
+      effectiveFrom,
+      changeReason,
+      components,
+    ])
+    if (draft === originalDraft.current) {
+      if (closePanel) onClose()
+      else setEditing(false)
+    } else {
+      setCloseAfterDiscard(closePanel)
+      setDiscard(true)
+    }
+  }
+
   function addComponent(type: CompensationComponentType) {
     const key = nextComponentKey.current++
-    setComponents((rows) => [...rows, { key, type, name: "", amount: "" }])
+    setComponents((rows) => [
+      ...rows,
+      {
+        key,
+        type,
+        name: "",
+        amount: "",
+        ...(type === "RECURRING_DEDUCTION"
+          ? { deductionRule: { authorizedThrough: null } }
+          : {}),
+      },
+    ])
+  }
+
+  function toggleAdvanced(key: number) {
+    setAdvancedComponents((current) => {
+      const next = new Set(current)
+      if (next.has(key)) next.delete(key)
+      else next.add(key)
+      return next
+    })
   }
 
   function updateComponent(index: number, update: Partial<ComponentDraft>) {
@@ -541,8 +1055,26 @@ function CompensationPanel({
     )
   }
 
+  function updateDeduction(
+    index: number,
+    update: Partial<RecurringDeductionRule>,
+  ) {
+    setComponents((rows) =>
+      rows.map((row, rowIndex) =>
+        rowIndex === index
+          ? {
+              ...row,
+              carriedForward: false,
+              deductionRule: { ...row.deductionRule, ...update },
+            }
+          : row,
+      ),
+    )
+  }
+
   async function saveVersion() {
-    if (!employee || !revision || pending) return
+    if (!employee || !revision || saving.current) return
+    saving.current = true
     setPending(true)
     setFormError("")
     try {
@@ -550,6 +1082,7 @@ function CompensationPanel({
       sileo.success({ title: "Compensation revision created" })
       setRevision(null)
       setEditing(false)
+      setTab("revisions")
       panel.retry()
       onSaved()
     } catch (error) {
@@ -558,6 +1091,7 @@ function CompensationPanel({
       )
       setRevision(null)
     } finally {
+      saving.current = false
       setPending(false)
     }
   }
@@ -566,7 +1100,8 @@ function CompensationPanel({
     event.preventDefault()
     if (pending) return
     if (!payType) {
-      setFormError("Choose a pay type before continuing.")
+      setFormError("Choose a rate basis before continuing.")
+      document.getElementById("payroll-pay-type")?.focus()
       return
     }
     const reason = event.currentTarget.querySelector<HTMLTextAreaElement>(
@@ -584,44 +1119,115 @@ function CompensationPanel({
       setFormError("Enter up to 30 fixed compensation components.")
       return
     }
+    const incompleteAllowance = components.find(
+      (component) =>
+        component.type === "ALLOWANCE" &&
+        (!component.allowanceBasis ||
+          !component.allowanceAllocation ||
+          !component.allowanceProration),
+    )
+    if (incompleteAllowance) {
+      setAdvancedComponents((current) =>
+        new Set(current).add(incompleteAllowance.key),
+      )
+      setFormError(
+        `${incompleteAllowance.name || "Allowance"}: Choose ${[
+          !incompleteAllowance.allowanceBasis && "amount basis",
+          !incompleteAllowance.allowanceAllocation && "cutoff allocation",
+          !incompleteAllowance.allowanceProration && "proration",
+        ]
+          .filter(Boolean)
+          .join(", ")}.`,
+      )
+      return
+    }
+    const incompleteDeduction = components.find(
+      ({ deductionRule: rule }) =>
+        rule && missingDeductionRequirements(rule).length > 0,
+    )
+    if (incompleteDeduction) {
+      setAdvancedComponents((current) =>
+        new Set(current).add(incompleteDeduction.key),
+      )
+      setFormError(
+        `${incompleteDeduction.name || "Deduction"}: Complete ${missingDeductionRequirements(incompleteDeduction.deductionRule!).join(", ")}.`,
+      )
+      return
+    }
     setFormError("")
+    setPreviewRunId(earningRun?.id ?? "")
     setRevision({
       payType,
       baseRate: decimalMoneyValue(baseRate),
       currency: "PHP",
       effectiveFrom,
       changeReason: changeReason.trim(),
-      components: components.map(({ type, name, amount }) => ({
-        type,
-        name: name.trim(),
-        amount: decimalMoneyValue(amount),
-      })),
+      components: components.map(
+        ({
+          type,
+          name,
+          amount,
+          allowanceBasis,
+          allowanceAllocation,
+          allowanceProration,
+          allowanceLineageId,
+          deductionRule,
+          deductionLineageId,
+        }) => ({
+          type,
+          name: name.trim(),
+          amount: decimalMoneyValue(amount),
+          ...(type === "ALLOWANCE"
+            ? {
+                allowanceBasis,
+                allowanceAllocation,
+                allowanceProration,
+                allowanceLineageId,
+              }
+            : deductionRule
+              ? { deductionRule, deductionLineageId }
+              : {}),
+        }),
+      ),
     })
   }
 
   return (
     <>
       <SidePanel
+        readable
+        layout="responsive"
         open
         onOpenChange={(open) => {
-          if (!open && !pending && !editing) onClose()
+          if (!open && !pending && !earningSaving) {
+            if (earningMode) setEarningMode(false)
+            else if (editing) cancelEdit(true)
+            else onClose()
+          }
         }}
         dismissible={!editing}
-        busy={pending}
-        className="w-full sm:max-w-[640px]"
+        busy={pending || earningSaving}
+        className={
+          revision
+            ? "w-full opacity-0 sm:max-w-[640px]"
+            : "w-full sm:max-w-[640px]"
+        }
+        overlayClassName={revision ? "bg-transparent" : undefined}
       >
         <SidePanelHeader
           title={
-            editing
-              ? "New compensation version"
-              : (employee?.fullName ?? "Employee compensation")
+            earningMode
+              ? "Add additional earning"
+              : editing
+                ? "New compensation revision"
+                : (employee?.fullName ?? "Employee compensation")
           }
           description={
             employee
               ? `Employee ${employee.employeeId}`
-              : "Compensation details and history"
+              : "Compensation details and revisions"
           }
-          closeDisabled={pending || editing}
+          closeDisabled={pending || earningSaving}
         />
         {panel.loading ? (
           <SidePanelBody>
@@ -648,8 +1254,233 @@ function CompensationPanel({
               </Button>
             </Alert>
           </SidePanelBody>
+        ) : earningMode && employee ? (
+          <>
+            <SidePanelBody>
+              <p className="m-0 text-xs text-muted-foreground">
+                {premiumReview
+                  ? "Work premiums are calculated from approved source records when payroll is recalculated. This is a read-only review."
+                  : "This earning is saved to the selected payroll run. Recalculate the run to review its result."}
+              </p>
+              {earningRuns.error && (
+                <SidePanelError
+                  message={earningRuns.error}
+                  onRetry={earningRuns.retry}
+                />
+              )}
+              {!earningSaved && (
+                <div className="grid gap-1.5">
+                  <span className="text-xs font-medium">
+                    Payroll run <RequiredMark />
+                  </span>
+                  <FilterSelect
+                    label="Applicable payroll run"
+                    value={earningRun?.id ?? ""}
+                    onChange={(id) => {
+                      const run = earningRuns.data?.rows.find(
+                        (item) => item.id === id,
+                      )
+                      if (run) {
+                        setEarningRun(run)
+                        setEarningSaved(false)
+                      }
+                    }}
+                    disabled={earningSaving || earningRuns.loading}
+                    fullWidth
+                    fitOptions
+                    options={[
+                      {
+                        value: "",
+                        label: earningRuns.loading
+                          ? "Loading payroll runs…"
+                          : "Select a payroll run",
+                      },
+                      ...(earningRuns.data?.rows ?? [])
+                        .filter(
+                          (run) =>
+                            (premiumReview ||
+                              ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                                run.status,
+                              )) &&
+                            !run.transitionTargetRunId &&
+                            !run.period.isBenefitRelease,
+                        )
+                        .map((run) => ({
+                          value: run.id,
+                          label: `${run.reference ?? run.id} · ${run.period.cutoffLabel}${run.period.startDate && run.period.endDate ? ` (${formatDate(run.period.startDate, true)} – ${formatDate(run.period.endDate, true)})` : ""}`,
+                        })),
+                    ]}
+                  />
+                </div>
+              )}
+              {!earningSaved && (
+                <div className="grid gap-1.5">
+                  <span className="text-xs font-medium">
+                    Earning classification <RequiredMark />
+                  </span>
+                  <FilterSelect
+                    label="Earning classification"
+                    fullWidth
+                    disabled={earningSaving}
+                    value={earningType}
+                    onChange={(value) => {
+                      setEarningType(value)
+                      setEarningSaved(false)
+                      if (
+                        earningRun &&
+                        !["OVERTIME", "HOLIDAY", "REST_DAY", "NIGHT"].includes(
+                          value,
+                        ) &&
+                        !["DRAFT", "CALCULATED", "REJECTED"].includes(
+                          earningRun.status,
+                        )
+                      )
+                        setEarningRun(null)
+                    }}
+                    options={[
+                      { value: "THIRTEENTH_MONTH", label: "13th month pay" },
+                      { value: "FIXED_BONUS", label: "Fixed one-time bonus" },
+                      { value: "OTHER_EARNINGS", label: "Other earnings" },
+                      { value: "OVERTIME", label: "Ordinary overtime" },
+                      { value: "HOLIDAY", label: "Holiday premium" },
+                      { value: "REST_DAY", label: "Rest-day premium" },
+                      { value: "NIGHT", label: "Night differential" },
+                    ]}
+                  />
+                </div>
+              )}
+              {earningRun && premiumReview && (
+                <>
+                  <p className="m-0 text-xs text-muted-foreground">
+                    Showing saved work premium evidence for this employee and
+                    run. Evidence may be stale if source records have changed;
+                    recalculate to review current results. Other categories
+                    remain review-only unless separately supported.
+                  </p>
+                  {premiumItem.loading ? (
+                    <p role="status">Loading calculation…</p>
+                  ) : premiumItem.error ? (
+                    <SidePanelError
+                      message={premiumItem.error}
+                      onRetry={premiumItem.retry}
+                    />
+                  ) : premiumItem.data ? (
+                    <PayrollItemBreakdown
+                      item={premiumItem.data}
+                      runId={earningRun.id}
+                      premiumCategory={
+                        earningType as
+                          "OVERTIME" | "HOLIDAY" | "REST_DAY" | "NIGHT"
+                      }
+                      runStatus={earningRun.status}
+                    />
+                  ) : (
+                    <EmptyState
+                      size="sm"
+                      title="No saved employee calculation"
+                      description="Calculate or recalculate this payroll run to review its evidence."
+                    />
+                  )}
+                  <div className="flex flex-wrap gap-2">
+                    {canUseAdminPage(account, "workforce-requests", "read") && (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href="/attendance/requests/overtime">
+                          Attendance requests
+                        </Link>
+                      </Button>
+                    )}
+                    {canUseAdminPage(account, "payroll-settings", "read") && (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href="/module/payroll/settings">
+                          Payroll settings
+                        </Link>
+                      </Button>
+                    )}
+                    {canUseAdminPage(account, "payroll-runs", "read") && (
+                      <Button asChild variant="outline" size="sm">
+                        <Link href="/module/payroll/runs">Payroll runs</Link>
+                      </Button>
+                    )}
+                  </div>
+                </>
+              )}
+              {earningRun &&
+                !premiumReview &&
+                (earningType === "THIRTEENTH_MONTH" ||
+                  earningType === "FIXED_BONUS" ||
+                  earningType === "OTHER_EARNINGS") && (
+                  <>
+                    <PayrollBenefitForm
+                      key={`${earningRun.id}-${earningType}`}
+                      runId={earningRun.id}
+                      employeeId={employeeId}
+                      year={earningRun.period.startDate.slice(0, 4)}
+                      initiallyOpen
+                      kindOverride={earningType}
+                      formId="compensation-one-time-earning"
+                      onSaved={(recorded) => {
+                        setRevisionEarnings((entries) => [
+                          ...entries.filter(
+                            (entry) =>
+                              entry.runId !== earningRun.id ||
+                              entry.reference !== recorded.reference,
+                          ),
+                          {
+                            runId: earningRun.id,
+                            runLabel: `${earningRun.reference ?? earningRun.id} · ${earningRun.period.cutoffLabel}`,
+                            reference: recorded.reference,
+                          },
+                        ])
+                        setEarningSaved(true)
+                        if (editing) {
+                          reviewAfterEarning.current = true
+                          setEarningMode(false)
+                          sileo.success({
+                            title: "Earning saved",
+                            description:
+                              "Complete any required revision fields to continue to review.",
+                          })
+                        }
+                      }}
+                      onSavingChange={setEarningSaving}
+                    />
+                  </>
+                )}
+            </SidePanelBody>
+            {earningRun && (
+              <SidePanelFooter>
+                <SidePanelButton
+                  type="button"
+                  variant={earningSaved ? "primary" : "secondary"}
+                  disabled={earningSaving}
+                  onClick={() => setEarningMode(false)}
+                >
+                  {earningSaved
+                    ? editing
+                      ? "Back to revision"
+                      : "Back to compensation"
+                    : premiumReview
+                      ? "Close"
+                      : "Cancel"}
+                </SidePanelButton>
+                {!premiumReview && !earningSaved && (
+                  <SidePanelButton
+                    type="submit"
+                    form="compensation-one-time-earning"
+                    disabled={earningSaving}
+                  >
+                    {earningSaving ? "Saving…" : "Save earning"}
+                  </SidePanelButton>
+                )}
+              </SidePanelFooter>
+            )}
+          </>
         ) : editing && employee ? (
-          <Form className="flex min-h-0 flex-1 flex-col" onSubmit={submit}>
+          <Form
+            ref={revisionForm}
+            className="flex min-h-0 flex-1 flex-col"
+            onSubmit={submit}
+          >
             <SidePanelBody>
               <p className="m-0 text-xs leading-5 text-[color:var(--portal-muted-foreground,#65718a)]">
                 This adds a new effective-dated version. Existing compensation
@@ -663,7 +1494,9 @@ function CompensationPanel({
                   className="grid gap-1.5 text-xs font-medium"
                   htmlFor="payroll-pay-type"
                 >
-                  Pay type
+                  <span>
+                    Rate basis <RequiredMark />
+                  </span>
                   <Select
                     value={payType}
                     onValueChange={(value) =>
@@ -672,10 +1505,11 @@ function CompensationPanel({
                   >
                     <SelectTrigger
                       id="payroll-pay-type"
-                      aria-label="Pay type"
+                      aria-label="Rate basis"
+                      aria-required="true"
                       className="h-10"
                     >
-                      <SelectValue placeholder="Choose a pay type" />
+                      <SelectValue placeholder="Choose a rate basis" />
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="MONTHLY">Monthly</SelectItem>
@@ -688,7 +1522,12 @@ function CompensationPanel({
                   className="grid gap-1.5 text-xs font-medium"
                   htmlFor="payroll-base-rate"
                 >
-                  Base rate (PHP)
+                  <span>
+                    Base rate (PHP
+                    {payType === "MONTHLY" && " per month"}
+                    {payType === "DAILY" && " per day"}
+                    {payType === "HOURLY" && " per hour"}) <RequiredMark />
+                  </span>
                   <MoneyInput
                     id="payroll-base-rate"
                     value={baseRate}
@@ -697,18 +1536,34 @@ function CompensationPanel({
                     errorLabel="Base rate"
                   />
                 </label>
+                <p className="m-0 self-center text-xs text-muted-foreground sm:col-span-2">
+                  Current pay schedule: {scheduleLabel}
+                </p>
                 <label
                   className="grid gap-1.5 text-xs font-medium"
                   htmlFor="payroll-effective-from"
                 >
-                  Effective from
-                  <DateInput
-                    id="payroll-effective-from"
-                    min={minEffectiveDate}
-                    value={effectiveFrom}
-                    onChange={(event) => setEffectiveFrom(event.target.value)}
-                    required
-                  />
+                  <span>
+                    Effective from <RequiredMark />
+                  </span>
+                  <span className="relative block min-w-0">
+                    <DateInput
+                      id="payroll-effective-from"
+                      min={minEffectiveDate}
+                      value={effectiveFrom}
+                      onChange={(event) => setEffectiveFrom(event.target.value)}
+                      className="text-transparent"
+                      required
+                    />
+                    {effectiveFrom && (
+                      <span
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-xs font-normal text-foreground"
+                      >
+                        {formatDate(effectiveFrom, true)}
+                      </span>
+                    )}
+                  </span>
                   {payType === "MONTHLY" && !effectiveFrom.endsWith("-01") && (
                     <span className="font-normal text-[color:var(--portal-muted-foreground,#65718a)]">
                       Monthly pay can&apos;t be split. Start on the 1st so that
@@ -720,7 +1575,9 @@ function CompensationPanel({
                   className="grid gap-1.5 text-xs font-medium sm:col-span-2"
                   htmlFor="payroll-change-reason"
                 >
-                  Reason for change
+                  <span>
+                    Reason for change <RequiredMark />
+                  </span>
                   <FormTextarea
                     id="payroll-change-reason"
                     value={changeReason}
@@ -732,81 +1589,485 @@ function CompensationPanel({
                   />
                 </label>
               </SidePanelFieldset>
-              <SidePanelFieldset
-                title="Recurring allowances and deductions"
-                description="Fixed PHP amounts only. Statutory and percentage calculations are not included."
+              <SidePanelSection
+                title="Compensation items"
+                action={
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button type="button" variant="outline" size="sm">
+                        <Plus size={14} aria-hidden="true" />
+                        Add item
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem
+                        onSelect={() => addComponent("ALLOWANCE")}
+                      >
+                        Allowance
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => addComponent("RECURRING_DEDUCTION")}
+                      >
+                        Deduction
+                      </DropdownMenuItem>
+                      <DropdownMenuItem
+                        onSelect={() => {
+                          setEarningRun(null)
+                          setEarningSaved(false)
+                          setEarningMode(true)
+                        }}
+                      >
+                        Additional earning
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                }
               >
-                {components.map((component, index) => (
-                  <div
-                    key={component.key}
-                    className="grid items-start gap-2 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(100px,.8fr)_36px]"
+                {(["ALLOWANCE", "RECURRING_DEDUCTION"] as const).map((type) => (
+                  <SidePanelFieldset
+                    key={type}
+                    title={
+                      type === "ALLOWANCE"
+                        ? "Recurring allowances"
+                        : "Recurring deductions"
+                    }
+                    description={
+                      type === "ALLOWANCE"
+                        ? "Set how each fixed allowance is allocated and prorated."
+                        : "Configure collection and authorization for each fixed deduction."
+                    }
                   >
-                    <label
-                      className="grid gap-1 text-[11px] font-medium"
-                      htmlFor={`component-name-${index}`}
-                    >
-                      {component.type === "ALLOWANCE"
-                        ? "Allowance name"
-                        : "Deduction name"}
-                      <FormInput
-                        id={`component-name-${index}`}
-                        value={component.name}
-                        onChange={(event) =>
-                          updateComponent(index, { name: event.target.value })
-                        }
-                        required
-                        pattern=".*\S.*"
-                        maxLength={80}
-                      />
-                    </label>
-                    <label
-                      className="grid gap-1 text-[11px] font-medium"
-                      htmlFor={`component-amount-${index}`}
-                    >
-                      Amount (PHP)
-                      <MoneyInput
-                        id={`component-amount-${index}`}
-                        value={component.amount}
-                        onValueChange={(amount) =>
-                          updateComponent(index, { amount })
-                        }
-                      />
-                    </label>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="size-9 justify-self-end p-0 sm:mt-5"
-                      aria-label={`Remove ${component.name || "component"}`}
-                      onClick={() =>
-                        setComponents((rows) =>
-                          rows.filter((_, rowIndex) => rowIndex !== index),
-                        )
-                      }
-                    >
-                      <X size={16} aria-hidden="true" />
-                    </Button>
-                  </div>
+                    {!components.some(
+                      (component) => component.type === type,
+                    ) && (
+                      <p className="m-0 text-xs text-muted-foreground sm:col-span-2">
+                        {type === "ALLOWANCE"
+                          ? "No recurring allowances configured."
+                          : "No recurring deductions configured."}
+                      </p>
+                    )}
+                    {components.map(
+                      (component, index) =>
+                        component.type === type && (
+                          <div
+                            key={component.key}
+                            className="grid items-start gap-2 rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_minmax(100px,.8fr)_36px]"
+                          >
+                            <label
+                              className="grid gap-1 text-[11px] font-medium"
+                              htmlFor={`component-name-${component.key}`}
+                            >
+                              {component.type === "ALLOWANCE"
+                                ? "Allowance name"
+                                : "Deduction name"}
+                              <FormInput
+                                id={`component-name-${component.key}`}
+                                ref={
+                                  component.key === focusedAllowanceKey
+                                    ? focusAllowanceInput
+                                    : undefined
+                                }
+                                value={component.name}
+                                onChange={(event) =>
+                                  updateComponent(index, {
+                                    name: event.target.value,
+                                  })
+                                }
+                                required
+                                pattern=".*\S.*"
+                                maxLength={80}
+                              />
+                            </label>
+                            <label
+                              className="grid gap-1 text-[11px] font-medium"
+                              htmlFor={`component-amount-${component.key}`}
+                            >
+                              {(component.allowanceBasis ??
+                                component.deductionRule?.basis) === "MONTHLY"
+                                ? "Amount (PHP per month)"
+                                : (component.allowanceBasis ??
+                                      component.deductionRule?.basis) ===
+                                    "PER_CUTOFF"
+                                  ? "Amount (PHP per cutoff)"
+                                  : "Amount (PHP)"}
+                              <MoneyInput
+                                id={`component-amount-${component.key}`}
+                                value={component.amount}
+                                onValueChange={(amount) =>
+                                  updateComponent(index, { amount })
+                                }
+                              />
+                            </label>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              className="size-9 justify-self-end p-0 sm:mt-5"
+                              aria-label={`Remove ${component.name || "component"}`}
+                              onClick={() =>
+                                setComponents((rows) =>
+                                  rows.filter(
+                                    (_, rowIndex) => rowIndex !== index,
+                                  ),
+                                )
+                              }
+                            >
+                              <X size={16} aria-hidden="true" />
+                            </Button>
+                            {component.type === "ALLOWANCE" && (
+                              <div className="grid gap-2 sm:col-span-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <p className="m-0 text-xs text-muted-foreground">
+                                    {component.carriedForward &&
+                                      "Carried forward from the previous revision · "}
+                                    {allowanceRuleSummary(component)}
+                                    {!component.carriedForward &&
+                                      !component.allowanceBasis &&
+                                      " · Select the applicable rules in Advanced configuration"}
+                                  </p>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    size="sm"
+                                    aria-expanded={advancedComponents.has(
+                                      component.key,
+                                    )}
+                                    onClick={() =>
+                                      toggleAdvanced(component.key)
+                                    }
+                                  >
+                                    Advanced configuration
+                                  </Button>
+                                </div>
+                                <div
+                                  style={{
+                                    display: advancedComponents.has(
+                                      component.key,
+                                    )
+                                      ? undefined
+                                      : "none",
+                                  }}
+                                  className="grid gap-2 sm:grid-cols-3"
+                                >
+                                  {(
+                                    Object.keys(
+                                      allowanceOptions,
+                                    ) as (keyof typeof allowanceOptions)[]
+                                  ).map((field) => (
+                                    <label
+                                      key={field}
+                                      className="grid min-w-0 gap-1 text-[11px] font-medium"
+                                      htmlFor={`${field}-${component.key}`}
+                                    >
+                                      {allowanceLabels[field]}
+                                      <Select
+                                        value={component[field] ?? ""}
+                                        onValueChange={(value) =>
+                                          updateComponent(index, {
+                                            [field]: value,
+                                            carriedForward: false,
+                                          })
+                                        }
+                                      >
+                                        <SelectTrigger
+                                          id={`${field}-${component.key}`}
+                                          aria-label={allowanceLabels[field]}
+                                        >
+                                          <SelectValue placeholder="Unclassified" />
+                                        </SelectTrigger>
+                                        <SelectContent>
+                                          {allowanceOptions[field].map(
+                                            ([value, label]) => (
+                                              <SelectItem
+                                                key={value}
+                                                value={value}
+                                              >
+                                                {label}
+                                              </SelectItem>
+                                            ),
+                                          )}
+                                        </SelectContent>
+                                      </Select>
+                                    </label>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                            {component.type === "RECURRING_DEDUCTION" && (
+                              <div className="grid gap-2 sm:col-span-3">
+                                <div className="flex flex-wrap items-center justify-between gap-2">
+                                  <Pill
+                                    tone={
+                                      component.deductionRule
+                                        ? deductionRuleSummary(
+                                            component.deductionRule,
+                                          ).startsWith("Incomplete")
+                                          ? "warning"
+                                          : "success"
+                                        : "neutral"
+                                    }
+                                  >
+                                    {component.deductionRule
+                                      ? deductionRuleSummary(
+                                          component.deductionRule,
+                                        ).startsWith("Incomplete")
+                                        ? "Incomplete configuration"
+                                        : "Configured"
+                                      : "Unclassified deduction"}
+                                  </Pill>
+                                  {!component.deductionRule && (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => {
+                                        updateDeduction(index, {
+                                          authorizedThrough: null,
+                                        })
+                                        setAdvancedComponents((current) =>
+                                          new Set(current).add(component.key),
+                                        )
+                                      }}
+                                    >
+                                      Configure deduction
+                                    </Button>
+                                  )}
+                                  {component.deductionRule && (
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      aria-expanded={advancedComponents.has(
+                                        component.key,
+                                      )}
+                                      onClick={() =>
+                                        toggleAdvanced(component.key)
+                                      }
+                                    >
+                                      Advanced configuration
+                                    </Button>
+                                  )}
+                                </div>
+                                {component.deductionRule && (
+                                  <p className="m-0 text-xs text-muted-foreground">
+                                    {component.carriedForward &&
+                                      "Carried forward from the previous revision · "}
+                                    {deductionRuleSummary(
+                                      component.deductionRule,
+                                    )}
+                                    {missingDeductionRequirements(
+                                      component.deductionRule,
+                                    ).length > 0 && (
+                                      <>
+                                        {" "}
+                                        · Required:{" "}
+                                        {missingDeductionRequirements(
+                                          component.deductionRule,
+                                        ).join(", ")}
+                                      </>
+                                    )}
+                                  </p>
+                                )}
+                                {component.deductionRule &&
+                                  (component.deductionRule
+                                    .authorizationStatus === "REVOKED" ||
+                                    (component.deductionRule.authorizedFrom &&
+                                      component.deductionRule.authorizedFrom >
+                                        effectiveFrom) ||
+                                    (component.deductionRule
+                                      .authorizedThrough &&
+                                      component.deductionRule
+                                        .authorizedThrough <
+                                        effectiveFrom)) && (
+                                    <Alert variant="text">
+                                      Authorization is not active on the
+                                      revision effective date. Payroll will
+                                      require current authorization before
+                                      collecting this deduction.
+                                    </Alert>
+                                  )}
+                                {frequency === "MONTHLY" &&
+                                  component.deductionRule?.basis &&
+                                  (component.deductionRule.basis ===
+                                    "PER_CUTOFF" ||
+                                    (component.deductionRule.allocation &&
+                                      component.deductionRule.allocation !==
+                                        "BOTH_CUTOFFS")) && (
+                                    <Alert variant="text">
+                                      This deduction rule is incompatible with a
+                                      Monthly payroll run.
+                                    </Alert>
+                                  )}
+                                {component.deductionRule ? (
+                                  <div
+                                    style={{
+                                      display: advancedComponents.has(
+                                        component.key,
+                                      )
+                                        ? undefined
+                                        : "none",
+                                    }}
+                                    className="grid gap-2 sm:grid-cols-2"
+                                  >
+                                    {(
+                                      Object.keys(
+                                        deductionOptions,
+                                      ) as (keyof typeof deductionOptions)[]
+                                    ).map((field) => (
+                                      <label
+                                        key={field}
+                                        className="grid min-w-0 gap-1 text-[11px] font-medium"
+                                      >
+                                        {deductionLabels[field]}
+                                        <Select
+                                          value={
+                                            component.deductionRule?.[field] ??
+                                            ""
+                                          }
+                                          onValueChange={(value) =>
+                                            updateDeduction(index, {
+                                              [field]: value,
+                                            })
+                                          }
+                                        >
+                                          <SelectTrigger
+                                            aria-label={deductionLabels[field]}
+                                          >
+                                            <SelectValue placeholder="Choose a value" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {deductionOptions[field].map(
+                                              ([value, label]) => (
+                                                <SelectItem
+                                                  key={value}
+                                                  value={value}
+                                                >
+                                                  {label}
+                                                </SelectItem>
+                                              ),
+                                            )}
+                                          </SelectContent>
+                                        </Select>
+                                      </label>
+                                    ))}
+                                    {(
+                                      Object.keys(
+                                        deductionText,
+                                      ) as (keyof typeof deductionText)[]
+                                    ).map((field) => (
+                                      <label
+                                        key={field}
+                                        className="grid gap-1 text-[11px] font-medium"
+                                      >
+                                        {deductionText[field]}
+                                        <FormInput
+                                          maxLength={250}
+                                          value={
+                                            component.deductionRule?.[field] ??
+                                            ""
+                                          }
+                                          onChange={(event) =>
+                                            updateDeduction(index, {
+                                              [field]: event.target.value,
+                                            })
+                                          }
+                                        />
+                                      </label>
+                                    ))}
+                                    <label className="grid gap-1 text-[11px] font-medium">
+                                      Authorization starts
+                                      <DateInput
+                                        value={
+                                          component.deductionRule
+                                            .authorizedFrom ?? ""
+                                        }
+                                        onChange={(event) =>
+                                          updateDeduction(index, {
+                                            authorizedFrom: event.target.value,
+                                          })
+                                        }
+                                      />
+                                    </label>
+                                    <label className="grid gap-1 text-[11px] font-medium">
+                                      Authorization ends
+                                      <DateInput
+                                        value={
+                                          component.deductionRule
+                                            .authorizedThrough ?? ""
+                                        }
+                                        onChange={(event) =>
+                                          updateDeduction(index, {
+                                            authorizedThrough:
+                                              event.target.value || null,
+                                          })
+                                        }
+                                      />
+                                    </label>
+                                    {(
+                                      Object.keys(
+                                        deductionPolicy,
+                                      ) as (keyof typeof deductionPolicy)[]
+                                    ).map((field) => (
+                                      <label
+                                        key={field}
+                                        className="grid gap-1 text-[11px] font-medium"
+                                      >
+                                        {deductionPolicy[field]}
+                                        <Select
+                                          value={
+                                            component.deductionRule?.[
+                                              field
+                                            ]?.toString() ?? ""
+                                          }
+                                          onValueChange={(value) =>
+                                            updateDeduction(index, {
+                                              [field]: value === "true",
+                                            })
+                                          }
+                                        >
+                                          <SelectTrigger
+                                            aria-label={deductionPolicy[field]}
+                                          >
+                                            <SelectValue placeholder="Choose a policy" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            <SelectItem value="true">
+                                              Permitted
+                                            </SelectItem>
+                                            <SelectItem value="false">
+                                              Prohibited
+                                            </SelectItem>
+                                          </SelectContent>
+                                        </Select>
+                                      </label>
+                                    ))}
+                                    <p className="m-0 text-xs text-muted-foreground sm:col-span-2">
+                                      Authorization details remain in this
+                                      revision. Complete the applicable fields
+                                      before reviewing.
+                                    </p>
+                                    <div className="sm:col-span-2">
+                                      <Button
+                                        type="button"
+                                        variant="outline"
+                                        size="sm"
+                                        onClick={() =>
+                                          toggleAdvanced(component.key)
+                                        }
+                                      >
+                                        Done editing configuration
+                                      </Button>
+                                    </div>
+                                  </div>
+                                ) : null}
+                              </div>
+                            )}
+                          </div>
+                        ),
+                    )}
+                  </SidePanelFieldset>
                 ))}
-                <div className="flex flex-wrap gap-2 sm:col-span-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => addComponent("ALLOWANCE")}
-                  >
-                    <Plus size={14} aria-hidden="true" /> Add allowance
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => addComponent("RECURRING_DEDUCTION")}
-                  >
-                    <Plus size={14} aria-hidden="true" /> Add deduction
-                  </Button>
-                </div>
-              </SidePanelFieldset>
+              </SidePanelSection>
               {formError && (
                 <Alert role="alert" variant="text">
                   {formError}
@@ -814,13 +2075,6 @@ function CompensationPanel({
               )}
             </SidePanelBody>
             <SidePanelFooter>
-              <SidePanelButton
-                variant="secondary"
-                disabled={pending}
-                onClick={() => setEditing(false)}
-              >
-                Cancel
-              </SidePanelButton>
               <SidePanelButton type="submit" disabled={pending}>
                 {pending ? "Saving…" : "Review revision"}
               </SidePanelButton>
@@ -829,7 +2083,8 @@ function CompensationPanel({
         ) : employee ? (
           <>
             <Tabs
-              defaultValue="overview"
+              value={tab}
+              onValueChange={setTab}
               className="flex min-h-0 min-w-0 flex-1 flex-col"
             >
               <TabsList
@@ -839,8 +2094,8 @@ function CompensationPanel({
                 <TabsTrigger value="overview" variant="underline">
                   Overview
                 </TabsTrigger>
-                <TabsTrigger value="history" variant="underline">
-                  History
+                <TabsTrigger value="revisions" variant="underline">
+                  Revisions
                 </TabsTrigger>
               </TabsList>
               <SidePanelBody>
@@ -857,46 +2112,40 @@ function CompensationPanel({
                         {employee.department?.name ?? "—"}
                       </DetailItem>
                       <DetailItem label="Employment type">
-                        {employee.employmentType
-                          .replaceAll("_", " ")
-                          .toLowerCase()}
+                        {employmentLabel(employee.employmentType)}
                       </DetailItem>
                       <DetailItem label="Employment status">
-                        {employee.status.replaceAll("_", " ").toLowerCase()}
+                        <Pill
+                          tone={
+                            employee.status === "ACTIVE"
+                              ? "success"
+                              : employee.status === "ON_LEAVE"
+                                ? "warning"
+                                : "neutral"
+                          }
+                        >
+                          {employmentLabel(employee.status)}
+                        </Pill>
                       </DetailItem>
                     </DetailList>
                   </SidePanelSection>
-                  <SidePanelSection
-                    title="Current compensation"
-                    action={
-                      canManage && employee.status !== "INACTIVE" ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={beginEdit}
-                        >
-                          {current || future
-                            ? "Create revision"
-                            : "Configure compensation"}
-                        </Button>
-                      ) : undefined
-                    }
-                  >
+                  <SidePanelSection title="Current compensation">
                     {current ? (
                       <DetailList>
-                        <DetailItem label="Pay type">
+                        <DetailItem label="Rate basis">
                           {payTypeLabel(current.payType)}
                         </DetailItem>
                         <DetailItem label="Base rate">
                           {formatPayrollMoney(current.baseRate)}
                         </DetailItem>
                         <DetailItem label="Effective dates">
-                          {formatDate(current.effectiveFrom)} –{" "}
-                          {formatDate(current.effectiveTo)}
+                          {effectiveRange(current)}
                         </DetailItem>
                         <DetailItem label="Change reason">
                           {current.changeReason}
+                        </DetailItem>
+                        <DetailItem label="Current payroll schedule">
+                          {scheduleLabel}
                         </DetailItem>
                       </DetailList>
                     ) : (
@@ -905,24 +2154,31 @@ function CompensationPanel({
                       </p>
                     )}
                   </SidePanelSection>
+                  {current && (
+                    <ComponentSummary components={current.components} />
+                  )}
                   {future && (
                     <SidePanelSection title="Next scheduled revision">
                       <DetailList>
                         <DetailItem label="Effective from">
                           {formatDate(future.effectiveFrom)}
                         </DetailItem>
-                        <DetailItem label="Pay type">
+                        <DetailItem label="Rate basis">
                           {payTypeLabel(future.payType)}
                         </DetailItem>
                         <DetailItem label="Base rate">
                           {formatPayrollMoney(future.baseRate)}
                         </DetailItem>
                       </DetailList>
+                      <ComponentSummary components={future.components} />
                     </SidePanelSection>
                   )}
                 </TabsContent>
-                <TabsContent value="history" className="mt-0 min-w-0">
-                  <SidePanelSection title="Compensation history">
+                <TabsContent value="revisions" className="mt-0 min-w-0">
+                  <SidePanelSection
+                    title="Compensation revisions"
+                    action={revisionAction}
+                  >
                     {history.length === 0 ? (
                       <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]">
                         No compensation versions yet.
@@ -933,86 +2189,550 @@ function CompensationPanel({
                           <CompensationHistoryItem
                             key={version.id}
                             version={version}
+                            status={
+                              version.id === current?.id
+                                ? "Current"
+                                : version.effectiveFrom.slice(0, 10) >
+                                    todayInManila()
+                                  ? "Scheduled"
+                                  : "Historical"
+                            }
                           />
                         ))}
                       </ol>
                     )}
                   </SidePanelSection>
+                  {canUseAdminPage(account, "payroll-runs", "read") && (
+                    <SidePanelSection
+                      title="Additional earnings history"
+                      className="mt-5"
+                    >
+                      <p className="m-0 text-xs text-muted-foreground">
+                        These are earning records for payroll runs, separate
+                        from compensation revisions. Open Payroll Runs to review
+                        their financial status.
+                      </p>
+                      {earningHistory.loading ? (
+                        <p
+                          role="status"
+                          className="m-0 text-xs text-muted-foreground"
+                        >
+                          Loading additional earnings…
+                        </p>
+                      ) : earningHistory.error ? (
+                        <SidePanelError
+                          message={earningHistory.error}
+                          onRetry={earningHistory.retry}
+                        />
+                      ) : earningHistory.data?.rows.length ? (
+                        <ol className="m-0 grid list-none gap-3 p-0">
+                          {earningHistory.data.rows.map((record) => (
+                            <li
+                              key={record.id}
+                              className="rounded-lg border border-border p-3 text-xs"
+                            >
+                              <p className="m-0 font-semibold">
+                                {record.earningName ||
+                                  (record.kind === "THIRTEENTH_MONTH"
+                                    ? "13th month pay"
+                                    : record.kind === "FIXED_BONUS"
+                                      ? "Fixed one-time bonus"
+                                      : "Additional earning")}
+                              </p>
+                              <p className="m-0 mt-1 text-muted-foreground">
+                                {record.run.reference} ·{" "}
+                                {record.run.period.cutoffLabel} · Record
+                                revision {record.revision}
+                              </p>
+                              {record.kind !== "THIRTEENTH_MONTH" &&
+                                record.amount && (
+                                  <p className="m-0 mt-1 tabular-nums">
+                                    {formatPayrollMoney(record.amount)}
+                                  </p>
+                                )}
+                              <p className="m-0 mt-1 break-all text-muted-foreground">
+                                {record.reference} ·{" "}
+                                {formatDate(record.recordedAt)}
+                              </p>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="m-0 text-xs text-muted-foreground">
+                          No additional earnings recorded.
+                        </p>
+                      )}
+                      {earningHistory.data &&
+                        earningHistory.data.total >
+                          earningHistory.data.pageSize && (
+                          <TablePaginationFooter
+                            {...pageRange(
+                              earningHistory.data.page,
+                              earningHistory.data.pageSize,
+                              earningHistory.data.total,
+                            )}
+                            page={earningHistory.data.page}
+                            total={earningHistory.data.total}
+                            totalPages={Math.ceil(
+                              earningHistory.data.total /
+                                earningHistory.data.pageSize,
+                            )}
+                            label="Additional earning history pages"
+                            onPageChange={setEarningHistoryPage}
+                          />
+                        )}
+                    </SidePanelSection>
+                  )}
                 </TabsContent>
               </SidePanelBody>
             </Tabs>
-            <SidePanelFooter>
-              <SidePanelButton variant="secondary" onClick={onClose}>
-                Close
-              </SidePanelButton>
-            </SidePanelFooter>
           </>
         ) : null}
       </SidePanel>
       <ConfirmationDialog
-        open={revision !== null}
-        title="Create this compensation revision?"
-        subject={employee?.fullName}
-        description="The new rate and recurring components will take effect on the selected date. Previous compensation values remain in history."
-        confirmLabel="Create revision"
-        pendingLabel="Creating…"
-        pending={pending}
-        destructive={false}
-        error={formError}
-        onClose={() => setRevision(null)}
-        onConfirm={() => void saveVersion()}
-      >
-        {revision && (
-          <DetailList className="mt-3 max-h-48 overflow-y-auto">
-            <DetailItem label="Base rate">
-              {formatPayrollMoney(revision.baseRate)}
-            </DetailItem>
-            {revision.components.map(({ name, amount }, index) => (
-              <DetailItem key={components[index].key} label={name}>
-                {formatPayrollMoney(amount)}
-              </DetailItem>
-            ))}
-          </DetailList>
-        )}
-      </ConfirmationDialog>
+        open={discard}
+        title="Discard this compensation revision?"
+        description="Changes entered in this draft will be lost."
+        cancelLabel="Keep editing"
+        confirmLabel="Discard changes"
+        pendingLabel="Discarding…"
+        pending={false}
+        onClose={() => setDiscard(false)}
+        onConfirm={() => {
+          setDiscard(false)
+          if (closeAfterDiscard) onClose()
+          else setEditing(false)
+        }}
+      />
+      {revision && (
+        <ConfirmationDialog
+          presentation="panel"
+          readable
+          title="Create this compensation revision?"
+          subject={
+            employee
+              ? `${employee.fullName} · ${employee.employeeId}`
+              : undefined
+          }
+          description="The new rate and recurring components will take effect on the selected date. Previous compensation values remain in history."
+          confirmLabel="Apply revision"
+          cancelLabel="Back to edit"
+          pendingLabel="Applying…"
+          pending={pending}
+          destructive={false}
+          error={formError}
+          onClose={() => setRevision(null)}
+          onConfirm={() => void saveVersion()}
+        >
+          <div
+            className="grid min-w-0 gap-3"
+            role="region"
+            aria-label="Proposed compensation details"
+          >
+            <SidePanelSection title="Compensation and effective date">
+              <DetailList>
+                {current && (
+                  <DetailItem label="Current base rate">
+                    {formatPayrollMoney(current.baseRate)} ·{" "}
+                    {payTypeLabel(current.payType)}
+                  </DetailItem>
+                )}
+                <DetailItem label="Proposed rate basis">
+                  {payTypeLabel(revision.payType)}
+                </DetailItem>
+                <DetailItem label="Base rate">
+                  {formatPayrollMoney(revision.baseRate)}
+                </DetailItem>
+                <DetailItem label="Effective from">
+                  {formatDate(revision.effectiveFrom, true)}
+                </DetailItem>
+                <DetailItem label="Reason for change">
+                  {revision.changeReason}
+                </DetailItem>
+                <DetailItem label="Current payroll schedule">
+                  {scheduleLabel}
+                </DetailItem>
+              </DetailList>
+            </SidePanelSection>
+            <ComponentSummary
+              components={revision.components}
+              previous={current?.components ?? []}
+            />
+            <SidePanelSection title="Payroll calculation preview">
+              <p className="m-0 text-xs text-muted-foreground">
+                Preview the proposed revision for a selected open payroll run.
+                This does not save a calculation or change the run.
+              </p>
+              {!canUseAdminPage(account, "payroll-runs", "read") ? (
+                <p className="m-0 text-xs text-muted-foreground">
+                  Payroll Runs access is required to calculate a preview.
+                </p>
+              ) : (
+                <>
+                  <FilterSelect
+                    label="Payroll run for calculation preview"
+                    value={previewRunId}
+                    onChange={setPreviewRunId}
+                    fullWidth
+                    options={[
+                      { value: "", label: "Select a payroll run" },
+                      ...[
+                        ...(earningRun ? [earningRun] : []),
+                        ...(earningRuns.data?.rows ?? []),
+                      ]
+                        .filter(
+                          (run, index, runs) =>
+                            ["DRAFT", "CALCULATED", "REJECTED"].includes(
+                              run.status,
+                            ) &&
+                            !run.transitionTargetRunId &&
+                            !run.period.isBenefitRelease &&
+                            runs.findIndex(
+                              (candidate) => candidate.id === run.id,
+                            ) === index,
+                        )
+                        .map((run) => ({
+                          value: run.id,
+                          label: `${run.reference ?? run.id} · ${run.period.cutoffLabel}`,
+                        })),
+                    ]}
+                  />
+                  {selectedPreviewRun?.period.startDate &&
+                    selectedPreviewRun.period.endDate && (
+                      <p className="m-0 text-xs text-muted-foreground">
+                        Selected payroll period:{" "}
+                        {formatDate(selectedPreviewRun.period.startDate, true)}{" "}
+                        – {formatDate(selectedPreviewRun.period.endDate, true)}
+                      </p>
+                    )}
+                  {earningRuns.error && (
+                    <SidePanelError
+                      message={earningRuns.error}
+                      onRetry={earningRuns.retry}
+                    />
+                  )}
+                  {previewRunId && calculationPreview.loading && (
+                    <p
+                      role="status"
+                      className="m-0 text-xs text-muted-foreground"
+                    >
+                      Calculating preview…
+                    </p>
+                  )}
+                  {previewRunId &&
+                    calculationPreview.error &&
+                    (revisionAfterPeriod ? (
+                      <Alert variant="info" as="div">
+                        {calculationPreview.error}
+                      </Alert>
+                    ) : (
+                      <SidePanelError
+                        message={calculationPreview.error}
+                        onRetry={calculationPreview.retry}
+                      />
+                    ))}
+                  {previewRunId &&
+                    !calculationPreview.loading &&
+                    !calculationPreview.error &&
+                    calculationPreview.data &&
+                    (calculationPreview.data.preview.status === "CALCULATED" ? (
+                      <>
+                        <Pill tone="success">Calculated preview</Pill>
+                        <DetailList>
+                          <DetailItem label="Gross pay">
+                            {formatPayrollMoney(
+                              calculationPreview.data.preview.grossAmount,
+                            )}
+                          </DetailItem>
+                          <DetailItem label="Deductions">
+                            {formatPayrollMoney(
+                              calculationPreview.data.preview.deductionsAmount,
+                            )}
+                          </DetailItem>
+                          <DetailItem label="Net pay">
+                            {formatPayrollMoney(
+                              calculationPreview.data.preview.netAmount,
+                            )}
+                          </DetailItem>
+                          {calculationPreview.data.preview.components
+                            .filter(
+                              (component) =>
+                                component.status === "CALCULATED" &&
+                                typeof component.metadata.benefitInputId ===
+                                  "string",
+                            )
+                            .map((component) => (
+                              <DetailItem
+                                key={String(component.metadata.benefitInputId)}
+                                label={component.name}
+                              >
+                                {formatPayrollMoney(component.amount)}
+                              </DetailItem>
+                            ))}
+                        </DetailList>
+                      </>
+                    ) : (
+                      <Alert
+                        variant="info"
+                        as="div"
+                        className="rounded-lg border border-border p-3 text-sm leading-relaxed"
+                      >
+                        <p className="m-0 font-semibold text-foreground">
+                          Review required — payable totals unavailable
+                        </p>
+                        <p className="mt-1 mb-0">
+                          The preview cannot show payable totals until these
+                          items are resolved:
+                        </p>
+                        <ul className="mt-2 mb-0 list-disc space-y-2 ps-5">
+                          {[
+                            ...calculationPreview.data.preview.blocks,
+                            ...calculationPreview.data.preview.warnings,
+                          ].map((issue, index) => (
+                            <li key={`${issue.code}:${index}`}>
+                              {issue.code ===
+                              "MONTHLY_PARTIAL_PERIOD_UNSUPPORTED"
+                                ? "This run covers only part of a month. Choose a full-month run that includes or follows the revision’s effective date."
+                                : issue.code ===
+                                    "ALLOWANCE_EMPLOYMENT_UNVERIFIED"
+                                  ? "The employee’s employment dates must be verified before allowances can be calculated."
+                                  : issue.message}
+                            </li>
+                          ))}
+                        </ul>
+                      </Alert>
+                    ))}
+                </>
+              )}
+            </SidePanelSection>
+            {revisionEarnings.length > 0 && (
+              <SidePanelSection title="One-time earnings saved for payroll runs">
+                <p className="m-0 text-sm text-muted-foreground">
+                  These earnings were saved to payroll runs, separately from
+                  this revision. Their status below refers to the last saved
+                  payroll calculation, not this preview.
+                </p>
+                {earningReview.loading ? (
+                  <p role="status">Loading saved earnings…</p>
+                ) : earningReview.error ? (
+                  <SidePanelError
+                    message={earningReview.error}
+                    onRetry={earningReview.retry}
+                  />
+                ) : (
+                  earningReview.data?.map((entry) => (
+                    <div
+                      key={`${entry.runId}:${entry.reference}`}
+                      className="grid gap-2 rounded-lg border border-border p-3 text-sm"
+                    >
+                      <p className="m-0 break-words font-semibold">
+                        {entry.input?.details.earningName ||
+                          (entry.input?.details.kind === "THIRTEENTH_MONTH"
+                            ? "13th month pay"
+                            : "One-time earning")}
+                      </p>
+                      <p className="m-0 text-muted-foreground">
+                        Payroll run: {entry.runLabel}
+                      </p>
+                      <p className="m-0 break-all text-xs text-muted-foreground">
+                        Reference: {entry.reference}
+                      </p>
+                      {entry.input?.details.kind !== "THIRTEENTH_MONTH" &&
+                        entry.input?.details.amount && (
+                          <p className="m-0">
+                            Recorded amount:{" "}
+                            {formatPayrollMoney(entry.input.details.amount)}
+                          </p>
+                        )}
+                      {!entry.input ? (
+                        <p className="m-0 text-muted-foreground">
+                          The saved earning could not be found. Refresh the run
+                          before relying on this review.
+                        </p>
+                      ) : entry.line ? (
+                        <p className="m-0">
+                          Included in the last saved payroll calculation:{" "}
+                          {formatPayrollMoney(entry.line.amount)}
+                        </p>
+                      ) : (
+                        <p className="m-0 text-muted-foreground">
+                          Not included in the last saved calculation. Financial
+                          review or recalculation may be required.
+                        </p>
+                      )}
+                    </div>
+                  ))
+                )}
+              </SidePanelSection>
+            )}
+          </div>
+        </ConfirmationDialog>
+      )}
     </>
   )
 }
 
 function CompensationHistoryItem({
   version,
+  status,
 }: {
   version: CompensationVersion
+  status: "Current" | "Scheduled" | "Historical"
 }) {
   return (
     <li className="rounded-lg border border-[color:var(--portal-border,#e8ebef)] p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span className="text-xs font-semibold">
           {payTypeLabel(version.payType)} ·{" "}
-          {formatPayrollMoney(version.baseRate)}
+          <span className="tabular-nums">
+            {formatPayrollMoney(version.baseRate)}
+          </span>
         </span>
-        <Pill tone={version.effectiveTo ? "neutral" : "success"}>
-          {formatDate(version.effectiveFrom)}
-          {version.effectiveTo
-            ? ` – ${formatDate(version.effectiveTo)}`
-            : " onward"}
+        <Pill
+          tone={
+            status === "Current"
+              ? "success"
+              : status === "Scheduled"
+                ? "info"
+                : "neutral"
+          }
+        >
+          {status}
         </Pill>
       </div>
+      <p className="my-1 text-xs text-muted-foreground">
+        {effectiveRange(version)}
+      </p>
       {version.changeReason && (
         <p className="mt-2 mb-0 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
           {version.changeReason}
         </p>
       )}
-      {version.components.length > 0 && (
-        <ul className="mt-2 mb-0 grid gap-1 pl-4 text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
-          {version.components.map((component) => (
-            <li key={component.id ?? `${component.type}-${component.name}`}>
-              {component.type === "ALLOWANCE" ? "Allowance" : "Deduction"}:{" "}
-              {component.name} · {formatPayrollMoney(component.amount)}
-            </li>
-          ))}
-        </ul>
-      )}
+      <ComponentSummary components={version.components} />
     </li>
+  )
+}
+
+type SummaryComponent = CompensationVersion["components"][number]
+
+function componentRule(component: SummaryComponent) {
+  return component.type === "ALLOWANCE"
+    ? allowanceRuleSummary(component)
+    : deductionRuleSummary(component.deductionRule)
+}
+
+function componentChanges(
+  components: SummaryComponent[],
+  previous?: SummaryComponent[],
+) {
+  const remaining = [...(previous ?? [])]
+  const rows = components.map((component) => {
+    const lineage = component.allowanceLineageId ?? component.deductionLineageId
+    const index = remaining.findIndex(
+      (candidate) =>
+        candidate.type === component.type &&
+        (lineage
+          ? lineage ===
+            (candidate.allowanceLineageId ?? candidate.deductionLineageId)
+          : candidate.name === component.name),
+    )
+    const prior = index >= 0 ? remaining.splice(index, 1)[0] : undefined
+    const status = !previous
+      ? ""
+      : !prior
+        ? "Added"
+        : prior.name === component.name &&
+            formatPayrollMoney(prior.amount) ===
+              formatPayrollMoney(component.amount) &&
+            componentRule(prior) === componentRule(component)
+          ? "Unchanged"
+          : "Modified"
+    return { component, status, prior }
+  })
+  return [
+    ...rows,
+    ...remaining.map((component) => ({
+      component,
+      status: "Removed",
+      prior: undefined,
+    })),
+  ]
+}
+
+function ComponentSummary({
+  components,
+  previous,
+}: {
+  components: SummaryComponent[]
+  previous?: SummaryComponent[]
+}) {
+  const changes = componentChanges(components, previous)
+  return (
+    <div className="grid gap-3">
+      {(["ALLOWANCE", "RECURRING_DEDUCTION"] as const).map((type) => {
+        const rows = changes.filter(({ component }) => component.type === type)
+        const label =
+          type === "ALLOWANCE" ? "Recurring allowances" : "Recurring deductions"
+        return (
+          <SidePanelSection key={type} title={label}>
+            {rows.length ? (
+              <ul className="m-0 list-none divide-y divide-border rounded-lg border border-border px-3">
+                {rows.map(({ component, status, prior }, index) => (
+                  <li
+                    key={component.id ?? index}
+                    className="grid gap-1 py-2 text-xs"
+                  >
+                    <div className="flex items-start justify-between gap-3 font-medium">
+                      <div className="flex min-w-0 flex-wrap items-center gap-2">
+                        <span className="min-w-0 break-words">
+                          {component.name}
+                        </span>
+                        {component.type === "RECURRING_DEDUCTION" &&
+                          !component.deductionRule && (
+                            <Pill tone="warning">Unclassified</Pill>
+                          )}
+                        {status && (
+                          <Pill
+                            tone={
+                              status === "Added"
+                                ? "success"
+                                : status === "Modified"
+                                  ? "info"
+                                  : "neutral"
+                            }
+                          >
+                            {status}
+                          </Pill>
+                        )}
+                      </div>
+                      <span className="shrink-0 tabular-nums">
+                        {formatPayrollMoney(component.amount)}
+                      </span>
+                    </div>
+                    {(component.type !== "RECURRING_DEDUCTION" ||
+                      component.deductionRule) && (
+                      <span className="text-muted-foreground [overflow-wrap:anywhere]">
+                        {componentRule(component)}
+                      </span>
+                    )}
+                    {status === "Modified" && prior && (
+                      <span className="text-muted-foreground [overflow-wrap:anywhere]">
+                        Current: {prior.name} ·{" "}
+                        {formatPayrollMoney(prior.amount)} ·{" "}
+                        {componentRule(prior)}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="m-0 text-xs text-muted-foreground">
+                None recorded.
+              </p>
+            )}
+          </SidePanelSection>
+        )
+      })}
+    </div>
   )
 }

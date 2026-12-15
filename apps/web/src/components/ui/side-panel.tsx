@@ -63,6 +63,9 @@ export function useSidePanel(onClose: () => void) {
   }
 }
 
+const PanelLayoutContext = createContext<"default" | "responsive">("default")
+const PanelReadabilityContext = createContext(false)
+
 export function SidePanel({
   open,
   onOpenChange,
@@ -72,6 +75,8 @@ export function SidePanel({
   fallbackFocus,
   className,
   overlayClassName,
+  layout = "default",
+  readable = false,
   children,
 }: {
   open: boolean
@@ -94,9 +99,11 @@ export function SidePanel({
   fallbackFocus?: () => HTMLElement | null
   className?: string
   overlayClassName?: string
+  layout?: "default" | "responsive"
+  readable?: boolean
   children: ReactNode
 }) {
-  const restoreFocus = useRestoreFocus(fallbackFocus)
+  const restoreFocus = useRestoreFocus(fallbackFocus, open)
 
   return (
     <Sheet
@@ -126,7 +133,11 @@ export function SidePanel({
         }}
         onCloseAutoFocus={restoreFocus.onCloseAutoFocus}
       >
-        {children}
+        <PanelLayoutContext.Provider value={layout}>
+          <PanelReadabilityContext.Provider value={readable}>
+            {children}
+          </PanelReadabilityContext.Provider>
+        </PanelLayoutContext.Provider>
       </EdgeSheetContent>
     </Sheet>
   )
@@ -164,6 +175,7 @@ export function SidePanelHeader({
   closeLabel?: string
   closeDisabled?: boolean
 }) {
+  const readable = useContext(PanelReadabilityContext)
   return (
     <header
       className={cn(
@@ -189,7 +201,7 @@ export function SidePanelHeader({
             <SheetTitle
               className={cn(
                 "m-0 min-w-0 text-[20px] leading-tight font-[650] tracking-[-0.03em]",
-                wrapTitle ? "[overflow-wrap:anywhere]" : "truncate",
+                wrapTitle || readable ? "[overflow-wrap:anywhere]" : "truncate",
                 titleClassName,
               )}
             >
@@ -203,7 +215,7 @@ export function SidePanelHeader({
                 ? "sr-only"
                 : "mt-1 mb-0 text-xs text-[color:var(--portal-muted-foreground,#738096)]",
               !hideDescription &&
-                (wrapDescription
+                (wrapDescription || readable
                   ? "whitespace-normal break-words leading-5"
                   : "truncate"),
             )}
@@ -244,10 +256,12 @@ export function SidePanelBody({
   density = "default",
   ...props
 }: ComponentProps<"div"> & { density?: "default" | "compact" }) {
+  const responsive = useContext(PanelLayoutContext) === "responsive"
   return (
     <div
       className={cn(
         "grid min-h-0 flex-1 content-start gap-5 overflow-y-auto overscroll-contain px-6 py-5 max-[560px]:px-5",
+        responsive && "@container min-w-0 grid-cols-[minmax(0,1fr)]",
         density === "compact" &&
           "gap-4 text-xs [&_:is(input,textarea,button)]:text-xs",
         className,
@@ -262,10 +276,12 @@ export function SidePanelFooter({
   className,
   ...props
 }: HTMLAttributes<HTMLElement>) {
+  const responsive = useContext(PanelLayoutContext) === "responsive"
   return (
     <footer
       className={cn(
-        "flex flex-none items-center justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] px-6 py-4 max-[560px]:px-5",
+        "flex flex-none items-center justify-end gap-2 border-t border-[color:var(--portal-border,#eceef1)] px-6 py-4 empty:hidden max-[560px]:px-5",
+        responsive && "flex-wrap",
         className,
       )}
       {...props}
@@ -313,10 +329,14 @@ export function SidePanelFieldset({
   className?: string
   children: ReactNode
 }) {
+  const responsive = useContext(PanelLayoutContext) === "responsive"
   return (
     <fieldset
       className={cn(
-        "m-0 grid min-w-0 gap-x-4 gap-y-1 border-0 border-t border-[color:var(--portal-border,#eceef1)] p-0 pt-5 first-of-type:border-t-0 first-of-type:pt-0 sm:grid-cols-2",
+        "m-0 grid min-w-0 gap-x-4 gap-y-1 border-0 border-t border-[color:var(--portal-border,#eceef1)] p-0 pt-5 first-of-type:border-t-0 first-of-type:pt-0",
+        responsive
+          ? "gap-y-3 @sm:grid-cols-[repeat(2,minmax(0,1fr))] [&>legend]:@sm:col-span-2 [&>.sm\\:col-span-2]:col-[1/-1]"
+          : "sm:grid-cols-2",
         className,
       )}
     >
@@ -349,10 +369,17 @@ export function SidePanelSection({
   children: ReactNode
 }) {
   const id = useId()
+  const readable = useContext(PanelReadabilityContext)
   return (
     <section aria-labelledby={id} className={cn("grid gap-3", className)}>
       <div className="flex min-w-0 items-center justify-between gap-3">
-        <h3 id={id} className="m-0 text-[13px] font-[650] tracking-[-0.01em]">
+        <h3
+          id={id}
+          className={cn(
+            "m-0 min-w-0 break-words font-[650] tracking-[-0.01em]",
+            readable ? "text-sm" : "text-[13px]",
+          )}
+        >
           {title}
         </h3>
         {action}
@@ -410,6 +437,7 @@ export function DetailItem({
   children?: ReactNode
 }) {
   const layout = useContext(DetailLayoutContext)
+  const readable = useContext(PanelReadabilityContext)
   const empty = children === null || children === undefined || children === ""
   const value = empty ? (
     <span className="font-normal text-[color:var(--portal-muted-foreground,#94a3b8)]">
@@ -461,7 +489,9 @@ export function DetailItem({
         className={cn(
           layout === "rows"
             ? "min-w-0 text-sm [overflow-wrap:anywhere]"
-            : "flex-none text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]",
+            : readable
+              ? "min-w-0 max-w-[50%] break-words text-xs font-medium text-muted-foreground"
+              : "flex-none text-[11px] font-medium text-[color:var(--portal-muted-foreground,#738096)]",
           emphasis && "font-bold text-foreground",
         )}
       >
@@ -470,7 +500,7 @@ export function DetailItem({
       <dd
         className={cn(
           "m-0 min-w-0 text-right font-medium break-words text-foreground",
-          layout === "rows" ? "text-sm" : "text-xs",
+          layout === "rows" || readable ? "text-sm" : "text-xs",
           emphasis && "font-bold",
         )}
       >

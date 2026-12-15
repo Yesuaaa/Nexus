@@ -33,12 +33,16 @@ function emailFor(
   return `payroll-c-${suffix}-${role}@example.test`
 }
 
-async function signIn(page: Page, role: Parameters<typeof emailFor>[0]) {
+async function signIn(
+  page: Page,
+  role: Parameters<typeof emailFor>[0],
+  destination = role === "user" ? /\/dashboard$/ : /\/module$/,
+) {
   await page.goto(role === "user" ? "/login" : "/internal/login")
   await page.locator("#email").fill(emailFor(role))
   await page.locator("#password").fill(password!)
   await page.locator('form button[type="submit"]').click()
-  await expect(page).toHaveURL(role === "user" ? /\/dashboard$/ : /\/module$/)
+  await expect(page).toHaveURL(destination)
 }
 
 async function signOut(page: Page) {
@@ -55,7 +59,13 @@ async function openPayrollSection(page: Page, section: string) {
   const sidebar = page.getByRole("complementary", {
     name: "Primary navigation",
   })
-  await sidebar.getByRole("button", { name: "Payroll", exact: true }).click()
+  const payrollMenu = sidebar.getByRole("button", {
+    name: "Payroll",
+    exact: true,
+  })
+  if ((await payrollMenu.getAttribute("aria-expanded")) === "false") {
+    await payrollMenu.click()
+  }
   await sidebar.getByRole("link", { name: section, exact: true }).click()
   return sidebar
 }
@@ -93,13 +103,14 @@ async function configureCompensation(
   await expect(
     panel.getByRole("heading", { name: employeeName, exact: true }),
   ).toBeVisible()
+  await panel.getByRole("tab", { name: "Revisions" }).click()
   await panel
     .getByRole("button", { name: "Configure compensation", exact: true })
     .click()
   await expect(
-    panel.getByRole("heading", { name: "New compensation version" }),
+    panel.getByRole("heading", { name: "New compensation revision" }),
   ).toBeVisible()
-  await panel.getByRole("combobox", { name: "Pay type" }).click()
+  await panel.getByRole("combobox", { name: "Rate basis" }).click()
   await page.getByRole("option", { name: "Monthly", exact: true }).click()
   await panel.getByLabel("Base rate (PHP)").fill(baseRate)
   await panel.getByLabel("Effective from").fill(periodDate)
@@ -115,12 +126,14 @@ async function configureCompensation(
 
   await reason.fill("Synthetic Checkpoint C monthly compensation")
   if (options.allowance) {
-    await panel.getByRole("button", { name: "Add allowance" }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Allowance", exact: true }).click()
     await panel.getByLabel("Allowance name").fill("QA Transport Allowance")
     await panel.getByLabel("Amount (PHP)").last().fill(options.allowance)
   }
   if (options.deduction) {
-    await panel.getByRole("button", { name: "Add deduction" }).click()
+    await page.getByRole("button", { name: "Add item" }).click()
+    await page.getByRole("menuitem", { name: "Deduction", exact: true }).click()
     await panel.getByLabel("Deduction name").fill("QA Equipment Deduction")
     await panel.getByLabel("Amount (PHP)").last().fill(options.deduction)
   }
@@ -566,7 +579,7 @@ test("[PAY-E2E-002] role routes and backend authorization agree", async ({
   await page.goto("/module/payroll/runs")
   await expect(page).toHaveURL(/\/login$/)
 
-  await signIn(page, "superadmin")
+  await signIn(page, "superadmin", /\/module\/payroll\/runs$/)
   const superadminAuth = captureBearer(page)
   await openPayrollSection(page, "Payroll Runs")
   await expect(

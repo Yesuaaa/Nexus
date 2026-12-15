@@ -176,10 +176,10 @@ test("[NEX-018] billing loading empty and error states recover on retry", async 
   ).toBeVisible()
   release()
   await expect(
-    page.getByText("No payments due.", { exact: true }),
+    page.getByText("No booking payments due.", { exact: true }),
   ).toBeVisible()
   await expect(
-    page.getByText("No payment history yet.", { exact: true }),
+    page.getByText("No booking payments yet.", { exact: true }),
   ).toBeVisible()
   await page.waitForLoadState("networkidle")
   mode = "error"
@@ -190,7 +190,7 @@ test("[NEX-018] billing loading empty and error states recover on retry", async 
   mode = "empty"
   await failure.getByRole("button", { name: "Try again" }).click()
   await expect(
-    page.getByText("No payments due.", { exact: true }),
+    page.getByText("No booking payments due.", { exact: true }),
   ).toBeVisible()
 })
 
@@ -240,7 +240,62 @@ test("issued invoices appear alongside existing billing history", async ({
   const invoices = page.getByRole("list", { name: "Issued invoices" })
   await expect(invoices.getByText(/INV-001 · Due/)).toBeVisible()
   await expect(invoices.getByText("₱75.00")).toBeVisible()
-  await expect(page.getByText("No payment history yet.")).toBeVisible()
+  await expect(page.getByText("No booking payments yet.")).toBeVisible()
+})
+
+test("the client can read a closed booking invoice with a zero payable balance", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER")
+  const path = "**/api/request-workflows/billing/invoices"
+  const invoice = {
+    id: "invoice-closed",
+    invoiceNumber: "INV-CLOSED",
+    description: "Design work",
+    currency: "PHP",
+    bookingClosed: true,
+    total: "100.00",
+    collected: "0.00",
+    outstanding: "100.00",
+    payableBalance: "0.00",
+    displayStatus: "OVERDUE",
+    dueDate: "2026-11-01",
+  }
+  await page.route("**/api/request-workflows/billing", (route) =>
+    route.fulfill({ json: [] }),
+  )
+  await page.route(path, (route) => route.fulfill({ json: [invoice] }))
+  await page.route(path + "/invoice-closed", (route) =>
+    route.fulfill({
+      json: {
+        ...invoice,
+        clientName: "Example Client",
+        service: "Design",
+        request: "Design work",
+        issueDate: "2026-10-25",
+        paymentTerms: "",
+        checkoutEnabled: false,
+        payments: [],
+      },
+    }),
+  )
+  await page.goto("/billing-logs")
+  const list = page.getByRole("list", { name: "Issued invoices" })
+  await expect(list.getByText("Booking closed", { exact: true })).toBeVisible()
+  await expect(list.getByRole("listitem")).toContainText(
+    /Payable balance\s*₱0\.00/,
+  )
+  await list.getByRole("button", { name: "View invoice INV-CLOSED" }).click()
+  const panel = page.getByRole("dialog", { name: "INV-CLOSED" })
+  await expect(
+    panel.getByText("Payment collection is closed for this booking."),
+  ).toBeVisible()
+  await expect(
+    panel.getByText("Payable balance", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    panel.getByRole("button", { name: /pay with Xendit/i }),
+  ).toHaveCount(0)
 })
 
 test("returning from Xendit checks the payment instead of showing the invoice as unpaid", async ({

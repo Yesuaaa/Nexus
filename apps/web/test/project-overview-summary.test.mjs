@@ -177,6 +177,7 @@ test("role attention uses the current person's revision and review permissions",
   const leadData = project({ isTeamLead: true, isDepartmentHead: false })
   leadData.workstreams[0].milestones[2].submissions[0].status = "IN_REVIEW"
   leadData.workstreams[0].milestones[2].submissions[0].submittedById = "staff"
+  leadData.workstreams[0].milestones[2].canSendToClient = true
   const lead = getProjectOverviewAttention(leadData, "actor", "STAFF")
 
   assert.ok(
@@ -191,9 +192,7 @@ test("role attention uses the current person's revision and review permissions",
     ),
   )
   assert.ok(
-    lead.items.some(
-      (item) => item.label === "1 deliverable awaiting Team Lead review",
-    ),
+    lead.items.some((item) => item.label === "1 deliverable ready to send"),
   )
 })
 
@@ -202,12 +201,12 @@ const attentionLabels = (data, actorId = "actor") =>
     ({ label }) => label,
   )
 
-test("a Department Head without a Team Lead is told about unescalated reviews", () => {
+test("a Department Head without a Team Lead is told about submitted notes", () => {
   const data = project({ isDepartmentHead: true, hasTeamLead: false })
   data.workstreams[0].milestones[2].submissions[0].status = "IN_REVIEW"
   const labels = attentionLabels(data)
   assert.ok(labels.includes("1 note awaiting your review"))
-  assert.ok(labels.includes("1 deliverable awaiting your review"))
+  assert.ok(!labels.includes("1 deliverable awaiting your review"))
 
   data.workstreams[0].hasTeamLead = true
   assert.ok(

@@ -4,14 +4,7 @@ import {
   usePreferences,
 } from "@/features/settings/providers/preferences-provider"
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  type RefObject,
-} from "react"
+import { useId, useState, type RefObject } from "react"
 import { Bell, CheckCheck, ChevronDown } from "lucide-react"
 import { sileo } from "@/lib/toast"
 import { apiRequest } from "@/features/auth/api/auth-api"
@@ -24,12 +17,13 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import {
-  accountDropdownWidth,
-  dropdownMenuClass,
-  topbarDropdownMaxWidthClass,
   topbarDropdownViewportPadding,
+  topbarInboxBadgeClass,
+  topbarInboxClass,
+  topbarInboxFilterClass,
+  topbarInboxTriggerClass,
 } from "@/components/ui/dropdown-styles"
-import { iconButtonClass } from "@/components/layout/styles"
+import { useTopbarDropdown } from "@/components/ui/use-topbar-dropdown"
 import { WorkflowNotificationItem } from "./workflow-notification-item"
 import {
   useWorkflowInbox,
@@ -60,42 +54,13 @@ export function WorkflowNotifications({
   const groupId = useId()
   const [markingRead, setMarkingRead] = useState(false)
   const [open, setOpen] = useState(false)
-  const triggerRef = useRef<HTMLButtonElement>(null)
-  const [placement, setPlacement] = useState<{
-    offset: number
-    maxWidth: number
-  } | null>(null)
-  const updateAlignment = useCallback((controls: HTMLDivElement) => {
-    const trigger = triggerRef.current
-    if (!trigger) return
-    const viewportStart = topbarDropdownViewportPadding
-    const viewportEnd = document.documentElement.clientWidth - viewportStart
-    const accountMenuWidth = Math.min(
-      accountDropdownWidth,
-      viewportEnd - viewportStart,
-    )
-    const accountMenuEnd = Math.max(
-      viewportStart + accountMenuWidth,
-      Math.min(controls.getBoundingClientRect().right, viewportEnd),
-    )
-    setPlacement({
-      offset: trigger.getBoundingClientRect().right - accountMenuEnd,
-      maxWidth: accountMenuEnd - viewportStart,
-    })
-  }, [])
-
-  useEffect(() => {
-    const controls = alignTo.current
-    if (!open || !controls) return
-    const update = () => updateAlignment(controls)
-    const observer = new ResizeObserver(update)
-    observer.observe(controls)
-    window.addEventListener("resize", update)
-    return () => {
-      observer.disconnect()
-      window.removeEventListener("resize", update)
-    }
-  }, [alignTo, open, updateAlignment])
+  const {
+    triggerRef,
+    placement,
+    updateAlignment,
+    onPointerDownOutside,
+    onCloseAutoFocus,
+  } = useTopbarDropdown(alignTo, open)
 
   async function read(id: string) {
     try {
@@ -146,7 +111,7 @@ export function WorkflowNotifications({
       onOpenChange={(open) => {
         setOpen(open)
         if (open) {
-          if (alignTo.current) updateAlignment(alignTo.current)
+          updateAlignment()
           void load()
         } else resetHistory()
       }}
@@ -156,14 +121,16 @@ export function WorkflowNotifications({
           ref={triggerRef}
           type="button"
           aria-label={`Notifications${unreadCount ? `, ${unreadCount} unread` : ""}`}
-          className={`${iconButtonClass} relative text-[color:var(--portal-foreground,#1b1b1b)] data-[state=open]:bg-[var(--portal-hover,#e9eef5)] data-[state=open]:outline-none`}
+          className={`${topbarInboxTriggerClass} group`}
         >
-          <Bell size={18} strokeWidth={1.75} aria-hidden="true" />
+          <Bell
+            size={18}
+            strokeWidth={1.75}
+            aria-hidden="true"
+            className="fill-transparent transition-[fill] duration-200 ease-out group-data-[state=open]:fill-current motion-reduce:transition-none"
+          />
           {unreadCount > 0 && (
-            <span
-              aria-hidden="true"
-              className="absolute top-0.5 right-0 grid h-4 min-w-4 place-items-center rounded-full bg-[var(--portal-brand,#203f8c)] px-1 text-[9px] font-medium text-white"
-            >
+            <span aria-hidden="true" className={topbarInboxBadgeClass}>
               {unreadCount > 99 ? "99+" : unreadCount}
             </span>
           )}
@@ -171,12 +138,14 @@ export function WorkflowNotifications({
       </DropdownMenuTrigger>
       <DropdownMenuContent
         data-notification-menu
+        onPointerDownOutside={onPointerDownOutside}
+        onCloseAutoFocus={onCloseAutoFocus}
         align="end"
         alignOffset={placement?.offset ?? 0}
         sideOffset={8}
         collisionPadding={topbarDropdownViewportPadding}
         style={{ maxWidth: placement?.maxWidth }}
-        className={`${dropdownMenuClass} ${topbarDropdownMaxWidthClass} flex max-h-[min(620px,var(--radix-dropdown-menu-content-available-height,82dvh))] w-96 flex-col overflow-hidden p-0`}
+        className={topbarInboxClass}
       >
         <div className="shrink-0 border-b border-border px-3 pt-2.5 pb-2.5">
           <div className="flex flex-wrap items-center justify-between gap-x-1 gap-y-0.5">
@@ -215,7 +184,7 @@ export function WorkflowNotifications({
                   event.preventDefault()
                   setFilter(value)
                 }}
-                className="min-h-[30px] cursor-pointer rounded-lg px-3 text-xs font-semibold text-muted-foreground aria-checked:bg-muted aria-checked:text-foreground focus:bg-muted focus:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+                className={topbarInboxFilterClass}
               >
                 {value === "all" ? "All" : `Unread (${unreadCount})`}
               </DropdownMenuItem>

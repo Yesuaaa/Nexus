@@ -15,7 +15,8 @@ This guide covers the Prisma 7 setup in Nexus. Run all commands from the reposit
 | [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) | Models, relations, enums, and client generator                            |
 | [`apps/api/prisma/migrations`](../apps/api/prisma/migrations)       | Versioned SQL migrations; commit these with schema changes                |
 | [`apps/api/prisma.config.ts`](../apps/api/prisma.config.ts)         | CLI connection URL, schema path, migrations path, and seed command        |
-| [`apps/api/prisma/seed/seed.ts`](../apps/api/prisma/seed/seed.ts)   | Bootstrap accounts, departments, and services                             |
+| [`apps/api/prisma/seed/seed.ts`](../apps/api/prisma/seed/seed.ts)   | Bootstrap accounts, development accounts, departments, and services       |
+| [`apps/api/prisma/demo-seed`](../apps/api/prisma/demo-seed)         | Demo data scripts, showcase fixtures, and the local cover backfill        |
 | [`apps/api/src/lib/db.ts`](../apps/api/src/lib/db.ts)               | Shared Prisma Client and PostgreSQL connection pool                       |
 | `apps/api/src/generated/prisma`                                     | Generated client; ignored by Git and regenerated locally or during builds |
 | `apps/api/.env`                                                     | Local API credentials; ignored by Git                                     |
@@ -154,9 +155,29 @@ The [Database release workflow](../.github/workflows/release.yml) applies checke
 
 Use a direct or session-pooler connection for `DIRECT_URL`. The runtime role needs application privileges and `SELECT` on `public._prisma_migrations`. Set default privileges for the migration role's new objects before the first release. If using the transaction pooler for `DATABASE_URL`, use port `6543` with `pgbouncer=true`.
 
-Once CI passes on `main`, verify the backup and pause live traffic before a schema change. In **Actions → Database release → Run workflow**, select `main` and start the run. When the run succeeds, deploy the same commit to the API host and check `/api/ready` before promoting the web build.
+Use the same database role in the workflow's `DATABASE_URL` and the deployed API's `DATABASE_URL`. The hosted release checks that role against the installed Auth Email, Project Chats consultation, and Workforce Logs window policies before applying migrations. Afterward, it checks the policies and table permissions again through the runtime connection. If you need to replace the database role, coordinate a new migration to transfer its permissions before switching the deployed API to the new role.
+
+Once CI passes on `main`, verify the backup. For releases that require a schema change before the API can serve traffic, pause ingress, run **Actions → Database release → Run workflow** on `main`, deploy the API from that commit after the workflow succeeds, then check `/api/ready` before resuming ingress and promoting the web build.
+
+The Payroll, Project Chats consultation, Workforce Logs window, and invoice settlement migrations support a staged rollout when the earlier required migrations are already applied. Deploy the compatible API build from `main` to every replica first. Verify `/api/ready` on each replica and drain the preceding build before dispatching the protected database workflow from the same commit. Attendance writes continue during the migration. Payroll, payroll summaries, and Cash Planning return `503` until the Payroll migrations and their access controls are applied. Workforce Logs returns `503` until its shared window migration is recorded. Consultation scheduling and the newer invoice settlement features become available after their respective schema checks pass. Promote the web build after the workflow verifies the complete ledger and schema. Keep the compatible API build available for recovery.
+
+The Payroll rollout revokes default table grants for Supabase client roles under the migration identity before new tables are created. The final Payroll migration removes existing client grants on payroll and compensation tables and applies row-level policies for the verified API runtime role. Keep that role's application grants in place. The migration fails if a client role still inherits access or if the API identity lacks read access to a protected table.
 
 ## Seeding accounts and departments
+
+For production, use the [Database seed workflow](../.github/workflows/seed.yml) after the database schema is ready. In GitHub, open **Actions → Database seed → Run workflow**, select `main`, and choose a seed.
+
+| Selection                        | Data seeded                                           |
+| -------------------------------- | ----------------------------------------------------- |
+| `service-catalog`                | Standard departments and the initial service catalog  |
+| `bootstrap-accounts`             | First Superadmin and, if configured, a separate Admin |
+| `bootstrap-accounts-and-catalog` | Bootstrap accounts, departments, and catalog          |
+
+The workflow uses the `production` environment and the same `DATABASE_URL`, `PRODUCTION_SUPABASE_PROJECT_REF`, and `SUPABASE_POOLER_HOST` settings as the release. Configure required reviewers on `production` if dispatches should require a reviewer. For the account options, add `BOOTSTRAP_EMAIL` and `BOOTSTRAP_PASSWORD` as `production` environment secrets, and add both `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` if a separate Admin is wanted. Remove the bootstrap secrets after setup.
+
+Production seeds use the API runtime database role and share the database release concurrency group. The workflow runs only the selected seed against the existing schema. Its choices cover initial production data.
+
+### Seeding locally
 
 For the first Superadmin, add these variables to `apps/api/.env`, replacing the example values:
 

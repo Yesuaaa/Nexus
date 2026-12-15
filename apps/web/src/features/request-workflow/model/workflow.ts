@@ -52,6 +52,7 @@ export type WorkflowQuotation = {
   timeline: string
   paymentTerms: string
   paymentDue: string
+  paymentRemaining?: string
   validUntil: string
   decisionNote: string | null
   createdAt: string
@@ -91,6 +92,7 @@ export type Workflow = {
   paymentRequired?: boolean
   checkoutMode?: "xendit-test" | "xendit-live" | "local-simulator" | null
   checkoutLimits?: { min: number; max: number }
+  commencementInvoicePayments?: string
   permissions: {
     manage: boolean
     isClient: boolean

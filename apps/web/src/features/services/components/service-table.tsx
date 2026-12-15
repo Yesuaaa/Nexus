@@ -30,7 +30,7 @@ const tableRowKey = (item: Service) => item.id
 const defaultSortDirection = (key: SortKey): SortDirection =>
   key === "createdAt" ? "desc" : "asc"
 const serviceGrid =
-  "grid grid-cols-[minmax(180px,1.25fr)_minmax(220px,1.6fr)_minmax(120px,.8fr)_90px_125px_56px] items-center gap-3.5 @max-[920px]:grid-cols-[minmax(0,1fr)_auto]"
+  "grid grid-cols-[minmax(180px,1.25fr)_minmax(220px,1.6fr)_minmax(120px,.8fr)_90px_125px_56px] items-center gap-3.5 @max-[1000px]:grid-cols-[minmax(0,1fr)_auto]"
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en", {
@@ -193,7 +193,8 @@ export function ServiceTable({
         aria-busy={loading || table.searchPending}
       >
         <ResponsiveDataTableHeader
-          className="@max-[920px]:sr-only"
+          className="@max-[1000px]:hidden"
+          compactSortClassName="@min-[1000px]:hidden"
           rowClassName={serviceGrid}
         >
           <span role="columnheader">
@@ -228,15 +229,15 @@ export function ServiceTable({
                 label="services"
                 rowClassName={cn(
                   serviceGrid,
-                  "min-h-[58px] px-4 py-[8px] @max-[920px]:gap-x-4 @max-[920px]:gap-y-2 @max-[920px]:py-3.5",
+                  "min-h-[58px] px-4 py-[8px] @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-2 @max-[1000px]:px-3 @max-[1000px]:py-2.5",
                 )}
                 cellClassNames={[
-                  "@max-[920px]:col-start-1 @max-[920px]:row-start-1",
-                  "@max-[920px]:col-span-2 @max-[920px]:row-start-2",
-                  "@max-[920px]:col-start-1 @max-[920px]:row-start-3",
-                  "@max-[920px]:col-start-2 @max-[920px]:row-start-3 @max-[920px]:justify-self-end",
-                  "@max-[920px]:col-start-1 @max-[920px]:row-start-4",
-                  "@max-[920px]:col-start-2 @max-[920px]:row-start-1 @max-[920px]:justify-self-end",
+                  "@max-[1000px]:col-start-1 @max-[1000px]:row-start-1",
+                  "@max-[1000px]:col-start-1 @max-[1000px]:row-start-2",
+                  "@max-[1000px]:col-start-1 @max-[1000px]:row-start-3",
+                  "@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end",
+                  "@max-[1000px]:col-start-1 @max-[1000px]:row-start-4",
+                  "@max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start @max-[1000px]:justify-self-end",
                 ]}
                 cellSkeletonClassNames={[
                   "h-8 w-4/5",
@@ -262,11 +263,12 @@ export function ServiceTable({
             viewKey={table.viewKey}
             quickKey={query}
             animateRows={false}
+            autoRowHeight
             getKey={tableRowKey}
             rowClassName={(_item, _index, isLast) =>
               cn(
                 serviceGrid,
-                "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] px-4 py-[8px] text-xs  hover:bg-[var(--portal-hover,#f3f6f8)] @max-[920px]:gap-x-4 @max-[920px]:gap-y-2 @max-[920px]:py-3.5",
+                "min-h-[58px] border-b border-[color:var(--portal-border,#eceef1)] px-4 py-[8px] text-xs  hover:bg-[var(--portal-hover,#f3f6f8)] @max-[1000px]:gap-x-4 @max-[1000px]:gap-y-2 @max-[1000px]:px-3 @max-[1000px]:py-2.5",
                 isLast && "rounded-b-[7px] border-b-0",
               )
             }
@@ -288,7 +290,7 @@ export function ServiceTable({
               <>
                 <div
                   role="rowheader"
-                  className="min-w-0 @max-[920px]:col-start-1 @max-[920px]:row-start-1"
+                  className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1"
                 >
                   <button
                     type="button"
@@ -303,22 +305,22 @@ export function ServiceTable({
                 </div>
                 <div
                   role="cell"
-                  className="min-w-0 truncate text-[color:var(--portal-muted-foreground,#526686)] @max-[920px]:col-span-2 @max-[920px]:row-start-2 @max-[920px]:whitespace-normal"
+                  className="min-w-0 truncate text-[color:var(--portal-muted-foreground,#526686)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-2 @max-[1000px]:whitespace-normal"
                 >
                   {service.description}
                 </div>
                 <div
                   role="cell"
-                  className="min-w-0 @max-[920px]:col-start-1 @max-[920px]:row-start-3"
+                  className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-3"
                 >
-                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[920px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                     Departments
                   </span>
                   <DepartmentPills service={service} />
                 </div>
                 <div
                   role="cell"
-                  className="@max-[920px]:col-start-2 @max-[920px]:row-start-3 @max-[920px]:justify-self-end"
+                  className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end"
                 >
                   <Pill tone={service.isActive ? "success" : "danger"}>
                     {service.isActive ? "Active" : "Inactive"}
@@ -326,16 +328,16 @@ export function ServiceTable({
                 </div>
                 <div
                   role="cell"
-                  className="text-[color:var(--portal-muted-foreground,#526686)] tabular-nums @max-[920px]:col-start-1 @max-[920px]:row-start-4"
+                  className="text-[color:var(--portal-muted-foreground,#526686)] tabular-nums @max-[1000px]:col-start-1 @max-[1000px]:row-start-4"
                 >
-                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[920px]:inline">
+                  <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
                     Created
                   </span>
                   {formatDate(service.createdAt)}
                 </div>
                 <div
                   role="cell"
-                  className="@max-[920px]:col-start-2 @max-[920px]:row-start-1 @max-[920px]:justify-self-end"
+                  className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start @max-[1000px]:justify-self-end"
                 >
                   <ServiceRowActions
                     service={service}

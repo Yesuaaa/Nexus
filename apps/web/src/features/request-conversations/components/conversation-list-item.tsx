@@ -63,7 +63,6 @@ export function ProjectConversationListItem({
   view,
   railCollapsed,
   listHref = "/messages",
-  isClient = false,
 }: {
   conversation: ProjectConversationSummary
   accountId: string
@@ -71,7 +70,6 @@ export function ProjectConversationListItem({
   view: "active" | "archived"
   railCollapsed: boolean
   listHref?: string
-  isClient?: boolean
 }) {
   const members = conversation.participants
     .filter((person) => person.id !== accountId)
@@ -84,7 +82,7 @@ export function ProjectConversationListItem({
       id={conversation.id}
       href={`${listHref}${listHref.includes("?") ? "&" : "?"}project=${encodeURIComponent(conversation.id)}${view === "archived" ? "&view=archived" : ""}`}
       name={conversation.name}
-      subtitle={isClient ? "" : subtitle}
+      subtitle=""
       label={`${conversation.name}, ${subtitle}. ${preview}${conversation.unreadCount ? `. ${conversation.unreadCount} unread messages` : ""}`}
       preview={preview}
       updatedAt={conversation.lastMessage?.createdAt || conversation.updatedAt}

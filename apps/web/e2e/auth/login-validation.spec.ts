@@ -2,6 +2,33 @@ import { expect, test } from "@playwright/test"
 import { getAuthCopy } from "../../src/features/auth/content/auth-copy"
 import { mockApi, storedTokens } from "../regression-support"
 
+test("invalid submissions shake the field again and respect reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.goto("/login")
+  const email = page.getByLabel("Email address", { exact: true })
+  const field = email.locator("xpath=ancestor::*[@data-shake-target]")
+  const submit = page.getByRole("button", { name: "Sign In", exact: true })
+  const animationCount = () =>
+    field.evaluate((element) => element.getAnimations().length)
+  await submit.click()
+  await expect(email).toBeFocused()
+  await expect.poll(animationCount).toBeGreaterThan(0)
+  await field.evaluate((element) =>
+    element.getAnimations().forEach((animation) => animation.finish()),
+  )
+  await submit.click()
+  await expect.poll(animationCount).toBeGreaterThan(0)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await field.evaluate((element) =>
+    element.getAnimations().forEach((animation) => animation.cancel()),
+  )
+  await submit.click()
+  await expect(email).toBeFocused()
+  expect(await animationCount()).toBe(0)
+})
+
 for (const [path, language, help] of [
   ["/login", "en", "clientReactivationHelp"],
   ["/internal/login", "fil", "workforceReactivationHelp"],
@@ -31,8 +58,11 @@ for (const [path, language, help] of [
     const description = toast.getByText(copy[help], { exact: true })
     const ring = toast.locator(".toast-countdown")
     await expect(toast.getByText(copy.accountDeactivated)).toBeVisible()
-    // The reason is readable without hovering, and stays long enough to read.
-    await expect(description).toBeVisible()
+    await expect(toast.locator(".toast-title")).toHaveText(
+      copy.accountDeactivated,
+    )
+    await expect(toast).toHaveAccessibleDescription(copy[help])
+    await expect(description).toBeHidden()
     await expect(ring).toHaveCSS("animation-play-state", "running")
     await expect(ring).toHaveCSS("animation-duration", "12s")
     for (const width of [390, 850, 1099, 1912]) {
@@ -83,7 +113,7 @@ for (const [path, language, help] of [
     expect(hoveredHeader.leadingGap).toBeCloseTo(restingHeader.leadingGap)
     expect(hoveredHeader.trailingGap).toBeCloseTo(restingHeader.trailingGap)
     await page.mouse.move(0, 0)
-    await expect(description).toBeVisible()
+    await expect(description).toBeHidden()
     await expect(dismissGlyph).toHaveCSS("scale", "1")
     await expect(ring).toHaveCSS("animation-play-state", "running")
     const reveal = toast.locator(".toast-description-reveal")
@@ -105,6 +135,34 @@ for (const [path, language, help] of [
     expect(await storedTokens(page)).toEqual([null, null])
   })
 }
+
+test.describe("toast on touch screens", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  })
+
+  test("tapping the toast reveals details", async ({ page }) => {
+    await page.route("**/api/auth/login", (route) =>
+      route.fulfill({
+        status: 401,
+        json: { error: "Invalid email or password" },
+      }),
+    )
+    await page.goto("/login")
+    await page.locator("#email").fill("user@example.org")
+    await page.locator("#password").fill("SyntheticPassword123!")
+    await page.locator('button[type="submit"]').tap()
+
+    const toast = page.locator('[data-toast="error"]')
+    const description = toast.locator(".toast-description")
+    await expect(toast).toBeVisible()
+    await expect(description).toBeHidden()
+    await toast.locator(".toast-title").tap()
+    await expect(description).toBeVisible()
+  })
+})
 
 test("login validates both fields, preserves credentials, and prevents duplicate requests", async ({
   page,

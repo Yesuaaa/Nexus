@@ -101,6 +101,9 @@
   --portal-chart-danger: #f78caa;
   --portal-chart-purple: #c3a7fa;
   --portal-chart-leave: #e49a67;
+  --portal-chart-first: #6f94f8;
+  --portal-chart-second: #e07a3a;
+  --portal-chart-third: #1fb894;
   --portal-toast-fill: #293e70;
   --portal-scroll-track: #151c2b;
   --portal-scroll-thumb: #5679cf;
@@ -123,6 +126,31 @@ body {
  * transitions below animate ::view-transition pseudo-elements, which React
  * components cannot reach.
  */
+.management-toggle-stretch {
+  animation: management-toggle-stretch 200ms ease-in-out;
+}
+
+@keyframes management-toggle-stretch {
+  50% {
+    scale: 1.15 1;
+  }
+}
+
+.modal-pop-in[data-state="open"] {
+  animation: modal-pop-in 200ms cubic-bezier(0.2, 1.1, 0.3, 1) backwards;
+}
+
+@keyframes modal-pop-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
 .auth-form-enter {
   animation: auth-form-in 450ms ease-out;
 }
@@ -137,6 +165,9 @@ body {
   }
 }
 @media (prefers-reduced-motion: reduce) {
+  .modal-pop-in[data-state="open"] {
+    animation: none;
+  }
   .auth-form-enter {
     animation: none;
   }
@@ -378,14 +409,11 @@ body {
   transition: opacity 180ms ease;
 }
 
-/* The reason for an error shows at once; other details wait for hover or focus. */
-.toast-card[data-toast="error"]:has(> .toast-description-reveal),
 .toast-card:has(> .toast-description-reveal):focus-within {
   --toast-expanded: 1;
   --toast-seam-transition: 0s;
 }
 
-.toast-card[data-toast="error"] .toast-description-reveal,
 .toast-card:focus-within .toast-description-reveal {
   grid-template-rows: minmax(0, 1fr);
   visibility: visible;

@@ -339,6 +339,15 @@ test("PG-051-T018 renders scoped related records and destination links", async (
   expect(blue).not.toBe("rgba(0, 0, 0, 0)")
   await expect(progressFill).toHaveCSS("background-color", blue)
   const hero = page.locator("section").filter({ has: heading(page) })
+  const sidebar = page.getByRole("navigation", { name: "Main menu" })
+  await expect(
+    sidebar.getByText("Project Workspace", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page
+      .getByRole("navigation", { name: "Breadcrumb" })
+      .getByRole("link", { name: "Project Workspace", exact: true }),
+  ).toHaveAttribute("href", "/projects")
   const activity = page.getByRole("region", { name: "Project activity" })
   const briefPanel = page.getByRole("region", { name: "Project brief" })
   await expect(hero).toHaveCSS("background-color", "rgb(255, 255, 255)")
@@ -561,7 +570,7 @@ test("PG-051-T019 renders staff flag-specific milestone actions", async ({
     page.getByRole("button", { name: "Accept request", exact: true }),
   ).toHaveCount(0)
   await expect(
-    page.getByRole("button", { name: "Not approve", exact: true }),
+    page.getByRole("button", { name: "Decline", exact: true }),
   ).toHaveCount(0)
 })
 
@@ -831,7 +840,7 @@ test("PG-051-T021 updates milestones using exact staff mutation bodies", async (
         .getByRole("button", {
           name:
             decision === "NOT_APPROVED"
-              ? "Not approve"
+              ? "Decline"
               : kind === "CHANGE"
                 ? "Accept request"
                 : "Approve cancellation",
@@ -843,7 +852,7 @@ test("PG-051-T021 updates milestones using exact staff mutation bodies", async (
         name:
           decision === "NOT_APPROVED"
             ? kind === "CHANGE"
-              ? "Not approve"
+              ? "Decline"
               : "Decline request"
             : kind === "CHANGE"
               ? "Accept request"
@@ -872,7 +881,7 @@ test("PG-051-T021 updates milestones using exact staff mutation bodies", async (
       await submit.click()
       await expect(dialog).toHaveCount(0)
       await expect(
-        page.getByRole("button", { name: "Not approve", exact: true }),
+        page.getByRole("button", { name: "Decline", exact: true }),
       ).toHaveCount(0)
       await expect(
         page.getByRole("button", {
@@ -1415,9 +1424,7 @@ test("PG-051-T025 measures responsive detail and operates both actor dialogs by 
     })
     await lanes(
       widths.flatMap((width) =>
-        ["Accept request", "Not approve"].map(
-          (label) => [width, label] as const,
-        ),
+        ["Accept request", "Decline"].map((label) => [width, label] as const),
       ),
       async ([width, label]) => {
         await staff.setViewportSize({ width, height: 900 })

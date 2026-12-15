@@ -51,8 +51,13 @@ export type InternalConversationHistory = {
     imageUrl?: string | null
   }[]
   project?: ProjectConversationDetails
+  canAttachFiles?: boolean
   canSubmitDeliverables?: boolean
-  deliverables?: Pick<
+  canShareDeliverables?: boolean
+  canPayBalance?: boolean
+  canRemindAboutBalance?: boolean
+  canManageMeetings?: boolean
+  deliverables?: (Pick<
     ProjectDeliverable,
     | "id"
     | "title"
@@ -60,7 +65,9 @@ export type InternalConversationHistory = {
     | "expectedFileType"
     | "deliveryStatus"
     | "clientReview"
-  >[]
+    | "canSendToClient"
+    | "workflowFileId"
+  > & { fileName?: string | null })[]
   archived?: boolean
   canSend: boolean
   messages: RequestMessage[]

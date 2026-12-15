@@ -8,7 +8,8 @@ export function validRegistrationProfile(
     typeof fullName === "string" &&
     fullName.trim().length >= 2 &&
     fullName.trim().length <= 100 &&
-    typeof contactNumber === "string" &&
-    isContactNumber(contactNumber.trim())
+    (contactNumber === undefined ||
+      (typeof contactNumber === "string" &&
+        isContactNumber(contactNumber.trim())))
   )
 }

@@ -33,7 +33,7 @@ export function ProjectShowcaseCard(props: ProjectShowcaseCardProps) {
       }
       className={cn(
         "group relative w-full overflow-hidden bg-[#203f8c] text-white",
-        inHero ? "min-h-56 rounded-3xl" : "rounded-md",
+        inHero ? "min-h-56 rounded-3xl max-[1025px]:min-h-72" : "rounded-md",
       )}
     >
       {inHero && props.stats && <HeroStats stats={props.stats} />}

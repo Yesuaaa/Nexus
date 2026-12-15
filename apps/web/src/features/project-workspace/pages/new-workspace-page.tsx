@@ -1,6 +1,7 @@
 "use client"
 
 import { Checkbox } from "@/components/ui/checkbox"
+import { EmptyState } from "@/components/ui/empty-state"
 
 import { FormInput } from "@/components/ui/form-input"
 
@@ -310,15 +311,12 @@ function BookingStep({
 }) {
   if (!bookings.length)
     return (
-      <section className="py-10 text-center">
-        <h2 className="m-0 text-sm font-semibold text-[color:var(--portal-foreground,#263750)]">
-          No bookings ready for setup
-        </h2>
-        <p className="mt-2 mb-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-          A client must formally accept the quotation before a project can be
-          created.
-        </p>
-      </section>
+      <EmptyState
+        as="section"
+        headingLevel={2}
+        title="No bookings ready for setup"
+        description="A client must formally accept the quotation before a project can be created."
+      />
     )
 
   return (

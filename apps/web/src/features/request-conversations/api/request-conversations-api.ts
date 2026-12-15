@@ -15,13 +15,16 @@ export type RequestMessage = {
   sender: { id: string; fullName: string | null }
   replyTo?: Pick<RequestMessage, "id" | "body" | "deletedAt" | "sender"> | null
   canReply?: boolean
+  meeting?: ConversationMeeting | null
+  attachment?: { name: string; mimeType: string; size: number }
   deliverable?: {
     id: string
     title: string
-    fileName: string
-    fileId: string
+    fileName: string | null
+    fileId: string | null
     kind: "submission" | "delivery"
   } | null
+  paymentReminder?: boolean
   booking?: {
     id: string
     title: string
@@ -145,7 +148,7 @@ const path = (id: string) =>
 export type ConversationMeeting = {
   id: string
   senderId?: string | null
-  conversationId: string
+  conversationId: string | null
   startsAt: string
   endsAt: string
   location: string
@@ -170,19 +173,17 @@ export type MeetingSchedule = {
   endsAt: string
   location: string
 }
+export type MeetingInvitation = MeetingSchedule & {
+  notes: string
+  bookingIds: string[]
+  clientActionId: string
+}
 export type MeetingAction =
   | { type: "REQUEST_RESCHEDULE"; startsAt: string; note: string }
   | ({ type: "RESCHEDULE" } & MeetingSchedule)
   | { type: "COMPLETE" | "CANCEL" | "KEEP_SCHEDULE" }
 
-export function scheduleMeeting(
-  id: string,
-  input: MeetingSchedule & {
-    notes: string
-    bookingIds: string[]
-    clientActionId: string
-  },
-) {
+export function scheduleMeeting(id: string, input: MeetingInvitation) {
   return apiRequest<{ meeting: ConversationMeeting }>(`${path(id)}/meetings`, {
     method: "POST",
     body: JSON.stringify(input),

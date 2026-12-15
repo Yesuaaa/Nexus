@@ -1,9 +1,10 @@
 "use client"
 
-import { FormTextarea } from "@/components/ui/form-input"
+import { FormInput, FormTextarea } from "@/components/ui/form-input"
 
 import { useId, useRef, useState, type FormEvent } from "react"
 import { Alert } from "@/components/ui/alert"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -35,12 +36,14 @@ import { errorMessage } from "@/lib/error-message"
 export function ProjectDeliverableSubmissionDialog({
   workspaceId,
   projectId,
+  internalConversationId,
   deliverables,
   onClose,
   onSubmitted,
 }: {
   workspaceId: string
   projectId: string
+  internalConversationId?: string
   deliverables: Pick<
     ProjectDeliverable,
     | "id"
@@ -77,8 +80,9 @@ export function ProjectDeliverableSubmissionDialog({
       await uploadProjectDeliverable(workspaceId, projectId, target, file, {
         uploadId: pendingId.current,
         note: note.trim(),
+        internalConversationId,
       })
-      sileo.success({ title: "Deliverable submitted for review" })
+      sileo.success({ title: "Deliverable attached" })
       onSubmitted()
       onClose()
     } catch (reason) {
@@ -107,15 +111,15 @@ export function ProjectDeliverableSubmissionDialog({
       >
         <DialogTitle className="pr-5 text-base">Submit deliverable</DialogTitle>
         <DialogDescription className="text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
-          Save an attachment to an existing workspace deliverable. It stays
-          private to staff until the department head approves and shares it with
-          the client.
+          Attach a file to an existing workspace deliverable. It stays private
+          to project staff until the sole assignee or assigned Team Lead sends
+          it.
         </DialogDescription>
         {!eligible.length ? (
-          <p className="text-xs text-[color:var(--portal-secondary-text,#52627a)]">
-            No deliverables are available for submission. Items awaiting review
-            or already approved are locked.
-          </p>
+          <EmptyState
+            size="xs"
+            description="No deliverables are available for a new attachment."
+          />
         ) : (
           <Form onSubmit={(event) => void submit(event)} className="space-y-4">
             <div className="space-y-2">
@@ -163,11 +167,11 @@ export function ProjectDeliverableSubmissionDialog({
             </div>
             <label className="grid gap-2 text-xs font-medium">
               Deliverable file
-              <input
+              <FormInput
                 type="file"
                 accept={attachmentAccept}
                 disabled={busy}
-                className="min-w-0 text-xs"
+                className="h-auto min-h-11 cursor-pointer bg-[var(--portal-control-surface,var(--background))] text-xs text-[color:var(--portal-foreground,#182235)] file:mr-3 file:cursor-pointer file:rounded-md file:border-0 file:bg-[var(--portal-selected,#eaf0fa)] file:px-3 file:py-1.5 file:text-xs file:font-medium file:text-[color:var(--portal-selected-text,#24437e)] disabled:file:cursor-not-allowed"
                 onChange={(event) => {
                   setFile(event.target.files?.[0] ?? null)
                   pendingId.current = null
@@ -227,7 +231,7 @@ export function ProjectDeliverableSubmissionDialog({
                 disabled={busy || !selected || !file}
                 className="text-xs"
               >
-                {busy ? "Submitting…" : "Submit for review"}
+                {busy ? "Attaching…" : "Attach file"}
               </Button>
             </DialogFooter>
           </Form>

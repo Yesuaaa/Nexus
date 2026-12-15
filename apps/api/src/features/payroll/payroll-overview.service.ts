@@ -17,7 +17,12 @@ export async function readPayrollOverview(limit: number) {
           startDate: true,
           endDate: true,
           run: {
-            select: { id: true, status: true, calculationCount: true },
+            select: {
+              id: true,
+              reference: true,
+              status: true,
+              calculationCount: true,
+            },
           },
         },
       })
@@ -125,6 +130,58 @@ export async function readPayrollOverview(limit: number) {
       const byRun = new Map(
         revisions.map((revision) => [revision.runId, revision]),
       )
+      // This is the newest period with a run, not an assertion that earlier
+      // operational work is complete. It is independent of the range size.
+      const latestPeriod = periods[0]
+      const latestRun = latestPeriod?.run
+      const latestApproved = latestRun ? byRun.get(latestRun.id) : undefined
+      const latestDraft =
+        latestRun &&
+        latestRun.status !== "APPROVED" &&
+        latestRun.calculationCount > 0
+          ? await tx.payrollRunCalculation.findUnique({
+              where: {
+                runId_revision: {
+                  runId: latestRun.id,
+                  revision: latestRun.calculationCount,
+                },
+              },
+              select: {
+                status: true,
+                grossTotal: true,
+                deductionsTotal: true,
+                netTotal: true,
+                _count: { select: { items: true } },
+              },
+            })
+          : null
+      const currentRun =
+        latestRun && latestPeriod
+          ? {
+              id: latestRun.id,
+              reference: latestRun.reference,
+              period: latestPeriod.cutoffLabel,
+              periodEnd: latestPeriod.endDate,
+              status: latestRun.status,
+              calculation: latestApproved
+                ? {
+                    status: "APPROVED",
+                    gross: latestApproved.grossTotal.toFixed(2),
+                    deductions: latestApproved.deductionsTotal.toFixed(2),
+                    net: latestApproved.netTotal.toFixed(2),
+                    employees: latestApproved.items.length,
+                  }
+                : latestDraft
+                  ? {
+                      status: latestDraft.status,
+                      gross: latestDraft.grossTotal.toFixed(2),
+                      deductions: latestDraft.deductionsTotal.toFixed(2),
+                      net: latestDraft.netTotal.toFixed(2),
+                      employees: latestDraft._count.items,
+                    }
+                  : null,
+            }
+          : null
       const trend = []
       for (const period of periods) {
         const run = period.run
@@ -194,6 +251,7 @@ export async function readPayrollOverview(limit: number) {
             null,
           ),
         },
+        currentRun,
         approvedNet: approvedNet.toFixed(2),
         approvedRuns: revisions.length,
         realConfirmedPaid: "0.00",

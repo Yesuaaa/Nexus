@@ -6,7 +6,7 @@ import { getPrisma } from "../../lib/db.js"
 import { activeStaff } from "../../shared/query/accounts.js"
 import { lockRows } from "../../shared/db/locks.js"
 import { ProjectStatus, type Prisma } from "../../generated/prisma/client.js"
-import { fail } from "../../shared/http-error.js"
+import { fail, HttpError } from "../../shared/http-error.js"
 import { requireDepartmentHead } from "../request-inbox/request-inbox.service.js"
 import { readDepartmentWorkload } from "./workload-read.service.js"
 import { weekValue } from "./workload.schema.js"
@@ -23,6 +23,13 @@ function hours(value: unknown, positive = false): number {
   )
     return fail(400, "Hours must be between 0 and 168")
   return value
+}
+const shortDate = new Intl.DateTimeFormat("en-US", {
+  dateStyle: "medium",
+  timeZone: "UTC",
+})
+function startOfToday() {
+  return new Date(new Date().toISOString().slice(0, 10) + "T00:00:00Z")
 }
 function scope(tx: Prisma.TransactionClient, userId: string) {
   return requireDepartmentHead(userId, {
@@ -59,7 +66,7 @@ workloadRouter.get("/", async (req, res) => {
               state: { in: ["READY_FOR_ACTIVATION", "ACTIVE_PROJECT"] },
             },
           },
-          status: { in: ["PLANNED", "IN_PROGRESS"] },
+          status: { in: ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW"] },
         },
         select: {
           id: true,
@@ -208,7 +215,7 @@ workloadRouter.put("/assignment", async (req, res) => {
         request: { acceptedDepartmentId: department.id },
         OR: [
           {
-            status: { in: ["PLANNED", "IN_PROGRESS"] },
+            status: { in: ["PLANNED", "IN_PROGRESS", "CLIENT_REVIEW"] },
             request: {
               workflow: {
                 state: { in: ["READY_FOR_ACTIVATION", "ACTIVE_PROJECT"] },
@@ -225,6 +232,7 @@ workloadRouter.put("/assignment", async (req, res) => {
                     in: [
                       ProjectStatus.PLANNED,
                       ProjectStatus.IN_PROGRESS,
+                      ProjectStatus.CLIENT_REVIEW,
                       ProjectStatus.ON_HOLD,
                     ],
                   },
@@ -263,12 +271,28 @@ workloadRouter.put("/assignment", async (req, res) => {
     })
     // Editing an allocation that covers this week keeps its start, so earlier
     // weeks still show the work.
-    const allocationStart =
-      before &&
+    const coversWeek =
+      !!before &&
       (!before.allocationStart || before.allocationStart <= weekStart) &&
       (!before.allocationEnd || before.allocationEnd >= weekStart)
-        ? before.allocationStart
-        : weekStart
+    const allocationStart = coversWeek ? before.allocationStart : weekStart
+    // There is one allocation per person and project. Planning another period
+    // replaces it, so weeks that are still ahead need a clear yes first.
+    if (
+      before?.allocationStart &&
+      before.allocationEnd &&
+      !coversWeek &&
+      before.allocationEnd >= startOfToday() &&
+      (before.allocationStart < weekStart ||
+        before.allocationEnd > allocationEnd) &&
+      input.replaceCurrent !== true
+    )
+      throw new HttpError(
+        409,
+        `This person already has ${before.weeklyHours ?? "unrecorded"} hours a week on this project from ${shortDate.format(before.allocationStart)} to ${shortDate.format(before.allocationEnd)}. Only one period can be saved, so this would replace it.`,
+        undefined,
+        { code: "ALLOCATION_REPLACED" },
+      )
     const data = {
       weeklyHours,
       allocationStart,

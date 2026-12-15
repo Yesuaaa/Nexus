@@ -76,7 +76,13 @@ export function PayrollSidePanel({
     panel.onOpenChange(open)
   }
   return (
-    <SidePanel open={panel.open} onOpenChange={handleOpenChange} busy={busy}>
+    <SidePanel
+      readable
+      layout="responsive"
+      open={panel.open}
+      onOpenChange={handleOpenChange}
+      busy={busy}
+    >
       <SidePanelHeader
         title={title}
         description={description}

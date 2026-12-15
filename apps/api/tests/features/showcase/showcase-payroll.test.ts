@@ -4,7 +4,7 @@ import type { AuthContext } from "../../../src/features/auth/auth.middleware.js"
 import {
   seedShowcaseCompensation,
   showcaseCompensationRevision,
-} from "../../../prisma/seed/showcase-payroll.js"
+} from "../../../prisma/demo-seed/showcase-payroll.js"
 
 test("showcase compensation revisions are valid, varied and repeatable", () => {
   const start = new Date("2026-01-01T00:00:00.000Z")

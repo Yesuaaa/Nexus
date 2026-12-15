@@ -5,6 +5,8 @@ import { fail } from "../../shared/http-error.js"
 import { paginate } from "../../shared/query/pagination.js"
 import { writeServiceLog } from "../service-operation-logs/log-writer.js"
 import { invoiceSummary } from "./billing-summary.js"
+import { bookingClosedForBilling } from "./booking-collections.js"
+import { hasInvoiceCurrencyHold } from "./invoice-currency.js"
 import { withInvoice } from "./billing-writes.js"
 import { billingSimulatorEnabled } from "./billing-simulator.js"
 
@@ -36,14 +38,19 @@ export async function actOnInvoiceCheckout(
   return withInvoice(invoiceId, async (tx, invoice) => {
     const request = await tx.serviceRequest.findUnique({
       where: { id: invoice.requestId },
-      select: { clientId: true },
+      select: { clientId: true, status: true },
     })
     if (invoice.clientId !== clientId || request?.clientId !== clientId)
       fail(404, "Issued invoice not found")
 
     const now = new Date()
     const outstanding = new Prisma.Decimal(invoiceSummary(invoice).outstanding)
-    const eligible = invoice.status === "ISSUED" && outstanding.gt(0)
+    const eligible =
+      invoice.currency === "PHP" &&
+      invoice.status === "ISSUED" &&
+      !bookingClosedForBilling(request.status) &&
+      outstanding.gt(0) &&
+      !(await hasInvoiceCurrencyHold(tx, invoice))
     if (action === "start") {
       if (!eligible) fail(409, "Invoice has no payable balance")
       const pending = await tx.invoiceCheckout.findFirst({

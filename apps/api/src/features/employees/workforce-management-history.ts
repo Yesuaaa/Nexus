@@ -45,6 +45,9 @@ type PayrollDocumentActivity =
   | "DISBURSEMENT_TEST_DESTINATION"
   | "DISBURSEMENT_SIMULATED"
   | "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED"
+  | "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
+  | "DISBURSEMENT_BATCH_SUBMITTED"
+  | "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED"
   | "RECONCILIATION_OBSERVED"
   | "RECONCILIATION_DECIDED"
   | "GENERATED"
@@ -100,6 +103,10 @@ type Payloads = Record<
     calculationId?: string
     batchId?: string
     decisionId?: string
+    eventId?: string
+    previousState?: "INVESTIGATE_REVERSAL_ORDER"
+    requestedState?: "PENDING"
+    reason?: "VERIFIED_SUCCESS_NOW_AVAILABLE"
   }
   PAYROLL_PAYMENT_SCHEDULE_CHANGED: {
     calculationId: string
@@ -177,22 +184,8 @@ type WorkforceField =
   | "requireSimulationConfirmation"
 
 type ActionSubjects = Record<PayrollApprovalAuditAction, "PAYROLL_RUN"> & {
-  CREATED: Exclude<
-    Subject,
-    | "COMPENSATION"
-    | "PAYROLL_CONFIGURATION"
-    | "PAYROLL_PERIOD"
-    | "PAYROLL_RUN"
-    | "PAYROLL_REQUEST"
-  >
-  PROFILE_UPDATED: Exclude<
-    Subject,
-    | "COMPENSATION"
-    | "PAYROLL_CONFIGURATION"
-    | "PAYROLL_PERIOD"
-    | "PAYROLL_RUN"
-    | "PAYROLL_REQUEST"
-  >
+  CREATED: "EMPLOYEE" | "DEPARTMENT" | "TEAM"
+  PROFILE_UPDATED: "EMPLOYEE" | "DEPARTMENT" | "TEAM"
   STATUS_CHANGED: "EMPLOYEE"
   ASSIGNMENT_CHANGED: "EMPLOYEE" | "DEPARTMENT"
   HEAD_CHANGED: "DEPARTMENT"
@@ -200,7 +193,11 @@ type ActionSubjects = Record<PayrollApprovalAuditAction, "PAYROLL_RUN"> & {
   LEAD_CHANGED: "TEAM"
   TITLE_CLEARED: "EMPLOYEE" | "DEPARTMENT"
   DELETED: "DEPARTMENT" | "TEAM"
-  VERSION_CREATED: "COMPENSATION" | "PAYROLL_CONFIGURATION"
+  VERSION_CREATED:
+    | "COMPENSATION"
+    | "PAYROLL_CONFIGURATION"
+    | "PAYROLL_EMPLOYMENT_PERIOD"
+    | "PAYROLL_VERIFIED_SETTLEMENT"
   PAYROLL_PERIOD_CREATED: "PAYROLL_PERIOD"
   PAYROLL_DOCUMENT_ACTIVITY: "PAYROLL_RUN" | "PAYROLL_REQUEST"
   PAYROLL_PAYMENT_SCHEDULE_CHANGED: "PAYROLL_RUN"
@@ -391,7 +388,9 @@ export async function writeWorkforceManagementChange(
     case Action.VERSION_CREATED:
       if (
         input.subjectType !== "COMPENSATION" &&
-        input.subjectType !== "PAYROLL_CONFIGURATION"
+        input.subjectType !== "PAYROLL_CONFIGURATION" &&
+        input.subjectType !== "PAYROLL_EMPLOYMENT_PERIOD" &&
+        input.subjectType !== "PAYROLL_VERIFIED_SETTLEMENT"
       )
         throw new Error("Version history requires a payroll subject")
       fields = ["previousVersionId", "versionId", "reason"]
@@ -482,6 +481,9 @@ export async function writeWorkforceManagementChange(
                 v === "DISBURSEMENT_TEST_DESTINATION" ||
                 v === "DISBURSEMENT_SIMULATED" ||
                 v === "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED" ||
+                v === "DISBURSEMENT_XENDIT_RETRY_SCHEDULED" ||
+                v === "DISBURSEMENT_BATCH_SUBMITTED" ||
+                v === "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED" ||
                 v === "RECONCILIATION_OBSERVED" ||
                 v === "RECONCILIATION_DECIDED")
             : (operation.actorRoleAtTime === "STAFF" ||
@@ -495,6 +497,22 @@ export async function writeWorkforceManagementChange(
         ...(run
           ? {
               calculationId: isRecordId,
+              ...(input.changes?.activity ===
+              "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED"
+                ? {
+                    eventId: (value: unknown) =>
+                      typeof value === "string" && /^[a-f0-9]{64}$/.test(value),
+                    previousState: (value: unknown) =>
+                      value === "INVESTIGATE_REVERSAL_ORDER",
+                    requestedState: (value: unknown) => value === "PENDING",
+                    reason: (value: unknown) =>
+                      value === "VERIFIED_SUCCESS_NOW_AVAILABLE",
+                  }
+                : {}),
+              ...(input.changes?.activity ===
+              "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
+                ? { previousAttemptId: isRecordId, retryAttemptId: isRecordId }
+                : {}),
               ...(input.changes?.activity === "RECONCILIATION_DECIDED"
                 ? { decisionId: isRecordId }
                 : {}),

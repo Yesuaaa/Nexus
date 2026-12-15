@@ -164,7 +164,7 @@ export function ApproachChat({ stage }: { stage: number | null }) {
       ref={chat}
       role="region"
       aria-label="Project conversation demo"
-      className="relative isolate mx-auto flex w-full max-w-[540px] aspect-[1.35] max-h-[calc(100svh-var(--landing-header-height)-56px)] min-h-[320px] flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#121214]/85 text-[13px] leading-snug text-(color:--landing-paper) backdrop-blur-md max-[761px]:aspect-auto max-[761px]:h-(--approach-chat-height) max-[761px]:max-h-none max-[761px]:min-h-0"
+      className="relative isolate mx-auto flex w-full max-w-[540px] aspect-[1.35] max-h-[calc(100svh-var(--landing-header-height)-56px)] min-h-[320px] flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#121214]/85 text-[13px] leading-snug text-(color:--landing-paper) backdrop-blur-md max-[1025px]:aspect-auto max-[1025px]:h-(--approach-chat-height) max-[1025px]:max-h-none max-[1025px]:min-h-0"
     >
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <div className="absolute inset-x-0 bottom-0 px-3 pb-3 sm:px-5">

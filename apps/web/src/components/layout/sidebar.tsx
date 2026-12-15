@@ -5,6 +5,7 @@ import Link from "next/link"
 import { usePathname, useSearchParams } from "next/navigation"
 import { readWorkspaceMessageContext } from "@/features/request-conversations/model/workspace-messages"
 import {
+  Banknote,
   CalendarDays,
   Clock3,
   ChevronDown,
@@ -16,6 +17,8 @@ import {
   History,
   Images,
   Inbox,
+  Landmark,
+  ListChecks,
   MessageCircleMore,
   MessageSquareText,
   MessageSquare,
@@ -111,6 +114,7 @@ const navigationIcons: Partial<Record<RoutePolicyId, NavIcon>> = {
   "project-management-logs": History,
   "people-hr-logs": History,
   "workforce-compliance-logs": History,
+  "administration-logs": History,
   "attendance-audit": History,
 }
 
@@ -242,19 +246,95 @@ function payrollModuleGroup(visible: (account: Account) => boolean): NavGroup {
         label: "Approvals",
       },
       {
-        href: "/module/payroll/disbursements",
-        label: "Disbursements",
-      },
-      {
-        href: "/module/payroll/reconciliation",
-        label: "Reconciliation",
-      },
-      {
         href: "/module/payroll/payslips",
         label: "Payslips & History",
       },
       { href: "/module/payroll/reports", label: "Reports" },
-      { href: "/module/payroll/settings", label: "Settings" },
+    ],
+    subgroups: [
+      {
+        kind: "group",
+        label: "Disbursements",
+        icon: Landmark,
+        visible,
+        links: [
+          {
+            href: "/module/payroll/disbursements/overview",
+            label: "Overview",
+            ariaLabel: "Disbursements overview",
+          },
+          {
+            href: "/module/payroll/disbursements/batches",
+            label: "Batches",
+            ariaLabel: "Disbursement Batches",
+          },
+          {
+            href: "/module/payroll/disbursements/destinations",
+            label: "Payout Destinations",
+            ariaLabel: "Disbursement Payout Destinations",
+          },
+        ],
+      },
+      {
+        kind: "group",
+        label: "Reconciliation",
+        icon: ListChecks,
+        visible,
+        links: [
+          {
+            href: "/module/payroll/reconciliation/overview",
+            label: "Overview",
+            ariaLabel: "Reconciliation overview",
+          },
+          {
+            href: "/module/payroll/reconciliation/employees",
+            label: "Employees",
+            ariaLabel: "Reconciliation Employees",
+          },
+          {
+            href: "/module/payroll/reconciliation/exceptions",
+            label: "Exceptions",
+            ariaLabel: "Reconciliation Exceptions",
+          },
+        ],
+      },
+      {
+        kind: "group",
+        label: "Settings",
+        icon: Settings,
+        visible,
+        links: [
+          {
+            href: "/module/payroll/settings/schedule",
+            label: "Schedule",
+            ariaLabel: "Payroll settings Schedule",
+          },
+          {
+            href: "/module/payroll/settings/overtime-premium",
+            label: "Overtime & Premium Pay",
+          },
+          {
+            href: "/module/payroll/settings/payslips",
+            label: "Payslips",
+            ariaLabel: "Payroll settings Payslips",
+          },
+          {
+            href: "/module/payroll/settings/disbursements",
+            label: "Disbursements",
+            ariaLabel: "Payroll settings Disbursements",
+          },
+          {
+            href: "/module/payroll/settings/readiness",
+            label: "Readiness",
+            ariaLabel: "Payroll settings Readiness",
+          },
+          {
+            href: "/module/payroll/settings/audit-history",
+            label: "Audit History",
+            ariaLabel: "Payroll settings Audit History",
+          },
+        ],
+      },
     ],
   }
 }
@@ -334,17 +414,17 @@ function GroupDisclosure({
   onToggle: () => void
 }) {
   const panelId = useId()
-  const [nested, setNested] = useState<
-    Record<string, { pathname: string; open: boolean }>
-  >({})
+  const [nested, setNested] = useState<{
+    pathname: string
+    group: string | null
+  } | null>(null)
   const groupActive = groupLinks(group).some((link) =>
     isGroupLinkActive(link, pathname),
   )
   const subgroups = group.subgroups?.map((subgroup) => {
-    const state = nested[subgroup.label]
     const open =
-      state?.pathname === pathname
-        ? state.open
+      nested?.pathname === pathname
+        ? nested.group === subgroup.label
         : groupLinks(subgroup).some((link) => isGroupLinkActive(link, pathname))
     return (
       <GroupDisclosure
@@ -353,10 +433,7 @@ function GroupDisclosure({
         pathname={pathname}
         open={open}
         onToggle={() =>
-          setNested((current) => ({
-            ...current,
-            [subgroup.label]: { pathname, open: !open },
-          }))
+          setNested({ pathname, group: open ? null : subgroup.label })
         }
         onNavigate={onNavigate}
       />
@@ -813,10 +890,99 @@ export function Sidebar({
     }
     if (policy.id === "module-payroll") {
       const group = payrollModuleGroup(policy.canAccess)
+      const selectedRun = pathname.startsWith("/module/payroll/reconciliation")
+        ? searchParams.get("run")
+        : null
+      if (selectedRun) {
+        const reconciliationQuery = new URLSearchParams({ run: selectedRun })
+        const revision = searchParams.get("revision")
+        if (revision) reconciliationQuery.set("revision", revision)
+        const reconciliation = group.subgroups?.find(
+          (item) => item.label === "Reconciliation",
+        )
+        if (reconciliation)
+          reconciliation.links = reconciliation.links.map((link) => ({
+            ...link,
+            navigationHref: `${link.href}?${reconciliationQuery}`,
+          }))
+      }
       group.links = group.links.filter((link) =>
         canAccessRoute(account, link.href),
       )
-      return groupLinks(group).length ? renderGroup(group) : null
+      group.subgroups = group.subgroups
+        ?.map((subgroup) => ({
+          ...subgroup,
+          links: subgroup.links.filter((link) =>
+            canAccessRoute(account, link.href),
+          ),
+        }))
+        .filter((subgroup) => subgroup.links.length)
+      const compensation = group.links.find(
+        (link) => link.href === "/module/payroll/compensation",
+      )
+      const reports = group.links.find(
+        (link) => link.href === "/module/payroll/reports",
+      )
+      group.links = group.links.filter(
+        (link) => link !== compensation && link !== reports,
+      )
+      const otherGroups = group.subgroups ?? []
+      group.subgroups = undefined
+      const payrollGroups: NavGroup[] = [
+        group,
+        ...(compensation
+          ? [
+              {
+                kind: "group" as const,
+                label: "Compensation",
+                icon: Banknote,
+                visible: policy.canAccess,
+                links: [
+                  {
+                    href: "/module/payroll/compensation/overview",
+                    label: "Overview",
+                    ariaLabel: "Compensation overview",
+                  },
+                  { ...compensation, label: "Employee Compensation" },
+                ].filter((link) => canAccessRoute(account, link.href)),
+              },
+            ]
+          : []),
+      ].filter((item) => groupLinks(item).length)
+      const financeGroups = otherGroups.filter(
+        (item) => item.label !== "Settings" && groupLinks(item).length,
+      )
+      const settings = otherGroups.find((item) => item.label === "Settings")
+      return (
+        <div key={policy.id}>
+          {payrollGroups.length > 0 && (
+            <>
+              <p className={sectionLabelClass}>Payroll</p>
+              {payrollGroups.map(renderGroup)}
+            </>
+          )}
+          {(financeGroups.length > 0 || reports) && (
+            <p className={sectionLabelClass}>Payouts</p>
+          )}
+          {financeGroups.map(renderGroup)}
+          {reports && (
+            <SidebarLink
+              href={reports.href}
+              label="Reports"
+              icon={ClipboardList}
+              active={isGroupLinkActive(reports, pathname)}
+              collapsed={collapsed}
+              onNavigate={onCloseDrawer}
+            />
+          )}
+          {settings && (
+            <>
+              <p className={sectionLabelClass}>System</p>
+              {renderGroup(settings)}
+            </>
+          )}
+        </div>
+      )
     }
 
     if (policy.id === "staff-my-payroll") {
@@ -926,6 +1092,7 @@ export function Sidebar({
         `/${policy.id}`,
         policy.canAccess,
       )
+      if (policy.id === "employees") group.links[1].label = "Management"
       if (policy.id === "services") group.overviewHref = "/services/overview"
       if (policy.id === "services" && showRequestsUnderService) {
         group.links.push({
@@ -1064,19 +1231,19 @@ export function Sidebar({
               "flex min-w-0 flex-1 items-center justify-between gap-2 overflow-hidden whitespace-nowrap",
               collapsed && "flex-none",
             )}
-            aria-label="Converyn"
+            aria-label="EXP Digital Solutions"
           >
             <img
               className={cn(
-                "block h-[56px] w-[112px] flex-none object-contain",
+                "block h-[56px] w-[112px] flex-none translate-x-[7px] origin-left scale-50 object-contain",
                 collapsed && "hidden max-[767px]:block",
               )}
               src={
                 appearance === "dark"
-                  ? "/auth/converyn-logo-w-text-white.svg"
-                  : "/auth/converyn-logo-w-text.svg"
+                  ? "/auth/exp-logo-white.svg"
+                  : "/auth/exp-logo.svg"
               }
-              alt="Converyn"
+              alt="EXP"
             />
             <button
               type="button"
@@ -1105,7 +1272,7 @@ export function Sidebar({
         </div>
 
         <nav
-          className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3"
+          className="grid min-h-0 grid-cols-[minmax(0,1fr)] content-start gap-0.5 overflow-x-hidden overflow-y-auto px-3 pt-2 pb-3 [&_:is(a,button):focus-visible]:-outline-offset-2"
           aria-label="Main menu"
         >
           <p
@@ -1135,9 +1302,11 @@ export function Sidebar({
             )
           )}
 
-          {activeModuleId && (
+          {(clientProjectId || activeModuleId) && (
             <p className={sectionLabelClass}>
-              {workspaceModuleLabels[activeModuleId]}
+              {clientProjectId
+                ? "Project Workspace"
+                : activeModuleId && workspaceModuleLabels[activeModuleId]}
             </p>
           )}
           {clientProjectId ? (

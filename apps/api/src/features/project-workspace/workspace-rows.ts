@@ -5,9 +5,18 @@ import {
   terminalProjectStatuses,
 } from "./workspace-access.js"
 import { activityTypes } from "./workspace-activity.js"
+import {
+  currentRecordReview,
+  recordReviewSelect,
+} from "../projects/deliverable-reviews.js"
+import {
+  canReleaseDeliverables,
+  isDeliverableReadyToSend,
+} from "./deliverable-access.js"
 
 export const projectInclude = {
   client: { select: { id: true, fullName: true } },
+  internalChat: { select: { id: true } },
   request: {
     select: {
       id: true,
@@ -29,6 +38,11 @@ export const projectInclude = {
       reviewedAt: true,
       sentToClientAt: true,
       workflowFileId: true,
+      recordSentAt: true,
+      clientReviews: {
+        where: { recordSentAt: { not: null } },
+        select: recordReviewSelect,
+      },
       updatedAt: true,
       workflowFile: {
         select: {
@@ -39,6 +53,7 @@ export const projectInclude = {
           uploaderId: true,
           createdAt: true,
           clientVisible: true,
+          deliverableSubmission: { select: { status: true } },
           clientDeliverableReviews: {
             select: {
               milestoneId: true,
@@ -63,6 +78,7 @@ export const projectInclude = {
           id: true,
           fullName: true,
           userId: true,
+          departmentId: true,
           position: true,
           status: true,
           profileSpecialties: true,
@@ -83,6 +99,8 @@ type WorkspaceProject = Prisma.ProjectGetPayload<{
 }>
 
 function summarizeStatus(projects: WorkspaceProject[]): ProjectStatus {
+  if (projects.some(({ status }) => status === "CLIENT_REVIEW"))
+    return "CLIENT_REVIEW"
   if (projects.some(({ status }) => status === "IN_PROGRESS"))
     return "IN_PROGRESS"
   if (projects.some(({ status }) => status === "ON_HOLD")) return "ON_HOLD"
@@ -114,6 +132,15 @@ function projectWorkstream(
   const plan = readWorkPlan(project.workPlan)
   const tasks =
     plan?.phases.flatMap(({ tasks: phaseTasks }) => phaseTasks) ?? []
+  const assignment = project.staff.find(
+    ({ employee }) =>
+      employee.userId === context.id && isCurrentStaff(employee),
+  )
+  const isTeamLead = assignment?.isTeamLead === true
+  const canRelease =
+    Boolean(project.request?.workflow) &&
+    ["IN_PROGRESS", "CLIENT_REVIEW", "ON_HOLD"].includes(project.status) &&
+    canReleaseDeliverables(assignment, project.staff.length)
   return {
     id: project.id,
     requestId: project.request?.id ?? null,
@@ -131,35 +158,51 @@ function projectWorkstream(
     completedTaskCount: tasks.filter(({ status }) => status === "DONE").length,
     plan: includePlan ? plan : undefined,
     planVersion: includePlan ? workPlanVersion(project.workPlan) : undefined,
-    milestones: project.milestones.map(({ workflowFile, ...milestone }) => {
-      if (!workflowFile)
-        return { ...milestone, workflowFile: null, clientReview: null }
-      const { clientDeliverableReviews, ...file } = workflowFile
-      const review = clientDeliverableReviews.find(
-        ({ milestoneId, clientId }) =>
-          milestoneId === milestone.id && clientId === project.client.id,
-      )
-      return {
-        ...milestone,
-        workflowFile: file,
-        clientReview:
-          milestone.deliveryStatus === "SENT_TO_CLIENT" &&
-          file.clientVisible &&
-          review
-            ? {
-                status: review.status,
-                note: review.note,
-                createdAt: review.createdAt,
-              }
-            : null,
-      }
-    }),
-    isTeamLead: project.staff.some(
-      ({ employee, isTeamLead }) =>
-        isTeamLead &&
-        isCurrentStaff(employee) &&
-        employee.userId === context.id,
+    milestones: project.milestones.map(
+      ({ workflowFile, recordSentAt, clientReviews, ...milestone }) => {
+        const recordReview = currentRecordReview(
+          recordSentAt,
+          project.client.id,
+          clientReviews,
+        )
+        const review = workflowFile
+          ? workflowFile.clientVisible &&
+            workflowFile.clientDeliverableReviews.find(
+              ({ milestoneId, clientId }) =>
+                milestoneId === milestone.id && clientId === project.client.id,
+            )
+          : recordReview
+        return {
+          ...milestone,
+          workflowFile: workflowFile && {
+            id: workflowFile.id,
+            name: workflowFile.name,
+            mimeType: workflowFile.mimeType,
+            size: workflowFile.size,
+            uploaderId: workflowFile.uploaderId,
+            createdAt: workflowFile.createdAt,
+            clientVisible: workflowFile.clientVisible,
+          },
+          canSendToClient:
+            canRelease &&
+            isDeliverableReadyToSend(
+              milestone.deliveryStatus,
+              workflowFile,
+              project.staff.length === 1,
+              recordReview?.status === "REVISION_REQUESTED",
+            ),
+          clientReview:
+            milestone.deliveryStatus === "SENT_TO_CLIENT" && review
+              ? {
+                  status: review.status,
+                  note: review.note,
+                  createdAt: review.createdAt,
+                }
+              : null,
+        }
+      },
     ),
+    isTeamLead,
     hasTeamLead: project.staff.some(
       ({ employee, isTeamLead }) => isTeamLead && isCurrentStaff(employee),
     ),
@@ -168,12 +211,7 @@ function projectWorkstream(
       context.headDepartmentIds.includes(project.request.acceptedDepartmentId),
     ),
     canReviewDeliverables:
-      project.staff.some(
-        ({ employee, isTeamLead }) =>
-          isTeamLead &&
-          isCurrentStaff(employee) &&
-          employee.userId === context.id,
-      ) ||
+      isTeamLead ||
       Boolean(
         project.request?.acceptedDepartmentId &&
         context.headDepartmentIds.includes(
@@ -181,15 +219,24 @@ function projectWorkstream(
         ),
       ),
     staff: project.staff.map(({ employee, approvedAt, isTeamLead }) => {
-      const { userId: _userId, user: _user, ...safeEmployee } = employee
+      const {
+        userId: _userId,
+        user: _user,
+        departmentId: _departmentId,
+        ...safeEmployee
+      } = employee
       void _userId
       void _user
+      void _departmentId
       return { ...safeEmployee, approvedAt, isTeamLead }
     }),
-    canUploadDeliverables: project.staff.some(
-      ({ employee }) =>
-        employee.userId === context.id && employee.status === "ACTIVE",
-    ),
+    canUploadDeliverables: Boolean(assignment),
+    staffChatId:
+      assignment &&
+      project.request?.acceptedDepartmentId &&
+      assignment.employee.departmentId === project.request.acceptedDepartmentId
+        ? (project.internalChat?.id ?? null)
+        : null,
   }
 }
 

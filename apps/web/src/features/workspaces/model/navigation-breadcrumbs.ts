@@ -17,7 +17,7 @@ function sectionBreadcrumbs(
 
 const payrollLabels: Record<string, string> = {
   runs: "Payroll Runs",
-  compensation: "Compensation Runs",
+  compensation: "Compensation",
   approvals: "Approvals",
   disbursements: "Disbursements",
   reconciliation: "Reconciliation",
@@ -197,6 +197,78 @@ export function getNavigationBreadcrumbs(
     if (pathname === "/attendance/audit") return [{ label: "Audit Trail" }]
     if (pathname === "/module/payroll") {
       return sectionBreadcrumbs("Payroll", "/module/payroll", "Overview")
+    }
+    if (pathname === "/module/payroll/compensation/overview") {
+      return sectionBreadcrumbs(
+        "Compensation",
+        "/module/payroll/compensation",
+        "Overview",
+      )
+    }
+    const disbursementPage = pathname.match(
+      /^\/module\/payroll\/disbursements\/(overview|batches|destinations)$/,
+    )?.[1]
+    if (disbursementPage) {
+      return [
+        { label: "Payroll", href: "/module/payroll" },
+        {
+          label: "Disbursements",
+          href: "/module/payroll/disbursements/batches",
+        },
+        {
+          label:
+            disbursementPage === "overview"
+              ? "Overview"
+              : disbursementPage === "batches"
+                ? "Batches"
+                : "Payout Destinations",
+        },
+      ]
+    }
+    const reconciliationPage = pathname.match(
+      /^\/module\/payroll\/reconciliation\/(overview|employees|exceptions)$/,
+    )?.[1]
+    if (reconciliationPage) {
+      const query = new URLSearchParams()
+      const run = searchParams?.get("run")
+      const revision = searchParams?.get("revision")
+      if (run) query.set("run", run)
+      if (revision) query.set("revision", revision)
+      return [
+        { label: "Payroll", href: "/module/payroll" },
+        {
+          label: "Reconciliation",
+          href:
+            "/module/payroll/reconciliation/employees" +
+            (query.size ? `?${query}` : ""),
+        },
+        {
+          label:
+            reconciliationPage === "overview"
+              ? "Overview"
+              : reconciliationPage === "employees"
+                ? "Employees"
+                : "Exceptions",
+        },
+      ]
+    }
+    const settingsPage = pathname.match(
+      /^\/module\/payroll\/settings\/(schedule|overtime-premium|payslips|disbursements|readiness|audit-history)$/,
+    )?.[1]
+    if (settingsPage) {
+      const labels: Record<string, string> = {
+        schedule: "Schedule",
+        "overtime-premium": "Overtime & Premium Pay",
+        payslips: "Payslips",
+        disbursements: "Disbursements",
+        readiness: "Readiness",
+        "audit-history": "Audit History",
+      }
+      return [
+        { label: "Payroll", href: "/module/payroll" },
+        { label: "Settings", href: "/module/payroll/settings/schedule" },
+        { label: labels[settingsPage] },
+      ]
     }
     const payrollTab = pathname.match(/^\/module\/payroll\/([^/]+)$/)?.[1]
     if (payrollTab && payrollLabels[payrollTab]) {

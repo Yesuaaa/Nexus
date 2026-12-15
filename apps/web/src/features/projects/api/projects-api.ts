@@ -16,13 +16,25 @@ export type ProjectDeliverable = ProjectDeliverableContract & {
     mimeType: string
     size: number
     createdAt: string
-  }
+  } | null
   clientReviews: {
     status: ProjectClientReviewStatus
     note: string | null
     workflowFileId: string | null
+    recordSentAt?: string
     createdAt: string
   }[]
+}
+
+export function findClientDeliverableReview(deliverable: ProjectDeliverable) {
+  return deliverable.clientReviews.find((review) =>
+    deliverable.workflowFile
+      ? review.workflowFileId === deliverable.workflowFile.id
+      : Boolean(
+          review.recordSentAt &&
+          review.recordSentAt === deliverable.sentToClientAt,
+        ),
+  )
 }
 
 export type ProjectChangeRequest = {
@@ -67,6 +79,7 @@ export type ProjectWorkspace = {
   }[]
   progress?: { completed: number; total: number }
   deliverables?: ProjectDeliverable[]
+  deliverablePaymentRequired?: boolean
   changeRequests?: ProjectChangeRequest[]
   notes?: ClientProjectNote[]
   team?: {
@@ -170,10 +183,20 @@ export const reviewClientDeliverable = (
   deliverableId: string,
   decision: ProjectClientReviewStatus,
   note: string,
+  recordSentAt?: string,
+  expectedWorkflowFileId?: string,
 ) =>
   apiRequest<ProjectWorkspace>(
     `/api/projects/${encodeURIComponent(projectId)}/deliverables/${encodeURIComponent(deliverableId)}/review`,
-    { method: "POST", body: JSON.stringify({ decision, note }) },
+    {
+      method: "POST",
+      body: JSON.stringify({
+        decision,
+        note,
+        recordSentAt,
+        expectedWorkflowFileId,
+      }),
+    },
   )
 
 export async function createClientDeliverablePreviewUrl(
@@ -190,6 +213,7 @@ export async function downloadClientDeliverable(
   projectId: string,
   deliverable: ProjectDeliverable,
 ) {
+  if (!deliverable.workflowFile) return
   const url = await createClientDeliverablePreviewUrl(projectId, deliverable.id)
   const anchor = document.createElement("a")
   anchor.href = url

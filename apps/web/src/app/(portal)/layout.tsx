@@ -1,5 +1,5 @@
-import type { ReactNode } from "react"
 import { headers } from "next/headers"
+import type { ReactNode } from "react"
 import { PortalLayout } from "@/components/layout/portal-layout"
 import { PortalAppearanceBootstrap } from "@/features/settings/components/portal-appearance-bootstrap"
 import "./portal.css"

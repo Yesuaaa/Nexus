@@ -7,6 +7,7 @@ import { issueSession } from "../../../src/features/auth/auth.service.js"
 import { billingCashPlanning } from "../../../src/features/billing/billing-cash-planning.js"
 import { billingDashboard } from "../../../src/features/billing/billing-dashboard.js"
 import { billingOverview } from "../../../src/features/billing/billing-overview.js"
+import { billingReport } from "../../../src/features/billing/billing-reports.js"
 import { requireBookingCollectionCapacity } from "../../../src/features/billing/booking-collections.js"
 import { cancelProjectWorkspace } from "../../../src/features/project-workspace/workspace-lifecycle.service.js"
 import { reviewProjectCancellationRequest } from "../../../src/features/projects/projects.service.js"
@@ -41,8 +42,10 @@ type HeldCaptureView = {
 type InvoiceRow = {
   collected: string
   outstanding: string
+  payableBalance: string
   heldCaptures: HeldCaptureView[]
   checkoutPending: boolean
+  hasNetCollections: boolean
 }
 
 async function heldCaptureFixture(t: TestContext) {
@@ -222,6 +225,8 @@ async function heldCaptureFixture(t: TestContext) {
     status = "SUCCEEDED",
   ) => refunds.set(refundId, { paymentId, amount, status })
   return {
+    base,
+    clientHeaders,
     prisma,
     client,
     admin,
@@ -322,6 +327,278 @@ const view = (rows: HeldCaptureView[]) =>
     applied,
   }))
 const overBooking = /exceed the agreed booking total/
+
+test("a stored fixed price caps collections on legacy invoices without an approved quotation", async (t) => {
+  const f = await heldCaptureFixture(t)
+  const invoice = await f.issuedInvoice("LEGACY-FIXED-PRICE")
+  await f.prisma.serviceRequest.update({
+    where: { id: invoice.requestId },
+    data: { pricingModel: "FIXED", quotedPrice: "80.00", currency: "PHP" },
+  })
+  assert.equal((await f.invoiceRow(invoice.id)).payableBalance, "80.00")
+  const refused = await f.payOffline(invoice.id, "80.01", "LEGACY-EXCESS")
+  assert.equal(refused.status, 409)
+  assert.match(await refused.text(), overBooking)
+  await f.checkout(invoice.id, "start")
+  assert.equal(f.sessions.get("ps-held-1")?.amount, 80)
+  Object.assign(f.sessions.get("ps-held-1")!, {
+    status: "COMPLETED",
+    paymentId: "py-legacy-fixed",
+  })
+  f.captures.set("py-legacy-fixed", 80)
+  assert.deepEqual(await f.checkout(invoice.id, "check"), {
+    status: "verified",
+  })
+  const updated = await f.invoiceRow(invoice.id)
+  assert.equal(updated.collected, "80.00")
+  assert.equal(updated.payableBalance, "0.00")
+  assert.equal(
+    (await f.payOffline(invoice.id, "0.01", "OVER-LEGACY-CAP")).status,
+    409,
+  )
+})
+
+test("a fully refunded posted card payment allows invoice and booking cancellation and stays in cash history", async (t) => {
+  const f = await heldCaptureFixture(t)
+  const invoice = await f.issuedInvoice("REFUNDED-CANCEL")
+  const head = await f.prisma.user.create({
+    data: {
+      email: "refund-cancel-head@example.test",
+      passwordHash: "test",
+      role: "STAFF",
+    },
+  })
+  const department = await f.prisma.department.create({
+    data: { name: "Refund Review", headId: head.id },
+  })
+  await f.prisma.serviceRequest.update({
+    where: { id: invoice.requestId },
+    data: { acceptedDepartmentId: department.id, status: "UNDER_REVIEW" },
+  })
+  await f.prisma.requestWorkflow.create({
+    data: { requestId: invoice.requestId },
+  })
+  const cancelInvoice = () =>
+    f.billingPost(`${invoice.id}/cancel`, { version: invoice.version })
+  const cancelBooking = () =>
+    fetch(`${f.base}/request-workflows/${invoice.requestId}/actions`, {
+      method: "POST",
+      headers: f.clientHeaders,
+      body: JSON.stringify({
+        type: "CANCEL",
+        note: "Service cancelled after refund",
+        expectedVersion: 1,
+        actionId: randomUUID(),
+      }),
+    })
+
+  await f.checkout(invoice.id, "start")
+  const paymentId = "py-cancel-refunded"
+  Object.assign(f.sessions.get("ps-held-1")!, {
+    status: "COMPLETED",
+    paymentId,
+  })
+  f.captures.set(paymentId, 120)
+  const recorded = await f.webhook("payment_session.completed", {
+    payment_session_id: "ps-held-1",
+  })
+  assert.equal(recorded.status, 200, await recorded.clone().text())
+  assert.equal(
+    (await f.refund("rfd-cancel-partial", paymentId, 50)).status,
+    200,
+  )
+  assert.equal((await f.invoiceRow(invoice.id)).hasNetCollections, true)
+  assert.equal((await cancelInvoice()).status, 409)
+  assert.equal((await cancelBooking()).status, 409)
+  assert.equal((await f.refund("rfd-cancel-final", paymentId, 70)).status, 200)
+  assert.equal((await f.invoiceRow(invoice.id)).hasNetCollections, false)
+  const cancelledInvoice = await cancelInvoice()
+  assert.equal(
+    cancelledInvoice.status,
+    200,
+    await cancelledInvoice.clone().text(),
+  )
+  const cancelledBooking = await cancelBooking()
+  assert.equal(
+    cancelledBooking.status,
+    200,
+    await cancelledBooking.clone().text(),
+  )
+
+  const receipts = await f.prisma.invoicePayment.findMany({
+    where: { invoiceId: invoice.id },
+  })
+  assert.equal(receipts.length, 3)
+  assert.equal(
+    (await billingReport("collections", "2026-01-01", "2026-01-01")).total,
+    "120.00",
+  )
+  assert.equal(
+    (await billingReport("collections", "2026-01-02", "2026-01-02")).total,
+    "-120.00",
+  )
+})
+
+test("legacy captures above the agreed total are held and only the refunded remainder can be applied", async (t) => {
+  const f = await heldCaptureFixture(t)
+  const acceptLegacyQuotation = async (requestId: string, total: number) => {
+    await f.prisma.requestWorkflow.create({ data: { requestId } })
+    const quote = await f.prisma.workflowQuotation.create({
+      data: {
+        requestId,
+        version: 1,
+        status: "ACCEPTED",
+        scope: "Work",
+        deliverables: [],
+        lineItems: [],
+        total,
+        currency: "PHP",
+        timeline: "One week",
+        paymentTerms: "On delivery",
+        paymentDue: 0,
+        validUntil: new Date("2099-01-01"),
+        createdById: f.admin.id,
+      },
+    })
+    await f.prisma.workflowApproval.create({
+      data: {
+        requestId,
+        quotationId: quote.id,
+        amount: total,
+        currency: "PHP",
+        approvedById: f.client.id,
+      },
+    })
+  }
+  const invoice = await f.issuedInvoice("HELD-LEGACY-AMOUNT")
+  await f.checkout(invoice.id, "start")
+  assert.equal(f.sessions.get("ps-held-1")?.amount, 120)
+  await acceptLegacyQuotation(invoice.requestId, 80)
+  assert.deepEqual(await f.checkout(invoice.id, "check"), {
+    status: "confirming",
+  })
+  Object.assign(f.sessions.get("ps-held-1")!, {
+    status: "COMPLETED",
+    paymentId: "py-held-booking-total",
+  })
+  f.captures.set("py-held-booking-total", 120)
+  const webhook = await f.webhook("payment_session.completed", {
+    payment_session_id: "ps-held-1",
+  })
+  assert.equal(webhook.status, 200, await webhook.clone().text())
+  const held = await f.checkoutFor("py-held-booking-total")
+  assert.equal(held.status, "EXCEPTION")
+  assert.match(held.exception ?? "", /remaining agreed booking balance/)
+  assert.equal(
+    await f.prisma.invoicePayment.count({ where: { invoiceId: invoice.id } }),
+    0,
+  )
+  const apply = () =>
+    f.billingPost(`${invoice.id}/checkouts/${held.id}/apply`, {})
+  f.xenditRefund("rfd-held-overage-first", "py-held-booking-total", 30)
+  const refused = await apply()
+  assert.equal(refused.status, 409)
+  assert.match(await refused.text(), /remaining agreed booking balance/)
+  assert.equal(
+    await f.prisma.invoiceCheckoutRefund.count({
+      where: { checkoutId: held.id },
+    }),
+    1,
+  )
+  f.xenditRefund("rfd-held-overage-second", "py-held-booking-total", 10)
+  const applied = await apply()
+  assert.equal(applied.status, 200, await applied.clone().text())
+  const paid = await f.prisma.invoicePayment.findMany({
+    where: { invoiceId: invoice.id },
+  })
+  assert.deepEqual(
+    paid.map(({ amount }) => amount.toFixed(2)),
+    ["80.00"],
+  )
+
+  const cappedInvoice = await f.issuedInvoice("CHECKOUT-CAPPED-AMOUNT")
+  await acceptLegacyQuotation(cappedInvoice.requestId, 80)
+  await f.checkout(cappedInvoice.id, "start")
+  assert.equal(f.sessions.get("ps-held-2")?.amount, 80)
+  Object.assign(f.sessions.get("ps-held-2")!, {
+    status: "COMPLETED",
+    paymentId: "py-capped-booking-total",
+  })
+  f.captures.set("py-capped-booking-total", 80)
+  assert.deepEqual(await f.checkout(cappedInvoice.id, "check"), {
+    status: "verified",
+  })
+  assert.equal(
+    (await f.checkoutFor("py-capped-booking-total")).status,
+    "SUCCEEDED",
+  )
+})
+
+test("a live checkout on a legacy wrong-currency invoice is held for refund on capture", async (t) => {
+  const f = await heldCaptureFixture(t)
+  const invoice = await f.issuedInvoice("HELD-LEGACY-CURRENCY")
+  await f.checkout(invoice.id, "start")
+  // Reproduce a legacy quotation accepted while the PHP checkout was open.
+  await f.prisma.requestWorkflow.create({
+    data: { requestId: invoice.requestId },
+  })
+  const quote = await f.prisma.workflowQuotation.create({
+    data: {
+      requestId: invoice.requestId,
+      version: 1,
+      status: "ACCEPTED",
+      scope: "Work",
+      deliverables: [],
+      lineItems: [],
+      total: "200",
+      currency: "USD",
+      timeline: "One week",
+      paymentTerms: "On delivery",
+      paymentDue: 0,
+      validUntil: new Date("2099-01-01"),
+      createdById: f.admin.id,
+    },
+  })
+  await f.prisma.workflowApproval.create({
+    data: {
+      requestId: invoice.requestId,
+      quotationId: quote.id,
+      amount: quote.total,
+      currency: "USD",
+      approvedById: f.client.id,
+    },
+  })
+  assert.deepEqual(await f.checkout(invoice.id, "check"), {
+    status: "confirming",
+  })
+  Object.assign(f.sessions.get("ps-held-1")!, {
+    status: "COMPLETED",
+    paymentId: "py-held-currency",
+  })
+  f.captures.set("py-held-currency", 120)
+  const captured = await f.webhook("payment_session.completed", {
+    payment_session_id: "ps-held-1",
+  })
+  assert.equal(captured.status, 200, await captured.clone().text())
+  const held = await f.checkoutFor("py-held-currency")
+  assert.equal(held.status, "EXCEPTION")
+  assert.match(held.exception ?? "", /different currency/)
+  assert.equal(
+    await f.prisma.invoicePayment.count({ where: { invoiceId: invoice.id } }),
+    0,
+  )
+  const applied = await f.billingPost(
+    `${invoice.id}/checkouts/${held.id}/apply`,
+    {},
+  )
+  assert.equal(applied.status, 409)
+  assert.match(await applied.text(), /different currency/)
+  assert.equal(
+    (await f.refund("rfd-held-currency", "py-held-currency", 120)).status,
+    200,
+  )
+  assert.equal((await f.checkoutFor("py-held-currency")).status, "REFUNDED")
+})
 
 test(
   "a held Xendit capture blocks offline payments, new checkouts and invoice cancellation until it is refunded",

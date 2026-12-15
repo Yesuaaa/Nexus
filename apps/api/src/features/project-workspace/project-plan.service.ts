@@ -21,9 +21,35 @@ import {
   getStaffContext,
   lockAndRevalidateProjectForEdit,
   terminalProjectStatuses,
+  type StaffContext,
 } from "./workspace-access.js"
 import { writeWorkspaceEvent } from "./workspace-activity.js"
 import { projectWorkspaceIdentity } from "./workspace-identity.js"
+
+async function requirePlanEditor(
+  tx: Prisma.TransactionClient,
+  context: StaffContext,
+  projectId: string,
+  departmentId: string | null,
+) {
+  if (departmentId && context.headDepartmentIds.includes(departmentId))
+    return true
+
+  const lead = await tx.projectStaff.findFirst({
+    where: {
+      projectId,
+      isTeamLead: true,
+      employee: { userId: context.id, status: "ACTIVE", user: activeStaff },
+    },
+    select: { id: true },
+  })
+  if (!lead)
+    throw new ServiceRequestsError(
+      403,
+      "Only the Department Head or assigned Team Lead can edit the project plan",
+    )
+  return false
+}
 
 export async function saveProjectPlan(
   userId: string,
@@ -48,7 +74,7 @@ export async function saveProjectPlan(
     throw new ServiceRequestsError(400, "Reload the project before editing")
   await getPrisma()!.$transaction(async (tx) => {
     const initialContext = await getStaffContext(tx, userId)
-    const { project, acceptedDepartmentId } =
+    const { project, context, acceptedDepartmentId } =
       await lockAndRevalidateProjectForEdit(
         tx,
         userId,
@@ -56,10 +82,12 @@ export async function saveProjectPlan(
         workspaceId,
         projectId,
       )
-    const head = await tx.department.findFirst({
-      where: { id: acceptedDepartmentId ?? "", headId: userId },
-      select: { id: true },
-    })
+    const head = await requirePlanEditor(
+      tx,
+      context,
+      projectId,
+      acceptedDepartmentId,
+    )
     const previousPlan = readWorkPlan(project.workPlan)
     const previousTasks = new Map(
       (previousPlan?.phases.flatMap((phase) => phase.tasks) ?? []).map(
@@ -291,16 +319,15 @@ export async function addProjectTask(
     )
   await getPrisma()!.$transaction(async (tx) => {
     const initialContext = await getStaffContext(tx, userId)
-    const { project: scoped } = await lockAndRevalidateProjectForEdit(
-      tx,
-      userId,
-      initialContext,
-      workspaceId,
-      projectId,
-    )
-    const project = await tx.project.findUniqueOrThrow({
-      where: { id: scoped.id },
-    })
+    const { project, context, acceptedDepartmentId } =
+      await lockAndRevalidateProjectForEdit(
+        tx,
+        userId,
+        initialContext,
+        workspaceId,
+        projectId,
+      )
+    await requirePlanEditor(tx, context, projectId, acceptedDepartmentId)
     const plan = readWorkPlan(project.workPlan)
     if (!plan)
       throw new ServiceRequestsError(409, "This project has no task plan yet")

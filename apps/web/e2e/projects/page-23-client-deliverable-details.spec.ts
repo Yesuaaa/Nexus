@@ -91,7 +91,7 @@ async function routeProject(
         })
       return route.fulfill({
         status: 200,
-        contentType: project.deliverables?.[0]?.workflowFile.mimeType,
+        contentType: project.deliverables?.[0]?.workflowFile?.mimeType,
         body: "Page 23 test deliverable bytes",
       })
     }
@@ -108,7 +108,10 @@ async function routeProject(
           {
             status: body.decision as "APPROVED" | "REVISION_REQUESTED",
             note: (body.note as string) || null,
-            workflowFileId: deliverable.workflowFile.id,
+            workflowFileId: deliverable.workflowFile?.id ?? null,
+            ...(typeof body.recordSentAt === "string"
+              ? { recordSentAt: body.recordSentAt }
+              : {}),
             createdAt: timestamp,
           },
         ]
@@ -119,6 +122,69 @@ async function routeProject(
   })
   return { fileReads, writes }
 }
+
+test("the client can review the overview while the original file is locked by the balance", async ({
+  page,
+}) => {
+  const project = projectFixture("text/plain", "CLIENT_REVIEW")
+  project.deliverablePaymentRequired = true
+  const state = await routeProject(page, project)
+  const path = `/projects/${projectId}/deliverables/${deliverableId}`
+  await page.goto(path)
+  await expect(
+    page.getByText("Review the final palette and typography treatment."),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("button", { name: "Approve deliverable" }),
+  ).toBeVisible()
+  await expect(page.getByRole("button", { name: /download/i })).toHaveCount(0)
+  await expect(
+    page.getByRole("link", { name: "Open Project Messages" }),
+  ).toHaveAttribute("href", `/messages?scope=project&project=${projectId}`)
+  expect(state.fileReads).toEqual([])
+
+  project.deliverablePaymentRequired = false
+  await page.reload()
+  await expect(
+    page.getByRole("button", { name: "Download", exact: true }),
+  ).toBeVisible()
+  expect(state.fileReads).toHaveLength(1)
+})
+
+test("the client reviews a deliverable shared without a file", async ({
+  page,
+}) => {
+  const project = projectFixture()
+  project.deliverables![0].workflowFile = null
+  const state = await routeProject(page, project)
+  await page.goto(`/projects/${projectId}?tab=deliverables`)
+  await page.getByRole("link", { name: "View Approved brand concept" }).click()
+  await expect(
+    page.getByText("Review the final palette and typography treatment.", {
+      exact: true,
+    }),
+  ).toBeVisible()
+  await expect(page.getByText("File preview", { exact: true })).toHaveCount(0)
+  await expect(
+    page.getByRole("button", { name: "Download", exact: true }),
+  ).toHaveCount(0)
+  await page
+    .getByRole("button", { name: "Approve deliverable", exact: true })
+    .click()
+  const confirmation = page.getByRole("dialog", {
+    name: "Approve this deliverable?",
+  })
+  await confirmation
+    .getByRole("button", { name: "Approve deliverable", exact: true })
+    .click()
+  await expect(page.getByText("You approved this version.")).toBeVisible()
+  expect(state.fileReads).toEqual([])
+  expect(state.writes[0]?.body).toEqual({
+    decision: "APPROVED",
+    note: "",
+    recordSentAt: timestamp,
+  })
+})
 
 for (const width of [1440, 768, 390]) {
   test(`P23-WEB-001 client sees the selected shared file and keyboard-accessible project return at ${width}px`, async ({
@@ -277,7 +343,11 @@ test("P23-WEB-003 revision notes enforce the trimmed Unicode minimum and 2,000-c
   expect(state.writes).toEqual([
     {
       path: `/api/projects/${projectId}/deliverables/${deliverableId}/review`,
-      body: { decision: "REVISION_REQUESTED", note: "x".repeat(2000) },
+      body: {
+        decision: "REVISION_REQUESTED",
+        note: "x".repeat(2000),
+        expectedWorkflowFileId: "p23-file",
+      },
     },
   ])
 })
@@ -352,7 +422,11 @@ test("P23-WEB-005 keyboard users can confirm one approval on a completed project
   expect(state.writes).toEqual([
     {
       path: `/api/projects/${projectId}/deliverables/${deliverableId}/review`,
-      body: { decision: "APPROVED", note: "" },
+      body: {
+        decision: "APPROVED",
+        note: "",
+        expectedWorkflowFileId: "p23-file",
+      },
     },
   ])
 })

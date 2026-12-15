@@ -669,7 +669,6 @@ test.describe("Authentication and session regression", () => {
 
     // Fill partial / invalid fields
     await page.getByLabel("First name", { exact: true }).fill("A1")
-    await page.getByLabel("Contact number", { exact: true }).fill("12345")
     await page.getByLabel("Email address", { exact: true }).fill("not-an-email")
     await page.getByLabel("Password", { exact: true }).fill("short")
     await page.getByLabel("Confirm Password", { exact: true }).fill("mismatch")
@@ -695,7 +694,6 @@ test.describe("Authentication and session regression", () => {
 
     await page.getByLabel("First name", { exact: true }).fill("Duplicate")
     await page.getByLabel("Last name", { exact: true }).fill("Person")
-    await page.getByLabel("Contact number", { exact: true }).fill("09123456789")
     await page
       .getByLabel("Email address", { exact: true })
       .fill("duplicate@example.com")
@@ -724,9 +722,6 @@ test.describe("Authentication and session regression", () => {
       "duplicate@example.com",
     )
     await expect(
-      page.getByLabel("Contact number", { exact: true }),
-    ).toHaveValue("09123456789")
-    await expect(
       page.getByRole("button", { name: "Create Account", exact: true }),
     ).toBeEnabled()
     expect(await storedTokens(page)).toEqual([null, null])
@@ -748,9 +743,6 @@ test.describe("Authentication and session regression", () => {
         await page.getByLabel("First name", { exact: true }).fill("Test")
         await page.getByLabel("Last name", { exact: true }).fill("Person")
         await page
-          .getByLabel("Contact number", { exact: true })
-          .fill("09123456789")
-        await page
           .getByLabel("Email address", { exact: true })
           .fill(testAccounts.USER.email)
         await page
@@ -765,7 +757,6 @@ test.describe("Authentication and session regression", () => {
           .click()
         expect((await submitted).postDataJSON()).toEqual({
           fullName: "Test Person",
-          contactNumber: "09123456789",
           email: testAccounts.USER.email,
           password: "CorrectHorse123!",
         })

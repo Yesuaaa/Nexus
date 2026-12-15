@@ -65,6 +65,7 @@ test("[NEX-008] plan and task edits reflect saved reads and preserve data after 
         milestones: [],
         canUploadDeliverables: false,
         canAssign: false,
+        isDepartmentHead: true,
       },
     ],
   }
@@ -111,7 +112,7 @@ test("[NEX-008] plan and task edits reflect saved reads and preserve data after 
   })
 
   await page.goto(`/project-workspace/${workspace.id}`)
-  await page.getByRole("tab", { name: "Work", exact: true }).click()
+  await page.getByRole("link", { name: "Work", exact: true }).click()
   await page.getByRole("button", { name: "Edit project plan" }).click()
   await page.getByLabel("Phase 1 name").fill("Discovery and design")
   await page.getByRole("button", { name: "Save plan" }).click()
@@ -159,7 +160,6 @@ test("[NEX-008] plan and task edits reflect saved reads and preserve data after 
   expect(writes[2]?.phases[0]?.tasks[0]?.status).toBe("DONE")
 
   await page.reload()
-  await page.getByRole("tab", { name: "Work", exact: true }).click()
   await expect(
     page.getByText("Discovery and design", { exact: true }),
   ).toBeVisible()

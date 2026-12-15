@@ -42,18 +42,39 @@ test("public catalog filters match the page background", async ({ page }) => {
   await expect(category).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
 })
 
-test("public catalog uses the available width on large screens", async ({
-  page,
-}) => {
+test("public catalog has space inside the hero frame", async ({ page }) => {
   await page.setViewportSize({ width: 1920, height: 900 })
   await page.goto("/explore/services")
   const filters = page.getByRole("search")
   const bounds = await filters.boundingBox()
   expect(bounds).not.toBeNull()
-  expect(bounds!.x).toBeCloseTo(48, 0)
-  expect(bounds!.width).toBeCloseTo(1824, 0)
+  expect(bounds!.x).toBeCloseTo(360, 0)
+  expect(bounds!.width).toBeCloseTo(1200, 0)
 })
 
+test("catalog frame continues the hero lines at each viewport width", async ({
+  page,
+}) => {
+  await page.goto("/explore/services")
+  for (const width of [1920, 1100, 800, 390]) {
+    await page.setViewportSize({ width, height: 900 })
+    const divider = await page.locator("[data-catalog-divider]").boundingBox()
+    expect(divider).not.toBeNull()
+    expect(divider!.x).toBeCloseTo(0, 0)
+    expect(divider!.width).toBeCloseTo(width, 0)
+    for (const side of ["left", "right"]) {
+      const hero = await page
+        .locator(`[data-services-hero-line="${side}"]`)
+        .boundingBox()
+      const catalog = await page
+        .locator(`[data-catalog-frame="${side}"]`)
+        .boundingBox()
+      expect(hero).not.toBeNull()
+      expect(catalog).not.toBeNull()
+      expect(catalog!.x).toBeCloseTo(hero!.x, 0)
+    }
+  }
+})
 test("the public services hero and idle cards are styled on a direct visit", async ({
   page,
 }) => {
@@ -138,7 +159,7 @@ test("Explore Services moves the panel and text together when the catalog is rea
   })
   await expect(explore).toBeVisible()
   await expect(
-    page.getByRole("status", { name: "Loading Converyn" }),
+    page.getByRole("status", { name: "Loading EXP Digital Solutions" }),
   ).toHaveCount(0)
 
   const overlay = page.locator("[data-services-hero-overlay]")

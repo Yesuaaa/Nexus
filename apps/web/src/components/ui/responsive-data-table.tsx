@@ -1,12 +1,14 @@
 import * as React from "react"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
+import { TableSortButton } from "./table-sort-button"
 
 export const dataTableFrame =
   "portal-table-frame rounded-lg border border-[color:var(--portal-border,#e8ebef)] bg-background"
 export const dataTableHeading =
   "border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] text-xs font-semibold text-foreground"
-export const managementTableGridClass = "grid items-center gap-x-5 gap-y-3"
+export const managementTableGridClass =
+  "grid items-center gap-x-5 gap-y-3 @max-[1025px]:gap-y-2"
 
 type ResponsiveDataTableProps = Omit<
   React.ComponentPropsWithoutRef<"div">,
@@ -39,20 +41,92 @@ type ResponsiveDataTableHeaderProps = Omit<
 > & {
   /** Merged over the standard header-row look (tinted bar, small bold text). */
   rowClassName?: string
+  /** Show compact sorting at the same container breakpoint as the card rows. */
+  compactSortClassName?: string
 }
 
 const headerRowClass = cn("min-h-[39px] rounded-t-[7px] px-4", dataTableHeading)
 
+type SortButtonProps = React.ComponentProps<typeof TableSortButton>
+
+function sortButtons(children: React.ReactNode): SortButtonProps[] {
+  return React.Children.toArray(children).flatMap((child) => {
+    if (
+      React.isValidElement<SortButtonProps>(child) &&
+      child.type === TableSortButton
+    )
+      return [child.props]
+    if (React.isValidElement<{ children?: React.ReactNode }>(child))
+      return sortButtons(child.props.children)
+    return []
+  })
+}
+
 const ResponsiveDataTableHeader = React.forwardRef<
   HTMLDivElement,
   ResponsiveDataTableHeaderProps
->(({ className, rowClassName, children, ...props }, ref) => (
-  <div ref={ref} role="rowgroup" className={className} {...props}>
-    <div role="row" className={cn(headerRowClass, rowClassName)}>
-      {children}
-    </div>
-  </div>
-))
+>(
+  (
+    { className, rowClassName, compactSortClassName, children, ...props },
+    ref,
+  ) => {
+    const options = compactSortClassName ? sortButtons(children) : []
+    const activeIndex = Math.max(
+      0,
+      options.findIndex(({ direction }) => direction),
+    )
+    const active = options[activeIndex]
+    return (
+      <>
+        {active && (
+          <div role="rowgroup" className={compactSortClassName}>
+            <div role="row">
+              <div
+                role="cell"
+                className="flex min-w-0 items-end gap-3 border-b border-[color:var(--portal-border,#dfe6eb)] bg-[var(--portal-skeleton,#e8eef2)] px-3 py-2 text-xs"
+              >
+                <label className="grid min-w-0 max-w-[160px] flex-1 gap-1 text-[color:var(--portal-muted-foreground,#65718a)]">
+                  <span className="text-[10px] font-semibold">Sort by</span>
+                  <select
+                    aria-label="Sort column"
+                    value={activeIndex}
+                    onChange={(event) =>
+                      options[Number(event.target.value)]?.onClick()
+                    }
+                    className={cn(
+                      "h-9 w-full min-w-0 rounded-md border border-[color:var(--portal-control-border,#d6dfec)] bg-background px-2 text-[11px] font-semibold text-foreground",
+                      focusRing,
+                    )}
+                  >
+                    {options.map(({ label }, index) => (
+                      <option key={label} value={index}>
+                        {label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <TableSortButton
+                  label={
+                    active.direction === "desc" ? "Descending" : "Ascending"
+                  }
+                  direction={active.direction}
+                  onClick={active.onClick}
+                  ariaLabel={`Sort by ${active.label}, switch to ${active.direction === "desc" ? "ascending" : "descending"}`}
+                  className="min-h-9 shrink-0 px-1 text-[11px] whitespace-nowrap text-foreground"
+                />
+              </div>
+            </div>
+          </div>
+        )}
+        <div ref={ref} role="rowgroup" className={className} {...props}>
+          <div role="row" className={cn(headerRowClass, rowClassName)}>
+            {children}
+          </div>
+        </div>
+      </>
+    )
+  },
+)
 ResponsiveDataTableHeader.displayName = "ResponsiveDataTableHeader"
 
 const ResponsiveDataTableBody = React.forwardRef<
@@ -74,7 +148,7 @@ const ResponsiveDataTableRow = React.forwardRef<
     role="row"
     className={cn(
       variant === "directory" &&
-        "border-b border-[color:var(--portal-border,#edf0f3)] px-4 py-3 last:border-b-0",
+        "border-b border-[color:var(--portal-border,#edf0f3)] px-4 py-3 last:border-b-0 @max-[1025px]:px-3 @max-[1025px]:py-2.5",
       variant === "compact" &&
         "border-b border-[color:var(--portal-border,#edf0f3)] px-4 py-1.5 last:border-b-0",
       className,
@@ -88,7 +162,12 @@ const ResponsiveDataTableColumnHeader = React.forwardRef<
   HTMLSpanElement,
   Omit<React.ComponentPropsWithoutRef<"span">, "role">
 >(({ className, ...props }, ref) => (
-  <span ref={ref} role="columnheader" className={className} {...props} />
+  <span
+    ref={ref}
+    role="columnheader"
+    className={cn("min-w-0", className)}
+    {...props}
+  />
 ))
 ResponsiveDataTableColumnHeader.displayName = "ResponsiveDataTableColumnHeader"
 

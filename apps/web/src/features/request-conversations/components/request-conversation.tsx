@@ -632,6 +632,8 @@ function ConversationPanel({
     history?.meetings,
     replyTargetId,
     bookingControls,
+    // The open booking's own cards load last.
+    workflow,
     followLatestRef,
     logRef,
   ])
@@ -658,6 +660,7 @@ function ConversationPanel({
     history?.messages,
     history?.meetings,
     bookingControls,
+    workflow,
     followLatestRef,
     logRef,
   ])

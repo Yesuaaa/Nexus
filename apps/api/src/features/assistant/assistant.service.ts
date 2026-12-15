@@ -15,9 +15,12 @@
  *    - read tool: run the lookup through our API as the admin and give the
  *      result back to the model;
  *    - write tool: do NOT run it. Save it as a pending card and tell the
- *      model it is waiting for the admin's confirmation.
+ *      model it is waiting for the admin's confirmation;
+ *    - show_visual: no request at all. Keep the table or chart for the reply
+ *      (assistant-visuals.ts).
  * 4. Repeat from step 1 (at most 6 times per message, to control cost).
- * The reply goes back to the browser with any pending cards attached.
+ * The reply goes back to the browser with any tables, charts and pending
+ * cards attached.
  */
 
 import { HttpError } from "../../shared/http-error.js"
@@ -29,6 +32,12 @@ import {
   toolsForRole,
   type AssistantRole,
 } from "./assistant-tools.js"
+import {
+  checkVisual,
+  maxVisualsPerTurn,
+  showVisualTool,
+  type AssistantVisual,
+} from "./assistant-visuals.js"
 import type { AssistantTool, CardWording, PlannedRequest } from "./tools/kit.js"
 import {
   createResponse,
@@ -53,6 +62,8 @@ export type PendingAction = PlannedRequest & {
 }
 
 const maxModelCalls = 6
+// Steps that only show tables or charts don't use up the six, within reason.
+const maxVisualOnlySteps = maxVisualsPerTurn
 const maxActionsPerTurn = 6
 const maxToolOutput = 12_000
 
@@ -114,6 +125,39 @@ async function runRead(
   } catch {
     return "Error: the lookup failed or timed out. Try a narrower search."
   }
+}
+
+function showVisual(
+  call: FunctionCallItem,
+  visuals: AssistantVisual[],
+  lookingUp: boolean,
+) {
+  if (lookingUp)
+    return "Error: not shown. Its figures can't come from a lookup made in the same step. Wait for the lookup's result, then call show_visual again."
+  if (visuals.length >= maxVisualsPerTurn)
+    return "Error: that is enough tables and charts for one reply."
+  let args: unknown
+  try {
+    args = JSON.parse(call.arguments)
+  } catch {
+    return "Error: the tool arguments were not valid JSON. Show fewer rows."
+  }
+  let checked: ReturnType<typeof checkVisual>
+  try {
+    checked = checkVisual(args)
+  } catch (error) {
+    return `Error: ${error instanceof Error ? error.message : "invalid arguments"}.`
+  }
+  visuals.push(checked.visual)
+  const shown = "Shown to the admin below your reply. Don't repeat its figures."
+  if (!checked.sums.length) return shown
+  // The model must quote these, not its own arithmetic, in its reply.
+  const totals = checked.sums
+    .map(({ at, total, count }) => `${at} = ${total} (${count} amounts)`)
+    .join("; ")
+  return truncate(
+    `${shown} The app added these up exactly; use these totals if you mention any: ${totals}.`,
+  )
 }
 
 async function handleCall(
@@ -182,16 +226,22 @@ export async function runAssistantChat(input: {
   messages: readonly ChatMessage[]
   now?: Date
   onProgress?: (activity: string) => void
-}): Promise<{ reply: string; actions: PendingAction[] }> {
+}): Promise<{
+  reply: string
+  actions: PendingAction[]
+  visuals?: AssistantVisual[]
+}> {
   const instructions = assistantInstructions({
     name: input.user.fullName?.trim() || input.user.email,
     role: input.role,
     now: input.now ?? new Date(),
   })
   const tools = toolsForRole(input.role)
-  const modelTools = modelToolsFor(tools)
+  const modelTools = [showVisualTool, ...modelToolsFor(tools)]
   const items: InputItem[] = input.messages.map(toInput)
   const actions: PendingAction[] = []
+  const visuals: AssistantVisual[] = []
+  const shown = () => (visuals.length ? { visuals } : {})
   let lastActivity = ""
   const progress = (activity: string) => {
     if (activity === lastActivity) return
@@ -199,7 +249,8 @@ export async function runAssistantChat(input: {
     input.onProgress?.(activity)
   }
   let drafted = 0
-  for (let step = 0; step < maxModelCalls; step++) {
+  let visualOnlySteps = 0
+  for (let step = 0; step < maxModelCalls + visualOnlySteps; step++) {
     progress(
       step === 0
         ? "Thinking"
@@ -215,16 +266,41 @@ export async function runAssistantChat(input: {
     })
     items.push(...response.output)
     const calls = response.output.filter(isFunctionCall)
+    // Tool search only loads tool definitions; a lookup brings figures.
+    const lookingUp = calls.some(
+      (call) =>
+        tools.find((candidate) => candidate.name === call.name)?.kind ===
+        "read",
+    )
     if (!calls.length) {
       const reply = outputText(response.output)
-      if (!reply && !actions.length)
+      if (!reply && !actions.length && !visuals.length)
         throw new HttpError(502, "The AI assistant returned an empty reply.")
       return {
-        reply: reply || "I've prepared the change below. Please review it.",
+        reply:
+          reply ||
+          (actions.length
+            ? "I've prepared the change below. Please review it."
+            : "Here's what I found."),
         actions,
+        ...shown(),
       }
     }
+    if (
+      visualOnlySteps < maxVisualOnlySteps &&
+      calls.every((call) => call.name === showVisualTool.name)
+    )
+      visualOnlySteps += 1
     for (const call of calls) {
+      if (call.name === showVisualTool.name) {
+        progress("Preparing a table or chart")
+        items.push({
+          type: "function_call_output",
+          call_id: call.call_id,
+          output: showVisual(call, visuals, lookingUp),
+        })
+        continue
+      }
       const tool = tools.find((candidate) => candidate.name === call.name)
       progress(tool ? toolActivity(tool) : "Working")
       items.push({
@@ -237,7 +313,10 @@ export async function runAssistantChat(input: {
   return {
     reply: actions.length
       ? "I've prepared the changes below. Please review them."
-      : "I couldn't finish that in one go. Try a more specific request.",
+      : visuals.length
+        ? "Here's what I found so far."
+        : "I couldn't finish that in one go. Try a more specific request.",
     actions,
+    ...shown(),
   }
 }

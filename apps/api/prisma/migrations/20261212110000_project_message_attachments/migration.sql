@@ -1,0 +1,8 @@
+CREATE TABLE "ProjectMessageAttachment" (
+  "messageId" TEXT PRIMARY KEY REFERENCES "ProjectMessage"("id") ON DELETE CASCADE ON UPDATE CASCADE,
+  "name" VARCHAR(160) NOT NULL,
+  "mimeType" VARCHAR(100) NOT NULL,
+  "size" INTEGER NOT NULL,
+  "sha256" VARCHAR(64) NOT NULL,
+  "data" BYTEA NOT NULL
+);

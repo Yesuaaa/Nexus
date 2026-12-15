@@ -9,7 +9,11 @@ import type { ConversationSummary } from "../src/features/request-conversations/
 
 configureRegressionTest()
 
-async function projectChat(page: Page, role: "USER" | "STAFF") {
+async function projectChat(
+  page: Page,
+  role: "USER" | "STAFF",
+  { isDepartmentHead = false, canRelease = false, canAttach = false } = {},
+) {
   await restoreSession(page, role, {
     account: { id: role === "USER" ? "client" : "staff" },
   })
@@ -24,7 +28,7 @@ async function projectChat(page: Page, role: "USER" | "STAFF") {
   const state = {
     archived: false,
     sends: 0,
-    uploads: [] as { uploadId: string; name: string; note?: string }[],
+    uploads: [] as { uploadId: string; name: string }[],
     failNextUpload: false,
     messages: [
       {
@@ -61,46 +65,38 @@ async function projectChat(page: Page, role: "USER" | "STAFF") {
     }),
   )
   await page.route(
-    "**/api/project-workspace/group%3Aworkspace-1/projects/project-1/deliverables/guide/attachment",
+    "**/api/project-conversations/project-1/attachments",
     async (route) => {
       const input = route.request().postDataJSON() as {
         uploadId: string
         name: string
-        note?: string
       }
       state.uploads.push(input)
-      if (
-        !state.messages.some(
-          (message) => message.clientMessageId === input.uploadId,
-        )
+      const existing = state.messages.find(
+        (message) => message.clientMessageId === input.uploadId,
       )
-        state.messages.push({
-          id: "submission-1",
-          clientMessageId: input.uploadId,
-          body: input.note || "Submitted for review.",
-          createdAt: new Date().toISOString(),
-          sender: participants[1],
-          editedAt: null,
-          deletedAt: null,
-          purgeAt: null,
-          deliverable: {
-            id: "guide",
-            title: "Brand guide",
-            fileName: input.name,
-            fileId: "file-1",
-            kind: "submission",
-          },
-        })
+      const message = existing ?? {
+        id: "submission-1",
+        clientMessageId: input.uploadId,
+        body: "Shared a file.",
+        createdAt: new Date().toISOString(),
+        sender: participants[role === "USER" ? 0 : 1],
+        editedAt: null,
+        deletedAt: null,
+        purgeAt: null,
+        attachment: { name: input.name, mimeType: "text/plain", size: 11 },
+      }
+      if (!existing) state.messages.push(message)
       if (state.failNextUpload) {
         state.failNextUpload = false
         return route.fulfill({
           status: 503,
-          json: { error: "Response lost. Retry this submission." },
+          json: { error: "Response lost. Retry sending the file." },
         })
       }
       return route.fulfill({
         status: 201,
-        json: { id: "workspace-1", workstreams: [] },
+        json: { message },
       })
     },
   )
@@ -108,6 +104,7 @@ async function projectChat(page: Page, role: "USER" | "STAFF") {
     const request = route.request()
     expect(request.headers().authorization).toBe("Bearer test-session")
     const url = new URL(request.url())
+    if (url.pathname.endsWith("/attachments")) return route.fallback()
     if (url.pathname === "/api/project-conversations") {
       const matches =
         (url.searchParams.get("view") === "archived") === state.archived
@@ -182,6 +179,12 @@ async function projectChat(page: Page, role: "USER" | "STAFF") {
       }
       return route.fulfill({ json: { message } })
     }
+    const latestDelivery = state.messages.findLast(
+      (message) => message.deliverable?.kind === "delivery",
+    )?.deliverable
+    const attachment = state.messages.findLast(
+      (message) => message.deliverable?.kind === "submission",
+    )?.deliverable
     return route.fulfill({
       json: {
         conversation: {
@@ -203,18 +206,24 @@ async function projectChat(page: Page, role: "USER" | "STAFF") {
         },
         archived: state.archived,
         canSend: !state.archived,
-        canSubmitDeliverables: role === "STAFF" && !state.archived,
+        canAttachFiles: canAttach && !state.archived,
+        canShareDeliverables: canRelease && !state.archived,
+        canManageMeetings: isDepartmentHead && !state.archived,
         deliverables: [
           {
             id: "guide",
             title: "Brand guide",
             description: "Prepare the brand guide.",
             expectedFileType: "Plain text",
-            deliveryStatus: state.messages.some(
-              (message) => message.deliverable,
-            )
-              ? "IN_REVIEW"
-              : "NOT_SUBMITTED",
+            workflowFileId:
+              latestDelivery?.fileId ?? attachment?.fileId ?? null,
+            fileName: latestDelivery?.fileName ?? attachment?.fileName ?? null,
+            canSendToClient: canRelease && !state.archived && !latestDelivery,
+            deliveryStatus: latestDelivery
+              ? "SENT_TO_CLIENT"
+              : attachment
+                ? "IN_REVIEW"
+                : "NOT_SUBMITTED",
           },
         ],
         messages: state.messages,
@@ -268,7 +277,7 @@ for (const role of ["USER", "STAFF"] as const) {
   })
 }
 
-test("department head topbar and legacy links never mix service and project lists", async ({
+test("department head topbar opens the matching inbox for service and project views", async ({
   page,
 }) => {
   await projectChat(page, "STAFF")
@@ -289,19 +298,20 @@ test("department head topbar and legacy links never mix service and project list
     name: "Conversations",
     exact: true,
   })
+  const messages = page
+    .getByRole("banner")
+    .getByRole("button", { name: /^Messages/ })
+  const viewAll = page.getByRole("menuitem", { name: "View all messages" })
   await page.goto("/messages?scope=service")
   await expect(rail.locator("[data-conversation-id]")).toHaveCount(1)
   await expect(
     rail.locator('[data-conversation-id="booking-chat"]'),
   ).toHaveCount(1)
-  await expect(
-    page.getByRole("banner").getByRole("link", { name: /^Messages/ }),
-  ).toHaveAttribute("href", "/messages?scope=service")
+  await messages.click()
+  await expect(viewAll).toHaveAttribute("href", "/messages?scope=service")
   await page.goto("/project-workspace")
-  await page
-    .getByRole("banner")
-    .getByRole("link", { name: /^Messages/ })
-    .click()
+  await messages.click()
+  await viewAll.click()
   await expect(page).toHaveURL(/\/messages\?scope=project$/)
   await expect(rail.locator("[data-conversation-id]")).toHaveCount(1)
   await expect(rail.locator('[data-conversation-id="project-1"]')).toHaveCount(
@@ -312,15 +322,13 @@ test("department head topbar and legacy links never mix service and project list
     rail.locator('[data-conversation-id="booking-chat"]'),
   ).toHaveCount(0)
   await page.goto("/messages?mode=projects&project=project-1")
-  await expect(
-    page.getByRole("banner").getByRole("link", { name: /^Messages/ }),
-  ).toHaveAttribute("href", "/messages?scope=project")
+  await messages.click()
+  await expect(viewAll).toHaveAttribute("href", "/messages?scope=project")
+  await page.keyboard.press("Escape")
   await expect(
     page.getByRole("region", { name: "Project conversation", exact: true }),
   ).toBeVisible()
-  await page
-    .getByRole("link", { name: "Internal Messages", exact: true })
-    .click()
+  await page.goto("/messages?mode=internal")
   await expect(page).toHaveURL(/\/messages\?mode=internal$/)
   await expect(
     page.getByRole("link", { name: "Back to client chats", exact: true }),
@@ -687,11 +695,13 @@ test("legacy project-chat links open the shared conversation list", async ({
 })
 
 for (const width of [1440, 390]) {
-  test(`staff submit a workspace deliverable from project chat and safely retry at ${width}px`, async ({
+  test(`a one-to-one project chat sends a regular file and safely retries at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 900 })
-    const state = await projectChat(page, "STAFF")
+    const state = await projectChat(page, width === 1440 ? "STAFF" : "USER", {
+      canAttach: true,
+    })
     state.failNextUpload = true
     await page.goto("/messages?project=project-1")
     await page
@@ -699,35 +709,22 @@ for (const width of [1440, 390]) {
       .fill("Unsent chat draft")
     await page.getByRole("button", { name: "Open project tools" }).click()
     await page
-      .getByRole("menuitem", { name: "Submit deliverable", exact: true })
+      .getByRole("menuitem", { name: "Attach file", exact: true })
       .click()
     const dialog = page.getByRole("dialog", {
-      name: "Submit deliverable",
+      name: "Attach file",
       exact: true,
     })
-    await expect(
-      dialog.getByRole("combobox", { name: "Deliverable", exact: true }),
-    ).toHaveText("Brand guide")
-    await dialog.getByLabel("Deliverable file", { exact: true }).setInputFiles({
+    await dialog.getByLabel("File", { exact: true }).setInputFiles({
       name: "guide.txt",
       mimeType: "text/plain",
       buffer: Buffer.from("Brand guide"),
     })
-    await dialog
-      .getByRole("textbox", { name: "Submission note (optional)" })
-      .fill("Draft ready for review.")
-    await dialog
-      .getByRole("button", { name: "Submit for review", exact: true })
-      .click()
+    await dialog.getByRole("button", { name: "Send file", exact: true }).click()
     await expect(dialog.getByRole("alert")).toContainText(
-      "Retry this submission",
+      "Retry sending the file",
     )
-    await expect(
-      dialog.getByRole("textbox", { name: "Submission note (optional)" }),
-    ).toHaveValue("Draft ready for review.")
-    await dialog
-      .getByRole("button", { name: "Submit for review", exact: true })
-      .click()
+    await dialog.getByRole("button", { name: "Send file", exact: true }).click()
     await expect(dialog).toHaveCount(0)
     expect(state.uploads).toHaveLength(2)
     expect(state.uploads[0].uploadId).toBe(state.uploads[1].uploadId)
@@ -740,18 +737,14 @@ for (const width of [1440, 390]) {
       exact: true,
     })
     await expect(
-      chat.getByText("Draft ready for review.", { exact: true }),
+      chat.getByRole("button", { name: "Download guide.txt" }),
     ).toBeVisible()
-    await expect(chat.getByText("guide.txt", { exact: true })).toBeVisible()
     await expect(
       chat.getByRole("link", { name: "View deliverable", exact: true }),
-    ).toHaveAttribute(
-      "href",
-      "/project-workspace/group%3Aworkspace-1?tab=deliverables",
-    )
+    ).toHaveCount(0)
     await page.reload()
     await expect(
-      chat.getByText("Draft ready for review.", { exact: true }),
+      chat.getByRole("button", { name: "Download guide.txt" }),
     ).toHaveCount(1)
     state.archived = true
     await page.reload()
@@ -759,7 +752,7 @@ for (const width of [1440, 390]) {
       chat.getByRole("button", { name: "Open project tools" }),
     ).toHaveCount(0)
     await expect(
-      chat.getByRole("link", { name: "View deliverable", exact: true }),
+      chat.getByRole("button", { name: "Download guide.txt" }),
     ).toBeVisible()
     expect(
       await page.evaluate(
@@ -797,12 +790,195 @@ test("client chats offer approved deliverable access without staff submission to
   await expect(
     page.getByRole("menuitem", { name: "Open project" }),
   ).toHaveAttribute("href", "/projects/project-1")
-  await expect(
-    page.getByRole("menuitem", { name: "Submit deliverable" }),
-  ).toHaveCount(0)
+  await expect(page.getByRole("menuitem", { name: "Attach file" })).toHaveCount(
+    0,
+  )
   await page.keyboard.press("Escape")
   await expect(chat.getByText("Sent to client", { exact: true })).toBeVisible()
   await expect(
     chat.getByRole("link", { name: "View deliverable", exact: true }),
   ).toHaveAttribute("href", "/projects/project-1/deliverables/guide")
+})
+
+test("assigned Team Lead creates and shares a deliverable with an attachment", async ({
+  page,
+}) => {
+  const state = await projectChat(page, "STAFF", { canRelease: true })
+  await page.route(
+    "**/api/project-workspace/group%3Aworkspace-1/projects/project-1/deliverables",
+    async (route) => {
+      expect(route.request().method()).toBe("POST")
+      expect(route.request().postDataJSON()).toMatchObject({
+        title: "Final brand guide",
+        description: "Includes the approved palette.",
+        attachment: {
+          name: "final-guide.txt",
+          mimeType: "text/plain",
+          content: Buffer.from("Brand guide").toString("base64"),
+        },
+      })
+      state.messages.push({
+        ...state.messages[0],
+        id: "shared-guide",
+        createdAt: new Date().toISOString(),
+        body: "Shared a deliverable.",
+        deliverable: {
+          id: "guide",
+          title: "Final brand guide",
+          fileName: "final-guide.txt",
+          fileId: "file-1",
+          kind: "delivery",
+        },
+      })
+      await route.fulfill({ json: { id: "workspace-1", workstreams: [] } })
+    },
+  )
+  await page.goto("/messages?project=project-1")
+  const tools = page.getByRole("button", { name: "Open project tools" })
+  const composer = page.getByRole("textbox", { name: "Message Website launch" })
+  await composer.fill("Keep this draft")
+  await tools.click()
+  const shareAction = page.getByRole("menuitem", {
+    name: "Share deliverable",
+    exact: true,
+  })
+  await expect(shareAction).toBeVisible()
+  await shareAction.click()
+  const share = page.getByRole("dialog", { name: "Share deliverable" })
+  await expect(share.getByRole("combobox")).toHaveCount(0)
+  await expect(
+    share.getByRole("button", { name: "Share with client" }),
+  ).toBeDisabled()
+  await share.getByLabel("Title", { exact: true }).fill("Final brand guide")
+  await share
+    .getByLabel("Description", { exact: true })
+    .fill("Includes the approved palette.")
+  await share.getByLabel("File (optional)", { exact: true }).setInputFiles({
+    name: "final-guide.txt",
+    mimeType: "text/plain",
+    buffer: Buffer.from("Brand guide"),
+  })
+  await share.getByRole("button", { name: "Share with client" }).click()
+  await expect(page.getByText("Sent to client", { exact: true })).toBeVisible()
+  await expect(composer).toHaveValue("Keep this draft")
+  expect(state.sends).toBe(0)
+})
+
+test("an assigned sender shares a deliverable without attaching a file", async ({
+  page,
+}) => {
+  const state = await projectChat(page, "STAFF", { canRelease: true })
+  await page.route(
+    "**/api/project-workspace/group%3Aworkspace-1/projects/project-1/deliverables",
+    async (route) => {
+      expect(route.request().postDataJSON()).toEqual({
+        title: "Handoff complete",
+        description: "Delivered during the client meeting.",
+        uploadId: expect.any(String),
+      })
+      state.messages.push({
+        ...state.messages[0],
+        id: "shared-record",
+        body: "Shared a deliverable.",
+        deliverable: {
+          id: "guide",
+          title: "Handoff complete",
+          fileName: null,
+          fileId: null,
+          kind: "delivery",
+        },
+      })
+      await route.fulfill({ json: { id: "workspace-1", workstreams: [] } })
+    },
+  )
+  await page.goto("/messages?project=project-1")
+  await page.getByRole("button", { name: "Open project tools" }).click()
+  await page.getByRole("menuitem", { name: "Share deliverable" }).click()
+  const share = page.getByRole("dialog", { name: "Share deliverable" })
+  await share.getByLabel("Title", { exact: true }).fill("Handoff complete")
+  await share
+    .getByLabel("Description", { exact: true })
+    .fill("Delivered during the client meeting.")
+  await share.getByRole("button", { name: "Share with client" }).click()
+  await expect(page.getByText("Sent to client", { exact: true })).toBeVisible()
+  expect(state.uploads).toHaveLength(0)
+})
+
+test("department head sends a consultation from the project tools", async ({
+  page,
+}) => {
+  const state = await projectChat(page, "STAFF", { isDepartmentHead: true })
+  await page.route(
+    "**/api/project-conversations/project-1/meetings",
+    async (route) => {
+      expect(route.request().method()).toBe("POST")
+      const { clientActionId, startsAt, endsAt, location, notes } = route
+        .request()
+        .postDataJSON() as {
+        clientActionId: string
+        startsAt: string
+        endsAt: string
+        location: string
+        notes: string
+      }
+      expect(Date.parse(endsAt) - Date.parse(startsAt)).toBe(30 * 60_000)
+      const createdAt = new Date().toISOString()
+      const meeting = {
+        id: "consultation",
+        conversationId: null,
+        startsAt,
+        endsAt,
+        location,
+        notes,
+        status: "SCHEDULED" as const,
+        version: 0,
+        proposedStartsAt: null,
+        rescheduleNote: null,
+        createdAt,
+        updatedAt: createdAt,
+        bookings: [],
+      }
+      state.messages.push({
+        ...state.messages[0],
+        id: "consultation-message",
+        clientMessageId: clientActionId,
+        body: "Scheduled a consultation.",
+        createdAt,
+        meeting,
+      })
+      await route.fulfill({ status: 201, json: { meeting } })
+    },
+  )
+  await page.goto("/messages?project=project-1")
+  const tools = page.getByRole("button", { name: "Open project tools" })
+  const composer = page.getByRole("textbox", { name: "Message Website launch" })
+  await composer.fill("Keep this draft")
+  await tools.click()
+  await expect(
+    page.getByRole("menuitem", { name: "Share deliverable", exact: true }),
+  ).toHaveCount(0)
+  await page
+    .getByRole("menuitem", { name: "Schedule consultation/meeting" })
+    .click()
+  const scheduler = page.getByRole("dialog", { name: "Project consultation" })
+  await scheduler
+    .getByLabel("Meeting topic", { exact: true })
+    .fill("Review the handoff")
+  const date = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10)
+  await scheduler
+    .getByLabel("Date and time", { exact: true })
+    .fill(`${date}T14:00`)
+  await scheduler
+    .getByLabel("Meeting link or location")
+    .fill("https://example.com/consultation")
+  await scheduler.getByRole("button", { name: "Send invitation" }).click()
+  await expect(scheduler).toHaveCount(0)
+  await expect(
+    page.getByText("Review the handoff", { exact: true }),
+  ).toBeVisible()
+  await expect(
+    page.getByRole("link", { name: "Join meeting" }),
+  ).toHaveAttribute("href", "https://example.com/consultation")
+  await expect(composer).toHaveValue("Keep this draft")
+  expect(state.sends).toBe(0)
 })

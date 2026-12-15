@@ -25,10 +25,12 @@ type InvoiceAmounts = {
     select: typeof invoiceWorkflowPaymentSelect
   }> | null
 }
-export function recognizedCommencement(invoice: InvoiceAmounts) {
-  const payment = invoice.workflowPayment
+export function recognizedCommencement({
+  currency,
+  workflowPayment: payment,
+}: Pick<InvoiceAmounts, "currency" | "workflowPayment">) {
   return payment?.status === "VERIFIED" &&
-    payment.currency === invoice.currency &&
+    payment.currency === currency &&
     payment.amount.gt(0) &&
     !isSandboxWorkflowPayment(payment)
     ? payment

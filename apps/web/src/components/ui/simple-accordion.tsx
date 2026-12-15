@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, type ComponentProps, type ReactNode } from "react"
 import { ChevronDown } from "lucide-react"
 import { cn } from "@/lib/utils"
 
@@ -47,5 +47,37 @@ export function SimpleAccordion({
         </details>
       ))}
     </div>
+  )
+}
+
+/** Independent disclosure for forms. Keeps its content mounted when closed. */
+export function AccordionSection({
+  title,
+  children,
+  className,
+  ...props
+}: Omit<ComponentProps<"details">, "title"> & {
+  title: ReactNode
+}) {
+  return (
+    <details
+      className={cn(
+        "group min-w-0 rounded-lg border border-border px-3",
+        className,
+      )}
+      {...props}
+    >
+      <summary className="flex min-h-10 cursor-pointer list-none items-center justify-between gap-3 rounded-sm py-2 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
+        <span>{title}</span>
+        <ChevronDown
+          size={16}
+          aria-hidden="true"
+          className="shrink-0 text-muted-foreground transition-transform group-open:rotate-180 motion-reduce:transition-none"
+        />
+      </summary>
+      <div className="grid min-w-0 gap-3 border-t border-border py-3">
+        {children}
+      </div>
+    </details>
   )
 }

@@ -10,6 +10,7 @@ import {
 import { ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { EmptyState } from "@/components/ui/empty-state"
+import { ProjectActivityList } from "./project-activity-list"
 import { MemberIdentity } from "@/components/ui/member-identity"
 import { PanelSubview } from "@/components/ui/panel-subview"
 import { Pill } from "@/components/ui/pill"
@@ -144,9 +145,10 @@ function WorkspaceSummary({
             ))}
           </ul>
         ) : (
-          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-            No project team members assigned.
-          </p>
+          <EmptyState
+            size="xs"
+            description="No project team members assigned."
+          />
         )}
       </SidePanelSection>
 
@@ -279,9 +281,7 @@ function ProjectDetails({
             ))}
           </ul>
         ) : (
-          <p className="m-0 text-xs text-[color:var(--portal-muted-foreground,#65718a)]">
-            No staff assigned yet
-          </p>
+          <EmptyState size="xs" description="No staff assigned yet" />
         )}
       </SidePanelSection>
 
@@ -320,32 +320,12 @@ function ProjectDetails({
 
       <SidePanelSection title="Recent activity">
         {projectActivity.length ? (
-          <ol
-            aria-label="Project activity"
-            className="m-0 ml-1 grid list-none border-l border-[color:var(--portal-border,#dfe5ec)] p-0"
-          >
-            {projectActivity.map((event) => (
-              <li
-                key={event.id}
-                className="relative grid gap-1 pb-4 pl-4 last:pb-0"
-              >
-                <span
-                  className="absolute top-1 left-[-5px] size-2.5 rounded-full border-2 border-white bg-[var(--portal-brand,#244993)]"
-                  aria-hidden="true"
-                />
-                <p className="m-0 break-words whitespace-pre-wrap text-xs leading-5 text-[color:var(--portal-secondary-text,#52627a)]">
-                  {event.summary}
-                </p>
-                <p className="m-0 flex flex-wrap gap-x-1 break-words text-[11px] text-[color:var(--portal-muted-foreground,#65718a)]">
-                  <span>{event.actor?.fullName || "System"}</span>
-                  <span aria-hidden="true">·</span>
-                  <time dateTime={event.createdAt}>
-                    {formatDateTime(event.createdAt)}
-                  </time>
-                </p>
-              </li>
-            ))}
-          </ol>
+          <ProjectActivityList
+            events={projectActivity}
+            formatTimestamp={formatDateTime}
+            label="Project activity"
+            compact
+          />
         ) : (
           <EmptyState title="No recent activity" size="sm" />
         )}

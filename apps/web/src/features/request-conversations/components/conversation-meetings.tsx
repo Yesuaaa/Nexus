@@ -153,11 +153,15 @@ function ScheduleFields({ meeting }: { meeting?: ConversationMeeting }) {
 export function ScheduleConversationMeeting({
   conversationId,
   bookings,
+  saveMeeting = scheduleMeeting,
+  project = false,
   onClose,
   onSaved,
 }: {
   conversationId: string
   bookings: ConversationBooking[]
+  saveMeeting?: typeof scheduleMeeting
+  project?: boolean
   onClose: () => void
   onSaved: (meeting: ConversationMeeting) => void
 }) {
@@ -172,6 +176,7 @@ export function ScheduleConversationMeeting({
   )
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    event.stopPropagation()
     if (inFlight.current || hasEndedBooking) return
     const data = new FormData(event.currentTarget)
     const startsAt = meetingStart(String(data.get("startsAt")), timeZone)
@@ -188,7 +193,7 @@ export function ScheduleConversationMeeting({
       const payload = JSON.stringify(input)
       if (pending.current?.payload !== payload)
         pending.current = { payload, id: crypto.randomUUID() }
-      const { meeting } = await scheduleMeeting(conversationId, {
+      const { meeting } = await saveMeeting(conversationId, {
         ...input,
         clientActionId: pending.current.id,
       })
@@ -207,11 +212,15 @@ export function ScheduleConversationMeeting({
       setBusy(false)
     }
   }
-  return (
+  const scheduler = (
     <WorkflowDraftFrame
       title="Schedule consultation/meeting"
       status="Draft · Not sent"
-      description="Arrange a consultation or meeting with the client."
+      description={
+        project
+          ? "Send a consultation invitation to this project chat."
+          : "Arrange a consultation or meeting with the client."
+      }
       onClose={onClose}
       closeDisabled={busy}
       meetingLayout
@@ -304,20 +313,46 @@ export function ScheduleConversationMeeting({
       </Form>
     </WorkflowDraftFrame>
   )
+  if (!project) return scheduler
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open && !inFlight.current) onClose()
+      }}
+    >
+      <DialogContent
+        showCloseButton={false}
+        className="w-[calc(100%-32px)] max-w-lg border-0 bg-transparent p-0 shadow-none"
+      >
+        <DialogTitle className="sr-only">Project consultation</DialogTitle>
+        <DialogDescription className="sr-only">
+          Choose a time and location to invite project chat participants.
+        </DialogDescription>
+        {scheduler}
+      </DialogContent>
+    </Dialog>
+  )
 }
 
 export function ConversationMeetingCard({
   meeting,
   conversationId,
+  saveMeeting = updateMeeting,
+  project = false,
   isManager,
   canAct,
+  canJoin = canAct,
   onSaved,
   onRefresh,
 }: {
   meeting: ConversationMeeting
   conversationId: string
+  saveMeeting?: typeof updateMeeting
+  project?: boolean
   isManager: boolean
   canAct: boolean
+  canJoin?: boolean
   onSaved: (meeting: ConversationMeeting) => void
   onRefresh: () => void
 }) {
@@ -353,7 +388,7 @@ export function ConversationMeetingCard({
     setBusy(true)
     setError("")
     try {
-      const result = await updateMeeting(
+      const result = await saveMeeting(
         conversationId,
         meeting.id,
         meeting.version,
@@ -409,9 +444,10 @@ export function ConversationMeetingCard({
         ))}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
           <p className="m-0 min-w-0 whitespace-pre-wrap text-base font-semibold text-[color:var(--portal-foreground,#182235)]">
-            {meeting.notes || "General meeting"}
+            {meeting.notes ||
+              (project ? "Project consultation" : "General meeting")}
           </p>
-          {!meeting.bookings.length && (
+          {!project && !meeting.bookings.length && (
             <Pill tone="neutral">General consultation</Pill>
           )}
         </div>
@@ -468,7 +504,7 @@ export function ConversationMeetingCard({
             )}
           </div>
         </div>
-        {meetingUrl && scheduled && canAct && (
+        {meetingUrl && scheduled && canJoin && (
           <a
             href={meetingUrl}
             target="_blank"
@@ -664,8 +700,9 @@ export function ConversationMeetingCard({
             {...(confirming === "COMPLETE"
               ? {
                   title: "Mark consultation as done?",
-                  description:
-                    "Confirm that the consultation has finished. Linked bookings can proceed to quotation once all required information is complete.",
+                  description: project
+                    ? "Confirm that the project consultation has finished."
+                    : "Confirm that the consultation has finished. Linked bookings can proceed to quotation once all required information is complete.",
                   confirmLabel: "Mark as done",
                   destructive: false,
                 }

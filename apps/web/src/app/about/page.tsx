@@ -3,8 +3,9 @@ import { AboutStoryCards } from "@/features/landing/components/about-story-cards
 import { PublicServicesShell } from "@/features/public-services/components/public-services-shell"
 
 export const metadata: Metadata = {
-  title: "About us | Converyn",
-  description: "Get to know Converyn and how we bring creative ideas to life.",
+  title: "About us | EXP Digital Solutions",
+  description:
+    "Get to know EXP Digital Solutions and how we bring creative ideas to life.",
 }
 
 export default function AboutPage() {
@@ -17,9 +18,9 @@ export default function AboutPage() {
         <div>
           <h1 id="about-heading">About us</h1>
           <p className="max-w-xl text-base leading-relaxed text-(color:--landing-muted)">
-            Converyn brings together creative content, digital marketing, and
-            web design to help businesses share their story and connect with
-            their customers.
+            EXP Digital Solutions brings together creative content, digital
+            marketing, and web design to help businesses share their story and
+            connect with their customers.
           </p>
         </div>
         <AboutStoryCards />

@@ -4,7 +4,11 @@ import {
   type AccountManagementOrigin,
 } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
-import { lockRows, lockRowsReturning } from "../../shared/db/locks.js"
+import {
+  lockRows,
+  lockRowsReturning,
+  lockPayrollPremiumSources,
+} from "../../shared/db/locks.js"
 import { HttpError } from "../../shared/http-error.js"
 import { paginate } from "../../shared/query/pagination.js"
 import {
@@ -76,6 +80,7 @@ export const usersRepository = {
     origin: AccountManagementOrigin = "ACCOUNT_MANAGEMENT",
   ) {
     return getPrisma()!.$transaction(async (tx) => {
+      await lockPayrollPremiumSources(tx, "source")
       const account = { id, role: currentRole, isActive: currentIsActive }
       const updated =
         currentRole === Role.STAFF || currentRole === Role.ADMIN
@@ -233,6 +238,14 @@ export const usersRepository = {
   ) {
     const prisma = getPrisma()!
     return prisma.$transaction(async (tx) => {
+      if (
+        data.role !== Role.SUPERADMIN &&
+        (data.role === Role.ADMIN ||
+          data.role === Role.STAFF ||
+          data.departmentId ||
+          data.teamId)
+      )
+        await lockPayrollPremiumSources(tx, "source")
       const created = await tx.user.create({
         data: {
           email: data.email,
@@ -286,6 +299,8 @@ export const usersRepository = {
     transaction?: Prisma.TransactionClient,
   ) {
     const changeRole = async (tx: Prisma.TransactionClient) => {
+      if (nextRole !== Role.SUPERADMIN)
+        await lockPayrollPremiumSources(tx, "source")
       await lockRowsReturning(tx, "Employee", targetId, "update", "userId")
       await lockRows(tx, "User", targetId)
       const before = await tx.user.findUniqueOrThrow({

@@ -8,7 +8,7 @@ import { publicUserInclude } from "../users/users.dto.js"
 interface CreateClientData {
   email: string
   fullName: string
-  contactNumber: string
+  contactNumber?: string
   passwordHash: string
 }
 

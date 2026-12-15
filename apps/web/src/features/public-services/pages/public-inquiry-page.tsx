@@ -346,7 +346,16 @@ export function PublicInquiryPage({
                 className="public-services-consent"
                 htmlFor="inquiry-termsAccepted"
               >
-                <Checkbox {...fieldProps("termsAccepted")} />
+                <Checkbox
+                  {...fieldProps("termsAccepted")}
+                  onChange={(event) => {
+                    if (event.target.checked)
+                      setErrors((current) => ({
+                        ...current,
+                        termsAccepted: undefined,
+                      }))
+                  }}
+                />
                 <span>
                   I agree to the{" "}
                   <Link href="/terms-of-use" target="_blank" rel="noopener">
@@ -364,7 +373,16 @@ export function PublicInquiryPage({
                 className="public-services-consent public-services-consent-booking"
                 htmlFor="inquiry-agreed"
               >
-                <Checkbox {...fieldProps("agreed")} />
+                <Checkbox
+                  {...fieldProps("agreed")}
+                  onChange={(event) => {
+                    if (event.target.checked)
+                      setErrors((current) => ({
+                        ...current,
+                        agreed: undefined,
+                      }))
+                  }}
+                />
                 <span>
                   I understand that an inquiry does not confirm a booking.
                 </span>

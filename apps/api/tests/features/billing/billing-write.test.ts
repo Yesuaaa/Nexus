@@ -344,12 +344,7 @@ test(
     assert.equal((await apply(invoice.id, payment.id)).status, 409)
     await prisma.workflowPayment.update({
       where: { id: payment.id },
-      data: { currency: "PHP", amount: "100.01" },
-    })
-    assert.equal((await apply(invoice.id, payment.id)).status, 409)
-    await prisma.workflowPayment.update({
-      where: { id: payment.id },
-      data: { amount: "40.00" },
+      data: { currency: "PHP" },
     })
     const eligible = await fetch(
       `${base}/billing/invoices/${invoice.id}/commencement`,
@@ -374,6 +369,152 @@ test(
       }),
       1,
     )
+  },
+)
+
+test(
+  "invoice issuance reconciles commencement and caps open booking balances",
+  { timeout: 120_000 },
+  async (t) => {
+    const { prisma, base } = await startPgliteApp(t)
+    const admin = await prisma.user.create({
+      data: {
+        email: "capacity-admin@example.test",
+        passwordHash: "test-only",
+        role: Role.ADMIN,
+      },
+    })
+    const client = await prisma.user.create({
+      data: {
+        email: "capacity-client@example.test",
+        passwordHash: "test-only",
+        role: Role.USER,
+      },
+    })
+    const service = await prisma.service.create({
+      data: { name: "Invoice capacity", description: "Test" },
+    })
+    const headers = {
+      authorization: `Bearer ${(await issueSession(admin)).token}`,
+      "content-type": "application/json",
+    }
+    async function createBooking(captured: number) {
+      const booking = await prisma.serviceRequest.create({
+        data: {
+          clientId: client.id,
+          serviceId: service.id,
+          title: "Invoiced booking",
+          status: "ACTIVATED",
+          workflow: {
+            create: {
+              state: "ACTIVE_PROJECT",
+              payment: {
+                create: {
+                  amount: captured,
+                  currency: "PHP",
+                  status: "VERIFIED",
+                  verifiedById: admin.id,
+                },
+              },
+            },
+          },
+        },
+      })
+      const quote = await prisma.workflowQuotation.create({
+        data: {
+          requestId: booking.id,
+          version: 1,
+          status: "ACCEPTED",
+          scope: "Service work",
+          deliverables: [],
+          lineItems: [],
+          total: 100,
+          currency: "PHP",
+          timeline: "One week",
+          paymentTerms: "Net 30",
+          paymentDue: captured,
+          validUntil: new Date("2099-01-01"),
+          createdById: admin.id,
+        },
+      })
+      await prisma.workflowApproval.create({
+        data: {
+          requestId: booking.id,
+          quotationId: quote.id,
+          amount: 100,
+          currency: "PHP",
+          approvedById: client.id,
+        },
+      })
+      return booking.id
+    }
+    async function draft(requestId: string, charge: string) {
+      const response = await fetch(`${base}/billing/invoices`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({
+          requestId,
+          description: "Service charges",
+          issueDate: "2026-01-01",
+          dueDate: "2026-02-01",
+          items: [{ description: "Service", quantity: 1, unitPrice: charge }],
+        }),
+      })
+      assert.equal(response.status, 201, await response.clone().text())
+      return (
+        (await response.json()) as { invoice: { id: string; version: number } }
+      ).invoice
+    }
+    const issue = (invoice: { id: string; version: number }) =>
+      fetch(`${base}/billing/invoices/${invoice.id}/issue`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ version: invoice.version }),
+      })
+
+    const paidBooking = await createBooking(100)
+    const overcharge = await draft(paidBooking, "101.00")
+    const rejected = await issue(overcharge)
+    assert.equal(rejected.status, 409)
+    assert.match(
+      await rejected.text(),
+      /exceeds the collectible booking balance/,
+    )
+    assert.equal(
+      (await prisma.invoice.findUniqueOrThrow({ where: { id: overcharge.id } }))
+        .status,
+      "DRAFT",
+    )
+    const paidInvoice = await draft(paidBooking, "100.00")
+    const issued = await issue(paidInvoice)
+    assert.equal(issued.status, 200, await issued.clone().text())
+    const payment = await prisma.workflowPayment.findUniqueOrThrow({
+      where: { requestId: paidBooking },
+    })
+    assert.equal(
+      ((await issued.json()) as { invoice: { workflowPaymentId: string } })
+        .invoice.workflowPaymentId,
+      payment.id,
+    )
+    assert.equal(
+      await prisma.serviceOperationLog.count({
+        where: {
+          event: "INVOICE_PAYMENT_ALLOCATED",
+          subjectId: paidInvoice.id,
+        },
+      }),
+      1,
+    )
+    assert.equal((await issue(await draft(paidBooking, "100.00"))).status, 409)
+
+    const partiallyPaid = await createBooking(40)
+    const installments = await Promise.all([
+      draft(partiallyPaid, "55.00"),
+      draft(partiallyPaid, "55.00"),
+    ])
+    const concurrent = await Promise.all(installments.map(issue))
+    assert.deepEqual(concurrent.map(({ status }) => status).sort(), [200, 409])
+    assert.equal((await issue(await draft(partiallyPaid, "25.00"))).status, 200)
   },
 )
 

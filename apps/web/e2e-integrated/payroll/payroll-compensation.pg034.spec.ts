@@ -116,6 +116,7 @@ test("PG-034-F008-A003-T024 real Next rewrite and compensation version custody",
     panel.getByRole("heading", { name: before.employee.fullName, exact: true }),
   ).toBeVisible()
   await expect(panel.getByText("₱72,500.10", { exact: true })).toBeVisible()
+  await panel.getByRole("tab", { name: "Revisions" }).click()
   await panel
     .getByRole("button", { name: "Create revision", exact: true })
     .click()
@@ -242,7 +243,7 @@ test("PG-034-F008-A003-T024 real Next rewrite and compensation version custody",
   await expect(
     page.getByText("Compensation revision created", { exact: true }),
   ).toBeVisible()
-  await panel.getByRole("tab", { name: "History" }).click()
+  await panel.getByRole("tab", { name: "Revisions" }).click()
   await expect(
     panel.getByText(body.changeReason, { exact: true }),
   ).toBeVisible()
