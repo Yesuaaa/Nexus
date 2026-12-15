@@ -1,6 +1,13 @@
-import { useState } from "react"
+import { useState, type ReactNode } from "react"
 import { ChevronRight } from "lucide-react"
+import {
+  AnimatePresence,
+  motion,
+  useIsPresent,
+  useReducedMotion,
+} from "motion/react"
 import { Switch } from "@/components/ui/switch"
+import { TABLE_EASE_OUT, TABLE_EXPAND_MS } from "@/components/ui/table-motion"
 import type { AdminAccessPage, PageAccessAction } from "../api/accounts-api"
 
 const actions = ["read", "create", "edit", "delete"] as const
@@ -9,6 +16,49 @@ const labels = {
   create: "Create",
   edit: "Edit",
   delete: "Delete",
+}
+
+function PermissionPageRow({
+  label,
+  controls,
+}: {
+  label: string
+  controls: ReactNode[]
+}) {
+  const present = useIsPresent()
+  const reduced = useReducedMotion()
+  function reveal(content: ReactNode, className: string) {
+    return (
+      <motion.div
+        className="overflow-hidden"
+        initial={reduced ? false : { height: 0, opacity: 0 }}
+        animate={{ height: "auto", opacity: 1 }}
+        exit={{ height: 0, opacity: 0 }}
+        transition={{
+          duration: reduced ? 0 : TABLE_EXPAND_MS / 1000,
+          ease: TABLE_EASE_OUT,
+        }}
+      >
+        <div className={className}>{content}</div>
+      </motion.div>
+    )
+  }
+  return (
+    <tr
+      className="border-t border-border"
+      aria-hidden={!present}
+      inert={!present}
+    >
+      <th scope="row" className="text-left font-normal">
+        {reveal(label, "py-3 pr-3 pl-9")}
+      </th>
+      {actions.map((action, index) => (
+        <td key={action} className="text-center">
+          {reveal(controls[index], "px-2 py-2")}
+        </td>
+      ))}
+    </tr>
+  )
 }
 
 export function AdminPermissionMatrix({
@@ -136,22 +186,18 @@ export function AdminPermissionMatrix({
                     </td>
                   ))}
                 </tr>
-                {!collapsed.includes(group) &&
-                  rows.map((page) => (
-                    <tr key={page.id} className="border-t border-border">
-                      <th
-                        scope="row"
-                        className="py-3 pr-3 pl-9 text-left font-normal"
-                      >
-                        {page.label}
-                      </th>
-                      {actions.map((action) => (
-                        <td key={action} className="px-2 py-2 text-center">
-                          {control([page], action, page.label)}
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
+                <AnimatePresence initial={false}>
+                  {!collapsed.includes(group) &&
+                    rows.map((page) => (
+                      <PermissionPageRow
+                        key={page.id}
+                        label={page.label}
+                        controls={actions.map((action) =>
+                          control([page], action, page.label),
+                        )}
+                      />
+                    ))}
+                </AnimatePresence>
               </tbody>
             )
           })}

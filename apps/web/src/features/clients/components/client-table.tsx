@@ -9,6 +9,7 @@ import {
 } from "lucide-react"
 import type { ReactNode } from "react"
 import { AnimatedSlotGridBody } from "@/components/ui/animated-data-row"
+import type { TableRecordChange } from "@/components/ui/table-motion"
 import { Avatar } from "@/components/ui/avatar"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { Pill } from "@/components/ui/pill"
@@ -144,6 +145,7 @@ function clientRowClass(_client: Client, _index: number, isLast: boolean) {
 
 export function ClientTable({
   clients,
+  recordChange,
   viewKey,
   quickKey,
   onRowsSettled,
@@ -161,6 +163,7 @@ export function ClientTable({
   archiveView = false,
 }: {
   clients: Client[]
+  recordChange?: TableRecordChange & { before?: Client }
   viewKey: string
   quickKey: string
   onRowsSettled?: () => void
@@ -254,72 +257,105 @@ export function ClientTable({
           viewKey={viewKey}
           quickKey={quickKey}
           onRowsSettled={onRowsSettled}
-          animateRows={false}
+          animateRows
           autoRowHeight
           getKey={clientKey}
+          recordChange={recordChange}
           rowClassName={clientRowClass}
           emptyContent={emptyMessage}
           ariaBusy={loading}
           className="relative min-w-0 overflow-x-clip"
-          renderRow={(client) => (
-            <>
-              <ResponsiveDataTableCell className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1">
-                <div className="flex min-w-0 items-center gap-2.5">
-                  <Avatar
-                    name={client.fullName?.trim() || client.email}
-                    className="size-8"
-                  />
-                  <span className="min-w-0 truncate font-semibold">
-                    {client.fullName?.trim() || "Name not provided"}
-                  </span>
-                </div>
-              </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-2 @max-[1000px]:break-all @max-[1000px]:whitespace-normal">
-                {client.email}
-              </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-3 @max-[1000px]:whitespace-normal">
-                <span className="hidden @max-[1000px]:inline">Contact: </span>
-                <span className="break-all">
-                  {client.contactNumber?.trim() || "Not provided"}
-                </span>
-              </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end">
-                <Pill
-                  tone={
-                    archiveView
-                      ? "neutral"
-                      : client.isActive
-                        ? "success"
-                        : "danger"
+          renderRow={(client) => {
+            const before =
+              recordChange?.kind === "update" && recordChange.id === client.id
+                ? recordChange.before
+                : undefined
+            return (
+              <>
+                <ResponsiveDataTableCell
+                  data-table-cell-highlight={
+                    before && before.fullName !== client.fullName
+                      ? true
+                      : undefined
                   }
+                  className="min-w-0 @max-[1000px]:col-start-1 @max-[1000px]:row-start-1"
                 >
-                  {archiveView
-                    ? "Archived"
-                    : client.isActive
-                      ? "Active"
-                      : "Inactive"}
-                </Pill>
-              </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-4 @max-[1000px]:whitespace-normal">
-                <span className="hidden @max-[1000px]:inline">
-                  Registered:{" "}
-                </span>
-                <time dateTime={client.createdAt}>
-                  {registeredDate(client.createdAt)}
-                </time>
-              </ResponsiveDataTableCell>
-              <ResponsiveDataTableCell className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start @max-[1000px]:justify-self-end">
-                <ClientRowActions
-                  client={client}
-                  onView={onView}
-                  onEdit={onEdit}
-                  onAccountAction={onAccountAction}
-                  canDelete={canDelete}
-                  archiveView={archiveView}
-                />
-              </ResponsiveDataTableCell>
-            </>
-          )}
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <Avatar
+                      name={client.fullName?.trim() || client.email}
+                      className="size-8"
+                    />
+                    <span className="min-w-0 truncate font-semibold">
+                      {client.fullName?.trim() || "Name not provided"}
+                    </span>
+                  </div>
+                </ResponsiveDataTableCell>
+                <ResponsiveDataTableCell
+                  data-table-cell-highlight={
+                    before && before.email !== client.email ? true : undefined
+                  }
+                  className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-2 @max-[1000px]:break-all @max-[1000px]:whitespace-normal"
+                >
+                  {client.email}
+                </ResponsiveDataTableCell>
+                <ResponsiveDataTableCell
+                  data-table-cell-highlight={
+                    before && before.contactNumber !== client.contactNumber
+                      ? true
+                      : undefined
+                  }
+                  className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-3 @max-[1000px]:whitespace-normal"
+                >
+                  <span className="hidden @max-[1000px]:inline">Contact: </span>
+                  <span className="break-all">
+                    {client.contactNumber?.trim() || "Not provided"}
+                  </span>
+                </ResponsiveDataTableCell>
+                <ResponsiveDataTableCell
+                  data-table-cell-highlight={
+                    before && before.isActive !== client.isActive
+                      ? true
+                      : undefined
+                  }
+                  className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end"
+                >
+                  <Pill
+                    tone={
+                      archiveView
+                        ? "neutral"
+                        : client.isActive
+                          ? "success"
+                          : "danger"
+                    }
+                  >
+                    {archiveView
+                      ? "Archived"
+                      : client.isActive
+                        ? "Active"
+                        : "Inactive"}
+                  </Pill>
+                </ResponsiveDataTableCell>
+                <ResponsiveDataTableCell className="min-w-0 truncate text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-4 @max-[1000px]:whitespace-normal">
+                  <span className="hidden @max-[1000px]:inline">
+                    Registered:{" "}
+                  </span>
+                  <time dateTime={client.createdAt}>
+                    {registeredDate(client.createdAt)}
+                  </time>
+                </ResponsiveDataTableCell>
+                <ResponsiveDataTableCell className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-2 @max-[1000px]:self-start @max-[1000px]:justify-self-end">
+                  <ClientRowActions
+                    client={client}
+                    onView={onView}
+                    onEdit={onEdit}
+                    onAccountAction={onAccountAction}
+                    canDelete={canDelete}
+                    archiveView={archiveView}
+                  />
+                </ResponsiveDataTableCell>
+              </>
+            )
+          }}
         />
       )}
     </ResponsiveDataTable>

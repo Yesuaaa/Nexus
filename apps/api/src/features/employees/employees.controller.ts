@@ -35,6 +35,7 @@ import { Permission } from "../auth/auth.permissions.js"
 import { usersRepository } from "../users/users.repository.js"
 import { assertNotSelf } from "../users/account-lifecycle.js"
 import { canAssignRole, canCreateRole } from "../users/users.policy.js"
+import { validateAdminAccess } from "../users/admin-access.service.js"
 import { employeeInclude, employeesRepository } from "./employees.repository.js"
 import { validateEmployeeInput } from "./employees.schema.js"
 import { createEmployeeWithAttribution } from "./employee-creation.service.js"
@@ -172,6 +173,16 @@ employeesRouter.post(
         .status(403)
         .json({ error: "You cannot create an Admin account" })
     }
+    const requestedAccess: unknown = request.body?.adminPageAccess
+    if (requestedAccess !== undefined && accountRole !== Role.ADMIN) {
+      return response.status(400).json({
+        error: "Page permissions can only be assigned to Admin accounts",
+      })
+    }
+    const adminPageAccess =
+      requestedAccess === undefined
+        ? undefined
+        : validateAdminAccess(requestedAccess)
     const password: unknown = request.body?.password
     if (!isStrongPassword(password)) {
       return response.status(400).json({ error: PASSWORD_POLICY_MESSAGE })
@@ -193,6 +204,7 @@ employeesRouter.post(
         },
         passwordHash,
         accountRole,
+        adminPageAccess,
       )
       return createEmployeeWithAttribution(
         tx,

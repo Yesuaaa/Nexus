@@ -19,6 +19,8 @@ Verified against the working tree on 2026-11-15. Paths are repository-relative. 
 
 Supporting context: `docs/filestructure.md`, `docs/modularization.md`, `docs/session.md`, and relevant feature records. Verify older starter/session prose against source.
 
+Data table hover, selection, and loading styles use the shared theme. The animated table bodies use resolved view keys to distinguish pagination from sorting and filtering. Pass explicit record changes from successful mutations when a table needs insertion, removal, or cell feedback. A refresh with the same view key settles without a row transition.
+
 The explicitly staged Payroll migrations allow core API traffic to use the earlier schema. Payroll routes, payroll summaries, and Cash Planning require the complete Payroll schema and its access-control migrations. Hosted releases use the verified dedicated API runtime role for private payroll and compensation tables. See the [Supabase release procedure](../../../../docs/prismaGuide.md#releasing-to-supabase) for deployment order.
 
 Hosted releases verify that the configured API role matches the installed Auth Email, Project Chats consultation, and Workforce Logs window policies before running migrations. After migration, the release verifies those policies and table permissions using the runtime connection.

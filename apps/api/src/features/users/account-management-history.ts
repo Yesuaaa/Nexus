@@ -26,6 +26,7 @@ type Payloads = {
   CREATED: {
     role: { before: null; after: Role }
     isActive: { before: null; after: boolean }
+    adminPageAccess?: { before: null; after: string[] }
   }
   PROFILE_UPDATED: { isActive?: Transition<boolean>; sessionsRevoked?: boolean }
   ROLE_CHANGED: { role: Transition<Role> }
@@ -71,6 +72,8 @@ const role: HistoryValueCheck = (value) =>
   Object.values(Role).some((r) => r === value)
 const active = historyTransition(historyBoolean)
 const lifecycle = historyTransition(historyTimestamp)
+const pageAccess: HistoryValueCheck = (value) =>
+  Array.isArray(value) && value.every(isAdminPageGrant)
 const created =
   (check: HistoryValueCheck): HistoryValueCheck =>
   (value) => {
@@ -93,10 +96,18 @@ const restored: HistoryValueCheck = (value) => {
 }
 const policies = {
   CREATED: {
-    fields: ["role", "isActive", "fullName", "email", "contactNumber"],
+    fields: [
+      "role",
+      "isActive",
+      "fullName",
+      "email",
+      "contactNumber",
+      "adminPageAccess",
+    ],
     checks: {
       role: created(role),
       isActive: created(historyBoolean),
+      adminPageAccess: created(pageAccess),
     },
     required: ["role", "isActive"],
     origins: [
@@ -170,9 +181,7 @@ const policies = {
   ACCESS_CHANGED: {
     fields: ["adminAccessProfiles", "adminAccessRoles", "adminPageAccess"],
     checks: {
-      adminPageAccess: historyTransition(
-        (value) => Array.isArray(value) && value.every(isAdminPageGrant),
-      ),
+      adminPageAccess: historyTransition(pageAccess),
       adminAccessProfiles: historyTransition(
         (value) =>
           Array.isArray(value) &&

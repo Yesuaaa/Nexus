@@ -445,9 +445,8 @@ function StaffProjectWorkspacePage() {
           <WorkspaceListTable
             workspaces={filtered}
             loading={loading || searchPending}
-            initialLoading={(loading && !list.data) || searchPending}
+            initialLoading={loading && !list.data}
             searching={searchPending}
-            animateRows={false}
             viewKey={JSON.stringify([settledSearch, view, status, sort])}
             quickKey={settledSearch}
             archiveView={view === "archive"}

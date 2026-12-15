@@ -128,8 +128,10 @@ body[data-portal-appearance="light"] {
 }
 
 html[data-portal-loading-appearance="dark"] .portal-account-state {
+  color-scheme: dark;
   --portal-canvas: #101521;
   --portal-secondary-text: #c0cce0;
+  --portal-selected-text: #a9c0ff;
 }
 
 body[data-portal-appearance="dark"] {

@@ -506,7 +506,7 @@ export function WorkloadPage({
                 items={table.visible}
                 viewKey={table.viewKey}
                 quickKey={search}
-                animateRows={false}
+                animateRows
                 columns={6}
                 rowClassName="border-t border-[color:var(--portal-border,#eceef1)]"
                 onRowsSettled={table.onRowsSettled}

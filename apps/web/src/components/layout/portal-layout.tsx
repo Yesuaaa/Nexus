@@ -3,6 +3,7 @@
 import { useEffect, useLayoutEffect, type ReactNode } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { sileo } from "@/lib/toast"
+import { AnimatePresence } from "motion/react"
 import { signOut } from "@/features/auth/api/auth-api"
 import {
   PortalAccountError,
@@ -104,43 +105,55 @@ export function PortalLayout({ children }: { children: ReactNode }) {
       })
   }
 
-  if (hasLoadError) return <PortalAccountError />
-  if (!account) return <PortalAccountLoading />
+  function renderPortal() {
+    if (hasLoadError) return <PortalAccountError />
+    if (!account) return null
+    // A page being redirected away from shows nothing, but the providers and
+    // Atlas stay mounted so an open chat or waiting card isn't lost.
+    const applicationShell =
+      denied || legacyInternalDashboard ? null : (
+        <RoleLayout account={account} onSignOut={() => void handleSignOut()}>
+          {children}
+        </RoleLayout>
+      )
 
-  // A page being redirected away from shows nothing, but the providers and
-  // Atlas stay mounted so an open chat or waiting card isn't lost.
-  const applicationShell =
-    denied || legacyInternalDashboard ? null : (
-      <RoleLayout account={account} onSignOut={() => void handleSignOut()}>
-        {children}
-      </RoleLayout>
+    return (
+      <AccountContext value={account}>
+        <PreferencesProvider key={account.id} accountId={account.id}>
+          <PortalAppearance internal={account.role !== "USER"}>
+            <BreadcrumbLabelProvider>
+              {account.role === "USER" ? (
+                applicationShell
+              ) : (
+                <WorkspaceProvider key={account.id} account={account}>
+                  {pathname === "/module" ? (
+                    <WorkspaceSelectorShell
+                      onSignOut={() => void handleSignOut()}
+                    >
+                      {children}
+                    </WorkspaceSelectorShell>
+                  ) : (
+                    applicationShell
+                  )}
+                  {(account.role === "ADMIN" ||
+                    account.role === "SUPERADMIN") && <AssistantLauncher />}
+                </WorkspaceProvider>
+              )}
+            </BreadcrumbLabelProvider>
+          </PortalAppearance>
+        </PreferencesProvider>
+      </AccountContext>
     )
+  }
 
   return (
-    <AccountContext value={account}>
-      <PreferencesProvider key={account.id} accountId={account.id}>
-        <PortalAppearance internal={account.role !== "USER"}>
-          <BreadcrumbLabelProvider>
-            {account.role === "USER" ? (
-              applicationShell
-            ) : (
-              <WorkspaceProvider key={account.id} account={account}>
-                {pathname === "/module" ? (
-                  <WorkspaceSelectorShell
-                    onSignOut={() => void handleSignOut()}
-                  >
-                    {children}
-                  </WorkspaceSelectorShell>
-                ) : (
-                  applicationShell
-                )}
-                {(account.role === "ADMIN" ||
-                  account.role === "SUPERADMIN") && <AssistantLauncher />}
-              </WorkspaceProvider>
-            )}
-          </BreadcrumbLabelProvider>
-        </PortalAppearance>
-      </PreferencesProvider>
-    </AccountContext>
+    <>
+      {renderPortal()}
+      <AnimatePresence>
+        {!account && !hasLoadError && (
+          <PortalAccountLoading key="account-loader" />
+        )}
+      </AnimatePresence>
+    </>
   )
 }

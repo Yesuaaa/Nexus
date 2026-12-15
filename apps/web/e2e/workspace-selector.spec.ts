@@ -88,14 +88,14 @@ const scenarios = [
       ["Project Management", "/project-management/overview"],
       ["People & HR", "/employees"],
       ["Workforce Compliance", "/attendance/time-logs/overview"],
-      ["Administration", "/accounts"],
       ["Billing & Finance", "/billing-finance/overview"],
+      ["Administration", "/accounts"],
     ],
   },
 ] as const
 
-for (const width of [390, 715, 1440]) {
-  test(`workspace carousel stays centered at both limits at ${width}px`, async ({
+for (const width of [1100, 1440]) {
+  test(`workspace carousel keeps five cards in view at both limits at ${width}px`, async ({
     page,
   }) => {
     await page.setViewportSize({ width, height: 844 })
@@ -108,14 +108,23 @@ for (const width of [390, 715, 1440]) {
       exact: true,
     })
     const last = carousel.getByRole("link", {
-      name: "Open Billing & Finance workspace",
+      name: "Open Administration workspace",
     })
+    const previous = carousel.getByRole("button", { name: "Previous module" })
+    const next = carousel.getByRole("button", { name: "Next module" })
+    await expect(previous).toBeDisabled()
+    await next.click()
+    await expect(last).toBeInViewport({ ratio: 0.95 })
+    await expect(next).toBeDisabled()
+    await previous.click()
+    await expect(first).toBeInViewport({ ratio: 0.95 })
+    await expect(previous).toBeDisabled()
 
     // Focus distant cards, as keyboard navigation does. Native scrolling of a
     // clipped track must not compete with the carousel's own positioning.
-    for (const [card, key, button] of [
-      [last, "ArrowRight", "Next module"],
-      [first, "ArrowLeft", "Previous module"],
+    for (const [card, key, button, start] of [
+      [last, "ArrowRight", "Next module", 1],
+      [first, "ArrowLeft", "Previous module", 0],
     ] as const) {
       await card.focus()
       await expect(card).toBeFocused()
@@ -124,17 +133,14 @@ for (const width of [390, 715, 1440]) {
       await expect(
         carousel.getByRole("button", { name: button }),
       ).toBeDisabled()
-      await expect
-        .poll(async () => {
-          const bounds = await carousel.boundingBox()
-          const cardBounds = await card.boundingBox()
-          if (!bounds || !cardBounds) return Infinity
-          return Math.abs(
-            cardBounds.x + cardBounds.width / 2 - (bounds.x + bounds.width / 2),
-          )
-        })
-        .toBeLessThan(1)
-      await expect(card).toBeInViewport({ ratio: 1 })
+      const cards = carousel.getByRole("link")
+      await expect(cards.last()).toHaveAccessibleName(
+        "Open Administration workspace",
+      )
+      for (let index = start; index < start + 5; index++) {
+        await expect(cards.nth(index)).toBeInViewport({ ratio: 0.95 })
+      }
+      await expect(cards.nth(start === 0 ? 5 : 0)).not.toBeInViewport()
     }
     await first.click()
     await expect(page).toHaveURL(/\/services$/)

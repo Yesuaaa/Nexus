@@ -50,11 +50,16 @@ export function ModulePage() {
           ) : (
             <section
               aria-label="Available workspaces"
-              className="mx-auto my-auto hidden w-full max-w-[1616px] shrink-0 overflow-x-auto py-6 min-[1025px]:block"
+              className="mx-auto my-auto hidden w-full max-w-[1616px] shrink-0 py-6 min-[1025px]:block"
             >
-              <div className="flex w-max min-w-full justify-center gap-5 px-1">
+              <div
+                className="grid justify-center gap-5 px-1"
+                style={{
+                  gridTemplateColumns: `repeat(${modules.length}, minmax(0, 280px))`,
+                }}
+              >
                 {modules.map((module) => (
-                  <div key={module.id} className="w-[280px] shrink-0">
+                  <div key={module.id} className="min-w-0">
                     <ModuleCard module={module} />
                   </div>
                 ))}

@@ -14,7 +14,7 @@ function loaderPhase() {
   const shouldShow =
     !introCompleted &&
     navigation instanceof PerformanceNavigationTiming &&
-    navigation.type === "navigate" &&
+    (navigation.type === "navigate" || navigation.type === "reload") &&
     new URL(navigation.name).pathname === "/"
   return shouldShow ? "playing" : "hidden"
 }

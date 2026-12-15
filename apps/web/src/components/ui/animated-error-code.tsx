@@ -1,6 +1,13 @@
+import { cn } from "@/lib/utils"
+
 export function AnimatedErrorCode({ code }: { code: 404 | 500 | 503 }) {
   return (
-    <p className="text-[5rem] leading-none font-extrabold text-[color:var(--portal-selected-text,#294a9b)]">
+    <p
+      className={cn(
+        "m-0 leading-none font-extrabold text-[color:var(--portal-selected-text,#294a9b)]",
+        code === 500 ? "text-[5rem]" : "text-[clamp(6rem,16vw,11.5rem)]",
+      )}
+    >
       <span className="sr-only">{code}.</span>
       <span
         aria-hidden="true"

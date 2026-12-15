@@ -1,0 +1,48 @@
+.logo [data-draw] {
+  stroke-dasharray: 1 2;
+  animation: wordmark-draw 1420ms cubic-bezier(0.65, 0, 0.35, 1) both;
+}
+
+.symbol [data-draw] {
+  animation-name: symbol-draw;
+  animation-duration: 1500ms;
+  animation-iteration-count: infinite;
+}
+
+@keyframes wordmark-draw {
+  from {
+    stroke-dashoffset: 1.01;
+  }
+
+  43.66%,
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes symbol-draw {
+  from {
+    stroke-dashoffset: 1.01;
+  }
+
+  41.33% {
+    stroke-dashoffset: 0;
+  }
+
+  79% {
+    opacity: 1;
+  }
+
+  91%,
+  to {
+    opacity: 0;
+    stroke-dashoffset: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .logo [data-draw] {
+    stroke-dasharray: none;
+    animation: none;
+  }
+}

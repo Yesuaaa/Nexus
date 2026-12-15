@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { cn } from "@/lib/utils"
 import { AnimatedErrorCode } from "./animated-error-code"
 import { FullPageState } from "./full-page-state"
 
@@ -11,7 +12,7 @@ export function FullPageError({
 }: {
   code: 404 | 500 | 503
   title: string
-  description: string
+  description?: string
   action: ReactNode
   role?: "alert"
 }) {
@@ -22,12 +23,21 @@ export function FullPageError({
     >
       <div className="flex flex-col items-center">
         <AnimatedErrorCode code={code} />
-        <h1 className="mt-3 text-2xl leading-tight font-bold tracking-tight text-foreground">
+        <h1
+          className={cn(
+            "leading-tight font-bold tracking-tight text-foreground",
+            code === 500
+              ? "mt-3 text-2xl"
+              : "-mt-5 text-[clamp(1.25rem,2.4vw,1.75rem)]",
+          )}
+        >
           {title}
         </h1>
-        <p className="mt-2 max-w-xs text-[11px] leading-[17px]">
-          {description}
-        </p>
+        {description && (
+          <p className="mt-2 max-w-xs text-[11px] leading-[17px]">
+            {description}
+          </p>
+        )}
         <div className="mt-5">{action}</div>
       </div>
       <footer className="text-[10px] leading-4">

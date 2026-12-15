@@ -141,6 +141,80 @@ test(
       })
     }
     await t.test(
+      "only Superadmins can provision Admin page permissions with an employee",
+      async () => {
+        const catalog = (actor: string) =>
+          fetch(`${base}/users/access-catalog`, {
+            headers: { Authorization: `Bearer ${tokens.get(actor)}` },
+          })
+        assert.equal((await catalog("admin-a")).status, 403)
+        const catalogResponse = await catalog("root-a")
+        assert.equal(catalogResponse.status, 200)
+        const { pages } = (await catalogResponse.json()) as {
+          pages: { id: string; actions: string[] }[]
+        }
+        assert.ok(
+          pages.some(
+            ({ id, actions }) => id === "employees" && actions.includes("edit"),
+          ),
+        )
+
+        const details = {
+          ...input("access-setup"),
+          password,
+          accountRole: "ADMIN",
+        }
+        const before = await snapshot()
+        for (const access of [
+          ["employees:edit"],
+          ["employees:read", "accounts:edit"],
+          ["employees:read", "employees:read"],
+        ]) {
+          const response = await request(
+            "",
+            { ...details, adminPageAccess: access },
+            "root-a",
+          )
+          assert.equal(response.status, 400)
+        }
+        const adminPageAccess = ["employees:read", "employees:edit"]
+        assert.equal(
+          (await request("", { ...details, adminPageAccess }, "admin-a"))
+            .status,
+          403,
+        )
+        assert.equal(
+          (
+            await request(
+              "",
+              { ...details, accountRole: "STAFF", adminPageAccess },
+              "root-a",
+            )
+          ).status,
+          400,
+        )
+        assert.deepEqual(await snapshot(), before)
+
+        const employee = await createdEmployee(
+          await request("", { ...details, adminPageAccess }, "root-a"),
+        )
+        const account = await prisma.user.findUniqueOrThrow({
+          where: { id: employee.userId! },
+        })
+        const expected = ["employees:edit", "employees:read"]
+        assert.deepEqual(account.adminPageAccess, expected)
+        assert.ok(permissionsFor(account).includes(Permission.EMPLOYEES_MANAGE))
+        const history = await prisma.accountManagementChange.findFirstOrThrow({
+          where: { subjectAccountId: account.id, action: "CREATED" },
+        })
+        assert.deepEqual(history.changes, {
+          role: { before: null, after: "ADMIN" },
+          isActive: { before: null, after: true },
+          adminPageAccess: { before: null, after: expected },
+        })
+      },
+    )
+    await t.test(
       "creation records the selected account role and Employee with shared trusted operation and actual assignments",
       async () => {
         for (const [id, actor, accountRole] of [
@@ -648,7 +722,7 @@ test(
             }),
           )
         }
-        assert.equal(events.length, 4)
+        assert.equal(events.length, 5)
         assert.ok(
           workforce.every(
             (row) =>

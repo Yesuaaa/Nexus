@@ -98,5 +98,8 @@ export function getWorkspaceModules(account: Account): WorkspaceModule[] {
           placeholder: true,
         })
     }
-  return modules
+  const administration = modules.find(({ id }) => id === "administration")
+  return administration
+    ? [...modules.filter(({ id }) => id !== "administration"), administration]
+    : modules
 }

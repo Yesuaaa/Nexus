@@ -9,12 +9,15 @@ export function DialogStepProgress({
   steps,
   currentStep,
   label,
+  layout = "stacked",
 }: {
   steps: readonly DialogStep[]
   currentStep: number
   label: string
+  layout?: "stacked" | "inline"
 }) {
   const activeStep = Math.min(Math.max(currentStep, 0), steps.length - 1)
+  const inline = layout === "inline"
 
   return (
     <nav
@@ -22,10 +25,12 @@ export function DialogStepProgress({
       aria-label={label}
     >
       <ol
-        className="m-0 grid list-none gap-2 p-0"
-        style={{
-          gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))`,
-        }}
+        className={cn("m-0 list-none gap-2 p-0", inline ? "flex" : "grid")}
+        style={
+          inline
+            ? undefined
+            : { gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }
+        }
       >
         {steps.map((step, index) => {
           const complete = index < activeStep
@@ -34,9 +39,12 @@ export function DialogStepProgress({
             <li
               key={step.label}
               aria-current={current ? "step" : undefined}
-              className="relative flex min-w-0 flex-col items-center gap-1.5 text-center"
+              className={cn(
+                "relative flex min-w-0 items-center gap-1.5",
+                inline ? "grow last:grow-0" : "flex-col text-center",
+              )}
             >
-              {index > 0 && (
+              {!inline && index > 0 && (
                 <span
                   className={cn(
                     "absolute top-[14px] right-1/2 h-px w-full -translate-y-1/2",
@@ -50,7 +58,7 @@ export function DialogStepProgress({
               <span
                 aria-hidden="true"
                 className={cn(
-                  "relative z-10 grid size-7 place-items-center rounded-full border text-[11px] font-bold transition-colors motion-reduce:transition-none",
+                  "relative z-10 grid size-7 shrink-0 place-items-center rounded-full border text-[11px] font-bold transition-colors motion-reduce:transition-none",
                   complete
                     ? "border-[color:var(--portal-brand,#203f8c)] bg-[var(--portal-brand,#203f8c)] text-white"
                     : current
@@ -74,6 +82,17 @@ export function DialogStepProgress({
               >
                 {step.label}
               </span>
+              {inline && index < steps.length - 1 && (
+                <span
+                  aria-hidden="true"
+                  className={cn(
+                    "h-px min-w-2 flex-1",
+                    complete
+                      ? "bg-[var(--portal-brand,#203f8c)]"
+                      : "bg-[var(--portal-skeleton,#dce3ed)]",
+                  )}
+                />
+              )}
             </li>
           )
         })}
