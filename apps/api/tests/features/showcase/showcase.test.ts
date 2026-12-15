@@ -4,9 +4,9 @@ import { startPgliteDatabase } from "../../support/pglite-app.js"
 import {
   assertShowcaseTarget,
   showcaseId,
-} from "../../../prisma/seed/showcase-plan.js"
-import { seedShowcase } from "../../../prisma/seed/showcase-core.js"
-import { cleanupShowcase } from "../../../prisma/seed/showcase-cleanup.js"
+} from "../../../prisma/demo-seed/showcase-plan.js"
+import { seedShowcase } from "../../../prisma/demo-seed/showcase-core.js"
+import { cleanupShowcase } from "../../../prisma/demo-seed/showcase-cleanup.js"
 import { invoiceSummary } from "../../../src/features/billing/billing-summary.js"
 import { billingOverview } from "../../../src/features/billing/billing-overview.js"
 import { listClientInvoices } from "../../../src/features/billing/client-invoices.js"

@@ -28,7 +28,7 @@ import {
   type PlannedRequest,
 } from "../../../src/features/assistant/tools/kit.js"
 import type { JsonSchema } from "../../../src/features/assistant/openai-responses.js"
-import { seedShowcase } from "../../../prisma/seed/showcase-core.js"
+import { seedShowcase } from "../../../prisma/demo-seed/showcase-core.js"
 import { startPgliteApp } from "../../support/pglite-app.js"
 
 const only = process.env.ATLAS_CATALOG_WORKSPACE

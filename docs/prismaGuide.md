@@ -15,7 +15,8 @@ This guide covers the Prisma 7 setup in Nexus. Run all commands from the reposit
 | [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) | Models, relations, enums, and client generator                            |
 | [`apps/api/prisma/migrations`](../apps/api/prisma/migrations)       | Versioned SQL migrations; commit these with schema changes                |
 | [`apps/api/prisma.config.ts`](../apps/api/prisma.config.ts)         | CLI connection URL, schema path, migrations path, and seed command        |
-| [`apps/api/prisma/seed/seed.ts`](../apps/api/prisma/seed/seed.ts)   | Bootstrap accounts, departments, and services                             |
+| [`apps/api/prisma/seed/seed.ts`](../apps/api/prisma/seed/seed.ts)   | Bootstrap accounts, development accounts, departments, and services       |
+| [`apps/api/prisma/demo-seed`](../apps/api/prisma/demo-seed)         | Demo data scripts, showcase fixtures, and the local cover backfill        |
 | [`apps/api/src/lib/db.ts`](../apps/api/src/lib/db.ts)               | Shared Prisma Client and PostgreSQL connection pool                       |
 | `apps/api/src/generated/prisma`                                     | Generated client; ignored by Git and regenerated locally or during builds |
 | `apps/api/.env`                                                     | Local API credentials; ignored by Git                                     |
@@ -163,6 +164,20 @@ The Payroll, Project Chats consultation, Workforce Logs window, and invoice sett
 The Payroll rollout revokes default table grants for Supabase client roles under the migration identity before new tables are created. The final Payroll migration removes existing client grants on payroll and compensation tables and applies row-level policies for the verified API runtime role. Keep that role's application grants in place. The migration fails if a client role still inherits access or if the API identity lacks read access to a protected table.
 
 ## Seeding accounts and departments
+
+For production, use the [Database seed workflow](../.github/workflows/seed.yml) after the database schema is ready. In GitHub, open **Actions → Database seed → Run workflow**, select `main`, and choose a seed.
+
+| Selection                        | Data seeded                                           |
+| -------------------------------- | ----------------------------------------------------- |
+| `service-catalog`                | Standard departments and the initial service catalog  |
+| `bootstrap-accounts`             | First Superadmin and, if configured, a separate Admin |
+| `bootstrap-accounts-and-catalog` | Bootstrap accounts, departments, and catalog          |
+
+The workflow uses the `production` environment and the same `DATABASE_URL`, `PRODUCTION_SUPABASE_PROJECT_REF`, and `SUPABASE_POOLER_HOST` settings as the release. Configure required reviewers on `production` if dispatches should require a reviewer. For the account options, add `BOOTSTRAP_EMAIL` and `BOOTSTRAP_PASSWORD` as `production` environment secrets, and add both `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` if a separate Admin is wanted. Remove the bootstrap secrets after setup.
+
+Production seeds use the API runtime database role and share the database release concurrency group. The workflow runs only the selected seed against the existing schema. Its choices cover initial production data.
+
+### Seeding locally
 
 For the first Superadmin, add these variables to `apps/api/.env`, replacing the example values:
 

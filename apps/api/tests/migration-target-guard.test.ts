@@ -186,6 +186,56 @@ test("hosted connections match the release project and restrict migration ports"
   )
 })
 
+test("the production seed accepts only its main-branch dispatch and the approved project", async () => {
+  const {
+    hostedSeedDatabaseTarget,
+  }: {
+    hostedSeedDatabaseTarget: (
+      url: string | undefined,
+      env: NodeJS.ProcessEnv,
+    ) => { role: string }
+  } = await import(
+    pathToFileURL(resolve(apiRoot(), "scripts/migration-targets.mjs")).href
+  )
+  const project = "abcdefghijklmnopqrst"
+  const pooler = "aws-0-ap-northeast-1.pooler.supabase.com"
+  const direct = `postgresql://runtime:fixture@db.${project}.supabase.co/postgres`
+  const pooled = `postgresql://runtime.${project}:fixture@${pooler}:6543/postgres?pgbouncer=true`
+  const env = {
+    GITHUB_ACTIONS: "true",
+    GITHUB_EVENT_NAME: "workflow_dispatch",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_REPOSITORY: "example/nexus",
+    GITHUB_WORKFLOW_REF:
+      "example/nexus/.github/workflows/seed.yml@refs/heads/main",
+    SUPABASE_PROJECT_REF: project,
+    SUPABASE_POOLER_HOST: pooler,
+  }
+
+  assert.equal(hostedSeedDatabaseTarget(direct, env).role, "runtime")
+  assert.equal(hostedSeedDatabaseTarget(pooled, env).role, "runtime")
+  assert.throws(() => hostedSeedDatabaseTarget(undefined, env))
+  assert.throws(() =>
+    hostedSeedDatabaseTarget(pooled, {
+      ...env,
+      SUPABASE_PROJECT_REF: "aaaaaaaaaaaaaaaaaaaa",
+    }),
+  )
+  assert.throws(() =>
+    hostedSeedDatabaseTarget(direct, { ...env, GITHUB_REF: "refs/heads/dev" }),
+  )
+  assert.throws(() =>
+    hostedSeedDatabaseTarget(direct, { ...env, GITHUB_EVENT_NAME: "push" }),
+  )
+  assert.throws(() =>
+    hostedSeedDatabaseTarget(direct, {
+      ...env,
+      GITHUB_WORKFLOW_REF:
+        "example/nexus/.github/workflows/release.yml@refs/heads/main",
+    }),
+  )
+})
+
 test(
   "Prisma allows a local migration target to reach connection validation",
   { timeout: 60_000 },

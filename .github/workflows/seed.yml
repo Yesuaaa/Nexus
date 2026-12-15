@@ -1,0 +1,81 @@
+name: Database seed
+
+on:
+  workflow_dispatch:
+    inputs:
+      seed:
+        description: Production data to seed
+        required: true
+        type: choice
+        default: service-catalog
+        options:
+          - service-catalog
+          - bootstrap-accounts
+          - bootstrap-accounts-and-catalog
+
+permissions:
+  contents: read
+
+concurrency:
+  group: database-release
+  cancel-in-progress: false
+
+jobs:
+  seed:
+    name: Seed production
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    steps:
+      - name: Check out the seed code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@7088e561eb65bb68695d245aa206f005ef30921d # v4.1.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@2028fbc5c25fe9df06a71cc4710d4507903 # v6.0.0
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Prisma Client
+        run: pnpm db:generate
+
+      - name: Verify the production target and run the selected seed
+        working-directory: apps/api
+        shell: bash
+        env:
+          SEED_SELECTION: ${{ inputs.seed }}
+          SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
+          SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          BOOTSTRAP_EMAIL: ${{ inputs.seed != 'service-catalog' && secrets.BOOTSTRAP_EMAIL || '' }}
+          BOOTSTRAP_PASSWORD: ${{ inputs.seed != 'service-catalog' && secrets.BOOTSTRAP_PASSWORD || '' }}
+          ADMIN_BOOTSTRAP_EMAIL: ${{ inputs.seed != 'service-catalog' && secrets.ADMIN_BOOTSTRAP_EMAIL || '' }}
+          ADMIN_BOOTSTRAP_PASSWORD: ${{ inputs.seed != 'service-catalog' && secrets.ADMIN_BOOTSTRAP_PASSWORD || '' }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { hostedSeedDatabaseTarget } from './scripts/migration-targets.mjs'
+          try {
+            hostedSeedDatabaseTarget(process.env.DATABASE_URL)
+          } catch {
+            console.error('Seed preflight failed. Verify DATABASE_URL and the approved Supabase project settings.')
+            process.exitCode = 1
+          }
+          NODE
+
+          case "$SEED_SELECTION" in
+            service-catalog) seed_args=(--services-only) ;;
+            bootstrap-accounts) seed_args=(--accounts-only) ;;
+            bootstrap-accounts-and-catalog) seed_args=() ;;
+            *) echo 'Unsupported seed selection.' >&2; exit 1 ;;
+          esac
+
+          pnpm exec tsx prisma/seed/seed.ts "${seed_args[@]}"
