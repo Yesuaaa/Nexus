@@ -7,6 +7,8 @@ import type { Account } from "./types"
 // Kept for this tab only, like the session itself. It holds a page address,
 // never a token.
 const returnPathKey = "nexus.auth.returnPath"
+// Which sign-in page this tab last used. Both portals share some pages.
+const loginPathKey = "nexus.auth.loginPath"
 const localOrigin = "https://portal.invalid"
 
 const anyClient: Account = {
@@ -24,9 +26,24 @@ const anyClient: Account = {
 export function loginPathForRoute(
   pathname: string,
 ): "/login" | "/internal/login" {
-  return findRoutePolicy(pathname) && !canAccessRoute(anyClient, pathname)
-    ? "/internal/login"
-    : "/login"
+  if (findRoutePolicy(pathname) && !canAccessRoute(anyClient, pathname))
+    return "/internal/login"
+  try {
+    return sessionStorage.getItem(loginPathKey) === "/internal/login"
+      ? "/internal/login"
+      : "/login"
+  } catch {
+    return "/login"
+  }
+}
+
+/** Remembers the sign-in page of the account that is using this tab. */
+export function saveLoginPath(path: "/login" | "/internal/login") {
+  try {
+    sessionStorage.setItem(loginPathKey, path)
+  } catch {
+    // Without storage, the page itself decides.
+  }
 }
 
 /**

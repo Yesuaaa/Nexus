@@ -277,7 +277,7 @@ export default function BillingLogsPage() {
                 ))}
               </ul>
             ) : (
-              <DataTableEmptyState title="No payments due." />
+              <DataTableEmptyState title="No booking payments due." />
             )}
           </section>
 
@@ -315,7 +315,7 @@ export default function BillingLogsPage() {
                 })}
               </ul>
             ) : (
-              <DataTableEmptyState title="No payment history yet." />
+              <DataTableEmptyState title="No booking payments yet." />
             )}
           </section>
         </div>

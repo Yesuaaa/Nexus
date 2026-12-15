@@ -14,7 +14,7 @@ export function PayrollHistorySwitcher({
   if (staff) return null
   return (
     <ManagementViewToggle
-      className="ml-auto max-[560px]:ml-0 max-[560px]:w-full"
+      className="ml-auto max-[560px]:col-span-full max-[560px]:ml-0 max-[560px]:w-full"
       active={activeTab}
       ariaLabel="Payroll history sections"
       views={payrollHistoryViews}

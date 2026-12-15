@@ -159,6 +159,7 @@ export function AppLayout({
               menuButtonRef={menuButtonRef}
               onOpenMenu={() => setDrawerOpen(true)}
               onSignOut={onSignOut}
+              inquiryUnreadCount={inquiryUnreadCount}
               showNavigationMenu={showWorkspaceNavigation}
             />
             <ModuleTransition key={pathname}>{children}</ModuleTransition>

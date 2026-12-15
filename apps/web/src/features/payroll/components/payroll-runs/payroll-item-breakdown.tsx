@@ -13,6 +13,7 @@ import {
   DetailList,
   SidePanelSection,
 } from "@/components/ui/side-panel"
+import { useDatePreferences } from "@/features/settings/providers/preferences-provider"
 import { formatPayrollDate } from "../../model/period-format"
 import {
   getPayrollRunItem,
@@ -127,6 +128,7 @@ export function PayrollItemBreakdown({
   onVerifyEmployment?: () => void
   employmentVerified?: boolean
 }) {
+  const { formatDateTime } = useDatePreferences()
   const details = useAsyncResource(
     (signal) => getPayrollRunItem(runId!, item.id, signal),
     [runId, item.id],
@@ -1111,7 +1113,10 @@ export function PayrollItemBreakdown({
                         key={session.id}
                         className="m-0 mt-1 break-all text-[10px] text-[color:var(--portal-muted-foreground,#738096)]"
                       >
-                        {session.startedAt} – {session.endedAt ?? "Still open"}
+                        {formatDateTime(session.startedAt)} –{" "}
+                        {session.endedAt
+                          ? formatDateTime(session.endedAt)
+                          : "Still open"}
                       </p>
                     ))}
                   </li>

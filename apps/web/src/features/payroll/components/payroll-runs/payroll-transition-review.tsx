@@ -585,8 +585,8 @@ export function PayrollTransitionReview({
                   </h3>
                 )}
                 <p className="text-xs text-muted-foreground">
-                  Evidence is attested by a reviewer. Converyn does not
-                  independently confirm it with a bank or payment provider.
+                  Evidence is attested by a reviewer. EXP Digital Solutions does
+                  not independently confirm it with a bank or payment provider.
                 </p>
                 <DetailList>
                   {paymentRows.map((row) => (

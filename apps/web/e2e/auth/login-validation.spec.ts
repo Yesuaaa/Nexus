@@ -2,6 +2,33 @@ import { expect, test } from "@playwright/test"
 import { getAuthCopy } from "../../src/features/auth/content/auth-copy"
 import { mockApi, storedTokens } from "../regression-support"
 
+test("invalid submissions shake the field again and respect reduced motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.goto("/login")
+  const email = page.getByLabel("Email address", { exact: true })
+  const field = email.locator("xpath=ancestor::*[@data-shake-target]")
+  const submit = page.getByRole("button", { name: "Sign In", exact: true })
+  const animationCount = () =>
+    field.evaluate((element) => element.getAnimations().length)
+  await submit.click()
+  await expect(email).toBeFocused()
+  await expect.poll(animationCount).toBeGreaterThan(0)
+  await field.evaluate((element) =>
+    element.getAnimations().forEach((animation) => animation.finish()),
+  )
+  await submit.click()
+  await expect.poll(animationCount).toBeGreaterThan(0)
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  await field.evaluate((element) =>
+    element.getAnimations().forEach((animation) => animation.cancel()),
+  )
+  await submit.click()
+  await expect(email).toBeFocused()
+  expect(await animationCount()).toBe(0)
+})
+
 for (const [path, language, help] of [
   ["/login", "en", "clientReactivationHelp"],
   ["/internal/login", "fil", "workforceReactivationHelp"],

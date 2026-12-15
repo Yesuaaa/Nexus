@@ -23,19 +23,19 @@ const copy = {
   en: {
     language: "Language",
     accountNavigation: "Account",
-    community: "Converyn community",
+    community: "EXP Digital Solutions community",
     choosePhoto: "Choose photo",
     showPhoto: "Show photo",
     clientPhotoHero: {
       login: {
         title: ["Empower Your", "Digital Solutions", "Journey"],
         description:
-          "Access powerful tools and insights to drive your campaigns forward. Sign in to continue your Converyn experience.",
+          "Access powerful tools and insights to drive your campaigns forward. Sign in to continue your EXP Digital Solutions experience.",
       },
       register: {
-        title: ["Join the", "Converyn Community"],
+        title: ["Join the", "EXP Digital Solutions Community"],
         description:
-          "Create your account to start managing bookings and services with Converyn.",
+          "Create your account to start managing bookings and services with EXP Digital Solutions.",
       },
     },
     firstNamePlaceholder: "John",
@@ -47,13 +47,14 @@ const copy = {
     createOne: "Create one",
     signInHere: "Sign in",
     loginTitle: "Welcome back",
+    loginSubtitle: "Unlock your personalized EXP journey by logging in below.",
     workforceLoginTitle: "Staff sign in",
     workforceEmailLabel: "Email",
     workforceSignInButton: "Sign in",
     registerTitle: "Create account",
     workforceLoginSubtitle: "Use your workforce credentials to continue.",
     workforceAccessHelp: "Need access? Contact your Department Head.",
-    registerSubtitle: "We'll email you a code to verify your account.",
+    registerSubtitle: "Begin your digital journey with EXP today.",
     firstName: "First name",
     lastName: "Last name",
     contactNumber: "Contact number",
@@ -109,14 +110,14 @@ const copy = {
     dismissToast: "Dismiss notification",
     signInButton: "Sign In",
     createAccountButton: "Create Account",
-    workforcePortalPrompt: "Converyn team member?",
+    workforcePortalPrompt: "EXP Digital Solutions team member?",
     workforcePortalLink: "Open the team portal",
     clientPortalPrompt: "Looking for client services?",
     clientPortalLink: "Client sign in",
     workforceAccountRequired:
       "Use an Admin, Staff, or Superadmin account to access the team portal.",
     clientAccountRequired:
-      "This sign-in is for client accounts. Converyn team members should use the team portal.",
+      "This sign-in is for client accounts. EXP Digital Solutions team members should use the team portal.",
     about: "About",
     terms: "Terms of Use",
     agreeToTerms: "I agree to the",
@@ -163,9 +164,9 @@ const copy = {
     clientReactivationHelp: "Contact support to request reactivation.",
     accountUnavailable: "Account unavailable",
     accountCreated: "Account created",
-    welcomeToExp: "Welcome to Converyn.",
+    welcomeToExp: "Welcome to EXP Digital Solutions.",
     welcomeBackToast: "Welcome back",
-    signedInToast: "You're signed in to Converyn.",
+    signedInToast: "You're signed in to EXP Digital Solutions.",
     openingAccount: "Opening your account",
     teamPortal: "Team Portal",
     checkingSession: "Checking your session…",
@@ -176,19 +177,19 @@ const copy = {
   fil: {
     language: "Wika",
     accountNavigation: "Account",
-    community: "Komunidad ng Converyn",
+    community: "Komunidad ng EXP Digital Solutions",
     choosePhoto: "Pumili ng larawan",
     showPhoto: "Ipakita ang larawan",
     clientPhotoHero: {
       login: {
         title: ["Paunlarin ang Iyong", "Digital na Paglalakbay", "Ngayon"],
         description:
-          "Gamitin ang mga tool at insight para mapalago ang iyong mga campaign. Mag-sign in para magpatuloy sa Converyn.",
+          "Gamitin ang mga tool at insight para mapalago ang iyong mga campaign. Mag-sign in para magpatuloy sa EXP Digital Solutions.",
       },
       register: {
-        title: ["Sumali sa", "Converyn Community"],
+        title: ["Sumali sa", "EXP Digital Solutions Community"],
         description:
-          "Gumawa ng account para pamahalaan ang mga booking at serbisyo sa Converyn.",
+          "Gumawa ng account para pamahalaan ang mga booking at serbisyo sa EXP Digital Solutions.",
       },
     },
     firstNamePlaceholder: "Juan",
@@ -200,6 +201,8 @@ const copy = {
     createOne: "Gumawa ng account",
     signInHere: "Mag-sign in",
     loginTitle: "Maligayang Pagbabalik",
+    loginSubtitle:
+      "Simulan ang iyong natatanging EXP journey sa pag-sign in sa ibaba.",
     workforceLoginTitle: "Mag-sign in sa Portal ng Team",
     workforceEmailLabel: "Email",
     workforceSignInButton: "Mag-sign in",
@@ -209,7 +212,7 @@ const copy = {
     workforceAccessHelp:
       "Kailangan ng access? Kontakin ang iyong Department Head.",
     registerSubtitle:
-      "Magpapadala kami ng code sa iyong email para ma-verify ang iyong account.",
+      "Simulan ang iyong digital journey kasama ang EXP ngayon.",
     firstName: "Pangalan",
     lastName: "Apelyido",
     contactNumber: "Numero ng telepono",
@@ -268,14 +271,14 @@ const copy = {
     dismissToast: "Isara ang abiso",
     signInButton: "Mag-sign In",
     createAccountButton: "Gumawa ng Account",
-    workforcePortalPrompt: "Miyembro ng Converyn team?",
+    workforcePortalPrompt: "Miyembro ng EXP Digital Solutions team?",
     workforcePortalLink: "Buksan ang portal ng team",
     clientPortalPrompt: "Naghahanap ng client services?",
     clientPortalLink: "Client sign in",
     workforceAccountRequired:
       "Gumamit ng Admin, Staff, o Superadmin account para ma-access ang portal ng team.",
     clientAccountRequired:
-      "Para sa client accounts ang sign-in na ito. Gamitin ng mga miyembro ng Converyn team ang portal ng team.",
+      "Para sa client accounts ang sign-in na ito. Gamitin ng mga miyembro ng EXP Digital Solutions team ang portal ng team.",
     about: "Tungkol sa Amin",
     terms: "Mga Tuntunin sa Paggamit",
     agreeToTerms: "Sumasang-ayon ako sa",
@@ -325,9 +328,9 @@ const copy = {
       "Kontakin ang support para hilinging i-reactivate ang account mo.",
     accountUnavailable: "Hindi available ang account",
     accountCreated: "Nagawa na ang account",
-    welcomeToExp: "Maligayang pagdating sa Converyn.",
+    welcomeToExp: "Maligayang pagdating sa EXP Digital Solutions.",
     welcomeBackToast: "Maligayang pagbabalik",
-    signedInToast: "Naka-sign in ka na sa Converyn.",
+    signedInToast: "Naka-sign in ka na sa EXP Digital Solutions.",
     openingAccount: "Binubuksan ang iyong account",
     teamPortal: "Portal ng Team",
     checkingSession: "Sinusuri ang iyong session…",

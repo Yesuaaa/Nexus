@@ -29,7 +29,7 @@ import { TableSkeletonBody } from "@/components/ui/data-table-skeleton"
 import { useLocalTable } from "@/components/ui/use-local-table"
 import { TablePaginationFooter } from "@/components/ui/table-pagination-footer"
 import { useMemo, useState } from "react"
-import { apiRequest } from "@/features/auth/api/auth-api"
+import { ApiError, apiRequest } from "@/features/auth/api/auth-api"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { PageHeader } from "@/components/layout/page-header"
 import { contentClass } from "@/components/layout/styles"
@@ -164,7 +164,11 @@ export function WorkloadPage({
   const [confirmation, setConfirmation] = useState<
     (Assignment & { employeeName: string }) | null
   >(null)
-  async function mutate(path: string, method: string, body?: unknown) {
+  const [replacement, setReplacement] = useState<{
+    body: object
+    message: string
+  } | null>(null)
+  async function mutate(path: string, method: string, body?: object) {
     if (administrative) return
     setBusy(true)
     setActionError("")
@@ -177,8 +181,12 @@ export function WorkloadPage({
       setCapacityTarget(null)
       setAllocation(null)
       setConfirmation(null)
+      setReplacement(null)
     } catch (e) {
-      setActionError(errorMessage(e, "Unable to save"))
+      const message = errorMessage(e, "Unable to save")
+      if (body && e instanceof ApiError && e.code === "ALLOCATION_REPLACED")
+        setReplacement({ body, message })
+      else setActionError(message)
     } finally {
       setBusy(false)
     }
@@ -1097,6 +1105,27 @@ export function WorkloadPage({
           ))}
         </ModalBody>
       </Modal>
+      {!administrative && replacement && (
+        <ConfirmationDialog
+          title="Replace the current allocation?"
+          description={replacement.message}
+          confirmLabel="Replace allocation"
+          pendingLabel="Saving…"
+          pending={busy}
+          error={actionError}
+          onClose={() => {
+            if (busy) return
+            setReplacement(null)
+            setActionError("")
+          }}
+          onConfirm={() =>
+            void mutate("/assignment", "PUT", {
+              ...replacement.body,
+              replaceCurrent: true,
+            })
+          }
+        />
+      )}
       {!administrative && confirmation && (
         <ConfirmationDialog
           title="Unassign staff?"

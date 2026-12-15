@@ -33,7 +33,7 @@ export function AuthLayout({
           <div className="flex min-w-0 flex-col">
             <div className="px-6 pt-2 sm:px-10 sm:pt-5">{header}</div>
             <section className="flex flex-1 items-center justify-center px-6 py-9 sm:px-10 sm:py-14">
-              <div className="w-full max-w-[344px]">{children}</div>
+              <div className="w-full max-w-[400px]">{children}</div>
             </section>
             {footer}
           </div>
@@ -42,7 +42,7 @@ export function AuthLayout({
             data-staff-login-artwork
             className="my-6 mr-6 ml-2 hidden min-h-[min(520px,75svh)] place-items-center rounded-[28px] bg-[#12234D] shadow-[0_16px_40px_#11194526] min-[850px]:grid lg:my-9 lg:mr-9 xl:my-11 xl:mr-11"
           >
-            <div className="aspect-square w-4/5 max-w-[36rem] bg-[url('/auth/converyn-logo.svg')] bg-contain bg-center bg-no-repeat opacity-25 brightness-0 invert" />
+            <div className="aspect-square w-4/5 max-w-[36rem] bg-[url('/auth/exp-logo-white.svg')] bg-[length:50%_auto] bg-center bg-no-repeat opacity-25" />
           </div>
         </div>
       </main>

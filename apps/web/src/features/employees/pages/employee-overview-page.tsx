@@ -141,49 +141,70 @@ export function EmployeeOverviewPage() {
             <Skeleton className="h-2 w-full rounded-full" />
           ) : data ? (
             <div className="grid gap-3">
-              <p className="m-0 text-lg font-semibold">{total} employee records</p>
+              <p className="m-0 text-lg font-semibold">
+                {total} employee records
+              </p>
               <CompositionBar
-              label="Employee availability"
-              segments={[
-                {
-                  id: "active",
-                  label: "Active",
-                  value: data?.active ?? 0,
-                  color: "var(--portal-chart-success, #29906b)",
-                },
-                {
-                  id: "leave",
-                  label: "On leave",
-                  value: data?.onLeave ?? 0,
-                  color: "var(--portal-chart-warning, #d69a24)",
-                },
-                {
-                  id: "inactive",
-                  label: "Inactive",
-                  value: data?.inactive ?? 0,
-                  color: "var(--portal-chart-danger, #c94a6a)",
-                },
-              ]}
+                label="Employee availability"
+                segments={[
+                  {
+                    id: "active",
+                    label: "Active",
+                    value: data?.active ?? 0,
+                    color: "var(--portal-chart-success, #29906b)",
+                  },
+                  {
+                    id: "leave",
+                    label: "On leave",
+                    value: data?.onLeave ?? 0,
+                    color: "var(--portal-chart-warning, #d69a24)",
+                  },
+                  {
+                    id: "inactive",
+                    label: "Inactive",
+                    value: data?.inactive ?? 0,
+                    color: "var(--portal-chart-danger, #c94a6a)",
+                  },
+                ]}
               />
-              <div><Button asChild variant="brand" size="sm"><Link href="/employees">Open employee directory</Link></Button></div>
+              <div>
+                <Button asChild variant="brand" size="sm">
+                  <Link href="/employees">Open employee directory</Link>
+                </Button>
+              </div>
             </div>
-          ) : <p className="m-0 text-xs text-muted-foreground">Employee counts are unavailable.</p>}
+          ) : (
+            <p className="m-0 text-xs text-muted-foreground">
+              Employee counts are unavailable.
+            </p>
+          )}
         </OverviewPanel>
         <OverviewPanel title="Employee status breakdown" variant="compact">
-          {loading ? <RowsSkeleton rows={3} /> : data ? (
+          {loading ? (
+            <RowsSkeleton rows={3} />
+          ) : data ? (
             <ul className="m-0 list-none divide-y divide-border p-0">
-              {([
-                ["On leave", data.onLeave, "warning"],
-                ["Inactive", data.inactive, "neutral"],
-                ["Archived", data.archived, "neutral"],
-              ] as const).map(([label, value, tone]) => (
-                <li key={label} className="flex items-center justify-between gap-3 py-2 text-xs">
+              {(
+                [
+                  ["On leave", data.onLeave, "warning"],
+                  ["Inactive", data.inactive, "neutral"],
+                  ["Archived", data.archived, "neutral"],
+                ] as const
+              ).map(([label, value, tone]) => (
+                <li
+                  key={label}
+                  className="flex items-center justify-between gap-3 py-2 text-xs"
+                >
                   <Pill tone={tone}>{label}</Pill>
                   <span className="font-medium tabular-nums">{value}</span>
                 </li>
               ))}
             </ul>
-          ) : <p className="m-0 text-xs text-muted-foreground">Employee counts are unavailable.</p>}
+          ) : (
+            <p className="m-0 text-xs text-muted-foreground">
+              Employee counts are unavailable.
+            </p>
+          )}
         </OverviewPanel>
       </div>
       <FiguresRow
@@ -255,7 +276,13 @@ export function EmployeeOverviewPage() {
         <OverviewPanel
           title="Headcount by department"
           variant="compact"
-          action={countsHidden || departmentList.error ? undefined : <span className="text-xs text-muted-foreground">{placed} placed</span>}
+          action={
+            countsHidden || departmentList.error ? undefined : (
+              <span className="text-xs text-muted-foreground">
+                {placed} placed
+              </span>
+            )
+          }
         >
           {loading ? (
             <RowsSkeleton rows={5} />

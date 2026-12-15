@@ -7,7 +7,7 @@ export type PendingRegistration = {
   challengeId: string
   firstName: string
   lastName: string
-  contactNumber: string
+  contactNumber?: string
   email: string
   sentAt: number
 }
@@ -35,13 +35,20 @@ export function readPendingRegistration(
       typeof challengeId !== "string" ||
       typeof firstName !== "string" ||
       typeof lastName !== "string" ||
-      typeof contactNumber !== "string" ||
+      (contactNumber !== undefined && typeof contactNumber !== "string") ||
       typeof email !== "string" ||
       typeof sentAt !== "number" ||
       now - sentAt >= codeLifetime
     )
       return null
-    return { challengeId, firstName, lastName, contactNumber, email, sentAt }
+    return {
+      challengeId,
+      firstName,
+      lastName,
+      ...(contactNumber !== undefined && { contactNumber }),
+      email,
+      sentAt,
+    }
   } catch {
     return null
   }

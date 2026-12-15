@@ -104,7 +104,7 @@ export function renderPayslipPdf(
       muted,
     )
     text(
-      "This payslip was generated electronically by Converyn for EXP Digital Solutions.",
+      "This payslip was generated electronically by EXP Digital Solutions.",
       margin,
       53,
       8,

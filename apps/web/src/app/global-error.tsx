@@ -10,7 +10,7 @@ export default function GlobalError({ retry }: { retry: () => void }) {
   return (
     <html lang="en">
       <body>
-        <title>Converyn</title>
+        <title>EXP Digital Solutions</title>
         <UnexpectedError retry={retry} />
       </body>
     </html>

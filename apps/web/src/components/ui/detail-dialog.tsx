@@ -9,7 +9,7 @@ import { cn } from "@/lib/utils"
 // Exit must finish before useAnimatedPanelClose unmounts the dialog (190ms).
 const overlayEnter = { duration: 0.18, ease: "easeOut" } as const
 const overlayExit = { duration: 0.15, ease: "easeIn" } as const
-const dialogEnter = { duration: 0.19, ease: [0.2, 0.8, 0.2, 1] } as const
+const dialogEnter = { duration: 0.2, ease: [0.2, 1.1, 0.3, 1] } as const
 const dialogExit = { duration: 0.15, ease: "easeIn" } as const
 
 type DetailDialogContentProps = Omit<
@@ -51,7 +51,7 @@ export const DetailDialogContent = React.forwardRef<
                 "fixed top-[50%] left-[50%] z-50 grid w-full max-w-lg translate-x-[-50%] translate-y-[-50%] gap-4 border border-[color:var(--portal-border,currentColor)] bg-[var(--portal-elevated,var(--background))] p-6 shadow-lg outline-none sm:rounded-lg",
                 className,
               )}
-              initial={{ opacity: 0, scale: 0.985 }}
+              initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1, transition: dialogEnter }}
               exit={{ opacity: 0, scale: 0.985, transition: dialogExit }}
             >

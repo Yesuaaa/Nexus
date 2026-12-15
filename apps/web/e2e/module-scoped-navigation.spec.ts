@@ -69,7 +69,7 @@ for (const role of ["SUPERADMIN"] as const) {
       },
     )
     await page.goto("/module")
-    await expect(page.getByRole("img", { name: "Converyn" })).toBeVisible()
+    await expect(page.getByRole("img", { name: "EXP" })).toBeVisible()
     await expect(
       page.getByRole("button", { name: /^Notifications/ }),
     ).toBeVisible()

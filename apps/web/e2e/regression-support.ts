@@ -563,7 +563,8 @@ export async function mockApi(
       method === "GET" &&
       (pathname === "/api/request-conversations" ||
         pathname === "/api/project-conversations" ||
-        pathname === "/api/internal-conversations")
+        pathname === "/api/internal-conversations" ||
+        pathname === "/api/inquiry-conversations")
     ) {
       await route.fulfill({
         json: { conversations: [], nextCursor: null, unreadCount: 0 },

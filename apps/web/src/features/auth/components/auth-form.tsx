@@ -1,6 +1,7 @@
 import { Form } from "@/components/ui/form"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
+import { AuthButtonSpinner } from "./auth-button-spinner"
 import { sileo } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
@@ -27,7 +28,6 @@ import {
 import {
   fieldIds,
   registrationCodeLength,
-  typedContactNumber,
   validateAuth,
   visibleFieldAfterInteraction,
   type Field,
@@ -60,7 +60,6 @@ export function AuthContent({
   const submissionInFlight = useRef(false)
   const [firstName, setFirstName] = useState("")
   const [lastName, setLastName] = useState("")
-  const [contactNumber, setContactNumber] = useState("")
   const [email, setEmail] = useState("")
   const [password, setPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
@@ -68,6 +67,7 @@ export function AuthContent({
   const [termsError, setTermsError] = useState(false)
   const [visibleErrorField, setVisibleErrorField] = useState<Field | null>(null)
   const [pending, setPending] = useState(false)
+  const [resending, setResending] = useState(false)
   const [challenge, setChallenge] = useState<{
     id: string
     registration: RegistrationData
@@ -90,7 +90,6 @@ export function AuthContent({
       if (!active || !saved) return
       setFirstName((current) => current || saved.firstName)
       setLastName((current) => current || saved.lastName)
-      setContactNumber((current) => current || saved.contactNumber)
       setEmail((current) => current || saved.email)
       setCodeSentTo(saved.email)
     })
@@ -101,7 +100,7 @@ export function AuthContent({
 
   const errors = validateAuth(
     mode,
-    { firstName, lastName, contactNumber, email, password, confirmPassword },
+    { firstName, lastName, email, password, confirmPassword },
     copy,
   )
   const visibleError = (field: Field) =>
@@ -170,9 +169,12 @@ export function AuthContent({
   }
 
   function registrationData(): RegistrationData {
+    const saved = readPendingRegistration(sessionStorage)
     return {
       fullName: `${firstName.trim()} ${lastName.trim()}`,
-      contactNumber: contactNumber.trim(),
+      ...(saved && sameEmail(saved.email, email) && saved.contactNumber
+        ? { contactNumber: saved.contactNumber }
+        : {}),
       email: email.trim(),
       password,
     }
@@ -181,6 +183,7 @@ export function AuthContent({
   async function submit(resend = false) {
     if (submissionInFlight.current) return
     submissionInFlight.current = true
+    setResending(resend)
     setPending(true)
     setCodeError("")
     const toastId = sileo.loading({
@@ -210,7 +213,9 @@ export function AuthContent({
             challengeId: result.challengeId,
             firstName: firstName.trim(),
             lastName: lastName.trim(),
-            contactNumber: registration.contactNumber,
+            ...(registration.contactNumber && {
+              contactNumber: registration.contactNumber,
+            }),
             email: registration.email,
             sentAt: startCooldown(),
           })
@@ -296,6 +301,7 @@ export function AuthContent({
       if (!signedIn) {
         submissionInFlight.current = false
         setPending(false)
+        setResending(false)
       }
     }
   }
@@ -303,7 +309,21 @@ export function AuthContent({
   if (challenge) {
     return (
       <div className="flex flex-1 justify-center px-6 sm:px-9">
-        <div className="auth-form-enter my-auto w-full max-w-[360px] py-6">
+        <div className="my-auto w-full max-w-[420px] py-6">
+          <Link
+            href="/"
+            aria-label="EXP Digital Solutions home"
+            data-auth-home-link
+            className={cn("mb-3 block w-fit rounded-sm", focusOutline)}
+          >
+            <img
+              src="/auth/exp-logo.svg"
+              alt="EXP"
+              className="h-auto w-24"
+              width={96}
+              height={35}
+            />
+          </Link>
           <h1 className={formTitleClass}>{copy.verifyEmail}</h1>
           <p
             className="mt-2 text-sm leading-relaxed text-[#56637a]"
@@ -318,27 +338,30 @@ export function AuthContent({
           </p>
           <Form
             className="mt-5 grid gap-3"
+            data-shake-inputs-only
             noValidate
             onSubmit={handleSubmit}
             aria-busy={pending}
           >
-            <div className={cn(fieldClass, "gap-1")}>
+            <div className={cn(fieldClass, "relative gap-1")}>
               <Label
                 htmlFor="verification-code"
                 className="text-xs font-semibold"
               >
                 {copy.verificationCode}
               </Label>
-              <RegistrationCodeInput
-                key={challenge.id}
-                id="verification-code"
-                value={verificationCode}
-                onValueChange={(value) => {
-                  setVerificationCode(value)
-                  setCodeError("")
-                }}
-                invalid={Boolean(codeError)}
-              />
+              <div className="auth-form-enter">
+                <RegistrationCodeInput
+                  key={challenge.id}
+                  id="verification-code"
+                  value={verificationCode}
+                  onValueChange={(value) => {
+                    setVerificationCode(value)
+                    setCodeError("")
+                  }}
+                  invalid={Boolean(codeError)}
+                />
+              </div>
               <FieldError id="verification-code" message={codeError} />
             </div>
             <Button
@@ -347,7 +370,11 @@ export function AuthContent({
               className="h-11 rounded-lg font-bold"
               disabled={pending}
             >
-              {pending ? copy.emailActionPending : copy.createAccountButton}
+              {pending && !resending ? (
+                <AuthButtonSpinner label={copy.emailActionPending} />
+              ) : (
+                copy.createAccountButton
+              )}
             </Button>
             <div className="flex flex-wrap justify-between gap-x-3">
               <Button
@@ -357,7 +384,11 @@ export function AuthContent({
                 className="px-0"
                 onClick={() => void submit(true)}
               >
-                {cooldownLabel(copy.resendCode, resendSeconds)}
+                {resending ? (
+                  <AuthButtonSpinner label={copy.sendingVerificationCode} />
+                ) : (
+                  cooldownLabel(copy.resendCode, resendSeconds)
+                )}
               </Button>
               <Button
                 variant="link"
@@ -387,11 +418,23 @@ export function AuthContent({
     >
       <div
         className={
-          workforce
-            ? "auth-form-enter w-full"
-            : "auth-form-enter my-auto w-full max-w-[360px] min-w-0 py-6"
+          workforce ? "w-full" : "my-auto w-full max-w-[420px] min-w-0 py-6"
         }
       >
+        <Link
+          href="/"
+          aria-label="EXP Digital Solutions home"
+          data-auth-home-link
+          className={cn("mb-3 block w-fit rounded-sm", focusOutline)}
+        >
+          <img
+            src="/auth/exp-logo.svg"
+            alt="EXP"
+            className="h-auto w-24"
+            width={96}
+            height={35}
+          />
+        </Link>
         <h1 className={formTitleClass}>
           {registering
             ? copy.registerTitle
@@ -399,11 +442,13 @@ export function AuthContent({
               ? copy.workforceLoginTitle
               : copy.loginTitle}
         </h1>
-        {(registering || workforce) && (
-          <p className="mt-2 text-sm leading-[1.5] text-[#56637a]">
-            {registering ? copy.registerSubtitle : copy.workforceLoginSubtitle}
-          </p>
-        )}
+        <p className="mt-2 text-sm leading-[1.5] text-[#56637a]">
+          {registering
+            ? copy.registerSubtitle
+            : workforce
+              ? copy.workforceLoginSubtitle
+              : copy.loginSubtitle}
+        </p>
         {registering && codeSentTo && sameEmail(codeSentTo, email) && (
           <p
             className="mt-3 rounded-lg bg-[#eef3fb] px-3 py-2 text-sm leading-relaxed text-[#203f8c]"
@@ -417,9 +462,10 @@ export function AuthContent({
 
         <Form
           ref={formRef}
+          data-shake-inputs-only
           className={cn(
-            "grid [&_[data-slot=form-input]]:bg-white",
-            workforce ? "mt-6 gap-4" : "mt-5 gap-3",
+            "grid [&_[data-slot=form-input]]:bg-background [&_[data-floating-label]]:bg-background",
+            workforce ? "mt-6 gap-1" : "mt-5 gap-1",
           )}
           noValidate
           onSubmit={(event) => void handleSubmit(event)}
@@ -428,6 +474,7 @@ export function AuthContent({
             <>
               <div className="grid items-start gap-3 min-[360px]:grid-cols-2">
                 <TextField
+                  floating
                   id="first-name"
                   label={copy.firstName}
                   compact
@@ -443,6 +490,7 @@ export function AuthContent({
                   error={visibleError("firstName")}
                 />
                 <TextField
+                  floating
                   id="last-name"
                   label={copy.lastName}
                   compact
@@ -458,24 +506,10 @@ export function AuthContent({
                   error={visibleError("lastName")}
                 />
               </div>
-              <TextField
-                id="contact-number"
-                label={copy.contactNumber}
-                compact
-                type="tel"
-                value={contactNumber}
-                onChange={(value) =>
-                  changeValue(setContactNumber, typedContactNumber(value))
-                }
-                onBlur={() => markTouched("contactNumber")}
-                onFocus={() => handleFieldFocus("contactNumber")}
-                autoComplete="tel"
-                placeholder="09123456789"
-                error={visibleError("contactNumber")}
-              />
             </>
           )}
           <TextField
+            floating
             id="email"
             label={workforce ? copy.workforceEmailLabel : copy.emailAddress}
             compact
@@ -493,6 +527,7 @@ export function AuthContent({
           />
           {mode === "login" ? (
             <PasswordField
+              floating
               id="password"
               label={copy.password}
               value={password}
@@ -502,16 +537,12 @@ export function AuthContent({
               autoComplete="current-password"
               error={visibleError("password")}
               compact
-              recoveryHref={
-                portal === "workforce"
-                  ? "/forgot-password?portal=workforce"
-                  : "/forgot-password"
-              }
               copy={copy}
             />
           ) : (
-            <div className="grid grid-cols-2 items-start gap-3 max-[420px]:grid-cols-1">
+            <div className="grid grid-cols-2 items-start gap-x-3 gap-y-1 max-[420px]:grid-cols-1">
               <PasswordField
+                floating
                 id="password"
                 label={copy.password}
                 compact
@@ -522,14 +553,10 @@ export function AuthContent({
                 autoComplete="new-password"
                 minLength={12}
                 error={visibleError("password")}
-                helperText={
-                  mode === "register" && !visibleError("password")
-                    ? copy.passwordHint
-                    : undefined
-                }
                 copy={copy}
               />
               <PasswordField
+                floating
                 id="confirm-password"
                 label={copy.confirmPassword}
                 compact
@@ -544,8 +571,25 @@ export function AuthContent({
               />
             </div>
           )}
+          {mode === "login" && (
+            <div className="flex justify-end">
+              <Link
+                href={
+                  portal === "workforce"
+                    ? "/forgot-password?portal=workforce"
+                    : "/forgot-password"
+                }
+                className={cn(
+                  "text-xs font-medium text-[#1452ad] hover:underline",
+                  focusOutline,
+                )}
+              >
+                {copy.forgotPassword}
+              </Link>
+            </div>
+          )}
           {registering && (
-            <div className="grid gap-2">
+            <div className="relative grid gap-2">
               <label
                 htmlFor="registration-terms"
                 className="flex cursor-pointer items-start gap-2 text-xs leading-5 text-[#56637a]"
@@ -599,21 +643,25 @@ export function AuthContent({
             className={cn(
               "mt-1 h-11 w-full rounded-lg bg-[#253f8c] font-bold hover:bg-[#1a3276] disabled:cursor-wait disabled:opacity-70 motion-reduce:transition-none",
               workforce &&
-                "transition-[background,transform] duration-150 hover:enabled:-translate-y-px",
+                "transition-[background,transform,scale] duration-150 hover:enabled:-translate-y-px",
               focusOutline,
             )}
             type="submit"
             disabled={pending}
           >
-            {pending
-              ? mode === "login"
-                ? copy.signingIn
-                : copy.creatingAccount
-              : mode === "login"
-                ? workforce
-                  ? copy.workforceSignInButton
-                  : copy.signInButton
-                : copy.createAccountButton}
+            {pending ? (
+              <AuthButtonSpinner
+                label={mode === "login" ? copy.signingIn : copy.creatingAccount}
+              />
+            ) : mode === "login" ? (
+              workforce ? (
+                copy.workforceSignInButton
+              ) : (
+                copy.signInButton
+              )
+            ) : (
+              copy.createAccountButton
+            )}
           </Button>
         </Form>
 

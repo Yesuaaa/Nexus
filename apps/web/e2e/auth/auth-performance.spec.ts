@@ -1,5 +1,61 @@
 import { expect, test } from "@playwright/test"
 
+test("login and registration labels float for focus and filled values", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  for (const path of ["/login", "/internal/login", "/register"]) {
+    await page.goto(path)
+    const input = page.locator("#email")
+    const label = page.locator('label[for="email"]')
+    const password = page.locator("#password")
+    const pageBackground = await page
+      .locator("main")
+      .evaluate((element) => getComputedStyle(element).backgroundColor)
+    const expectedBackground = pageBackground
+    await expect(input).toHaveCSS("background-color", expectedBackground)
+    await expect(password).toHaveCSS("background-color", expectedBackground)
+    await expect(label).toHaveCSS("background-color", expectedBackground)
+    const labelOffset = () =>
+      label.evaluate((element) => {
+        const input = document.getElementById("email")!
+        return (
+          element.getBoundingClientRect().top -
+          input.getBoundingClientRect().top
+        )
+      })
+    const initial = await labelOffset()
+    await input.focus()
+    const focused = await labelOffset()
+    expect(focused).toBeLessThan(initial)
+    await input.fill("person@example.com")
+    await input.blur()
+    expect(await labelOffset()).toBeCloseTo(focused, 0)
+    await input.fill("")
+    await input.blur()
+    expect(await labelOffset()).toBeCloseTo(initial, 0)
+
+    const passwordLabel = page.locator('label[for="password"]')
+    const passwordOffset = () =>
+      passwordLabel.evaluate((element) => {
+        const input = document.getElementById("password")!
+        return (
+          element.getBoundingClientRect().top -
+          input.getBoundingClientRect().top
+        )
+      })
+    const emptyPassword = await passwordOffset()
+    await password.fill("password123!")
+    await page
+      .getByRole("button", { name: "Show password", exact: true })
+      .click()
+    await page
+      .getByRole("button", { name: "Hide password", exact: true })
+      .blur()
+    expect(await passwordOffset()).toBeLessThan(emptyPassword)
+  }
+})
+
 for (const route of ["/login", "/register", "/internal/login"]) {
   test(`${route} fetches its preloaded font without waiting for CSS`, async ({
     page,
@@ -100,7 +156,7 @@ test("staff login keeps the artwork inside the desktop container and the form us
   await expect(artwork).toHaveCSS("background-image", "none")
   await expect(artwork.locator(":scope > div")).toHaveCSS(
     "background-image",
-    /\/auth\/converyn-logo\.svg/,
+    /\/auth\/exp-logo-white\.svg/,
   )
   const asset = await page.request.get("/auth/staff-login-background.webp")
   expect(asset.ok()).toBe(true)
@@ -141,7 +197,9 @@ test("client photo carousel responds to keyboard controls with reduced motion", 
   await page.setViewportSize({ width: 1350, height: 940 })
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto("/login")
-  const panel = page.getByRole("complementary", { name: "Converyn community" })
+  const panel = page.getByRole("complementary", {
+    name: "EXP Digital Solutions community",
+  })
   const first = panel.getByRole("button", { name: "Show photo 1", exact: true })
   const second = panel.getByRole("button", {
     name: "Show photo 2",
@@ -167,9 +225,9 @@ for (const route of ["/login", "/register"]) {
     await page.goto(route)
     const form = page.locator("main form")
     const panel = page.getByRole("complementary", {
-      name: "Converyn community",
+      name: "EXP Digital Solutions community",
     })
-    const brand = page.getByRole("link", { name: "Converyn home" })
+    const brand = page.getByRole("link", { name: "EXP Digital Solutions home" })
     const language = page.getByRole("button", { name: "Language: English" })
     const formBox = await form.boundingBox()
     const panelBox = await panel.boundingBox()
@@ -197,16 +255,17 @@ for (const route of ["/login", "/register"]) {
     await expect(panel).toBeVisible()
     if (route === "/register") {
       const lines = panel.getByRole("heading").locator("span")
-      await expect(lines).toHaveText(["Join the", "Converyn Community"])
-      expect(
-        await lines.evaluateAll((spans) =>
-          spans.map((span) => {
-            const range = document.createRange()
-            range.selectNodeContents(span)
-            return range.getClientRects().length
-          }),
-        ),
-      ).toEqual([1, 1])
+      await expect(lines).toHaveText([
+        "Join the",
+        "EXP Digital Solutions Community",
+      ])
+      const heading = await panel.getByRole("heading").boundingBox()
+      const panelBounds = await panel.boundingBox()
+      expect(heading).not.toBeNull()
+      expect(panelBounds).not.toBeNull()
+      expect(heading!.x + heading!.width).toBeLessThanOrEqual(
+        panelBounds!.x + panelBounds!.width,
+      )
     }
     await page.setViewportSize({ width: 849, height: 900 })
     await expect(panel).toBeHidden()

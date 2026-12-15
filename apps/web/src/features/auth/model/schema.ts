@@ -1,5 +1,4 @@
 import {
-  CONTACT_PHONE_PATTERN,
   NAME_PATTERN,
   PASSWORD_MAX_BYTES,
   isValidEmail,
@@ -10,12 +9,7 @@ import type { AuthCopy } from "../content/auth-copy"
 import type { AuthMode } from "./types"
 
 export type Field =
-  | "firstName"
-  | "lastName"
-  | "contactNumber"
-  | "email"
-  | "password"
-  | "confirmPassword"
+  "firstName" | "lastName" | "email" | "password" | "confirmPassword"
 export type AuthFormValues = Record<Field, string>
 type FieldErrors = Partial<Record<Field, string>>
 
@@ -24,7 +18,6 @@ export const registrationCodeLength = 6
 export const fieldIds: Record<Field, string> = {
   firstName: "first-name",
   lastName: "last-name",
-  contactNumber: "contact-number",
   email: "email",
   password: "password",
   confirmPassword: "confirm-password",
@@ -41,11 +34,6 @@ export function visibleFieldAfterInteraction(
   if (interaction.type === "focus") return current
   if (interaction.invalid) return interaction.field
   return current === interaction.field ? null : current
-}
-
-/** A contact number as typed, without characters no phone number uses. */
-export function typedContactNumber(value: string): string {
-  return value.replace(/[^\d+\s-]/g, "")
 }
 
 export function newPasswordIssue(password: string, copy: AuthCopy) {
@@ -72,7 +60,6 @@ export function validateAuth(
     // joined full name), tested in the NFC form the API stores.
     const firstName = normalizeName(values.firstName)
     const lastName = normalizeName(values.lastName)
-    const contact = values.contactNumber.trim()
     for (const [field, name, requiredMessage] of [
       ["firstName", firstName, copy.firstNameRequired],
       ["lastName", lastName, copy.lastNameRequired],
@@ -86,10 +73,6 @@ export function validateAuth(
       `${firstName} ${lastName}`.length > 100
     )
       errors.lastName = copy.nameCombinedLength
-
-    if (!contact) errors.contactNumber = copy.contactRequired
-    else if (!CONTACT_PHONE_PATTERN.test(contact))
-      errors.contactNumber = copy.contactInvalid
   }
 
   if (!email) errors.email = copy.emailRequired

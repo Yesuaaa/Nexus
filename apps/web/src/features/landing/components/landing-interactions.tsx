@@ -177,18 +177,16 @@ export function LandingHeader() {
         <Link
           href="/"
           className="min-w-0 text-(color:--landing-ink) text-[27px] font-semibold tracking-[-1.1px] leading-[1.3] max-[761px]:text-[25px]"
-          aria-label="Converyn home"
+          aria-label="EXP Digital Solutions home"
         >
           <img
             src={
-              overApproach
-                ? "/auth/converyn-logo-w-text-white.svg"
-                : "/auth/converyn-logo-w-text.svg"
+              overApproach ? "/auth/exp-logo-white.svg" : "/auth/exp-logo.svg"
             }
             alt=""
             width={148}
             height={74}
-            className="block h-[74px] w-[148px] max-w-full object-contain max-[1025px]:h-14 max-[761px]:w-[clamp(112px,35vw,148px)]"
+            className="block h-[74px] w-[148px] max-w-full origin-left scale-50 object-contain max-[1025px]:h-14 max-[761px]:w-[clamp(112px,35vw,148px)]"
           />
         </Link>
         <nav className={desktopNavClass} aria-label="Main navigation">

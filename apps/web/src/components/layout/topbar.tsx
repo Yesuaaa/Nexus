@@ -6,6 +6,7 @@ import { Breadcrumbs } from "./breadcrumbs"
 import { MenuIcon } from "./icons"
 import { iconButtonClass } from "./styles"
 import { WorkflowNotifications } from "@/features/workflow-notifications/components/workflow-notifications"
+import { MessagesMenu } from "@/features/request-conversations/components/messages-menu"
 import { AppearanceToggle } from "@/features/settings/components/appearance-toggle"
 import { usePreferences } from "@/features/settings/providers/preferences-provider"
 
@@ -14,6 +15,7 @@ export function Topbar({
   menuButtonRef,
   onOpenMenu,
   onSignOut,
+  inquiryUnreadCount = 0,
   showNavigationMenu = true,
   minimal = false,
 }: {
@@ -21,6 +23,7 @@ export function Topbar({
   menuButtonRef?: Ref<HTMLButtonElement>
   onOpenMenu?: () => void
   onSignOut: () => void
+  inquiryUnreadCount?: number
   showNavigationMenu?: boolean
   minimal?: boolean
 }) {
@@ -56,11 +59,11 @@ export function Topbar({
         <img
           src={
             appearance === "dark"
-              ? "/auth/converyn-logo-w-text-white.svg"
-              : "/auth/converyn-logo-w-text.svg"
+              ? "/auth/exp-logo-white.svg"
+              : "/auth/exp-logo.svg"
           }
-          alt="Converyn"
-          className="h-[56px] w-[112px] flex-none object-contain"
+          alt="EXP"
+          className="h-[56px] w-[112px] flex-none origin-left scale-50 object-contain"
         />
       ) : (
         <>
@@ -82,12 +85,16 @@ export function Topbar({
       )}
       <div
         ref={controlsRef}
-        className="ml-auto flex min-w-0 shrink-0 items-center gap-2 pl-2"
+        className="ml-auto flex min-w-0 shrink-0 items-center gap-1 pl-2"
         {...(minimal
           ? { role: "group", "aria-label": "Account controls" }
           : {})}
       >
         <AppearanceToggle />
+        <MessagesMenu
+          alignTo={controlsRef}
+          inquiryUnreadCount={inquiryUnreadCount}
+        />
         <WorkflowNotifications alignTo={controlsRef} />
         <AccountMenu onSignOut={onSignOut} />
       </div>

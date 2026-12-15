@@ -1280,8 +1280,8 @@ for (const width of [1440, 390]) {
     await expect(
       page
         .locator("[data-portal-topbar]")
-        .getByRole("link", { name: /^Messages/ }),
-    ).toHaveCount(0)
+        .getByRole("button", { name: /^Messages/ }),
+    ).toBeVisible()
     if (width < 768)
       await page.getByRole("button", { name: "Open navigation menu" }).click()
     await page.getByRole("link", { name: "Chats", exact: true }).click()

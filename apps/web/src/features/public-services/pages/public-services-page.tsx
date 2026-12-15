@@ -233,105 +233,125 @@ export function PublicServicesPage() {
           </div>
         </section>
       </PinnedHero>
-      <div className="relative z-10 bg-white pt-12 before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-[100cqw] before:-translate-x-1/2 before:border-t before:border-[#121214]/10 before:bg-white min-[1025px]:before:shadow-[0_-4px_16px_rgb(7_15_31_/_6%)] before:content-['']">
-        <h2
-          data-reveal
-          className="mb-5! text-[clamp(24px,2.5vw,34px)]! leading-tight! tracking-[-0.04em]! text-[#121214]"
-        >
-          Explore our services
-        </h2>
+      <div className="relative z-10 mx-auto max-w-[1264px] bg-white pt-12 before:pointer-events-none before:absolute before:inset-y-0 before:left-1/2 before:-z-10 before:w-[100cqw] before:-translate-x-1/2 before:border-t before:border-[#121214]/10 before:bg-white before:content-['']">
         <div
-          id="services-catalog"
-          role="search"
-          className="grid grid-cols-[minmax(0,1fr)_224px] gap-3 max-[700px]:grid-cols-1"
+          aria-hidden="true"
+          className="pointer-events-none absolute top-0 -bottom-[120px] left-1/2 w-[100cqw] -translate-x-1/2 max-[761px]:-bottom-[96px]"
         >
-          <SearchField
-            size="large"
-            id="service-search"
-            name="q"
-            label="Search services"
-            containerClassName="bg-transparent !shadow-none focus-within:bg-transparent"
-            className="focus-visible:!outline-none"
-            maxLength={120}
-            placeholder="Search services..."
-            value={search}
-            onChange={(event) => {
-              const value = event.target.value
-              setSearch(value)
-              if (searchTimer.current) clearTimeout(searchTimer.current)
-              searchTimer.current = setTimeout(() => {
-                showSearch(value.trim(), category)
-                searchTimer.current = null
-              }, 300)
-            }}
+          <span
+            data-catalog-frame="left"
+            className="absolute inset-y-0 left-[max(24px,calc((100cqw-1264px)/2))] w-px bg-(--catalog-line)"
           />
-          <Select
-            value={category || "all"}
-            onValueChange={(value) => {
-              if (searchTimer.current) clearTimeout(searchTimer.current)
-              searchTimer.current = null
-              showSearch(search.trim(), value === "all" ? "" : value)
-            }}
-          >
-            <SelectTrigger
-              className={cn(
-                "h-12 rounded-xl border-[#dce3ee] bg-transparent px-4 text-sm font-semibold text-[#17233a] shadow-[0_1px_2px_rgb(31_55_94_/_4%)]",
-                focusRing,
-              )}
-              aria-label="Filter services by category"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Categories</SelectItem>
-              {serviceIconOptions.map((option) => (
-                <SelectItem key={option.value} value={option.value}>
-                  {option.label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <span
+            data-catalog-frame="right"
+            className="absolute inset-y-0 right-[max(24px,calc((100cqw-1264px)/2))] w-px bg-(--catalog-line)"
+          />
         </div>
-        {resource.loading || pastEnd ? (
-          <PublicState loading message="Finding services for you…" />
-        ) : resource.error ? (
-          <PublicState message={resource.error} onRetry={resource.retry} />
-        ) : !resource.data?.services.length ? (
-          <PublicState
-            message={
-              query || category
-                ? "No services match your search or category. Try another filter."
-                : "New services are on their way. Please check back soon."
-            }
+        <div className="px-8 max-[761px]:px-4">
+          <h2
+            data-reveal
+            className="mb-5! text-[clamp(24px,2.5vw,34px)]! leading-tight! tracking-[-0.04em]! text-[#121214]"
+          >
+            Explore our services
+          </h2>
+          <div
+            id="services-catalog"
+            role="search"
+            className="grid grid-cols-[minmax(0,1fr)_224px] gap-3 max-[700px]:grid-cols-1"
+          >
+            <SearchField
+              size="large"
+              id="service-search"
+              name="q"
+              label="Search services"
+              containerClassName="bg-transparent !shadow-none focus-within:bg-transparent"
+              className="focus-visible:!outline-none"
+              maxLength={120}
+              placeholder="Search services..."
+              value={search}
+              onChange={(event) => {
+                const value = event.target.value
+                setSearch(value)
+                if (searchTimer.current) clearTimeout(searchTimer.current)
+                searchTimer.current = setTimeout(() => {
+                  showSearch(value.trim(), category)
+                  searchTimer.current = null
+                }, 300)
+              }}
+            />
+            <Select
+              value={category || "all"}
+              onValueChange={(value) => {
+                if (searchTimer.current) clearTimeout(searchTimer.current)
+                searchTimer.current = null
+                showSearch(search.trim(), value === "all" ? "" : value)
+              }}
+            >
+              <SelectTrigger
+                className={cn(
+                  "h-12 rounded-xl border-[#dce3ee] bg-transparent px-4 text-sm font-semibold text-[#17233a] shadow-[0_1px_2px_rgb(31_55_94_/_4%)]",
+                  focusRing,
+                )}
+                aria-label="Filter services by category"
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Categories</SelectItem>
+                {serviceIconOptions.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+          <div
+            aria-hidden="true"
+            data-catalog-divider
+            className="relative left-1/2 mt-3 w-[100cqw] -translate-x-1/2 border-t border-[#121214]/15"
           />
-        ) : (
-          <>
-            <div className="mt-6 grid grid-cols-4 gap-3 max-[1200px]:grid-cols-3 max-[960px]:grid-cols-2 max-[560px]:grid-cols-1">
-              {resource.data.services.map((service) => (
-                <ServiceCard
-                  key={service.id}
-                  service={service}
-                  href={publicServicePath(service)}
-                />
-              ))}
-            </div>
-            <ServicePagination
-              from={(resource.data.page - 1) * resource.data.pageSize + 1}
-              to={Math.min(
-                resource.data.page * resource.data.pageSize,
-                resource.data.total,
-              )}
-              total={resource.data.total}
-              page={resource.data.page}
-              pageCount={pageCount}
-              onPageChange={(nextPage) =>
-                router.push(catalogHref(query, nextPage, category), {
-                  scroll: false,
-                })
+          {resource.loading || pastEnd ? (
+            <PublicState loading message="Finding services for you…" />
+          ) : resource.error ? (
+            <PublicState message={resource.error} onRetry={resource.retry} />
+          ) : !resource.data?.services.length ? (
+            <PublicState
+              message={
+                query || category
+                  ? "No services match your search or category. Try another filter."
+                  : "New services are on their way. Please check back soon."
               }
             />
-          </>
-        )}
+          ) : (
+            <>
+              <div className="mt-3 grid grid-cols-4 gap-3 max-[1200px]:grid-cols-3 max-[960px]:grid-cols-2 max-[560px]:grid-cols-1">
+                {resource.data.services.map((service) => (
+                  <ServiceCard
+                    key={service.id}
+                    service={service}
+                    href={publicServicePath(service)}
+                  />
+                ))}
+              </div>
+              <ServicePagination
+                from={(resource.data.page - 1) * resource.data.pageSize + 1}
+                to={Math.min(
+                  resource.data.page * resource.data.pageSize,
+                  resource.data.total,
+                )}
+                total={resource.data.total}
+                page={resource.data.page}
+                pageCount={pageCount}
+                onPageChange={(nextPage) =>
+                  router.push(catalogHref(query, nextPage, category), {
+                    scroll: false,
+                  })
+                }
+              />
+            </>
+          )}
+        </div>
       </div>
     </>
   )

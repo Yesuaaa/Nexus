@@ -16,6 +16,7 @@ import { isValidEmail } from "@/lib/validation"
 import { ApiError, requestPasswordReset, resetPassword } from "../api/auth-api"
 import { requestErrorMessage } from "../api/auth-errors"
 import { FieldError, PasswordField, TextField } from "../components/auth-fields"
+import { AuthButtonSpinner } from "../components/auth-button-spinner"
 import { AuthHeader } from "../components/auth-header"
 import { AuthLayout } from "../components/auth-layout"
 import {
@@ -77,7 +78,7 @@ export function PasswordRecoveryPage({
         <footer
           className={`flex shrink-0 items-end px-6 pb-5 text-left text-xs text-[#52688d] sm:px-8 ${workforce ? "min-h-[73px]" : "min-h-14 sm:min-h-16"}`}
         >
-          © 2026 Converyn. {copy.rightsReserved}
+          © 2026 EXP Digital Solutions. {copy.rightsReserved}
         </footer>
       }
     >
@@ -294,9 +295,11 @@ function RequestForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
           className={recoveryButtonClass}
           disabled={pending || waitSeconds > 0}
         >
-          {pending
-            ? copy.emailActionPending
-            : cooldownLabel(copy.sendResetLink, waitSeconds)}
+          {pending ? (
+            <AuthButtonSpinner label={copy.emailActionPending} />
+          ) : (
+            cooldownLabel(copy.sendResetLink, waitSeconds)
+          )}
         </Button>
       </Form>
     </RecoveryStep>
@@ -458,7 +461,11 @@ function ResetForm({ copy, portal }: { copy: AuthCopy; portal: AuthPortal }) {
           className={recoveryButtonClass}
           disabled={pending}
         >
-          {pending ? copy.emailActionPending : copy.resetPasswordButton}
+          {pending ? (
+            <AuthButtonSpinner label={copy.emailActionPending} />
+          ) : (
+            copy.resetPasswordButton
+          )}
         </Button>
       </Form>
     </RecoveryStep>

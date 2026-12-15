@@ -41,7 +41,7 @@ export function ServiceCard(props: ServiceCardProps) {
     labelRef: nameRef,
     show: showServiceName,
     restore: restoreServiceName,
-  } = useHoverLabel(service.name, "CONtinue...")
+  } = useHoverLabel(service.name)
 
   const {
     revealRef: imageRevealRef,

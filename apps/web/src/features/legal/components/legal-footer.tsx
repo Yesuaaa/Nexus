@@ -34,7 +34,7 @@ export function LegalFooter({
             </Link>
           </nav>
         )}
-        <span>© 2026 Converyn. {rightsLabel}</span>
+        <span>© 2026 EXP Digital Solutions. {rightsLabel}</span>
       </div>
     </footer>
   )

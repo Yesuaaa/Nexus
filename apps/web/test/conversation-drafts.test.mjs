@@ -5,13 +5,12 @@ import {
   clearConversationDrafts,
   discardConversationDraft,
   readConversationDraft,
-  readReloadPending,
-  saveReloadPending,
   settleConversationDraft,
   updateConversationDraft,
 } from "../src/features/request-conversations/model/conversation-drafts.ts"
 
 const key = "account-1:internal:chat-1"
+const storageKey = `nexus.chat.draft:${key}`
 
 function useStorage(t) {
   const original = Object.getOwnPropertyDescriptor(globalThis, "sessionStorage")
@@ -38,7 +37,14 @@ function useStorage(t) {
   return storage
 }
 
-test("typed text stays with its own account and conversation, in memory only", (t) => {
+/** What a page reload does: memory is empty, this tab's storage is not. */
+async function reloaded() {
+  return import(
+    `../src/features/request-conversations/model/conversation-drafts.ts?${Math.random()}`
+  )
+}
+
+test("typed text stays with its own account and conversation", (t) => {
   const storage = useStorage(t)
   updateConversationDraft(key, { body: "Half a thought", replyToId: "m-1" })
   assert.deepEqual(readConversationDraft(key), {
@@ -52,9 +58,42 @@ test("typed text stays with its own account and conversation, in memory only", (
     "account-2:internal:chat-1",
   ])
     assert.equal(readConversationDraft(other), undefined, other)
-  assert.deepEqual(Object.keys(storage), [])
 
   updateConversationDraft(key, { body: "", replyToId: undefined })
+  assert.equal(readConversationDraft(key), undefined)
+  assert.deepEqual(Object.keys(storage), [])
+})
+
+test("typed text and an unfinished send survive a reload of the tab", async (t) => {
+  useStorage(t)
+  const pending = { body: "Half a thought", id: "send-1", replyToId: "m-1" }
+  updateConversationDraft(key, {
+    body: pending.body,
+    replyToId: pending.replyToId,
+    pending,
+  })
+  const page = await reloaded()
+  assert.deepEqual(page.readConversationDraft(key), {
+    body: pending.body,
+    replyToId: pending.replyToId,
+    pending,
+  })
+  // The answer to a send that started before the reload still clears it.
+  page.settleConversationDraft(key, pending, true)
+  assert.equal((await reloaded()).readConversationDraft(key), undefined)
+})
+
+test("typing still works when the browser blocks storage", (t) => {
+  useStorage(t)
+  Object.defineProperty(globalThis, "sessionStorage", {
+    configurable: true,
+    get() {
+      throw new Error("Blocked")
+    },
+  })
+  updateConversationDraft(key, { body: "Hello" })
+  assert.equal(readConversationDraft(key)?.body, "Hello")
+  discardConversationDraft(key)
   assert.equal(readConversationDraft(key), undefined)
 })
 
@@ -95,13 +134,11 @@ test("signing out removes drafts and unsent messages from the device", (t) => {
   const storage = useStorage(t)
   const pending = { body: "Private question", id: "send-1", replyToId: "m-1" }
   updateConversationDraft(key, { body: pending.body, pending })
-  saveReloadPending(key, pending)
   storage["nexus.other"] = "kept"
-  assert.deepEqual(readReloadPending(key), pending)
+  assert.ok(storage[storageKey].includes(pending.body))
 
   clearToken()
   assert.equal(readConversationDraft(key), undefined)
-  assert.equal(readReloadPending(key), null)
   assert.deepEqual(Object.keys(storage), ["nexus.other"])
 
   // An answer that arrives after signing out must not bring the text back.
@@ -114,13 +151,14 @@ test("losing access discards the text, and damaged saved data is ignored", (t) =
   const storage = useStorage(t)
   const pending = { body: "Question", id: "send-1" }
   updateConversationDraft(key, { body: pending.body, pending })
-  saveReloadPending(key, pending)
   discardConversationDraft(key)
   assert.equal(readConversationDraft(key), undefined)
   assert.deepEqual(Object.keys(storage), [])
 
-  for (const value of ["{", "null", '{"body":1,"id":"a"}', '{"body":"a"}']) {
-    storage[`nexus.inquiry.pending:${key}`] = value
-    assert.equal(readReloadPending(key), null, value)
+  for (const value of ["{", "null", "[]", '{"body":1}', '{"id":"a"}']) {
+    storage[storageKey] = value
+    assert.equal(readConversationDraft(key), undefined, value)
   }
+  storage[storageKey] = '{"body":"Kept","pending":{"body":"a","id":1}}'
+  assert.deepEqual(readConversationDraft(key), { body: "Kept", pending: null })
 })

@@ -36,7 +36,23 @@ export type AssistantAction = {
   card?: { button?: string; note?: string }
 }
 
-export type AssistantReply = { reply: string; actions: AssistantAction[] }
+export type VisualFormat = "text" | "number" | "money" | "percent"
+
+/** A table or chart Atlas shows; the server has already checked it. */
+export type AssistantVisual = {
+  type: "table" | "bar" | "line"
+  title: string
+  labelHeading: string
+  columns: { name: string; format: VisualFormat }[]
+  rows: { label: string; values: (string | null)[] }[]
+  note?: string
+}
+
+export type AssistantReply = {
+  reply: string
+  actions: AssistantAction[]
+  visuals?: AssistantVisual[]
+}
 export type AssistantStatus = { configured: boolean; model: string | null }
 
 export function getAssistantStatus(
@@ -88,7 +104,11 @@ export async function streamAssistantMessages(
     for (const event of events) {
       if (event.type === "status") onActivity(event.activity)
       else if (event.type === "done")
-        return { reply: event.reply, actions: event.actions }
+        return {
+          reply: event.reply,
+          actions: event.actions,
+          visuals: event.visuals,
+        }
       else throw new ApiError(event.error, event.status)
     }
     if (done) break

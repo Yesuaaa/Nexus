@@ -11,12 +11,17 @@ export function LegalPage({ document }: { document: LegalDocument }) {
     <div className="min-h-dvh bg-background text-foreground">
       <header className="border-b border-[#dce3ed]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-6 py-3 sm:px-10">
-          <Link href="/" aria-label="Converyn home" className={legalLinkClass}>
+          <Link
+            href="/"
+            aria-label="EXP Digital Solutions home"
+            className={legalLinkClass}
+          >
             <Image
-              src="/auth/converyn-logo-w-text.svg"
-              alt="Converyn"
+              src="/auth/exp-logo.svg"
+              alt="EXP"
               width={134}
               height={67}
+              className="origin-left scale-50"
               priority
             />
           </Link>
@@ -114,7 +119,7 @@ export function LegalPage({ document }: { document: LegalDocument }) {
                 href={contactPath}
                 className={`inline-flex items-center gap-2 text-sm font-semibold text-[#203f8c] ${legalLinkClass}`}
               >
-                Contact Converyn
+                Contact EXP Digital Solutions
                 <ArrowUpRight size={16} aria-hidden="true" />
               </Link>
             </div>

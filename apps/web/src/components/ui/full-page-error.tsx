@@ -31,7 +31,7 @@ export function FullPageError({
         <div className="mt-5">{action}</div>
       </div>
       <footer className="text-[10px] leading-4">
-        &copy; {new Date().getFullYear()} Converyn
+        &copy; {new Date().getFullYear()} EXP Digital Solutions
       </footer>
     </FullPageState>
   )

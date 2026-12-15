@@ -103,6 +103,10 @@ export function useMessageActions({
   const messageInputRef = useRef<HTMLTextAreaElement>(null)
   const [editingMessageId, setEditingMessageId] = useState<string | null>(null)
   const [editingMessageBody, setEditingMessageBody] = useState("")
+  function cancelEditing() {
+    setEditingMessageId(null)
+    setEditingMessageBody("")
+  }
   const [messageActionBusy, setMessageActionBusy] = useState(false)
   const [messageClock, setMessageClock] = useState(serverNow)
   const [deleteTarget, setDeleteTarget] = useState<RequestMessage | null>(null)
@@ -162,8 +166,7 @@ export function useMessageActions({
     setDeleteError("")
     try {
       onChanged(await changeMessage(id, body))
-      setEditingMessageId(null)
-      setEditingMessageBody("")
+      cancelEditing()
       setDeleteTarget(null)
     } catch (reason) {
       const message = errorMessage(
@@ -335,10 +338,7 @@ export function useMessageActions({
                   className="size-10 shrink-0 rounded-full border-[color:var(--portal-control-border,#dce3ee)] bg-[var(--portal-elevated,#f1f4fa)] p-0 text-[color:var(--portal-secondary-text,#52627a)]"
                   aria-label="Cancel editing"
                   disabled={messageActionBusy}
-                  onClick={() => {
-                    setEditingMessageId(null)
-                    setEditingMessageBody("")
-                  }}
+                  onClick={cancelEditing}
                 >
                   <X size={18} aria-hidden="true" />
                 </Button>
@@ -359,6 +359,16 @@ export function useMessageActions({
                     setEditingMessageBody(event.target.value)
                   }
                   onKeyDown={(event) => {
+                    if (
+                      event.key === "Escape" &&
+                      !event.nativeEvent.isComposing &&
+                      !messageActionBusy
+                    ) {
+                      event.preventDefault()
+                      event.stopPropagation()
+                      cancelEditing()
+                      return
+                    }
                     if (
                       event.key !== "Enter" ||
                       event.shiftKey ||

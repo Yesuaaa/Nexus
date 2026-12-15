@@ -998,6 +998,8 @@ test(
       return receipt
     }
 
+    // The lines add up to ₱18,000.00: a fixed-price booking's quotation must
+    // match the Starter package's booked price.
     const draftQuotation = (scope: string) => ({
       type: "CREATE_QUOTATION",
       scope,
@@ -1006,14 +1008,14 @@ test(
         {
           description: "Logo refresh and palette",
           quantity: 1,
-          unitPrice: "18000.00",
+          unitPrice: "12000.00",
         },
         { description: "Brand guidelines", quantity: 1, unitPrice: "6000.00" },
       ],
       currency: "PHP",
       timeline: "Six weeks",
       paymentTerms: "50% before commencement, balance on delivery.",
-      paymentDue: "12000.00",
+      paymentDue: "9000.00",
       validUntil: new Date(Date.now() + 14 * 86_400_000).toISOString(),
     })
 
@@ -1059,7 +1061,7 @@ test(
           '"state":"QUOTATION_PENDING"',
           `"id":"${quotationId}"`,
           '"status":"PENDING_INTERNAL"',
-          '"total":"24000.00"',
+          '"total":"18000.00"',
           '"approveQuotation":true',
         )
         const seenWorkflow = seenBody(workflowView) as Workflow
@@ -1068,7 +1070,7 @@ test(
           requestLabel: referenceNumber,
           quotationId,
           quotationVersion: 1,
-          quotationTotal: "24000.00",
+          quotationTotal: "18000.00",
           expectedVersion: seenWorkflow.version,
         }
 
@@ -1096,7 +1098,7 @@ test(
         )
         assert.equal(
           approved.title,
-          `Approve quotation v1 (₱24,000.00) for "${referenceNumber}" and send it to the client`,
+          `Approve quotation v1 (₱18,000.00) for "${referenceNumber}" and send it to the client`,
         )
         const quotation = await prisma.workflowQuotation.findUniqueOrThrow({
           where: { id: quotationId },
@@ -1135,14 +1137,14 @@ test(
           paymentView,
           '"state":"AGREEMENT_PAYMENT_PENDING"',
           '"status":"PENDING"',
-          '"amount":"12000.00"',
+          '"amount":"9000.00"',
         )
         const legacyReview = await run(
           "review_service_payment",
           {
             requestId,
             requestLabel: referenceNumber,
-            paymentAmount: "12000.00",
+            paymentAmount: "9000.00",
             approve: true,
             note: null,
             expectedVersion: (seenBody(paymentView) as Workflow).version,

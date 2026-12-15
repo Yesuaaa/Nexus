@@ -35,7 +35,7 @@ export type Account = {
 
 export type RegistrationData = {
   fullName: string
-  contactNumber: string
+  contactNumber?: string
   email: string
   password: string
 }

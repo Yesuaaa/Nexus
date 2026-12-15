@@ -13,7 +13,7 @@ import {
   ServiceMarquee,
 } from "@/features/landing/components/landing-interactions"
 
-export const metadata: Metadata = { title: "Projects | Converyn" }
+export const metadata: Metadata = { title: "Projects | EXP Digital Solutions" }
 
 export default async function PublicProjectsPage() {
   const projects = await listPublicProjects()

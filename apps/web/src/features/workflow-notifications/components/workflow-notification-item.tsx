@@ -9,9 +9,13 @@ import {
 } from "lucide-react"
 import { Avatar } from "@/components/ui/avatar"
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu"
+import { topbarInboxItemClass } from "@/components/ui/dropdown-styles"
 import { usePortalAccount } from "@/features/auth/providers/account-context"
 import { cn } from "@/lib/utils"
-import { approvalNotificationHref } from "../model/notification-href"
+import {
+  approvalNotificationHref,
+  workspaceNotificationHref,
+} from "../model/notification-href"
 import type { WorkflowNotification } from "./workflow-notification-provider"
 
 function notificationHref({ entityId, requestId, type }: WorkflowNotification) {
@@ -64,15 +68,20 @@ export function WorkflowNotificationItem({
   onRead: (id: string) => void
 }) {
   const account = usePortalAccount()
-  const sender =
+  const senderName =
     typeof item.senderName === "string" ? item.senderName.trim() : ""
+  const sender =
+    item.senderIsPerson !== true && senderName === "Converyn"
+      ? "EXP Digital Solutions"
+      : senderName
   const imageUrl =
     typeof item.senderImageUrl === "string" ? item.senderImageUrl : null
   const showAvatar =
     imageUrl?.startsWith("https://") ||
     (item.senderIsPerson === true && Boolean(sender))
   const source =
-    (typeof item.source === "string" ? item.source.trim() : "") || "Converyn"
+    (typeof item.source === "string" ? item.source.trim() : "") ||
+    "EXP Digital Solutions"
   const subject = typeof item.subject === "string" ? item.subject.trim() : ""
   const unread = !item.readAt
 
@@ -80,13 +89,15 @@ export function WorkflowNotificationItem({
     <DropdownMenuItem
       asChild
       className={cn(
-        "grid cursor-pointer grid-cols-[34px_minmax(0,1fr)] items-start gap-3 rounded-[10px] py-2.5 pr-2.5 pl-7 whitespace-normal no-underline focus:bg-muted focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring",
+        topbarInboxItemClass,
         unread && "bg-muted focus:bg-[var(--portal-hover,#eef1f8)]",
       )}
     >
       <Link
         href={
-          approvalNotificationHref(item, account.role) ?? notificationHref(item)
+          approvalNotificationHref(item, account.role) ??
+          workspaceNotificationHref(item, account.role) ??
+          notificationHref(item)
         }
         onClick={() => {
           if (unread) onRead(item.id)

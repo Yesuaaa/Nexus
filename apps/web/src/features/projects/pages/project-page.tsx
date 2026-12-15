@@ -214,7 +214,7 @@ export function ProjectPage({ projectId }: { projectId: string }) {
                                   setReviewOpen(true)
                                 }}
                               >
-                                Not approve
+                                Decline
                               </Button>
                             </div>
                           )}

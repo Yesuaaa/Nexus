@@ -258,7 +258,7 @@ test(
         assert.match(String(first.instructions), /Gabriel Tan/)
         assert.match(
           String(first.instructions),
-          /Only help with work in the Converyn staff portal/,
+          /Only help with work in the EXP Digital Solutions staff portal/,
         )
         assert.match(
           String(first.instructions),

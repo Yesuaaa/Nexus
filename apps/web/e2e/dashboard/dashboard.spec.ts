@@ -81,23 +81,28 @@ for (const role of ["SUPERADMIN", "ADMIN", "STAFF", "USER"] as const) {
       await expect(
         page.getByRole("button", { name: /^Notifications/ }),
       ).toBeVisible()
-      await expect(page.getByRole("link", { name: /^Messages/ })).toBeVisible()
+      await expect(
+        page.getByRole("button", { name: /^Messages/ }),
+      ).toBeVisible()
       await expect(
         page.getByRole("button", { name: "Account menu" }),
       ).toBeVisible()
       // PG-020-F001-A002-T001 and A005-T002: additive shell assertions.
       await expect(
-        page.getByRole("heading", { name: "Dashboard", exact: true }),
+        page.getByRole("heading", { name: "Welcome back, Test!", exact: true }),
       ).toBeVisible()
       await expect(
-        page.getByText(
-          "Access your services, requests, projects, and calendar from the navigation menu.",
-          { exact: true },
-        ),
+        page.getByText("Explore services to get started.", { exact: false }),
       ).toBeVisible()
+      const messages = page.getByRole("button", {
+        name: "Messages, 5 unread",
+        exact: true,
+      })
+      await messages.click()
       await expect(
-        page.getByRole("link", { name: "Messages, 5 unread", exact: true }),
+        page.getByRole("menuitem", { name: "View all messages" }),
       ).toHaveAttribute("href", "/messages")
+      await page.keyboard.press("Escape")
       // PG-020-F001-A005-T001: preserve control assertion and inspect USER entries.
       await page
         .getByRole("button", { name: "Account menu", exact: true })
