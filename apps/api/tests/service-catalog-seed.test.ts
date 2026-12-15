@@ -5,7 +5,10 @@ import { test } from "node:test"
 import { fileURLToPath } from "node:url"
 import type { PrismaClient } from "../src/generated/prisma/client.js"
 import { validateDepartmentCreateInput } from "../src/features/departments/departments.schema.js"
-import { DEFAULT_DEPARTMENTS, seedServiceCatalog } from "../prisma/seed/seed.js"
+import {
+  DEFAULT_DEPARTMENTS,
+  seedServiceCatalog,
+} from "../prisma/demo-seed/setup.js"
 import {
   applyMigrations,
   migrationNames,
@@ -23,7 +26,9 @@ const catalogNames = [
 ]
 
 test("the seed entry point runs the local-only guard for development accounts", () => {
-  const seed = fileURLToPath(new URL("../prisma/seed/seed.js", import.meta.url))
+  const seed = fileURLToPath(
+    new URL("../prisma/demo-seed/setup.js", import.meta.url),
+  )
   const target = "postgresql://fixture:fixture@127.0.0.1:1/nexus_dev"
   const result = spawnSync(process.execPath, [seed, "--dev-accounts"], {
     env: {
