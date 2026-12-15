@@ -1,17 +1,6 @@
 name: Database seed
 
-on:
-  workflow_dispatch:
-    inputs:
-      seed:
-        description: Production data to seed
-        required: true
-        type: choice
-        default: service-catalog
-        options:
-          - service-catalog
-          - bootstrap-accounts
-          - bootstrap-accounts-and-catalog
+on: workflow_dispatch
 
 permissions:
   contents: read
@@ -48,18 +37,15 @@ jobs:
       - name: Generate Prisma Client
         run: pnpm db:generate
 
-      - name: Verify the production target and run the selected seed
+      - name: Verify the production target and seed the first Superadmin
         working-directory: apps/api
         shell: bash
         env:
-          SEED_SELECTION: ${{ inputs.seed }}
           SUPABASE_PROJECT_REF: ${{ vars.PRODUCTION_SUPABASE_PROJECT_REF }}
           SUPABASE_POOLER_HOST: ${{ vars.SUPABASE_POOLER_HOST }}
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
-          BOOTSTRAP_EMAIL: ${{ inputs.seed != 'service-catalog' && secrets.BOOTSTRAP_EMAIL || '' }}
-          BOOTSTRAP_PASSWORD: ${{ inputs.seed != 'service-catalog' && secrets.BOOTSTRAP_PASSWORD || '' }}
-          ADMIN_BOOTSTRAP_EMAIL: ${{ inputs.seed != 'service-catalog' && secrets.ADMIN_BOOTSTRAP_EMAIL || '' }}
-          ADMIN_BOOTSTRAP_PASSWORD: ${{ inputs.seed != 'service-catalog' && secrets.ADMIN_BOOTSTRAP_PASSWORD || '' }}
+          BOOTSTRAP_EMAIL: ${{ secrets.BOOTSTRAP_EMAIL }}
+          BOOTSTRAP_PASSWORD: ${{ secrets.BOOTSTRAP_PASSWORD }}
         run: |
           node --input-type=module <<'NODE'
           import { hostedSeedDatabaseTarget } from './scripts/migration-targets.mjs'
@@ -71,11 +57,4 @@ jobs:
           }
           NODE
 
-          case "$SEED_SELECTION" in
-            service-catalog) seed_args=(--services-only) ;;
-            bootstrap-accounts) seed_args=(--accounts-only) ;;
-            bootstrap-accounts-and-catalog) seed_args=() ;;
-            *) echo 'Unsupported seed selection.' >&2; exit 1 ;;
-          esac
-
-          pnpm exec tsx prisma/seed/seed.ts "${seed_args[@]}"
+          pnpm exec tsx prisma/seed/seed.ts
