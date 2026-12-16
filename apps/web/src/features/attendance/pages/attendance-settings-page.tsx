@@ -283,7 +283,8 @@ export function AttendanceSettingsPage() {
             items={policies.rows}
             viewKey={policies.tableViewKey}
             quickKey={search}
-            animateRows={false}
+            animateRows
+            autoRowHeight
             getKey={(policy) => policy.id}
             onRowsSettled={policies.onRowsSettled}
             rowClassName={policyRowClass}

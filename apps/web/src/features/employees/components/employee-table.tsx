@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react"
 import { Eye } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
 import { AnimatedSlotGridBody } from "@/components/ui/animated-data-row"
+import type { TableRecordChange } from "@/components/ui/table-motion"
 import { DataTableSkeletonRows } from "@/components/ui/data-table-skeleton"
 import { DepartmentPill } from "@/components/ui/department-pill.tsx"
 import { Pill } from "@/components/ui/pill"
@@ -169,6 +170,7 @@ function employeeRowClass(
 
 function EmployeeManagementTable({
   employees,
+  recordChange,
   archiveView = false,
   viewKey,
   quickKey,
@@ -189,6 +191,7 @@ function EmployeeManagementTable({
   onSort,
 }: {
   employees: Employee[]
+  recordChange?: TableRecordChange & { before?: Employee }
   archiveView?: boolean
   viewKey: string
   quickKey: string
@@ -210,6 +213,15 @@ function EmployeeManagementTable({
 }) {
   const [openMenuKey, setOpenMenuKey] = useState<string | null>(null)
   const initialLoading = loading && viewKey === ""
+  function changedCell(employee: Employee, ...fields: (keyof Employee)[]) {
+    const before = recordChange?.before
+    return recordChange?.kind === "update" &&
+      recordChange.id === employee.id &&
+      before &&
+      fields.some((field) => before[field] !== employee[field])
+      ? true
+      : undefined
+  }
 
   return (
     <ResponsiveDataTable label="Employees" aria-busy={loading}>
@@ -335,6 +347,7 @@ function EmployeeManagementTable({
           quickKey={quickKey}
           animateRows={animateRows}
           getKey={employeeKey}
+          recordChange={recordChange}
           rowClassName={employeeRowClass}
           emptyContent={emptyMessage}
           ariaBusy={loading}
@@ -343,6 +356,7 @@ function EmployeeManagementTable({
             <>
               <div
                 role="cell"
+                data-table-cell-highlight={changedCell(employee, "employeeId")}
                 className="min-w-0 truncate font-medium text-[color:var(--portal-secondary-text,#34445e)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-1"
               >
                 <span className="hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
@@ -352,6 +366,12 @@ function EmployeeManagementTable({
               </div>
               <div
                 role="cell"
+                data-table-cell-highlight={changedCell(
+                  employee,
+                  "fullName",
+                  "email",
+                  "accountRole",
+                )}
                 className="flex min-w-0 items-center gap-2.5 @max-[1000px]:col-start-1 @max-[1000px]:row-start-2"
               >
                 <Avatar
@@ -379,6 +399,10 @@ function EmployeeManagementTable({
               </div>
               <div
                 role="cell"
+                data-table-cell-highlight={changedCell(
+                  employee,
+                  "departmentId",
+                )}
                 className="min-w-0 @max-[1000px]:col-span-2 @max-[1000px]:row-start-3"
               >
                 <span className="mr-1.5 hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
@@ -406,6 +430,11 @@ function EmployeeManagementTable({
               </div>
               <div
                 role="cell"
+                data-table-cell-highlight={changedCell(
+                  employee,
+                  "position",
+                  "teamId",
+                )}
                 className="min-w-0 text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-span-2 @max-[1000px]:row-start-4"
               >
                 <span className="hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
@@ -430,6 +459,10 @@ function EmployeeManagementTable({
               </div>
               <div
                 role="cell"
+                data-table-cell-highlight={changedCell(
+                  employee,
+                  "employmentType",
+                )}
                 className="text-[color:var(--portal-secondary-text,#52627a)] @max-[1000px]:col-start-1 @max-[1000px]:row-start-5"
               >
                 <span className="hidden text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:inline">
@@ -441,6 +474,7 @@ function EmployeeManagementTable({
               </div>
               <div
                 role="cell"
+                data-table-cell-highlight={changedCell(employee, "startDate")}
                 className="text-[11px] text-[color:var(--portal-muted-foreground,#738096)] @max-[1000px]:col-start-2 @max-[1000px]:row-start-5 @max-[1000px]:justify-self-end"
               >
                 <span className="hidden @max-[1000px]:inline">
@@ -455,6 +489,11 @@ function EmployeeManagementTable({
               <div
                 role="cell"
                 className="@max-[1000px]:col-start-2 @max-[1000px]:row-start-1 @max-[1000px]:justify-self-end"
+                data-table-cell-highlight={changedCell(
+                  employee,
+                  "status",
+                  "accountIsActive",
+                )}
               >
                 {archiveView ? (
                   <Pill tone="neutral">Archived</Pill>

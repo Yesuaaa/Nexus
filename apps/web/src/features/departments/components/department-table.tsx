@@ -380,7 +380,8 @@ export function DepartmentTable({
             items={table.visible}
             viewKey={table.viewKey}
             quickKey={query}
-            animateRows={false}
+            animateRows
+            autoRowHeight
             getKey={tableRowKey}
             rowClassName={(_item, _index, isLast) =>
               cn(

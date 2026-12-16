@@ -12,6 +12,13 @@ import {
 } from "react"
 import { motion, useReducedMotion } from "motion/react"
 import { DataTableEmptyState } from "./responsive-data-table"
+import {
+  isTablePageChange,
+  TABLE_EASE_OUT,
+  TABLE_FEEDBACK_MS,
+  TABLE_LAYOUT_MS,
+  type TableRecordChange,
+} from "./table-motion"
 
 export type AccountRowMotionPhase = "steady" | "enter" | "exit"
 
@@ -22,6 +29,7 @@ export type AnimatedRowItem<T> = {
   runId?: number
   quick?: boolean
   delayMs?: number
+  durationMs?: number
 }
 
 export type AnimatedRowSlot<T> = {
@@ -35,9 +43,6 @@ export type AnimatedRowSlot<T> = {
  * stagger). The outgoing row fades out on top while the incoming row fades
  * in beneath it, so the whole table updates as one quiet change.
  */
-const EXIT_MS = 100
-const ENTER_MS = 140
-const REDUCED_MS = 80
 // Standard "accelerate" / "decelerate" curves.
 const EASE_OUT_EXIT = [0.4, 0, 1, 1] as const
 const EASE_IN_ENTER = [0, 0, 0.2, 1] as const
@@ -46,22 +51,24 @@ export function accountRowMotion({
   phase,
   reduceMotion,
   delayMs = 0,
+  durationMs = TABLE_FEEDBACK_MS,
 }: {
   phase: AccountRowMotionPhase
   reduceMotion: boolean
   /** Kept for API compatibility; quick and normal swaps now share timing. */
   quick?: boolean
   delayMs?: number
+  durationMs?: number
 }) {
   const delay = reduceMotion ? 0 : delayMs / 1000
-  const initial = phase === "enter" ? { opacity: 0 } : false
+  const initial = phase === "enter" && !reduceMotion ? { opacity: 0 } : false
   const animate =
     phase === "exit"
       ? {
           opacity: 0,
           transition: {
             delay,
-            duration: (reduceMotion ? REDUCED_MS : EXIT_MS) / 1000,
+            duration: (reduceMotion ? 0 : durationMs) / 1000,
             ease: EASE_OUT_EXIT,
           },
         }
@@ -70,7 +77,7 @@ export function accountRowMotion({
             opacity: 1,
             transition: {
               delay,
-              duration: (reduceMotion ? REDUCED_MS : ENTER_MS) / 1000,
+              duration: (reduceMotion ? 0 : durationMs) / 1000,
               ease: EASE_IN_ENTER,
             },
           }
@@ -94,6 +101,7 @@ export function swapAnimatedRows<T>({
   reduceMotion,
   runId,
   quick,
+  pagination,
 }: {
   currentSlots: AnimatedRowSlot<T>[]
   items: T[]
@@ -101,11 +109,16 @@ export function swapAnimatedRows<T>({
   reduceMotion: boolean
   runId: number
   quick: boolean
+  pagination: boolean
 }) {
   const currentRows = currentSlots.flatMap((slot) =>
     slot.entering ? [slot.entering] : [],
   )
   const slotCount = Math.max(currentRows.length, items.length)
+  const oldKeys = new Set(currentRows.map(({ item }) => getKey(item)))
+  const nextKeys = new Set(items.map(getKey))
+  const related = !pagination
+  const durationMs = related ? TABLE_LAYOUT_MS : TABLE_FEEDBACK_MS
   let animationDuration = 0
 
   const slots = Array.from(
@@ -113,41 +126,37 @@ export function swapAnimatedRows<T>({
     (_, index): AnimatedRowSlot<T> => {
       const current = currentRows[index] ?? null
       const next = items[index] ?? null
-      const unchanged =
-        current !== null &&
-        next !== null &&
-        getKey(current.item) === getKey(next)
-      // Every row swaps at once (no stagger); exit and enter overlap.
-      const exitDuration = reduceMotion ? REDUCED_MS : EXIT_MS
-      const enterDuration = reduceMotion ? REDUCED_MS : ENTER_MS
-
-      if (current && !unchanged) {
-        animationDuration = Math.max(animationDuration, exitDuration)
-      }
-      if (next && !unchanged) {
-        animationDuration = Math.max(animationDuration, enterDuration)
-      }
+      const sameSlot = current && next && getKey(current.item) === getKey(next)
+      const exits =
+        current &&
+        !sameSlot &&
+        (!related || !nextKeys.has(getKey(current.item)))
+      const enters =
+        next && !sameSlot && (!related || !oldKeys.has(getKey(next)))
+      if (!reduceMotion && (exits || enters || !sameSlot))
+        animationDuration = durationMs
 
       return {
         index,
-        exiting:
-          current && !unchanged
-            ? {
-                ...current,
-                index,
-                phase: "exit",
-                runId,
-                quick,
-                delayMs: 0,
-              }
-            : null,
+        exiting: exits
+          ? {
+              ...current,
+              index,
+              phase: "exit",
+              runId,
+              quick,
+              delayMs: 0,
+              durationMs,
+            }
+          : null,
         entering: next
           ? {
               item: next,
               index,
-              phase: unchanged ? "steady" : "enter",
+              phase: enters ? "enter" : "steady",
               quick,
               delayMs: 0,
+              durationMs,
             }
           : null,
       }
@@ -168,6 +177,9 @@ export const AnimatedSlotRow = forwardRef<
     quick: boolean
     role?: AriaRole
     onExitComplete?: () => void
+    durationMs?: number
+    inserted?: boolean
+    standaloneExit?: boolean
   }
 >(function AnimatedSlotRow(
   {
@@ -178,6 +190,9 @@ export const AnimatedSlotRow = forwardRef<
     reduceMotion,
     quick,
     onExitComplete,
+    durationMs,
+    inserted,
+    standaloneExit,
     role = "row",
   },
   ref,
@@ -187,6 +202,7 @@ export const AnimatedSlotRow = forwardRef<
     reduceMotion,
     quick,
     delayMs,
+    durationMs,
   })
 
   return (
@@ -196,13 +212,14 @@ export const AnimatedSlotRow = forwardRef<
       className={className}
       data-animated-slot-row
       data-slot-grid-row
+      data-table-inserted={inserted || undefined}
       initial={values.initial}
       animate={values.animate}
       onAnimationComplete={phase === "exit" ? onExitComplete : undefined}
-      aria-hidden={phase !== "steady"}
-      inert={phase !== "steady"}
+      aria-hidden={phase === "exit"}
+      inert={phase === "exit"}
       style={
-        phase === "exit"
+        phase === "exit" && !standaloneExit
           ? {
               position: "absolute",
               inset: 0,
@@ -215,7 +232,6 @@ export const AnimatedSlotRow = forwardRef<
               position: "relative",
               zIndex: 0,
               width: "100%",
-              pointerEvents: phase === "steady" ? "auto" : "none",
             }
       }
     >
@@ -242,6 +258,7 @@ type AnimatedSlotGridBodyProps<T> = {
   bodyRole?: AriaRole
   rowRole?: AriaRole
   onRowsSettled?: () => void
+  recordChange?: TableRecordChange
 }
 
 export function AnimatedSlotGridBody<T>({
@@ -255,14 +272,15 @@ export function AnimatedSlotGridBody<T>({
   emptyContent,
   emptyHeight = 170,
   defaultRowHeight = 58,
-  autoRowHeight = true,
+  autoRowHeight = !animateRows,
   className,
   ariaBusy = false,
   onRowsSettled,
+  recordChange,
   bodyRole = "rowgroup",
   rowRole = "row",
 }: AnimatedSlotGridBodyProps<T>) {
-  const useAutoHeight = autoRowHeight && !animateRows
+  const useAutoHeight = autoRowHeight
   const reduceMotion = useReducedMotion() ?? false
   const [rowSlots, setRowSlots] = useState<AnimatedRowSlot<T>[]>(() =>
     settledAnimatedRows(items),
@@ -278,6 +296,8 @@ export function AnimatedSlotGridBody<T>({
   const animationGenerationRef = useRef(0)
   const lastViewKeyRef = useRef<string | null>(null)
   const lastQuickKeyRef = useRef<string | null>(null)
+  const handledChange = useRef<TableRecordChange | undefined>(undefined)
+  const [inserted, setInserted] = useState<TableRecordChange>()
   const onRowsSettledRef = useRef(onRowsSettled)
   useEffect(() => {
     onRowsSettledRef.current = onRowsSettled
@@ -382,7 +402,23 @@ export function AnimatedSlotGridBody<T>({
       bodyHeightTimerRef.current = null
     }
 
-    if (!shouldAnimate) {
+    const pendingChange =
+      recordChange !== handledChange.current ? recordChange : undefined
+    const mutation =
+      pendingChange &&
+      !ariaBusy &&
+      (pendingChange.kind === "insert"
+        ? items.some((item) => getKey(item) === pendingChange.id)
+        : pendingChange.kind === "remove" &&
+          !items.some((item) => getKey(item) === pendingChange.id))
+        ? pendingChange
+        : undefined
+    if (mutation) {
+      handledChange.current = mutation
+      if (mutation.kind === "insert" && !reduceMotion) setInserted(mutation)
+    }
+
+    if (reduceMotion || (!shouldAnimate && !mutation)) {
       settle()
       setAnimateBodyHeight(false)
       return
@@ -396,12 +432,12 @@ export function AnimatedSlotGridBody<T>({
       reduceMotion,
       runId,
       quick,
+      pagination:
+        !mutation &&
+        previousViewKey !== null &&
+        isTablePageChange(previousViewKey, viewKey),
     })
-    const hasRowSwap = slots.some(
-      (slot) => slot.exiting !== null || slot.entering?.phase === "enter",
-    )
-
-    if (!hasRowSwap || animationDuration === 0) {
+    if (animationDuration === 0) {
       settle()
       setAnimateBodyHeight(false)
       return
@@ -424,9 +460,20 @@ export function AnimatedSlotGridBody<T>({
         bodyHeightTimerRef.current = null
       }, 250)
     }, animationDuration)
-  }, [animateRows, getKey, items, quickKey, reduceMotion, viewKey])
+  }, [
+    animateRows,
+    ariaBusy,
+    getKey,
+    items,
+    quickKey,
+    recordChange,
+    reduceMotion,
+    viewKey,
+  ])
 
-  const visibleRowCount = animateRows ? rowSlots.length : items.length
+  const visibleRowCount = animateRows
+    ? rowSlots.filter(({ entering }) => entering).length
+    : items.length
   const bodyHeight =
     visibleRowCount > 0 ? visibleRowCount * rowHeight : emptyHeight
 
@@ -438,11 +485,14 @@ export function AnimatedSlotGridBody<T>({
       aria-busy={ariaBusy || (animateRows && isAnimating)}
       className={className}
       style={{
-        height: useAutoHeight && visibleRowCount > 0 ? undefined : bodyHeight,
+        height:
+          useAutoHeight && (animateRows ? rowSlots.length : visibleRowCount) > 0
+            ? undefined
+            : bodyHeight,
         transition:
           animateRows && animateBodyHeight
             ? "height " +
-              (reduceMotion ? 0 : ENTER_MS) +
+              (reduceMotion ? 0 : TABLE_LAYOUT_MS) +
               "ms cubic-bezier(0, 0, 0.2, 1)"
             : "none",
       }}
@@ -472,6 +522,11 @@ export function AnimatedSlotGridBody<T>({
                   slot.index === rowSlots.length - 1,
                 )}
                 delayMs={delayMs}
+                durationMs={row.durationMs}
+                inserted={
+                  inserted?.id === getKey(row.item) && phase === "entering"
+                }
+                standaloneExit={!slot.entering && useAutoHeight}
                 phase={row.phase}
                 reduceMotion={reduceMotion}
                 quick={row.quick ?? false}
@@ -484,10 +539,37 @@ export function AnimatedSlotGridBody<T>({
             )
 
             return (
-              <div
-                key={slot.index}
+              <motion.div
+                key={
+                  slot.entering
+                    ? getKey(slot.entering.item)
+                    : slot.exiting?.durationMs === TABLE_LAYOUT_MS
+                      ? getKey(slot.exiting.item)
+                      : `exit:${slot.index}`
+                }
+                layout={reduceMotion ? false : "position"}
+                layoutDependency={isAnimating ? rowSlots : viewKey}
+                transition={{
+                  height: {
+                    duration: TABLE_LAYOUT_MS / 1000,
+                    ease: TABLE_EASE_OUT,
+                  },
+                  layout: {
+                    duration: TABLE_LAYOUT_MS / 1000,
+                    ease: TABLE_EASE_OUT,
+                  },
+                }}
                 className="relative"
-                style={{ height: rowHeight }}
+                initial={false}
+                animate={
+                  slot.entering && useAutoHeight
+                    ? undefined
+                    : { height: slot.entering ? rowHeight : 0 }
+                }
+                style={{
+                  height: useAutoHeight ? undefined : rowHeight,
+                  overflow: !slot.entering ? "hidden" : undefined,
+                }}
               >
                 {slot.exiting &&
                   renderSlotRow(
@@ -501,7 +583,7 @@ export function AnimatedSlotGridBody<T>({
                     slot.entering.delayMs ?? 0,
                     "entering",
                   )}
-              </div>
+              </motion.div>
             )
           })
         : items.map((item, index) => (

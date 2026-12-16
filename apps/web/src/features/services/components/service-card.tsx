@@ -13,6 +13,7 @@ import { cn } from "@/lib/utils"
 import type { Service } from "../api/services-api"
 import { ServiceIcon } from "./service-icon"
 import { serviceCardSurface } from "./service-card-styles"
+import { ServiceThumbnail } from "./service-thumbnail"
 
 type CardService = { name: string; iconKey: string; imageUrl: string | null }
 
@@ -28,8 +29,10 @@ type ServiceCardProps =
 
 export function ServiceCard(props: ServiceCardProps) {
   const { service } = props
-  const [imageFailed, setImageFailed] = useState(false)
-  const hasImage = Boolean(service.imageUrl && !imageFailed)
+  const { imageUrl } = service
+  const [loadedImage, setLoadedImage] = useState<string | null>(null)
+  const [failedImage, setFailedImage] = useState<string | null>(null)
+  const hasImage = Boolean(imageUrl && imageUrl !== failedImage)
   const {
     cardRef,
     fillRef,
@@ -63,20 +66,25 @@ export function ServiceCard(props: ServiceCardProps) {
 
   const content = (
     <span ref={cardRef} className="absolute inset-0 block">
-      {hasImage && service.imageUrl ? (
+      {hasImage && imageUrl ? (
         <span
           ref={imageRevealRef}
           className="pointer-events-none absolute inset-0 origin-center [clip-path:circle(0px_at_50%_50%)]"
           aria-hidden="true"
         >
+          <ServiceThumbnail key={imageUrl} src={imageUrl} />
           <Image
-            src={service.imageUrl}
+            src={imageUrl}
             alt=""
             fill
             sizes="(max-width: 560px) 100vw, (max-width: 1080px) 50vw, 25vw"
-            className="object-cover"
+            className={cn(
+              "bg-[#294c96] object-cover transition-opacity duration-150 motion-reduce:transition-none",
+              loadedImage === imageUrl ? "opacity-100" : "opacity-0",
+            )}
             unoptimized={Boolean(props.href)}
-            onError={() => setImageFailed(true)}
+            onLoad={() => setLoadedImage(imageUrl)}
+            onError={() => setFailedImage(imageUrl)}
           />
           <span className="absolute inset-0 bg-[rgb(12_31_76_/_45%)]" />
         </span>

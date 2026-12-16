@@ -8,11 +8,17 @@ export type AdminAccessPage = {
   label: string
   actions: PageAccessAction[]
 }
-export type AdminAccess = {
-  access: string[]
+export type AdminAccessCatalog = {
   pages: AdminAccessPage[]
   presets: { id: string; label: string; access: string[] }[]
+}
+export type AdminAccess = AdminAccessCatalog & {
+  access: string[]
   employeeId: string | null
+}
+
+export function getAdminAccessCatalog(signal?: AbortSignal) {
+  return apiRequest<AdminAccessCatalog>("/api/users/access-catalog", { signal })
 }
 
 export function getAdminAccess(id: string, signal?: AbortSignal) {

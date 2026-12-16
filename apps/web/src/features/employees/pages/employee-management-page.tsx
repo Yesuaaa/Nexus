@@ -2,6 +2,7 @@
 
 import { Archive, UsersRound } from "lucide-react"
 import { useState } from "react"
+import type { TableRecordChange } from "@/components/ui/table-motion"
 import dynamic from "next/dynamic"
 import { SidePanelLoading } from "@/components/ui/panel-loading"
 import { PlusIcon } from "@/components/layout/icons"
@@ -101,6 +102,9 @@ export function EmployeeManagementPage() {
     Permissions.DEPARTMENTS_MANAGE,
   )
   const [archiveView, setArchiveView] = useState(false)
+  const [recordChange, setRecordChange] = useState<
+    TableRecordChange & { before?: Employee }
+  >()
   const [search, setSearch] = useState("")
   const query = search.trim()
   const [departmentId, setDepartmentId] = useState("")
@@ -255,6 +259,7 @@ export function EmployeeManagementPage() {
           </div>
         </div>
         <EmployeeTable
+          recordChange={recordChange}
           archiveView={archiveView}
           employees={list.visible}
           viewKey={searchSkeleton ? "" : list.viewKey}
@@ -343,6 +348,11 @@ export function EmployeeManagementPage() {
             canCreateAdmin={isSuperadmin}
             onClose={() => setFormState(null)}
             onSaved={(saved) => {
+              setRecordChange({
+                id: saved.id,
+                kind: formState.employee ? "update" : "insert",
+                before: formState.employee ?? undefined,
+              })
               setFormState(null)
               setPage(1)
               sileo.success({
@@ -411,6 +421,11 @@ export function EmployeeManagementPage() {
             action={loginAction}
             onClose={() => setLoginTarget(null)}
             onSaved={() => {
+              setRecordChange({
+                id: loginTarget.id,
+                kind: "update",
+                before: loginTarget,
+              })
               setLoginTarget(null)
               retry()
               sileo.success({
@@ -432,6 +447,9 @@ export function EmployeeManagementPage() {
             onPendingChange={setLoginActionPending}
             onClose={() => setLoginTarget(null)}
             onCompleted={() => {
+              if (["delete", "restore", "permanent"].includes(loginAction)) {
+                setRecordChange({ id: loginTarget.id, kind: "remove" })
+              }
               setLoginTarget(null)
               retry()
             }}

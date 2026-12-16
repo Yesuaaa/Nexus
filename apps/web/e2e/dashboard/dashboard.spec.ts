@@ -128,8 +128,32 @@ for (const role of ["SUPERADMIN", "ADMIN", "STAFF", "USER"] as const) {
   )
 }
 
+test("Dashboard draws the EXP logo on reload before hydration", async ({
+  page,
+}) => {
+  await restoreSession(page, "USER")
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.route("**/api/auth/me", (route) =>
+    route.fulfill({ json: { user: accountFor("USER") } }),
+  )
+  await page.goto("/dashboard")
+  await expect(
+    page.getByRole("main", { name: "Client dashboard" }),
+  ).toBeVisible()
+  await page.route("**/_next/static/**/*.js", (route) => route.abort())
+  await page.reload({ waitUntil: "commit" })
+
+  const loader = page.getByRole("status", { name: "Loading", exact: true })
+  await expect(loader).toBeVisible()
+  const path = loader.locator("mask [data-draw]").first()
+  const dashOffset = (element: Element) =>
+    getComputedStyle(element).strokeDashoffset
+  const initial = await path.evaluate(dashOffset)
+  await expect.poll(() => path.evaluate(dashOffset)).not.toBe(initial)
+})
+
 for (const appearance of ["light", "dark"] as const) {
-  test(`Dashboard shows three loading dots in ${appearance} mode until account lookup completes`, async ({
+  test(`Dashboard shows the EXP logo reveal in ${appearance} mode until account lookup completes`, async ({
     page,
   }) => {
     await restoreSession(page, "USER")
@@ -146,18 +170,53 @@ for (const appearance of ["light", "dark"] as const) {
       await route.fulfill({ json: { user: accountFor("USER") } })
     })
 
+    const loader = page.locator(".portal-account-state")
     try {
       await page.goto("/dashboard")
-      const loader = page.locator('main[role="status"]')
-      const dots = loader.locator('[aria-hidden="true"] > span')
-      await expect(loader).toHaveText("Loading")
-      await expect(dots).toHaveCount(3)
-      await expect(dots.first()).toBeVisible()
-      await expect(dots.first()).toHaveCSS("animation-name", "bounce")
-      await expect(dots.nth(1)).toHaveCSS("animation-delay", "0.12s")
-      await expect(dots.last()).toHaveCSS("animation-delay", "0.24s")
+      await expect(loader).toHaveAccessibleName("Loading")
+      await expect(loader.locator("[data-logo-fill]")).toHaveCSS(
+        "height",
+        "40px",
+      )
+      const base = loader.locator("[data-exp-base]")
+      await expect(base.locator("path")).toHaveCount(4)
+      await expect(base.locator("path").first()).toHaveCSS(
+        "fill",
+        appearance === "dark" ? "rgb(84, 84, 84)" : "rgb(146, 146, 146)",
+      )
+      const coloredMark = loader.locator("[data-exp-mark]")
+      const mark = coloredMark.locator("path")
+      await expect(mark).toHaveCount(4)
+      await expect(mark.first()).toHaveCSS("stroke", "none")
+      await expect(mark.first()).toHaveCSS(
+        "fill",
+        appearance === "dark" ? "rgb(242, 241, 238)" : "rgb(38, 38, 38)",
+      )
+      await expect(mark.nth(2)).toHaveAttribute("fill", /^url\(#.+\)$/)
+      const accentStops = loader.locator("linearGradient > stop")
+      const accentColors =
+        appearance === "dark"
+          ? ["rgb(242, 241, 238)", "rgb(242, 241, 238)", "rgb(242, 241, 238)"]
+          : ["rgb(50, 226, 245)", "rgb(44, 145, 183)", "rgb(52, 48, 110)"]
+      for (const [index, color] of accentColors.entries()) {
+        await expect(accentStops.nth(index)).toHaveCSS("stop-color", color)
+      }
+      await expect(mark.first()).toHaveCSS("mask-image", /^url\(/)
+      const paths = loader.locator("mask [data-draw]")
+      await expect(paths).toHaveCount(4)
+      const reveal = paths.first()
+      await expect(reveal).toHaveCSS("animation-duration", "0.95s")
+      const dash = (element: Element) =>
+        getComputedStyle(element).strokeDashoffset
+      const initialDash = await reveal.evaluate(dash)
+      await expect
+        .poll(() => reveal.evaluate(dash), { intervals: [50] })
+        .not.toBe(initialDash)
       await page.emulateMedia({ reducedMotion: "reduce" })
-      await expect(dots.first()).toHaveCSS("animation-name", "none")
+      await expect(base).toBeHidden()
+      await expect(coloredMark).toBeVisible()
+      await expect(mark.first()).toHaveCSS("mask-image", "none")
+      await page.emulateMedia({ reducedMotion: "no-preference" })
     } finally {
       releaseLookup()
     }
@@ -165,6 +224,7 @@ for (const appearance of ["light", "dark"] as const) {
     await expect(
       page.getByRole("main", { name: "Client dashboard", exact: true }),
     ).toBeVisible()
+    await expect(loader).toHaveCount(0)
   })
 }
 

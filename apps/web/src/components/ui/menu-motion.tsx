@@ -8,6 +8,7 @@ import {
   type HTMLMotionProps,
 } from "motion/react"
 import { cn } from "@/lib/utils"
+import { TABLE_FEEDBACK_MS } from "./table-motion"
 
 /** Shared popup motion used by notifications, selects and action menus. */
 export const MenuMotion = forwardRef<HTMLDivElement, HTMLMotionProps<"div">>(
@@ -17,16 +18,20 @@ export const MenuMotion = forwardRef<HTMLDivElement, HTMLMotionProps<"div">>(
     return (
       <motion.div
         ref={ref}
-        initial={
-          reducedMotion ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.98 }
-        }
-        animate={{ opacity: 1, y: 0, scale: 1 }}
+        initial={reducedMotion ? false : { opacity: 0, scale: 0.97 }}
+        animate={{ opacity: 1, scale: 1 }}
         exit={{
           opacity: 0,
-          ...(reducedMotion ? {} : { y: -3 }),
-          transition: { duration: 0.11, ease: "easeIn" },
+          ...(reducedMotion ? {} : { scale: 0.97 }),
+          transition: {
+            duration: reducedMotion ? 0 : TABLE_FEEDBACK_MS / 1000,
+            ease: "easeIn",
+          },
         }}
-        transition={{ duration: reducedMotion ? 0.1 : 0.16, ease: "easeOut" }}
+        transition={{
+          duration: reducedMotion ? 0 : TABLE_FEEDBACK_MS / 1000,
+          ease: "easeOut",
+        }}
         {...props}
         inert={inert || !present}
         className={cn(className, !present && "pointer-events-none")}

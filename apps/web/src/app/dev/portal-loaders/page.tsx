@@ -8,7 +8,7 @@ import {
 import "../../(portal)/portal.css"
 
 const previewStates = [
-  { value: "loading", label: "Loading dots" },
+  { value: "loading", label: "EXP logo reveal" },
   { value: "error", label: "503 error" },
 ] as const
 

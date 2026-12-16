@@ -9,25 +9,32 @@ import { useAsyncResource } from "@/lib/use-async-resource"
 import { listPublicServices } from "@/features/public-services/api/public-services-api"
 import { publicServicePath } from "@/features/public-services/model/public-service-link"
 import type { PublicService } from "@/features/public-services/model/types"
+import { ServiceThumbnail } from "@/features/services/components/service-thumbnail"
 
 function ServiceImage({ service }: { service: PublicService }) {
-  const [failed, setFailed] = useState(false)
-  return (
-    <div className="relative grid aspect-[4/3] w-full max-w-[360px] place-items-center overflow-hidden bg-(--landing-ink)/5 text-(color:--landing-blue)">
-      {service.imageUrl && !failed ? (
-        <Image
-          src={service.imageUrl}
-          alt={service.imageAltText || service.name}
-          fill
-          sizes="(max-width: 761px) 100vw, 360px"
-          unoptimized
-          onError={() => setFailed(true)}
-          className="object-cover"
-        />
-      ) : (
+  const [status, setStatus] = useState<"loading" | "loaded" | "failed">(
+    "loading",
+  )
+
+  if (!service.imageUrl || status === "failed") {
+    return (
+      <div className="absolute inset-0 grid place-items-center bg-(--service-preview-background)">
         <Sparkles size={56} strokeWidth={1} aria-hidden="true" />
-      )}
-    </div>
+      </div>
+    )
+  }
+
+  return (
+    <Image
+      src={service.imageUrl}
+      alt={service.imageAltText || service.name}
+      fill
+      sizes="(max-width: 761px) 100vw, 360px"
+      unoptimized
+      onLoad={() => setStatus("loaded")}
+      onError={() => setStatus("failed")}
+      className={`bg-(--service-preview-background) object-cover transition-opacity duration-150 motion-reduce:transition-none ${status === "loaded" ? "opacity-100" : "opacity-0"}`}
+    />
   )
 }
 
@@ -98,7 +105,19 @@ export function LandingServices() {
             } as CSSProperties
           }
         >
-          <ServiceImage key={selected.id} service={selected} />
+          <div className="relative aspect-[4/3] w-full max-w-[360px] overflow-hidden bg-(--service-preview-background) text-(color:--landing-blue) [--service-preview-background:color-mix(in_srgb,var(--landing-ink)_5%,var(--landing-paper))]">
+            {services.map((service) =>
+              service.imageUrl ? (
+                <ServiceThumbnail
+                  key={service.imageUrl + service.id}
+                  src={service.imageUrl}
+                  visible={service.id === selected.id}
+                  eager
+                />
+              ) : null,
+            )}
+            <ServiceImage key={selected.id} service={selected} />
+          </div>
           <p className="mt-7 text-sm text-(color:--landing-muted)">
             {selected.name}
           </p>

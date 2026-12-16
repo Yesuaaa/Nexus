@@ -34,6 +34,7 @@ import {
 } from "../api/clients-api"
 import { ClientAccountDialog } from "../components/client-account-dialog"
 import { ClientTable } from "../components/client-table"
+import type { TableRecordChange } from "@/components/ui/table-motion"
 import type { ClientDetailsTab } from "../components/client-details-drawer"
 
 const ClientFormPanel = dynamic(
@@ -87,6 +88,9 @@ export function ClientManagementPage() {
     action: ClientAccountAction
   } | null>(null)
   const [archiveView, setArchiveView] = useState(false)
+  const [recordChange, setRecordChange] = useState<
+    TableRecordChange & { before?: Client }
+  >()
   const [formTarget, setFormTarget] = useState<Client | "create" | null>(null)
   const [selectedClient, setSelectedClient] = useState<{
     client: Client
@@ -209,6 +213,7 @@ export function ClientManagementPage() {
           </div>
         </div>
         <ClientTable
+          recordChange={recordChange}
           clients={list.rows}
           viewKey={list.tableViewKey}
           onRowsSettled={list.onRowsSettled}
@@ -259,7 +264,12 @@ export function ClientManagementPage() {
           client={formTarget === "create" ? null : formTarget}
           canChangePassword={account.role === "SUPERADMIN"}
           onClose={() => setFormTarget(null)}
-          onSaved={() => {
+          onSaved={(saved) => {
+            setRecordChange({
+              id: saved.id,
+              kind: formTarget === "create" ? "insert" : "update",
+              before: formTarget === "create" ? undefined : formTarget,
+            })
             sileo.success({
               title:
                 formTarget === "create" ? "Client created" : "Client updated",
@@ -275,7 +285,14 @@ export function ClientManagementPage() {
           client={accountTarget.client}
           action={accountTarget.action}
           onClose={() => setAccountTarget(null)}
-          onSaved={list.retry}
+          onSaved={() => {
+            setRecordChange({
+              id: accountTarget.client.id,
+              kind: accountTarget.action === "status" ? "update" : "remove",
+              before: accountTarget.client,
+            })
+            list.retry()
+          }}
         />
       )}
       {selectedClient && (

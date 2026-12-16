@@ -33,13 +33,15 @@ The form shows an error after a field loses focus or when submission focuses the
 - Employment type and department are required. Team requires an explicit team selection or the `No team` option.
 - Adding an employee or creating a login through the separate modal requires a password and confirmation. Both password fields have Show/Hide buttons. Passwords require at least 12 characters with uppercase, lowercase, number, and special character.
 
-Employee and account creation is atomic. A duplicate employee ID or portal-account email rolls back both records. Matching email alone is never used to attach an existing account.
+Superadmins select the account role before entering employee details. For Staff, **Create Staff** saves the employee and login. For Admin, **Configure Access** opens the same presets and page permission matrix used by Access Control. **Create Admin** saves the employee, login, and selected page permissions together. An empty selection gives the new Admin no delegated page access. Initial permissions are recorded in the account creation history.
+
+Employee and account creation is atomic. A duplicate employee ID or portal-account email rolls back both records and any initial permission assignment. Matching email alone is never used to attach an existing account.
 
 Employment types are Full-time, Part-time, Contract, and Intern. Statuses are Active, Inactive, and On leave. Teams must belong to the selected department.
 
 ## UI behavior
 
-The Employees navigation uses **Overview** and **Management**. In the employee editor, **Login account** appears below **Placement**. Superadmins retain role and password management; Admins with Employee Management edit access can change another Staff account's password while the Staff role remains read-only. This uses the employee-specific password endpoint, which revokes sessions and records the actual actor without storing the password in history. Admins cannot reset Admin, Superadmin, Client, archived, or their own logins through this endpoint.
+The Employees navigation uses **Overview** and **Management**. In the employee form, **Account Credentials** appears below **Basic information** when available. Superadmins retain role and password management; Admins with Employee Management edit access can change another Staff account's password while the Staff role remains read-only. This uses the employee-specific password endpoint, which revokes sessions and records the actual actor without storing the password in history. Admins cannot reset Admin, Superadmin, Client, archived, or their own logins through this endpoint.
 
 The directory supports search, department, employment type, and status filters, plus server pagination. The table scrolls independently within the management card and keeps its desktop column header visible, while the surrounding filters and pagination remain available. Loading, retryable errors, empty results, pending actions, and field errors appear in context.
 

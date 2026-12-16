@@ -34,7 +34,7 @@ export function LandingLoader({ children }: { children: ReactNode }) {
         {children}
       </div>
       {showLoader && (
-        <div className="contents [@media(scripting:none)]:hidden">
+        <div className="contents [@media(scripting:none)]:hidden [html[data-skip-landing-intro]_&]:hidden">
           <ConverynPageLoader
             onExited={() => {
               introCompleted = true

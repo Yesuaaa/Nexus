@@ -1,4 +1,5 @@
 import { createServer } from "node:http"
+import { readFileSync } from "node:fs"
 
 const service = {
   id: "service-1",
@@ -27,6 +28,18 @@ const project = {
 
 createServer((request, response) => {
   const { pathname } = new URL(request.url, "http://127.0.0.1")
+  if (pathname === "/api/service-images/preview-fixture.webp") {
+    response.setHeader("Content-Type", "image/webp")
+    response.end(
+      readFileSync(
+        new URL(
+          "../../public/landing/converyn-team-design.webp",
+          import.meta.url,
+        ),
+      ),
+    )
+    return
+  }
   response.setHeader("Content-Type", "application/json")
   if (pathname === "/api/public/services") {
     response.end(

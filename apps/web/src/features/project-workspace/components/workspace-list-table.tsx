@@ -53,7 +53,7 @@ function rowClass(_workspace: WorkspaceRow, _index: number, isLast: boolean) {
 export function WorkspaceListTable({
   workspaces,
   loading,
-  animateRows = false,
+  animateRows = true,
   initialLoading = loading,
   viewKey,
   quickKey,
@@ -147,6 +147,7 @@ export function WorkspaceListTable({
             viewKey={viewKey}
             quickKey={quickKey}
             animateRows={animateRows}
+            autoRowHeight
             onRowsSettled={onRowsSettled}
             defaultRowHeight={58}
             className="relative min-w-0 overflow-x-clip"

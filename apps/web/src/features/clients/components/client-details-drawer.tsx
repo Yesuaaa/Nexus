@@ -89,8 +89,8 @@ function RelatedTable({
           {data ? (
             <AnimatedTableBody<ClientServiceRequest | ClientProject>
               items={data.rows}
-              viewKey={`${kind}:${data.page}`}
-              animateRows={false}
+              viewKey={JSON.stringify([kind, data.page])}
+              animateRows
               onRowsSettled={onRowsSettled}
               columns={requests ? 4 : 3}
               rowClassName="border-t border-[color:var(--portal-border,#eceef1)] align-top"
@@ -156,8 +156,9 @@ function RelatedTable({
         {data ? (
           <AnimatedSlotGridBody<ClientServiceRequest | ClientProject>
             items={data.rows}
-            viewKey={`${kind}:${data.page}`}
-            animateRows={false}
+            viewKey={JSON.stringify([kind, data.page])}
+            animateRows
+            autoRowHeight
             onRowsSettled={onRowsSettled}
             getKey={relatedRowKey}
             bodyRole="presentation"

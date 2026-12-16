@@ -15,6 +15,11 @@ import {
   type AnimatedRowSlot,
 } from "./animated-data-row"
 import { TableEmptyRow, TableErrorRow } from "./table"
+import {
+  isTablePageChange,
+  TABLE_EASE_OUT,
+  TABLE_LAYOUT_MS,
+} from "./table-motion"
 
 type RowLayout = {
   top: number
@@ -116,9 +121,12 @@ export function AnimatedTableBody<T extends { id: string }>({
       return
     }
 
-    const changed = previous.current.view !== viewKey
+    const pagination = isTablePageChange(previous.current.view, viewKey)
+    const changed = Boolean(
+      viewKey && previous.current.view && previous.current.view !== viewKey,
+    )
     const quick = previous.current.quick !== quickKey
-    previous.current = { view: viewKey, quick: quickKey }
+    if (viewKey) previous.current = { view: viewKey, quick: quickKey }
     const settle = () => {
       const next = settledAnimatedRows(latestItems.current)
       timerRef.current = null
@@ -137,7 +145,7 @@ export function AnimatedTableBody<T extends { id: string }>({
     )
       return
     if (timerRef.current !== null) window.clearTimeout(timerRef.current)
-    if (!changed) {
+    if (!changed || reduced) {
       settle()
       return
     }
@@ -148,6 +156,7 @@ export function AnimatedTableBody<T extends { id: string }>({
       reduceMotion: reduced,
       runId: 0,
       quick,
+      pagination,
     })
     if (!animationDuration) {
       settle()
@@ -202,13 +211,9 @@ export function AnimatedTableBody<T extends { id: string }>({
   return (
     <motion.tbody
       ref={bodyRef}
-      layout
       className="relative"
       aria-live="polite"
       aria-busy={animating}
-      transition={{
-        layout: { duration: reduced ? 0 : 0.14, ease: [0, 0, 0.2, 1] },
-      }}
     >
       {slots.length === 0 && emptyRow}
       {slots.flatMap((slot) =>
@@ -221,11 +226,12 @@ export function AnimatedTableBody<T extends { id: string }>({
               phase: row.phase,
               reduceMotion: reduced,
               quick: row.quick,
+              durationMs: row.durationMs,
               delayMs: row.delayMs,
             })
             return (
               <motion.tr
-                key={`${slot.index}:${row.item.id}:${exiting ? "exit" : "row"}`}
+                key={`${row.item.id}:${exiting ? "exit" : "row"}`}
                 data-row-id={row.item.id}
                 data-exiting={exiting ? "" : undefined}
                 data-animated-slot-row
@@ -235,9 +241,20 @@ export function AnimatedTableBody<T extends { id: string }>({
                     : rowClassName
                 }
                 initial={values.initial}
-                animate={values.animate}
-                aria-hidden={row.phase !== "steady"}
-                inert={row.phase !== "steady"}
+                animate={{
+                  ...values.animate,
+                  transition: {
+                    ...values.animate.transition,
+                    layout: {
+                      duration: reduced ? 0 : TABLE_LAYOUT_MS / 1000,
+                      ease: TABLE_EASE_OUT,
+                    },
+                  },
+                }}
+                layout={exiting || reduced ? false : "position"}
+                layoutDependency={animating ? slots : viewKey}
+                aria-hidden={exiting}
+                inert={exiting}
                 style={
                   exiting
                     ? {
@@ -264,16 +281,21 @@ export function AnimatedTableBody<T extends { id: string }>({
       {slots
         .filter((slot) => !slot.entering && slot.exiting)
         .map((slot) => (
-          <tr
+          <motion.tr
             key={`spacer-${slot.index}`}
             aria-hidden="true"
             inert
-            style={{
+            initial={{
               height: exitLayouts.get(slot.exiting!.item.id)?.height ?? 58,
+            }}
+            animate={{ height: 0 }}
+            transition={{
+              duration: TABLE_LAYOUT_MS / 1000,
+              ease: TABLE_EASE_OUT,
             }}
           >
             <td colSpan={columns} className="p-0" />
-          </tr>
+          </motion.tr>
         ))}
     </motion.tbody>
   )

@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import { ClearFiltersButton, FilterSelect } from "@/components/ui/filter-select"
 import { Form } from "@/components/ui/form"
 import {
   SidePanel,
@@ -22,7 +21,7 @@ import {
   saveAdminAccess,
   type AdminAccess,
 } from "../api/accounts-api"
-import { AdminPermissionMatrix } from "./admin-permission-matrix"
+import { AdminPermissionEditor } from "./admin-permission-editor"
 
 export function AdminAccessPanel({
   account,
@@ -60,9 +59,6 @@ export function AdminAccessPanel({
   }
 
   const changed = Boolean(saved && saved.access.join() !== selected.join())
-  const preset = saved?.presets.find(
-    ({ access }) => access.join() === selected.join(),
-  )
 
   const panel = useSidePanel(onClose)
   return (
@@ -110,52 +106,12 @@ export function AdminAccessPanel({
               </p>
             ))}
           {saved && (
-            <>
-              <div className="grid gap-2">
-                <span className="text-xs font-semibold">Preset</span>
-                <div className="flex items-center gap-2">
-                  <FilterSelect
-                    label="Preset"
-                    className="flex-1"
-                    triggerClassName="w-full bg-background"
-                    value={preset?.id ?? ""}
-                    disabled={pending}
-                    options={[
-                      {
-                        value: "",
-                        label: "Custom permissions",
-                        disabled: true,
-                      },
-                      ...saved.presets.map(({ id, label }) => ({
-                        value: id,
-                        label,
-                      })),
-                    ]}
-                    onChange={(value) => {
-                      const next = saved.presets.find(
-                        (item) => item.id === value,
-                      )
-                      if (next) setSelected(next.access)
-                    }}
-                  />
-                  <ClearFiltersButton
-                    disabled={pending || selected.length === 0}
-                    onClear={() => setSelected([])}
-                  >
-                    Clear Permissions
-                  </ClearFiltersButton>
-                </div>
-                <p className="m-0 text-xs text-muted-foreground">
-                  Start from a template, then fine-tune each page below.
-                </p>
-              </div>
-              <AdminPermissionMatrix
-                pages={saved.pages}
-                access={selected}
-                disabled={pending}
-                onChange={setSelected}
-              />
-            </>
+            <AdminPermissionEditor
+              catalog={saved}
+              access={selected}
+              disabled={pending}
+              onChange={setSelected}
+            />
           )}
         </SidePanelBody>
         <SidePanelFooter>

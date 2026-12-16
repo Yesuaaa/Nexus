@@ -182,7 +182,7 @@ export function AuditLogsTable({
           viewKey={viewKey}
           quickKey={quickKey}
           onRowsSettled={onRowsSettled}
-          animateRows={false}
+          animateRows
           autoRowHeight
           getKey={logKey}
           rowClassName={rowClass}

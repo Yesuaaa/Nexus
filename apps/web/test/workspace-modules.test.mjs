@@ -93,8 +93,8 @@ test("Superadmin receives operational modules alongside Administration", () => {
     ["Project Management", "/project-management/overview"],
     ["People & HR", "/employees"],
     ["Workforce Compliance", "/attendance/time-logs/overview"],
-    ["Administration", "/accounts"],
     ["Billing & Finance", "/billing-finance/overview"],
+    ["Administration", "/accounts"],
   ])
 })
 
