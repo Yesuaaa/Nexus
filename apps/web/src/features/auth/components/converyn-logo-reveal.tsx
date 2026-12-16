@@ -154,7 +154,9 @@ export function ConverynLogoReveal({
             <path
               data-draw
               pathLength={1}
-              style={{ animationDelay: `${(index + (isX ? 0 : 3)) * 45}ms` }}
+              style={{
+                animationDelay: `${isX ? index * 30 : (index + 3) * 45}ms`,
+              }}
               d={line}
               fill="none"
               stroke="white"

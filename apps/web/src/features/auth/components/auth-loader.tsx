@@ -12,6 +12,7 @@ export function ConverynPageLoader({
   ariaLabel = "Loading EXP Digital Solutions",
 }: ConverynPageLoaderProps) {
   const overlayRef = useRef<HTMLDivElement>(null)
+  const logoRef = useRef<HTMLDivElement>(null)
   const revealRef = useRef<SVGGElement>(null)
   const maskId = useId()
   const onExitedRef = useRef(onExited)
@@ -25,8 +26,9 @@ export function ConverynPageLoader({
 
   useLayoutEffect(() => {
     const overlay = overlayRef.current
+    const logo = logoRef.current
     const reveal = revealRef.current
-    if (!sequenceComplete || !overlay || !reveal) return
+    if (!sequenceComplete || !overlay || !logo || !reveal) return
     const reducedMotion = window.matchMedia(
       "(prefers-reduced-motion: reduce)",
     ).matches
@@ -35,10 +37,14 @@ export function ConverynPageLoader({
       return
     }
     const progress = { value: 0 }
-    const animation = gsap.to(progress, {
+    const animation = gsap.timeline({
+      delay: 0.06,
+      onComplete: () => onExitedRef.current(),
+    })
+    animation.to(logo, { opacity: 0, duration: 0.22, ease: "power2.out" })
+    animation.to(progress, {
       value: 1,
       duration: 0.8,
-      delay: 0.06,
       ease: "power2.inOut",
       onUpdate: () => {
         const diagonal = Math.hypot(overlay.clientWidth, overlay.clientHeight)
@@ -47,7 +53,6 @@ export function ConverynPageLoader({
           String(progress.value * diagonal * 2),
         )
       },
-      onComplete: () => onExitedRef.current(),
     })
     return () => {
       animation.kill()
@@ -80,7 +85,9 @@ export function ConverynPageLoader({
         className="absolute inset-0 flex items-center justify-center bg-white"
         style={{ maskImage: `url(#${maskId})` }}
       >
-        <ConverynLogoReveal onComplete={finishReveal} />
+        <div ref={logoRef}>
+          <ConverynLogoReveal onComplete={finishReveal} />
+        </div>
       </div>
     </div>
   )

@@ -5,7 +5,8 @@
 
 .symbol [data-draw] {
   animation-name: symbol-draw;
-  animation-duration: 1500ms;
+  animation-duration: 950ms;
+  animation-timing-function: cubic-bezier(0.3, 0.05, 0.35, 1);
   animation-iteration-count: infinite;
 }
 
@@ -25,15 +26,15 @@
     stroke-dashoffset: 1.01;
   }
 
-  41.33% {
+  38% {
     stroke-dashoffset: 0;
   }
 
-  79% {
+  73% {
     opacity: 1;
   }
 
-  91%,
+  88%,
   to {
     opacity: 0;
     stroke-dashoffset: 0;

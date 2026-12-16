@@ -205,10 +205,13 @@ for (const appearance of ["light", "dark"] as const) {
       const paths = loader.locator("mask [data-draw]")
       await expect(paths).toHaveCount(4)
       const reveal = paths.first()
+      await expect(reveal).toHaveCSS("animation-duration", "0.95s")
       const dash = (element: Element) =>
         getComputedStyle(element).strokeDashoffset
       const initialDash = await reveal.evaluate(dash)
-      await expect.poll(() => reveal.evaluate(dash)).not.toBe(initialDash)
+      await expect
+        .poll(() => reveal.evaluate(dash), { intervals: [50] })
+        .not.toBe(initialDash)
       await page.emulateMedia({ reducedMotion: "reduce" })
       await expect(base).toBeHidden()
       await expect(coloredMark).toBeVisible()

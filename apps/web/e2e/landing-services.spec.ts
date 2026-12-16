@@ -220,6 +220,59 @@ for (const linkName of ["Flow", "Contact"]) {
   })
 }
 
+test("landing preview shows the selected thumbnail until the cover loads", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" })
+  const coverUrl = "/api/service-images/preview-fixture.webp"
+  const services = [
+    {
+      id: "first",
+      slug: "first-service",
+      name: "First service",
+      description: "First description",
+      imageUrl: null,
+    },
+    {
+      id: "second",
+      slug: "second-service",
+      name: "Second service",
+      description: "Second description",
+      imageUrl: coverUrl,
+    },
+  ]
+  await page.route("**/api/public/services?*", (route) =>
+    route.fulfill({ json: { services, total: 2, page: 1, pageSize: 12 } }),
+  )
+  const coverRequest = Promise.withResolvers<void>()
+  await page.route(`**${coverUrl}`, async (route) => {
+    await coverRequest.promise
+    await route.continue()
+  })
+
+  try {
+    await page.goto("/")
+    const section = page.locator("#expertise")
+    const thumbnail = section.locator('img[alt=""]')
+    await expect
+      .poll(() =>
+        thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth),
+      )
+      .toBeGreaterThan(0)
+    await expect(thumbnail).toHaveCSS("opacity", "0")
+
+    await section.getByRole("link", { name: /second service/i }).focus()
+    const cover = section.getByRole("img", { name: "Second service" })
+    await expect(thumbnail).toHaveCSS("opacity", "1")
+    await expect(cover).toHaveCSS("opacity", "0")
+
+    coverRequest.resolve()
+    await expect(cover).toHaveCSS("opacity", "1")
+  } finally {
+    coverRequest.resolve()
+  }
+})
+
 test("landing preview uses catalog services and links to the selected service", async ({
   page,
 }) => {
@@ -363,23 +416,33 @@ test("a slow service opens without an expanding reveal", async ({ page }) => {
   ).toHaveAttribute("href", "/explore/services/test-service/inquire")
 })
 
-test("service detail displays its image without a shared transition", async ({
+test("a service card reveals a blurred cover and opens details without a shared transition", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "no-preference" })
+  const coverUrl = "/landing/converyn-product-discover.webp"
+  const coverRequest = responseGate()
+  await page.route(`**${coverUrl}`, async (route) => {
+    await coverRequest.promise
+    await route.continue()
+  })
   await page.goto("/explore/services")
   const card = page.getByRole("link", { name: "View details for Test Service" })
-  await card.hover()
-  await expect(card.getByText("CONtinue")).toBeVisible()
-  await expect
-    .poll(() =>
-      card
-        .locator("img")
-        .evaluate(
-          (image: HTMLImageElement) => image.complete && image.naturalWidth > 0,
-        ),
+  const thumbnail = card.locator('img[src^="/_next/image"]')
+  const cover = card.locator(`img[src$="${coverUrl}"]`)
+  try {
+    await card.hover()
+    await expect(thumbnail).toHaveCSS("opacity", "1")
+    await expect(thumbnail).toHaveCSS("filter", "blur(6px)")
+    await expect(thumbnail.locator("..")).not.toHaveCSS(
+      "clip-path",
+      /^circle\(0px/,
     )
-    .toBe(true)
+    await expect(cover).toHaveCSS("opacity", "0")
+  } finally {
+    coverRequest.resolve()
+  }
+  await expect(cover).toHaveCSS("opacity", "1")
   await card.click()
   const overlay = page.locator("[data-service-image-overlay]")
   await expect(overlay).toHaveCount(0)
