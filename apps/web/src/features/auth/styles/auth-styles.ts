@@ -8,11 +8,9 @@ export const navLinkClass =
 export const selectedNavClass = "text-white"
 export const idleNavClass =
   "text-[#526893] hover:bg-background/70 hover:text-[#213f8c]"
-export const staffLoginCanvasClass =
-  "bg-background bg-[url('/auth/staff-login-background.webp')] bg-cover bg-center bg-blend-soft-light"
+const authDesktopGutter =
+  "min-[850px]:[--auth-gutter:clamp(1.25rem,1.8vw,2.25rem)] min-[850px]:px-(--auth-gutter)"
 
-export const clientAuthColumns =
-  "min-[850px]:grid-cols-[minmax(0,52fr)_minmax(400px,48fr)] min-[1100px]:grid-cols-[minmax(0,57fr)_minmax(440px,43fr)]"
+export const clientAuthColumns = `min-[850px]:grid-cols-[minmax(0,52fr)_minmax(400px,48fr)] ${authDesktopGutter}`
 
-export const staffAuthColumns =
-  "mx-auto w-full max-w-[1600px] min-[850px]:grid-cols-[minmax(0,0.94fr)_minmax(0,1.06fr)]"
+export const staffAuthColumns = `w-full min-[850px]:grid-cols-[minmax(400px,48fr)_minmax(0,52fr)] ${authDesktopGutter}`

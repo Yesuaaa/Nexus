@@ -1,0 +1,31 @@
+[data-reveal-mask] {
+  display: inline-block;
+  max-width: 100%;
+  overflow: clip;
+  overflow-clip-margin: 0.09em;
+  vertical-align: top;
+}
+
+[data-reveal-line] {
+  display: block;
+}
+
+@keyframes landing-text-reveal {
+  from {
+    transform: translateY(110%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) and (scripting: enabled) {
+  [data-hero-reveal] [data-reveal-line],
+  [data-scroll-reveal][data-revealed] [data-reveal-line] {
+    animation-name: landing-text-reveal;
+    animation-duration: 650ms;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+    animation-delay: var(--reveal-delay, 0ms);
+    animation-fill-mode: backwards;
+  }
+}

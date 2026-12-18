@@ -13,12 +13,14 @@ export function SimpleAccordion({
   items,
   className,
   titleClassName,
+  answerClassName,
   variant = "default",
   defaultOpenId,
 }: {
   items: readonly SimpleAccordionItem[]
   className?: string
   titleClassName?: string
+  answerClassName?: string
   variant?: "default" | "faq"
   defaultOpenId?: string
 }) {
@@ -65,12 +67,22 @@ export function SimpleAccordion({
           </summary>
           {isFaq ? (
             <div className="simple-accordion-answer">
-              <p className="max-w-[29rem] pr-4 pb-6 text-sm leading-relaxed text-(color:--landing-muted)">
+              <div
+                className={cn(
+                  "max-w-[29rem] pr-4 pb-6 text-sm leading-relaxed text-(color:--landing-muted)",
+                  answerClassName,
+                )}
+              >
                 {description}
-              </p>
+              </div>
             </div>
           ) : (
-            <p className="pr-[38px] pb-[18px] text-[15px] leading-normal text-(color:--landing-muted)">
+            <p
+              className={cn(
+                "pr-[38px] pb-[18px] text-[15px] leading-normal text-(color:--landing-muted)",
+                answerClassName,
+              )}
+            >
               {description}
             </p>
           )}

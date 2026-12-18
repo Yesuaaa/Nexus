@@ -103,9 +103,13 @@ export function LandingContactLink({
   className: string
 }) {
   const pathname = usePathname()
+  const hasContactBanner =
+    pathname === "/about" ||
+    pathname === "/explore/projects" ||
+    /^\/explore\/services(?:\/[^/]+)?$/.test(pathname)
   return (
     <Link
-      href={pathname === "/explore/services" ? "#contact" : contactPath}
+      href={hasContactBanner ? "#contact" : contactPath}
       className={className}
     >
       {children}
@@ -132,6 +136,9 @@ function RollingLabel({ children }: { children: string }) {
 export function LandingHeader() {
   const pathname = usePathname()
   const isServicesCatalog = pathname === "/explore/services"
+  const isProjectsPage =
+    pathname === "/explore/projects" ||
+    pathname.startsWith("/explore/projects/")
   const isServiceDetail = pathname.startsWith("/explore/services/")
   const [menuOpen, setMenuOpen] = useState(false)
   const [scrolled, setScrolled] = useState(false)
@@ -180,8 +187,19 @@ export function LandingHeader() {
             width={104}
             height={38}
             loading="eager"
-            className="h-auto w-[clamp(3.25rem,10vw,6.5rem)]"
+            className={
+              isProjectsPage
+                ? "h-auto w-[clamp(3.25rem,10vw,5rem)]"
+                : "h-auto w-[clamp(3.25rem,10vw,6.5rem)]"
+            }
           />
+          {isProjectsPage && (
+            <span className="hidden text-[0.8125rem] leading-none font-bold tracking-tight sm:block">
+              Digital
+              <br />
+              Solutions
+            </span>
+          )}
         </Link>
         <nav
           className="hidden items-center gap-[clamp(1.75rem,2.85vw,3.5rem)] text-base min-[1025px]:flex"
@@ -209,8 +227,12 @@ export function LandingHeader() {
             asChild
             className={`${publicActionClass} min-h-11 gap-2 px-3 py-2.5 text-sm min-[1025px]:gap-5 min-[1025px]:px-5 min-[1025px]:py-3.25 min-[1025px]:text-base`}
           >
-            <Link href="/register" onClick={() => setMenuOpen(false)}>
-              Sign up <ArrowUpRight size={16} aria-hidden="true" />
+            <Link
+              href={isProjectsPage ? "/explore/services" : "/register"}
+              onClick={() => setMenuOpen(false)}
+            >
+              {isProjectsPage ? "Start a project" : "Sign up"}
+              {!isProjectsPage && <ArrowUpRight size={16} aria-hidden="true" />}
             </Link>
           </Button>
           <button

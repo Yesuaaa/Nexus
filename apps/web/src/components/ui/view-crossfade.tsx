@@ -8,11 +8,13 @@ export function ViewCrossfadePanel({
   as = "div",
   view,
   className,
+  reducedMotion = false,
   children,
 }: {
   as?: "div" | "ul"
   view: string
   className?: string
+  reducedMotion?: boolean
   children: ReactNode
 }) {
   const present = useIsPresent()
@@ -24,13 +26,17 @@ export function ViewCrossfadePanel({
       data-view={view}
       inert={!present}
       aria-hidden={!present || undefined}
-      initial={{ opacity: 0, y: 6 }}
+      initial={reducedMotion ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0 }}
-      transition={{
-        opacity: { duration: 0.24, ease: "linear" },
-        y: { duration: 0.24, ease: "easeOut" },
-      }}
+      transition={
+        reducedMotion
+          ? { duration: 0 }
+          : {
+              opacity: { duration: 0.24, ease: "linear" },
+              y: { duration: 0.24, ease: "easeOut" },
+            }
+      }
     >
       {children}
     </Panel>

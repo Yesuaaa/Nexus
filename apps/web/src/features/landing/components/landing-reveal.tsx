@@ -1,4 +1,5 @@
 import type { CSSProperties, ReactNode } from "react"
+import "./landing-reveal-line.css"
 
 export function LandingRevealLine({
   children,

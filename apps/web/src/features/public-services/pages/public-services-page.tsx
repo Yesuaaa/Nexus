@@ -5,18 +5,21 @@ import Image from "next/image"
 import Link from "next/link"
 import { useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useRef, useState } from "react"
-import { ManagementViewToggle } from "@/components/layout/management-view-toggle"
-import { SimpleAccordion } from "@/components/ui/simple-accordion"
-import { SearchField } from "@/components/ui/search-field"
+import { Button } from "@/components/ui/button"
+import { LandingAccordionSection } from "@/features/landing/components/landing-accordion-section"
 import { Skeleton } from "@/components/ui/skeleton"
 import { HistoryBackLink } from "@/components/ui/history-back-link"
 import { PublicPagination } from "@/components/ui/public-pagination"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { GridViewIcon, ListViewIcon } from "@/components/ui/view-icons"
+import { Tabs, TabsContent } from "@/components/ui/tabs"
 import { ViewCrossfadePanel } from "@/components/ui/view-crossfade"
 import type { ServiceIconKey } from "@/features/services/api/services-api"
 import { ServiceIcon } from "@/features/services/components/service-icon"
 import { ServiceThumbnail } from "@/features/services/components/service-thumbnail"
+import {
+  PublicCatalogHero,
+  PublicCatalogToolbar,
+  type CatalogView,
+} from "@/features/landing/components/public-catalog"
 import { LandingHeroRings } from "@/features/landing/components/landing-hero-rings"
 import { LandingRevealLine } from "@/features/landing/components/landing-reveal"
 import {
@@ -24,15 +27,16 @@ import {
   publicPaletteClass,
 } from "@/features/landing/components/landing-layout"
 import {
-  buttonPrimaryClass,
+  publicActionClass,
   publicArrowMotionClass,
 } from "@/features/landing/components/public-button-styles"
-import { ArrowUpRight, Check } from "lucide-react"
+import { ArrowUpRight, Check, LayoutGrid } from "lucide-react"
 import { AnimatePresence, motion } from "motion/react"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion"
 import { cn } from "@/lib/utils"
 import { listPublicServices } from "../api/public-services-api"
+import { publicServiceSecondaryClass } from "../components/public-service-styles"
 import { lastPage, settleSearch } from "../model/catalog-search"
 import { publicServicePath } from "../model/public-service-link"
 import { priceLabel, type PublicService } from "../model/types"
@@ -55,7 +59,7 @@ function ServiceVisual({
       className={
         large
           ? "public-services-detail-visual group/service-card"
-          : "public-services-service-visual"
+          : "public-catalog-visual"
       }
     >
       {service.imageUrl && status !== "failed" ? (
@@ -66,7 +70,11 @@ function ServiceVisual({
             alt={large ? service.imageAltText || service.name : ""}
             fill
             loading={large ? "eager" : undefined}
-            sizes={large ? "(max-width: 760px) 100vw, 50vw" : sizes}
+            sizes={
+              large
+                ? "(max-width: 760px) 100vw, (max-width: 1360px) 50vw, 600px"
+                : sizes
+            }
             unoptimized
             onLoad={() => setStatus("loaded")}
             onError={() => setStatus("failed")}
@@ -98,7 +106,7 @@ function PublicState({
       {onRetry && (
         <button
           type="button"
-          className="public-services-secondary"
+          className={publicServiceSecondaryClass}
           onClick={onRetry}
         >
           Try again
@@ -124,16 +132,9 @@ const catalogCategoryLabels = {
 } satisfies Record<ServiceIconKey, string>
 
 const catalogTabs = [
-  ["all", "All services"],
+  ["all", "All services"] as const,
   ...Object.entries(catalogCategoryLabels),
 ]
-
-const catalogViews = [
-  { value: "grid", label: "Grid view", icon: GridViewIcon },
-  { value: "list", label: "List view", icon: ListViewIcon },
-] as const
-
-type CatalogView = (typeof catalogViews)[number]["value"]
 
 function CatalogSkeleton({ view }: { view: CatalogView }) {
   return (
@@ -142,14 +143,14 @@ function CatalogSkeleton({ view }: { view: CatalogView }) {
         Finding services for you…
       </p>
       <ul
-        className="public-services-catalog-results"
+        className="public-catalog-results"
         data-view={view}
         aria-hidden="true"
       >
         {Array.from({ length: catalogPageSize }, (_, index) => (
           <li key={index}>
-            <div className="public-services-catalog-entry">
-              <Skeleton className="public-services-service-visual w-full" />
+            <div className="public-catalog-entry">
+              <Skeleton className="public-catalog-visual w-full" />
               <Skeleton className="h-5 w-3/4 [grid-area:title]" />
               <div className="grid gap-2 py-1 [grid-area:description]">
                 <Skeleton className="h-3 w-full" />
@@ -178,7 +179,7 @@ function CatalogResults({
       <Link
         href={publicServicePath(service)}
         aria-label={`View details for ${service.name}`}
-        className={`public-services-catalog-entry group/service-card ${publicArrowMotionClass}`}
+        className={`public-catalog-entry group/service-card ${publicArrowMotionClass}`}
       >
         <ServiceVisual
           key={service.imageUrl}
@@ -188,7 +189,7 @@ function CatalogResults({
         <h2>{service.name}</h2>
         <p>{service.description}</p>
         <ArrowUpRight
-          className="public-services-catalog-arrow"
+          className="public-catalog-action"
           size={16}
           aria-hidden="true"
         />
@@ -197,15 +198,11 @@ function CatalogResults({
   ))
 
   return reducedMotion ? (
-    <ul className="public-services-catalog-results" data-view={view}>
+    <ul className="public-catalog-results" data-view={view}>
       {entries}
     </ul>
   ) : (
-    <ViewCrossfadePanel
-      as="ul"
-      view={view}
-      className="public-services-catalog-results"
-    >
+    <ViewCrossfadePanel as="ul" view={view} className="public-catalog-results">
       {entries}
     </ViewCrossfadePanel>
   )
@@ -223,27 +220,6 @@ function catalogHref(
   if (category) params.set("category", category)
   if (view === "list") params.set("view", view)
   return params.size ? `${catalogPath}?${params}` : catalogPath
-}
-
-function CatalogHero() {
-  return (
-    <section
-      aria-labelledby="services-hero-heading"
-      className="public-services-catalog-hero"
-    >
-      <h1 id="services-hero-heading" data-hero-reveal>
-        <LandingRevealLine>Our</LandingRevealLine>{" "}
-        <LandingRevealLine delay={80} className="text-(color:--catalog-blue)">
-          services.
-        </LandingRevealLine>
-      </h1>
-      <LandingHeroRings className="public-services-catalog-rings" />
-      <p data-hero-fade>
-        Launch a brand, build a website, or reach new customers. Choose a
-        service to see what’s included.
-      </p>
-    </section>
-  )
 }
 
 export function PublicServicesPage() {
@@ -356,9 +332,13 @@ export function PublicServicesPage() {
 
   return (
     <div
-      className={`public-services-catalog ${publicContentWidth} ${publicPaletteClass}`}
+      className={`public-catalog ${publicContentWidth} ${publicPaletteClass}`}
     >
-      <CatalogHero />
+      <PublicCatalogHero
+        headingId="services-hero-heading"
+        subject="services"
+        description="Launch a brand, build a website, or reach new customers. Choose a service to see what’s included."
+      />
       <Tabs
         value={activeTab}
         activationMode="manual"
@@ -366,70 +346,36 @@ export function PublicServicesPage() {
           navigate(search.trim(), value === "all" ? "" : value, view)
         }
       >
-        <div
+        <PublicCatalogToolbar
           id="services-catalog"
-          ref={catalogControls}
-          className="public-services-catalog-toolbar"
-        >
-          <TabsList
-            aria-label="Service categories"
-            variant="underline"
-            indicatorValue={activeTab}
-            className="public-services-catalog-tabs w-auto gap-x-5 gap-y-0 border-b-0 px-0 max-[560px]:px-0"
-          >
-            {catalogTabs.map(([value, label]) => (
-              <TabsTrigger
-                key={value}
-                value={value}
-                variant="underline"
-                className="public-services-catalog-tab"
-              >
-                {label}
-                {value === "all" && unfiltered.data && (
-                  <sup className="ml-0.5 text-[0.7em]" aria-hidden="true">
-                    {unfiltered.data.total}
-                  </sup>
-                )}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-          <div className="public-services-catalog-controls">
-            <div role="search" className="min-w-0 flex-1">
-              <SearchField
-                id="service-search"
-                name="q"
-                label="Search services"
-                fullWidth
-                containerClassName="public-services-catalog-search h-9 bg-(--catalog-control)"
-                maxLength={120}
-                placeholder="Search services"
-                value={search}
-                onChange={(event) => {
-                  const value = event.target.value
-                  setSearch(value)
-                  if (searchTimer.current) clearTimeout(searchTimer.current)
-                  searchTimer.current = setTimeout(() => {
-                    searchTimer.current = null
-                    if (value.trim() !== (typedQueries.at(-1) ?? query))
-                      navigate(value.trim(), category, view)
-                  }, 300)
-                }}
-              />
-            </div>
-            <ManagementViewToggle
-              active={view}
-              views={catalogViews}
-              ariaLabel="Service view"
-              iconOnly
-              className="gap-0.5 border-0 bg-transparent p-0"
-              onChange={(nextView) => {
-                if (nextView === view) return
-                const text = search.trim()
-                navigate(text, category, nextView, text === query ? page : 1)
-              }}
-            />
-          </div>
-        </div>
+          searchId="service-search"
+          toolbarRef={catalogControls}
+          labels={{
+            categories: "Service categories",
+            search: "Search services",
+            view: "Service view",
+          }}
+          activeTab={activeTab}
+          tabs={catalogTabs}
+          total={unfiltered.data?.total}
+          search={search}
+          view={view}
+          onSearchChange={(event) => {
+            const value = event.target.value
+            setSearch(value)
+            if (searchTimer.current) clearTimeout(searchTimer.current)
+            searchTimer.current = setTimeout(() => {
+              searchTimer.current = null
+              if (value.trim() !== (typedQueries.at(-1) ?? query))
+                navigate(value.trim(), category, view)
+            }, 300)
+          }}
+          onViewChange={(nextView) => {
+            if (nextView === view) return
+            const text = search.trim()
+            navigate(text, category, nextView, text === query ? page : 1)
+          }}
+        />
         {catalogTabs.map(([value]) =>
           value === activeTab ? null : (
             <TabsContent key={value} value={value} />
@@ -508,61 +454,106 @@ export function PublicServiceDetails({
 }) {
   const router = useRouter()
   return (
-    <>
-      <HistoryBackLink href={catalogPath} className="public-services-back" />
-      {!service ? (
-        <div className="public-services-state" role="alert">
-          <p>Service details are temporarily unavailable.</p>
-          <button
-            type="button"
-            className="public-services-secondary"
-            onClick={() => router.refresh()}
-          >
-            Try again
-          </button>
-        </div>
-      ) : (
+    <div className={`public-service-detail ${publicPaletteClass}`}>
+      {service ? (
         <ServiceDetailContent service={service} />
+      ) : (
+        <>
+          <ServiceBreadcrumb />
+          <PublicState
+            message="Service details are temporarily unavailable."
+            onRetry={() => router.refresh()}
+          />
+        </>
       )}
-    </>
+    </div>
+  )
+}
+
+function ServiceBreadcrumb({ category }: { category?: string }) {
+  return (
+    <nav aria-label="Service breadcrumb">
+      <ol className="flex flex-wrap items-center gap-3 text-sm text-(color:--catalog-muted)">
+        <li>
+          <HistoryBackLink
+            href={catalogPath}
+            historyPath={catalogPath}
+            className="inline-flex items-center gap-2 font-semibold text-(color:--landing-action) hover:text-(color:--landing-action-hover)"
+          >
+            <LayoutGrid size={14} aria-hidden="true" />
+            All services
+          </HistoryBackLink>
+        </li>
+        {category && (
+          <li className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="text-(color:--catalog-muted)/65"
+            >
+              /
+            </span>
+            <span>{category}</span>
+          </li>
+        )}
+      </ol>
+    </nav>
   )
 }
 
 function ServiceDetailContent({ service }: { service: PublicService }) {
   const inquiryHref = publicServicePath(service) + "/inquire"
+  const category = Object.hasOwn(catalogCategoryLabels, service.iconKey)
+    ? catalogCategoryLabels[service.iconKey as ServiceIconKey]
+    : undefined
+  const title = service.name.trim().split(/\s+/)
+  const lastWord = title.pop() ?? ""
+  const accent = /[.!?…]$/.test(lastWord) ? lastWord : lastWord + "."
+  const showPrice =
+    service.pricing?.amount != null &&
+    service.pricing.pricingModel !== "CUSTOM_QUOTE"
+
   return (
     <>
-      <div className="public-services-detail-hero">
+      <section
+        aria-labelledby="service-detail-heading"
+        className="public-services-detail-hero"
+      >
         <div className="public-services-detail-copy">
-          <h1 data-hero-reveal>
-            <LandingRevealLine>{service.name}</LandingRevealLine>
+          <ServiceBreadcrumb category={category} />
+          <h1
+            id="service-detail-heading"
+            aria-label={service.name}
+            data-hero-reveal
+          >
+            {title.length > 0 && (
+              <>
+                <LandingRevealLine>{title.join(" ")}</LandingRevealLine>{" "}
+              </>
+            )}
+            <span className="public-services-detail-accent">
+              <LandingRevealLine delay={80}>{accent}</LandingRevealLine>
+              <LandingHeroRings className="public-services-detail-rings" />
+            </span>
           </h1>
           <p data-hero-fade className="public-services-description">
             {service.description}
           </p>
-          {service.keyBenefits.length > 0 && (
-            <SimpleAccordion
-              items={service.keyBenefits}
-              className="mt-7"
-              titleClassName="public-services-benefit-title"
-            />
-          )}
-          {service.pricing?.amount !== null &&
-            service.pricing?.amount !== undefined &&
-            service.pricing.pricingModel !== "CUSTOM_QUOTE" && (
-              <span className="public-services-price">
+          <div className="mt-7 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Button
+              asChild
+              className={`${publicActionClass} min-h-11 px-5 font-semibold`}
+            >
+              <Link href={inquiryHref} data-service-inquiry-link>
+                Start an inquiry
+              </Link>
+            </Button>
+            {showPrice && (
+              <span className="text-sm font-medium">
                 {priceLabel(service.pricing)}
               </span>
             )}
-          <Link
-            href={inquiryHref}
-            data-service-inquiry-link
-            className={`${buttonPrimaryClass} mt-6`}
-          >
-            Start your Inquiry
-            <ArrowUpRight size={18} />
-          </Link>
-          <p className="public-services-small">
+          </div>
+          <p className="mt-2.5 text-[13px] leading-[1.85] text-(color:--catalog-muted)">
             An inquiry starts a conversation. It does not confirm a booking.
           </p>
         </div>
@@ -571,7 +562,14 @@ function ServiceDetailContent({ service }: { service: PublicService }) {
           service={service}
           large
         />
-      </div>
+      </section>
+      {!!service.keyBenefits.length && (
+        <LandingAccordionSection
+          id="benefits"
+          title="Key benefits"
+          items={service.keyBenefits}
+        />
+      )}
       {!!service.packages.length && (
         <section
           className="public-services-detail-section"
@@ -605,7 +603,7 @@ function ServiceDetailContent({ service }: { service: PublicService }) {
                 <Link
                   href={inquiryHref}
                   data-service-inquiry-link
-                  className="public-services-secondary"
+                  className={publicServiceSecondaryClass}
                 >
                   Discuss this service
                   <ArrowUpRight size={16} />

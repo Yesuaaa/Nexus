@@ -1,0 +1,18 @@
+.public-services-main:has(> .public-project-detail) {
+  max-width: none;
+  padding-inline: 0;
+  padding-block: clamp(32px, 4.2vw, 64px) 0;
+}
+
+.public-project-detail {
+  color: var(--landing-ink);
+}
+
+.public-services-main .project-detail-heading {
+  margin: 0;
+  font-family: inherit;
+  font-size: clamp(2.75rem, 6.8vw, 6rem);
+  font-weight: 750;
+  line-height: 1.04;
+  letter-spacing: -0.075em;
+}

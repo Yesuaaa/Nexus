@@ -1,9 +1,9 @@
-import Image from "next/image"
 import Link from "next/link"
-import { ArrowUpRight, Play } from "lucide-react"
+import { ArrowUpRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { LandingHeroRings } from "./landing-hero-rings"
 import { LandingRevealLine } from "./landing-reveal"
+import { LandingShowreel } from "./landing-showreel"
 import { publicContentWidth } from "./landing-layout"
 import { publicActionClass } from "./public-button-styles"
 
@@ -71,33 +71,7 @@ export function LandingHero() {
         </div>
       </div>
 
-      <figure className="relative isolate mt-[clamp(2.25rem,4vw,4.5rem)] grid aspect-[1.55] place-items-center overflow-hidden rounded-[clamp(1rem,1.4vw,1.625rem)] bg-(--landing-midnight) text-white sm:aspect-[2.58]">
-        <Image
-          data-showreel-image
-          src="/landing/converyn-team-collaboration.webp"
-          alt=""
-          fill
-          sizes="(max-width: 1596px) 100vw, 1500px"
-          loading="eager"
-          className="object-cover object-center opacity-60 mix-blend-luminosity"
-        />
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 bg-linear-to-t from-(--landing-midnight)/80 via-transparent to-(--landing-action)/20"
-        />
-        <span
-          aria-hidden="true"
-          className="relative grid size-[clamp(3.5rem,5.6vw,6.625rem)] place-items-center rounded-full border border-white/65 bg-black/20 backdrop-blur-sm"
-        >
-          <Play className="ms-1 size-[27%] fill-current stroke-none" />
-        </span>
-        <figcaption
-          data-scroll-reveal="fade"
-          className="absolute right-5 bottom-5 left-5 text-sm font-semibold sm:right-8 sm:bottom-7 sm:left-8"
-        >
-          Showreel coming soon
-        </figcaption>
-      </figure>
+      <LandingShowreel />
     </section>
   )
 }

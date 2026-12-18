@@ -81,7 +81,7 @@ test("PG-060 T027 actual Next rewrite links guest and signed-in receipts to pers
         exact: true,
       }),
     ).toBeVisible()
-    await page.getByRole("link", { name: "Start your Inquiry" }).click()
+    await page.getByRole("link", { name: "Start an inquiry" }).click()
     for (const [label, value] of [
       ["First name", "Alex"],
       ["Last name", "Rivera"],

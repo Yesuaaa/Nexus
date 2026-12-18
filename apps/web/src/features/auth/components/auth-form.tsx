@@ -77,7 +77,6 @@ export function AuthContent({
   /** The address whose emailed code is still usable after leaving that step. */
   const [codeSentTo, setCodeSentTo] = useState("")
   const { seconds: resendSeconds, start: startCooldown } = useEmailCooldown()
-  const [wrongPortal, setWrongPortal] = useState(false)
   const workforce = portal === "workforce"
   const registering = mode === "register"
 
@@ -258,7 +257,6 @@ export function AuthContent({
         }
       }
       if (caught instanceof PortalAccessError) {
-        setWrongPortal(true)
         sileo.resolve(toastId, "error", {
           title: copy.signInFailed,
           description:
@@ -425,7 +423,7 @@ export function AuthContent({
           href="/"
           aria-label="EXP Digital Solutions home"
           data-auth-home-link
-          className={cn("mb-3 block w-fit rounded-sm", focusOutline)}
+          className={cn("mb-3 block w-fit rounded-sm sm:mb-6", focusOutline)}
         >
           <img
             src="/auth/exp-logo.svg"
@@ -435,14 +433,17 @@ export function AuthContent({
             height={35}
           />
         </Link>
-        <h1 className={formTitleClass}>
+        <h1 className="text-[clamp(2.25rem,3.2vw,3.5rem)] leading-[1.08] font-bold tracking-[-0.06em] text-[#101c3a]">
           {registering
             ? copy.registerTitle
             : workforce
               ? copy.workforceLoginTitle
               : copy.loginTitle}
+          <span aria-hidden="true" className="text-[#2385ab]">
+            .
+          </span>
         </h1>
-        <p className="mt-2 text-sm leading-[1.5] text-[#56637a]">
+        <p className="mt-2 text-sm leading-[1.5] text-[#56637a] sm:mt-3 sm:text-base">
           {registering
             ? copy.registerSubtitle
             : workforce
@@ -665,20 +666,8 @@ export function AuthContent({
           </Button>
         </Form>
 
-        {wrongPortal && workforce && (
-          <p className="mt-4 text-center text-sm leading-relaxed text-[#52688d]">
-            {copy.clientPortalPrompt}{" "}
-            <Link
-              href="/login"
-              className={`font-semibold text-[#253f8c] underline-offset-2 hover:underline ${focusOutline}`}
-            >
-              {copy.clientPortalLink}
-            </Link>
-          </p>
-        )}
-
         {workforce && mode === "login" && (
-          <p className="mt-4 text-xs text-[#56637a]">
+          <p className="mt-4 text-center text-sm leading-relaxed text-[#56637a]">
             {copy.workforceAccessHelp}
           </p>
         )}

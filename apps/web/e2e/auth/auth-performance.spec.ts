@@ -94,9 +94,12 @@ for (const route of ["/login", "/register", "/internal/login"]) {
     await page.waitForLoadState("load")
     await page.evaluate(() => document.fonts.ready.then(() => undefined))
     await expect(
-      page.getByLabel(route === "/internal/login" ? "Email" : "Email address", {
-        exact: true,
-      }),
+      page.getByLabel(
+        route === "/internal/login" ? "Work email" : "Email address",
+        {
+          exact: true,
+        },
+      ),
     ).toBeVisible()
     // The preloaded resource must be reused by CSS instead of downloading twice.
     expect(fonts).toEqual([preloadedFont])
@@ -130,14 +133,13 @@ test("staff login keeps the artwork inside the desktop container and the form us
   const main = page.getByRole("main")
   const form = main.locator("form")
   const artwork = main.locator("[data-staff-login-artwork]")
-  const background = /\/auth\/staff-login-background\.webp/
   await expect(
     main.getByRole("heading", { name: "Staff sign in" }),
   ).toBeVisible()
   await expect(
     main.getByText("Use your workforce credentials to continue."),
   ).toBeVisible()
-  await expect(form.getByLabel("Email", { exact: true })).toHaveCSS(
+  await expect(form.getByLabel("Work email", { exact: true })).toHaveCSS(
     "height",
     "44px",
   )
@@ -149,18 +151,20 @@ test("staff login keeps the artwork inside the desktop container and the form us
     form.getByRole("link", { name: "Forgot password?" }),
   ).toHaveAttribute("href", "/forgot-password?portal=workforce")
   await expect(
-    main.getByText("Need access? Contact your Department Head."),
+    main.getByText("Need access? Contact your department head."),
   ).toBeVisible()
-  await expect(main).toHaveCSS("background-image", background)
-  await expect(artwork).toHaveCSS("background-color", "rgb(18, 35, 77)")
-  await expect(artwork).toHaveCSS("background-image", "none")
-  await expect(artwork.locator(":scope > div")).toHaveCSS(
-    "background-image",
-    /\/auth\/exp-logo-white\.svg/,
+  await expect(main.locator('a[href="/login"]')).toHaveCount(0)
+  await expect(main.getByText(/preview with sample credentials/i)).toHaveCount(
+    0,
   )
-  const asset = await page.request.get("/auth/staff-login-background.webp")
-  expect(asset.ok()).toBe(true)
-  expect(asset.headers()["content-type"]).toBe("image/webp")
+  await expect(main).toHaveCSS("background-image", "none")
+  await expect(artwork).toHaveCSS("background-image", /linear-gradient/)
+  await expect(artwork.locator("[data-staff-login-rings]")).toBeVisible()
+  await expect(artwork.locator("img")).toHaveAttribute(
+    "src",
+    "/auth/exp-logo-white.svg",
+  )
+  await expect(artwork.locator("img")).toHaveJSProperty("complete", true)
 
   const formBox = await form.boundingBox()
   const artworkBox = await artwork.boundingBox()
@@ -182,7 +186,7 @@ test("staff login keeps the artwork inside the desktop container and the form us
 
   await page.setViewportSize({ width: 320, height: 640 })
   await expect(artwork).toBeHidden()
-  await expect(main).toHaveCSS("background-image", background)
+  await expect(main).toHaveCSS("background-image", "none")
   await expect(
     form.getByRole("button", { name: "Sign in", exact: true }),
   ).toBeInViewport()
@@ -207,16 +211,63 @@ test("client photo carousel responds to keyboard controls with reduced motion", 
   })
   const third = panel.getByRole("button", { name: "Show photo 3", exact: true })
   await expect(first).toHaveAttribute("aria-current", "true")
+  await expect(panel.getByRole("heading")).toHaveText(
+    "Your projects, in one place.",
+  )
   await second.press("Enter")
   await expect(second).toHaveAttribute("aria-current", "true")
   await expect(first).not.toHaveAttribute("aria-current")
   await expect(panel.locator("picture").nth(1)).toHaveCSS("opacity", "1")
+  await expect(panel.getByRole("heading")).toHaveText(
+    "Your next idea starts here.",
+  )
+  await expect(
+    panel.getByRole("heading").locator("[data-reveal-line]").first(),
+  ).toHaveCSS("animation-name", "none")
   await third.press("Space")
   await expect(third).toHaveAttribute("aria-current", "true")
   await expect(panel.locator("picture").nth(2)).toHaveCSS("opacity", "1")
 })
 
 for (const route of ["/login", "/register"]) {
+  test(`${route} reveals the active panel headline on entry and slide changes`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.emulateMedia({ reducedMotion: "no-preference" })
+    await page.goto(route)
+
+    const panel = page.getByRole("complementary", {
+      name: "EXP Digital Solutions community",
+    })
+    const heading = panel.getByRole("heading")
+    const lines = heading.locator("[data-reveal-line]")
+    await expect(lines.first()).toHaveCSS(
+      "animation-name",
+      "landing-text-reveal",
+    )
+    await expect(lines.last()).toHaveCSS("animation-delay", "0.15s")
+
+    const firstSlide = route === "/login" ? 1 : 2
+    await panel.getByRole("button", { name: "Show photo 3" }).click()
+    await expect(heading).toHaveText("Better work, together.")
+    await expect(lines.first()).toHaveCSS(
+      "animation-name",
+      "landing-text-reveal",
+    )
+    await expect(
+      panel.locator('h2[aria-hidden="true"] [data-reveal-line]').first(),
+    ).toHaveCSS("animation-name", "none")
+
+    await panel
+      .getByRole("button", { name: "Show photo " + firstSlide })
+      .click()
+    await expect(lines.last()).toHaveCSS(
+      "animation-name",
+      "landing-text-reveal",
+    )
+  })
+
   test(`${route} puts the blue-tinted photos to the left and collapses below 850px`, async ({
     page,
   }, testInfo) => {
@@ -234,8 +285,12 @@ for (const route of ["/login", "/register"]) {
     expect(
       formBox && panelBox && panelBox.x + panelBox.width <= formBox.x,
     ).toBe(true)
+    expect(panelBox?.x).toBeGreaterThan(0)
+    expect(panelBox?.y).toBeGreaterThan(0)
+    await expect(panel).not.toHaveCSS("border-top-left-radius", "0px")
+    await expect(panel.locator("[data-hero-rings]")).toBeVisible()
     await expect(panel.locator("source")).toHaveCount(3)
-    const firstPhoto = panel.locator("img").first()
+    const firstPhoto = panel.locator("img").nth(route === "/register" ? 1 : 0)
     await expect(firstPhoto).toHaveJSProperty("complete", true)
     expect(
       await firstPhoto.evaluate((img: HTMLImageElement) => img.naturalWidth),
@@ -245,6 +300,13 @@ for (const route of ["/login", "/register"]) {
       /linear-gradient/,
     )
     await expect(brand).toBeVisible()
+    await expect(brand).toHaveText("")
+    await expect(page.getByRole("link", { name: /staff portal/i })).toHaveCount(
+      0,
+    )
+    await expect(
+      page.getByText(/preview with sample credentials/i),
+    ).toHaveCount(0)
     await expect(language).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
     await page.screenshot({ path: testInfo.outputPath("desktop.png") })
     const legal = page.getByRole("navigation", { name: "Legal" })
@@ -254,11 +316,8 @@ for (const route of ["/login", "/register"]) {
     await page.setViewportSize({ width: 850, height: 900 })
     await expect(panel).toBeVisible()
     if (route === "/register") {
-      const lines = panel.getByRole("heading").locator("span")
-      await expect(lines).toHaveText([
-        "Join the",
-        "EXP Digital Solutions Community",
-      ])
+      const lines = panel.getByRole("heading").locator("[data-reveal-line]")
+      await expect(lines).toHaveText(["Your next idea", "starts here."])
       const heading = await panel.getByRole("heading").boundingBox()
       const panelBounds = await panel.boundingBox()
       expect(heading).not.toBeNull()
@@ -272,7 +331,11 @@ for (const route of ["/login", "/register"]) {
     await page.setViewportSize({ width: 390, height: 844 })
     const mobilePhotoRequests: string[] = []
     page.on("request", (request) => {
-      if (/\/auth\/client-(desk|camera|laptop)\.webp$/.test(request.url()))
+      if (
+        /\/(auth\/client-(desk|laptop)|landing\/converyn-team-strategy)\.webp$/.test(
+          request.url(),
+        )
+      )
         mobilePhotoRequests.push(request.url())
     })
     await page.reload()

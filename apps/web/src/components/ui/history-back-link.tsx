@@ -3,12 +3,15 @@
 import { ArrowLeft } from "lucide-react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import type { ComponentProps } from "react"
+import type { ComponentProps, ReactNode } from "react"
 
 type HistoryBackLinkProps = Omit<
   ComponentProps<typeof Link>,
   "children" | "onNavigate"
->
+> & {
+  children?: ReactNode
+  historyPath?: string
+}
 
 type NavigationHistory = {
   currentEntry: { index: number } | null
@@ -29,6 +32,8 @@ function previousPath() {
 /** Goes back within the site, or follows `href` when there is no useful page to return to. */
 export function HistoryBackLink({
   className = "inline-flex items-center gap-2.5 text-xs text-(color:--landing-muted) hover:text-[color:var(--portal-selected-text,#203f8c)]",
+  children,
+  historyPath,
   ...props
 }: HistoryBackLinkProps) {
   const router = useRouter()
@@ -44,6 +49,7 @@ export function HistoryBackLink({
         // returning to it would loop.
         if (
           !previous ||
+          (historyPath && previous !== historyPath) ||
           previous === current ||
           previous.startsWith(`${current}/`)
         )
@@ -52,8 +58,12 @@ export function HistoryBackLink({
         router.back()
       }}
     >
-      <ArrowLeft size={16} aria-hidden="true" />
-      Go Back
+      {children ?? (
+        <>
+          <ArrowLeft size={16} aria-hidden="true" />
+          Go Back
+        </>
+      )}
     </Link>
   )
 }

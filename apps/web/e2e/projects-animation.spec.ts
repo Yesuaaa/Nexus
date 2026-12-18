@@ -160,37 +160,143 @@ test("the homepage project gallery comes before services and cycles through the 
   await expect(wipes).toHaveCount(0)
 })
 
-test("View Projects opens the showcase and its public stats", async ({
+test("View Projects opens the showcase with an animated featured carousel", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.emulateMedia({ reducedMotion: "no-preference" })
   await page.goto("/")
-  await expect(
-    page.getByRole("status", { name: "Loading EXP Digital Solutions" }),
-  ).toHaveCount(0)
+  await expect(page.locator("[data-landing-intro]")).toHaveCount(0)
   const link = page.getByRole("link", { name: "View Projects", exact: true })
-  await link.click()
+  await Promise.all([
+    page.waitForFunction(
+      () => {
+        const panel = document.querySelector("[data-featured-project-reveal]")
+        if (!panel) return false
+        const clip = getComputedStyle(panel).clipPath
+        const bottomInset = Number.parseFloat(
+          clip.slice("inset(".length).split(" ")[2],
+        )
+        return clip.startsWith("inset(") && bottomInset > 0 && bottomInset < 26
+      },
+      undefined,
+      { timeout: 5000 },
+    ),
+    link.click(),
+  ])
   await expect(page).toHaveURL("/explore/projects")
-  const hero = page.getByRole("region", { name: /selected projects shaped/i })
-  await expect(hero).toBeVisible()
-  await expect(hero.getByText("Showcase projects")).toBeVisible()
-  await hero.getByRole("link", { name: "Go Back" }).click()
+  const hero = page.getByRole("region", { name: "Our projects." })
+  await expect(hero.getByRole("heading", { level: 1 })).toBeVisible()
+  await expect(hero.locator("[data-reveal-line]").last()).toHaveCSS(
+    "animation-delay",
+    "0.08s",
+  )
+  await expect(hero.locator("[data-hero-fade]")).toHaveCSS(
+    "animation-name",
+    "landing-fade-up",
+  )
+  await expect(
+    page.getByRole("banner").getByRole("link", { name: "Start a project" }),
+  ).toHaveAttribute("href", "/explore/services")
+  const featured = page.getByRole("region", { name: "Featured projects" })
+  const featuredBounds = (await featured.boundingBox())!
+  expect(featuredBounds.height / featuredBounds.width).toBeCloseTo(0.4)
+  await expect(featured).toHaveCSS("clip-path", "none")
+  const viewProject = featured.getByRole("link", {
+    name: "View project: Jollybee",
+  })
+  await viewProject.hover()
+  await expect(viewProject.locator(".lucide-arrow-up-right")).toHaveCSS(
+    "translate",
+    "5px",
+  )
+  const featuredImage = featured.locator("img").first()
+  await featuredImage.hover({
+    position: {
+      x: featuredBounds.width * 0.7,
+      y: featuredBounds.height * 0.35,
+    },
+  })
+  await expect(featuredImage).toHaveCSS("scale", "1.045")
+  await expect(viewProject).toHaveCSS("background-color", "rgba(0, 0, 0, 0)")
+  await expect(viewProject.locator(".lucide-arrow-up-right")).toHaveCSS(
+    "translate",
+    "5px",
+  )
+  await expect(featured.getByRole("button")).toHaveCount(3)
+  const active = featured.getByRole("button", { name: "Show Jollybee" })
+  await expect(active).toHaveAttribute("aria-pressed", "true")
+  await expect(active).toHaveCSS("outline-style", "solid")
+  await expect(active).toHaveCSS("outline-offset", "2px")
+  const inactive = featured.getByRole("button", { name: "Show Mang Inasalan" })
+  await expect(inactive).toHaveCSS("border-top-width", "0px")
+  await expect(inactive).toHaveCSS("outline-style", "none")
+  await expect(inactive).toHaveCSS("box-shadow", "none")
+  await inactive.hover()
+  await expect(inactive).toHaveCSS("translate", "0px -4px")
+  await expect(inactive).toHaveCSS("box-shadow", "none")
+  const wipe = featured.locator("[data-project-cover-wipe]")
+  for (const [name, direction, slug] of [
+    ["Mang Inasalan", "next", "mang-inasalan"],
+    ["Jollybee", "previous", "jollybee"],
+  ]) {
+    const thumbnail = featured.getByRole("button", { name: `Show ${name}` })
+    await Promise.all([
+      page.waitForFunction((direction) => {
+        const overlay = document.querySelector(
+          `[data-project-cover-wipe="${direction}"]`,
+        )
+        return (
+          overlay &&
+          getComputedStyle(overlay).backgroundColor === "rgb(37, 63, 140)"
+        )
+      }, direction),
+      thumbnail.click(),
+    ])
+    await expect(thumbnail).toHaveAttribute("aria-pressed", "true")
+    await expect(thumbnail).toHaveCSS("outline-offset", "2px")
+    await expect(
+      featured.getByRole("heading", { name }).locator("[data-reveal-line]"),
+    ).toHaveCSS("animation-name", "landing-text-reveal")
+    await expect(featured.locator("[data-hero-fade]")).toHaveCSS(
+      "animation-name",
+      "landing-fade-up",
+    )
+    await expect(
+      featured.getByRole("link", { name: `View project: ${name}` }),
+    ).toHaveAttribute("href", `/explore/projects/${slug}`)
+    await expect(wipe).toHaveCount(0)
+  }
+  await page.getByRole("link", { name: "EXP Digital Solutions home" }).click()
   await expect(page).toHaveURL("/")
   await expect(link).toBeVisible()
 })
 
-test("hover reveals a blue overlay above the project image", async ({
+test("project titles turn blue on hover in both catalog layouts", async ({
   page,
 }) => {
   await page.goto("/explore/projects")
-  const card = page.locator("article").filter({ hasText: "Jollybee" })
-  await card.scrollIntoViewIfNeeded()
-  await card.hover()
-  const overlay = card.locator('div[aria-hidden="true"]')
-  await expect(overlay).toHaveCSS("opacity", "1")
-  await expect(overlay).toHaveCSS("background-color", "rgba(16, 43, 107, 0.6)")
-  await expect(overlay).toHaveCSS("z-index", "10")
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  const card = page.getByRole("link", { name: "View Jollybee project details" })
+  const title = card.locator(".project-name")
+  for (const view of ["List view", "Grid view"]) {
+    await page.getByRole("button", { name: view }).click()
+    await card.scrollIntoViewIfNeeded()
+    await expect(title).toHaveCSS("color", "rgb(16, 28, 58)")
+    await card.hover()
+    await expect(title).toHaveCSS("color", "rgb(37, 63, 140)")
+    await expect(card.locator(".lucide-arrow-up-right")).toHaveCSS(
+      "translate",
+      "5px",
+    )
+    await expect(card.locator("img")).toHaveCSS("scale", "1.045")
+    await expect(card.locator("img").locator("..")).toHaveCSS(
+      "overflow",
+      "hidden",
+    )
+    await page.mouse.move(0, 0)
+    await expect(title).toHaveCSS("color", "rgb(16, 28, 58)")
+  }
 })
 
 test("project cards navigate without an expanding reveal", async ({ page }) => {
@@ -213,7 +319,20 @@ test("a direct project detail visit loads the shell and gallery styles", async (
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto("/explore/projects/jollybee")
 
-  await expect(page.getByRole("main")).toHaveCSS("width", "1360px")
+  const banner = page.getByRole("banner")
+  const brand = banner.getByRole("link", { name: "EXP Digital Solutions home" })
+  const back = page.getByRole("link", { name: "Go Back" })
+  const heading = page.getByRole("heading", { name: "Jollybee", exact: true })
+  await expect(heading).toHaveCSS("font-size", "96px")
+  await expect(heading.locator("[data-reveal-line]")).toHaveCSS(
+    "animation-name",
+    "none",
+  )
+  await expect(page.locator("[data-hero-rings]")).toBeVisible()
+  await expect(
+    banner.getByRole("link", { name: "Start a project" }),
+  ).toHaveAttribute("href", "/explore/services")
+  expect((await back.boundingBox())?.x).toBe((await brand.boundingBox())?.x)
   const skipLink = page.getByRole("link", { name: "Skip to content" })
   await expect(skipLink).not.toBeInViewport()
   await page.keyboard.press("Tab")
@@ -225,6 +344,14 @@ test("a direct project detail visit loads the shell and gallery styles", async (
   await expect(grid).toHaveCSS("display", "grid")
   await expect(grid).toHaveCSS("column-gap", "12px")
   await expect(grid).toHaveCSS("grid-template-areas", '"a a b"')
+  await expect(grid.locator(":scope > span").first()).toHaveCSS(
+    "border-top-left-radius",
+    "22px",
+  )
+  const contact = page.getByRole("region", { name: "Let’s work together." })
+  await expect(
+    contact.getByRole("link", { name: "Start a project" }),
+  ).toHaveAttribute("href", "/explore/services")
 
   await page.setViewportSize({ width: 390, height: 844 })
   await expect(grid).toHaveCSS("column-gap", "6px")
@@ -233,45 +360,107 @@ test("a direct project detail visit loads the shell and gallery styles", async (
   )
 })
 
-test("project text and cards fade up on their first viewport entry", async ({
+test("the project catalog filters by type and search and crossfades its layouts", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 1280, height: 600 })
-  const heading = page.getByRole("heading", {
-    name: "Selected projects",
-    exact: true,
-  })
-  const card = page.locator("article").filter({ hasText: "Jollybee" })
+  await page.emulateMedia({ reducedMotion: "no-preference" })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.goto("/explore/projects")
+  const contact = page.getByRole("region", { name: "Let’s work together." })
+  await expect(
+    contact.getByRole("link", { name: "Start a project" }),
+  ).toHaveAttribute("href", "/explore/services")
+  await expect(
+    page.getByRole("contentinfo").getByRole("link", { name: "Contact" }),
+  ).toHaveAttribute("href", "#contact")
+  const tabs = page.getByRole("tablist", { name: "Project categories" })
+  const all = tabs.getByRole("tab", { name: "All projects" })
+  const catalog = page.getByRole("tabpanel")
+  const cards = catalog.getByRole("link", { name: /project details$/ })
+  const search = page.getByRole("searchbox", { name: "Search projects" })
+  await expect(all).toHaveAttribute("aria-selected", "true")
+  await expect(all.locator("sup")).toHaveText("3")
+  await expect(cards).toHaveCount(3)
+  await expect(page.getByRole("button", { name: "List view" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  )
+  await tabs.getByRole("tab", { name: "Digital experience" }).click()
+  await expect(cards).toHaveCount(1)
+  await expect(cards.first()).toHaveAccessibleName(/Mang Inasalan/)
+  await search.fill("Jollybee")
+  await expect(catalog.getByRole("status")).toHaveText(
+    "No projects match your search or category.",
+  )
+  await all.click()
+  await expect(cards).toHaveCount(1)
+  await expect(cards.first()).toHaveAccessibleName(/Jollybee/)
+  await search.clear()
+  await expect(cards).toHaveCount(3)
 
-  for (const target of [heading, card]) {
-    await page.goto("/explore/projects")
-    await expect(target).not.toBeInViewport()
-    await expect(target).toHaveCSS("opacity", "0")
-    const animated = await target.evaluate(async (element) => {
-      element.scrollIntoView({ block: "center", behavior: "instant" })
-      const deadline = performance.now() + 1500
-      while (performance.now() < deadline) {
-        await new Promise(requestAnimationFrame)
-        const opacity = Number(getComputedStyle(element).opacity)
-        if (opacity > 0 && opacity < 1) return true
-      }
-      return false
-    })
-    expect(animated).toBe(true)
-    await expect(target).toHaveCSS("opacity", "1")
-  }
+  const grid = page.getByRole("button", { name: "Grid view" })
+  await Promise.all([
+    page.waitForFunction(() => {
+      const list = document.querySelector('ul[data-view="list"][inert]')
+      const grid = document.querySelector('ul[data-view="grid"]')
+      if (!list || !grid) return false
+      const style = getComputedStyle(grid)
+      const offset = new DOMMatrixReadOnly(style.transform).m42
+      return (
+        Number(style.opacity) > 0 &&
+        Number(style.opacity) < 1 &&
+        offset > 0 &&
+        offset <= 6
+      )
+    }),
+    grid.click(),
+  ])
+  await expect(grid).toHaveAttribute("aria-pressed", "true")
+  await expect(cards).toHaveCount(3)
+  await page.setViewportSize({ width: 320, height: 800 })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    320,
+  )
 })
 
 test("project content stays visible with reduced motion", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" })
   await page.goto("/explore/projects")
   const heading = page.getByRole("heading", {
-    name: "Selected projects",
+    name: "Our projects.",
     exact: true,
   })
   await heading.scrollIntoViewIfNeeded()
   await expect(heading).toHaveCSS("opacity", "1")
   await expect(heading).toHaveCSS("transform", "none")
+  const featured = page.getByRole("region", { name: "Featured projects" })
+  await expect(featured).toHaveCSS("clip-path", "none")
+  await page.setViewportSize({ width: 320, height: 800 })
+  await expect(featured.locator(".project-name")).toHaveCSS(
+    "white-space",
+    "nowrap",
+  )
+  await featured.getByRole("button", { name: "Show Mang Inasalan" }).click()
+  const name = featured.getByRole("heading", { name: "Mang Inasalan" })
+  await expect(name).toHaveText("Mang Inasalan")
+  await expect(name.locator("[data-reveal-line]")).toHaveCSS(
+    "animation-name",
+    "none",
+  )
+  const wrapped = name.locator(".project-name")
+  await expect(wrapped).toHaveCSS("white-space", "normal")
+  await expect
+    .poll(() =>
+      wrapped.evaluate((element) => {
+        const lineHeight = Number.parseFloat(
+          getComputedStyle(element).lineHeight,
+        )
+        return Math.round(element.clientHeight / lineHeight)
+      }),
+    )
+    .toBe(2)
+  await expect(wrapped).toHaveCSS("font-size", "48px")
+  await expect(featured.locator("[data-project-cover-wipe]")).toHaveCount(0)
 })
 
 test("the homepage and public listing open the same showcase detail", async ({

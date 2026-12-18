@@ -26,35 +26,28 @@ const copy = {
     community: "EXP Digital Solutions community",
     choosePhoto: "Choose photo",
     showPhoto: "Show photo",
-    clientPhotoHero: {
-      login: {
-        title: ["Empower Your", "Digital Solutions", "Journey"],
-        description:
-          "Access powerful tools and insights to drive your campaigns forward. Sign in to continue your EXP Digital Solutions experience.",
-      },
-      register: {
-        title: ["Join the", "EXP Digital Solutions Community"],
-        description:
-          "Create your account to start managing bookings and services with EXP Digital Solutions.",
-      },
-    },
+    clientPhotoHeadlines: [
+      ["Your projects,", "in one place."],
+      ["Your next idea", "starts here."],
+      ["Better work,", "together."],
+    ],
     firstNamePlaceholder: "John",
     lastNamePlaceholder: "Doe",
     createAccountLink: "Register",
     signInLink: "Sign In",
-    noAccountYet: "Don't have an account?",
+    noAccountYet: "New to EXP?",
     haveAccountYet: "Already have an account?",
-    createOne: "Create one",
+    createOne: "Create an account",
     signInHere: "Sign in",
     loginTitle: "Welcome back",
-    loginSubtitle: "Unlock your personalized EXP journey by logging in below.",
+    loginSubtitle: "Sign in to your EXP client workspace.",
     workforceLoginTitle: "Staff sign in",
-    workforceEmailLabel: "Email",
+    workforceEmailLabel: "Work email",
     workforceSignInButton: "Sign in",
     registerTitle: "Create account",
     workforceLoginSubtitle: "Use your workforce credentials to continue.",
-    workforceAccessHelp: "Need access? Contact your Department Head.",
-    registerSubtitle: "Begin your digital journey with EXP today.",
+    workforceAccessHelp: "Need access? Contact your department head.",
+    registerSubtitle: "Track your bookings and work with your EXP team.",
     firstName: "First name",
     lastName: "Last name",
     contactNumber: "Contact number",
@@ -110,10 +103,6 @@ const copy = {
     dismissToast: "Dismiss notification",
     signInButton: "Sign In",
     createAccountButton: "Create Account",
-    workforcePortalPrompt: "EXP Digital Solutions team member?",
-    workforcePortalLink: "Open the team portal",
-    clientPortalPrompt: "Looking for client services?",
-    clientPortalLink: "Client sign in",
     workforceAccountRequired:
       "Use an Admin, Staff, or Superadmin account to access the team portal.",
     clientAccountRequired:
@@ -180,18 +169,11 @@ const copy = {
     community: "Komunidad ng EXP Digital Solutions",
     choosePhoto: "Pumili ng larawan",
     showPhoto: "Ipakita ang larawan",
-    clientPhotoHero: {
-      login: {
-        title: ["Paunlarin ang Iyong", "Digital na Paglalakbay", "Ngayon"],
-        description:
-          "Gamitin ang mga tool at insight para mapalago ang iyong mga campaign. Mag-sign in para magpatuloy sa EXP Digital Solutions.",
-      },
-      register: {
-        title: ["Sumali sa", "EXP Digital Solutions Community"],
-        description:
-          "Gumawa ng account para pamahalaan ang mga booking at serbisyo sa EXP Digital Solutions.",
-      },
-    },
+    clientPhotoHeadlines: [
+      ["Mga proyekto mo,", "nasa iisang lugar."],
+      ["Dito magsisimula", "ang ideya mo."],
+      ["Mas mahusay", "kapag sama-sama."],
+    ],
     firstNamePlaceholder: "Juan",
     lastNamePlaceholder: "Dela Cruz",
     createAccountLink: "Magrehistro",
@@ -200,11 +182,10 @@ const copy = {
     haveAccountYet: "May account ka na?",
     createOne: "Gumawa ng account",
     signInHere: "Mag-sign in",
-    loginTitle: "Maligayang Pagbabalik",
-    loginSubtitle:
-      "Simulan ang iyong natatanging EXP journey sa pag-sign in sa ibaba.",
+    loginTitle: "Maligayang pagbabalik",
+    loginSubtitle: "Mag-sign in sa iyong EXP client workspace.",
     workforceLoginTitle: "Mag-sign in sa Portal ng Team",
-    workforceEmailLabel: "Email",
+    workforceEmailLabel: "Email sa trabaho",
     workforceSignInButton: "Mag-sign in",
     registerTitle: "Gumawa ng account",
     workforceLoginSubtitle:
@@ -212,7 +193,7 @@ const copy = {
     workforceAccessHelp:
       "Kailangan ng access? Kontakin ang iyong Department Head.",
     registerSubtitle:
-      "Simulan ang iyong digital journey kasama ang EXP ngayon.",
+      "Subaybayan ang iyong mga booking at makipagtulungan sa EXP team.",
     firstName: "Pangalan",
     lastName: "Apelyido",
     contactNumber: "Numero ng telepono",
@@ -271,10 +252,6 @@ const copy = {
     dismissToast: "Isara ang abiso",
     signInButton: "Mag-sign In",
     createAccountButton: "Gumawa ng Account",
-    workforcePortalPrompt: "Miyembro ng EXP Digital Solutions team?",
-    workforcePortalLink: "Buksan ang portal ng team",
-    clientPortalPrompt: "Naghahanap ng client services?",
-    clientPortalLink: "Client sign in",
     workforceAccountRequired:
       "Gumamit ng Admin, Staff, o Superadmin account para ma-access ang portal ng team.",
     clientAccountRequired:

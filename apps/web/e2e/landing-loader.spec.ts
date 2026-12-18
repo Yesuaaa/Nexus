@@ -40,11 +40,14 @@ test("the homepage cuts a thin EXP X before sliding four panels outward", async 
   })
   const heroRequest = Promise.withResolvers<void>()
   const releaseHero = Promise.withResolvers<void>()
-  await page.route(/converyn-team-collaboration\.webp/, async (route) => {
-    heroRequest.resolve()
-    await releaseHero.promise
-    await route.continue()
-  })
+  await page.route(
+    "**/landing/exp-stop-the-scroll-poster.webp",
+    async (route) => {
+      heroRequest.resolve()
+      await releaseHero.promise
+      await route.continue()
+    },
+  )
   await page.goto("/", { waitUntil: "domcontentloaded" })
   await heroRequest.promise
   const loader = page.getByRole("status", {

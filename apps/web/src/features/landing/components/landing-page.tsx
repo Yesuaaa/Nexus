@@ -1,7 +1,7 @@
 import Link from "next/link"
 import localFont from "next/font/local"
 import { ArrowUpRight } from "lucide-react"
-import { SimpleAccordion } from "@/components/ui/simple-accordion"
+import { LandingAccordionSection } from "./landing-accordion-section"
 import {
   LandingHeader,
   LandingMotion,
@@ -137,25 +137,13 @@ export function LandingPage({
             </div>
           </section>
 
-          <section
+          <LandingAccordionSection
             id="faq"
-            aria-labelledby="faq-heading"
-            className={`${publicContentWidth} grid items-start gap-x-12 gap-y-3 py-[clamp(3rem,5vw,5.5rem)] md:grid-cols-[minmax(0,0.86fr)_minmax(0,1fr)]`}
-          >
-            <h2
-              id="faq-heading"
-              data-scroll-reveal="heading"
-              className="text-[clamp(2.75rem,5vw,4.5rem)] leading-none font-bold tracking-[-0.065em] md:pt-3"
-            >
-              <LandingRevealLine>FAQs</LandingRevealLine>
-            </h2>
-            <SimpleAccordion
-              items={faqItems}
-              variant="faq"
-              defaultOpenId="start"
-              className="max-w-[40rem]"
-            />
-          </section>
+            title="FAQs"
+            items={faqItems}
+            defaultOpenId="start"
+            className={publicContentWidth}
+          />
 
           <LandingContact
             href="/explore/services"

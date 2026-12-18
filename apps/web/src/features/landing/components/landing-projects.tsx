@@ -1,7 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
-import Image from "next/image"
+import { useState } from "react"
 import Link from "next/link"
 import { ArrowUpRight, Plus } from "lucide-react"
 import { AnimatePresence } from "motion/react"
@@ -9,6 +8,11 @@ import { Button } from "@/components/ui/button"
 import { PublicPagination } from "@/components/ui/public-pagination"
 import { GridViewIcon, ListViewIcon } from "@/components/ui/view-icons"
 import { ViewCrossfadePanel } from "@/components/ui/view-crossfade"
+import {
+  ProjectCover,
+  ProjectCoverWipe,
+  type ProjectWipeDirection,
+} from "@/features/projects/components/project-cover"
 import type { ShowcaseCard } from "@/features/projects/model/showcase-projects"
 import { usePrefersReducedMotion } from "@/lib/use-prefers-reduced-motion"
 import { publicContentWidth } from "./landing-layout"
@@ -22,36 +26,6 @@ const projectViews = [
 const projectControlClass =
   "min-h-11 cursor-pointer gap-1.5 bg-transparent px-0 text-sm font-medium hover:bg-transparent hover:text-(color:--landing-action)"
 
-type GalleryWipe = "previous" | "next"
-
-function ProjectCover({
-  project,
-  className,
-  sizes,
-  children,
-}: {
-  project: ShowcaseCard
-  className: string
-  sizes: string
-  children?: ReactNode
-}) {
-  return (
-    <div
-      className={`relative overflow-hidden bg-(--landing-line) ${className}`}
-    >
-      <Image
-        src={project.image}
-        alt=""
-        fill
-        sizes={sizes}
-        unoptimized={project.image.startsWith("https://")}
-        className="object-cover transition-transform duration-500 ease-out motion-safe:group-hover:scale-[1.045] motion-safe:group-focus-visible:scale-[1.045]"
-      />
-      {children}
-    </div>
-  )
-}
-
 function ProjectGallery({
   projects,
   conceptsOnly,
@@ -60,7 +34,7 @@ function ProjectGallery({
 }: {
   projects: ShowcaseCard[]
   conceptsOnly: boolean
-  wipe: GalleryWipe | null
+  wipe: ProjectWipeDirection | null
   onWipeComplete: () => void
 }) {
   return (
@@ -77,7 +51,7 @@ function ProjectGallery({
             className="group block rounded-[clamp(0.875rem,1.5vw,1.5rem)]"
           >
             <ProjectCover
-              project={project}
+              image={project.image}
               className="aspect-[4/3] rounded-[inherit] md:h-[min(40cqw,37.5rem)] md:aspect-auto"
               sizes={
                 index === 0
@@ -86,11 +60,9 @@ function ProjectGallery({
               }
             >
               {wipe && (
-                <span
-                  aria-hidden="true"
-                  data-project-cover-wipe={wipe}
-                  className="pointer-events-none absolute inset-0 bg-(--landing-blue) motion-reduce:opacity-0"
-                  onAnimationEnd={index === 0 ? onWipeComplete : undefined}
+                <ProjectCoverWipe
+                  direction={wipe}
+                  onComplete={index === 0 ? onWipeComplete : undefined}
                 />
               )}
             </ProjectCover>
@@ -131,7 +103,7 @@ function ProjectList({
             className="group grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 py-3.5 md:grid-cols-[auto_minmax(0,1.3fr)_minmax(0,1fr)_auto] md:gap-x-[clamp(1.5rem,4vw,3rem)]"
           >
             <ProjectCover
-              project={project}
+              image={project.image}
               className="row-span-2 aspect-[5/3] w-20 rounded-md sm:w-36 md:row-span-1"
               sizes="(max-width: 639px) 80px, 144px"
             />
@@ -165,7 +137,7 @@ export function LandingProjects({ projects }: { projects: ShowcaseCard[] }) {
     useState<(typeof projectViews)[number]["value"]>("gallery")
   const [gallery, setGallery] = useState<{
     page: number
-    wipe: GalleryWipe | null
+    wipe: ProjectWipeDirection | null
   }>({ page: 1, wipe: null })
   const reducedMotion = usePrefersReducedMotion()
   const count = projects.length

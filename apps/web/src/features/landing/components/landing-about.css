@@ -1,0 +1,9 @@
+﻿.public-services-main:has(> .about-page.public-catalog) {
+  padding-top: clamp(44px, 5.1vw, 70px);
+}
+
+@container public-catalog (width >= 850px) {
+  .about-page .public-catalog-hero {
+    grid-template-columns: max-content 1fr min(36%, 27rem);
+  }
+}
