@@ -26,7 +26,10 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Pill } from "@/components/ui/pill"
 import { Form } from "@/components/ui/form"
 import {
+  DetailItem,
+  DetailList,
   SidePanel,
+  SidePanelFieldset,
   SidePanelHeader,
   SidePanelSection,
   SidePanelBody,
@@ -145,7 +148,7 @@ function FormatEditor({
             disabled={busy}
             className="m-0 grid min-w-0 gap-4 border-0 p-0"
           >
-            <div className="grid gap-3 sm:grid-cols-2">
+            <SidePanelFieldset title="File settings">
               {(
                 [
                   ["institution", "Institution"],
@@ -213,7 +216,7 @@ function FormatEditor({
                   ["MINOR_UNITS", "Minor units"],
                 ]}
               />
-            </div>
+            </SidePanelFieldset>
             <div className="flex flex-wrap gap-4 text-sm">
               <label className="inline-flex items-center gap-2">
                 <Checkbox
@@ -232,7 +235,7 @@ function FormatEditor({
                 Include UTF-8 BOM
               </label>
             </div>
-            <h3 className="font-medium">Columns</h3>
+            <h3 className="m-0 text-sm font-semibold">Columns</h3>
             {config.columns.map((column, index) => (
               <div
                 key={index}
@@ -537,44 +540,65 @@ export function PayrollBankFormatsPage() {
           />
           <SidePanelBody>
             {error && <Alert role="alert">{error}</Alert>}
-            <SidePanelSection title="Format versions">
-              <div className="mt-2">
+            <SidePanelSection
+              title="Format versions"
+              action={
                 <BankResponseFormats profileId={profile.id} manage={manage} />
-              </div>
+              }
+            >
               <ul className="m-0 grid list-none gap-3 p-0">
                 {profile.versions.map((version) => (
                   <li
                     key={version.id}
                     className="grid gap-2 rounded-lg border border-border p-3 text-sm [&>p]:m-0"
                   >
-                    <p>
-                      {version.name} · v{version.version} ·{" "}
-                      {version.active
-                        ? "Active"
-                        : version.activatedAt
-                          ? "Archived"
-                          : "Draft"}
-                    </p>
-                    <p>{version.description}</p>
-                    <p>
-                      Created {formatDateTime(version.createdAt, "Asia/Manila")}{" "}
-                      by {version.createdBy}
-                    </p>
-                    {version.activatedAt && (
-                      <p>
-                        Activated{" "}
-                        {formatDateTime(version.activatedAt, "Asia/Manila")} by{" "}
-                        {version.activatedBy}
-                      </p>
-                    )}
-                    <p>
-                      {version.configuration.columns
-                        .map(({ header, field }) => header || field)
-                        .join(", ")}
-                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h4 className="m-0 text-sm font-semibold">
+                        Version {version.version}
+                      </h4>
+                      <Pill
+                        tone={
+                          version.active
+                            ? "success"
+                            : version.activatedAt
+                              ? "neutral"
+                              : "warning"
+                        }
+                      >
+                        {version.active
+                          ? "Active"
+                          : version.activatedAt
+                            ? "Archived"
+                            : "Draft"}
+                      </Pill>
+                    </div>
+                    <DetailList layout="rows">
+                      <DetailItem label="Profile">{version.name}</DetailItem>
+                      {version.description && (
+                        <DetailItem label="Description">
+                          {version.description}
+                        </DetailItem>
+                      )}
+                      <DetailItem label="Created">
+                        {formatDateTime(version.createdAt, "Asia/Manila")} by{" "}
+                        {version.createdBy}
+                      </DetailItem>
+                      {version.activatedAt && (
+                        <DetailItem label="Activated">
+                          {formatDateTime(version.activatedAt, "Asia/Manila")}{" "}
+                          by {version.activatedBy}
+                        </DetailItem>
+                      )}
+                      <DetailItem label="Columns">
+                        {version.configuration.columns
+                          .map(({ header, field }) => header || field)
+                          .join(", ")}
+                      </DetailItem>
+                    </DetailList>
                     {manage && !profile.retiredAt && !version.activatedAt && (
                       <Button
                         variant="outline"
+                        className="justify-self-start"
                         disabled={busy}
                         onClick={() =>
                           void action(

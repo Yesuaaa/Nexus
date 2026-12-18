@@ -245,8 +245,9 @@ async function inspectBankFile(
   const reference = batch.batch.calculation.run.reference || batchId
   const date = manilaCalendarDay(batch.preparedAt).toISOString().slice(0, 10)
   const [year, month, day] = date.split("-")
-  if (generate) requirePayrollDestinationEncryption()
+  requirePayrollDestinationEncryption()
   const rows: string[][] = []
+  let syntheticCount = 0
   const results = batch.instructions.map((instruction) => {
     const issues: string[] = []
     const snapshot = isPlainObject(instruction.destinationSnapshot)
@@ -271,18 +272,34 @@ async function inspectBankFile(
     else if (!balance.reserved.eq(instruction.amount))
       issues.push("Original amount is no longer fully reserved")
     let account = ""
-    if (generate && cipher) {
+    if (cipher) {
       try {
         account = decryptPayrollDestination(
           cipher,
           instruction.employeeId,
           instruction.destinationId,
         )
+        if (snapshot.environment === "XENDIT_TEST") {
+          syntheticCount++
+          const suffix = /^TEST-BPI-(\d{4})$/.exec(account)?.[1]
+          if (
+            ["development", "test"].includes(process.env.NODE_ENV ?? "") &&
+            snapshot.channel === "PH_BPI" &&
+            suffix
+          ) {
+            account = "000000" + suffix
+          } else {
+            issues.push(
+              "Synthetic bank account is only supported for local test exports",
+            )
+            account = ""
+          }
+        } else if (!/^\d+$/.test(account)) {
+          issues.push("Account number must contain digits")
+        }
       } catch {
         issues.push("Account snapshot could not be decrypted")
       }
-      if (!/^\d+$/.test(account))
-        issues.push("Account number must contain digits")
     }
     const values = {
       accountNumber: account,
@@ -307,7 +324,7 @@ async function inspectBankFile(
     const cells = config.columns.map((column, index) => {
       const value =
         column.field === "static" ? (column.value ?? "") : values[column.field]
-      if (generate || column.field !== "accountNumber") {
+      if (account || column.field !== "accountNumber") {
         if (column.required && !value.trim())
           issues.push(`Column ${index + 1} (${column.field}) is required`)
         if (column.maxLength && [...value].length > column.maxLength)
@@ -337,9 +354,16 @@ async function inspectBankFile(
       }),
     }
   })
+  if (syntheticCount && syntheticCount !== results.length) {
+    for (const row of results)
+      row.issues.push(
+        "Prepare separate files for synthetic and real bank accounts",
+      )
+  }
   return {
     config,
     rows,
+    synthetic: syntheticCount > 0,
     active,
     reference,
     review: {
@@ -413,13 +437,8 @@ export async function generateBankFile(
       })
       if (!version) fail(404, "Bank format version not found")
       await lockBankFormat(tx, version.profileId)
-      const { review, config, rows, reference } = await inspectBankFile(
-        tx,
-        bankBatchId,
-        batchId,
-        versionId,
-        true,
-      )
+      const { review, config, rows, reference, synthetic } =
+        await inspectBankFile(tx, bankBatchId, batchId, versionId, true)
       if (!review.valid) return { review }
       if (review.exports && body.confirmReexport !== true)
         fail(409, "Confirm the batch re-export")
@@ -432,6 +451,7 @@ export async function generateBankFile(
           .slice(0, 50) || "bank"
       const fileName =
         [
+          ...(synthetic ? ["TEST-ONLY"] : []),
           slug(version.profileId),
           slug(reference),
           manilaCalendarDay().toISOString().slice(0, 10),

@@ -97,6 +97,68 @@ export async function lockBankParent(
   return batch
 }
 
+function bankDestinationWhere(): Prisma.PayrollEmployeeDestinationWhereInput {
+  return {
+    status: "APPROVED",
+    OR: [
+      { environment: "REAL", channel: "BANK_TRANSFER" },
+      ...(["development", "test"].includes(process.env.NODE_ENV ?? "")
+        ? [{ environment: "XENDIT_TEST" as const, channel: "PH_BPI" }]
+        : []),
+    ],
+  }
+}
+
+export async function listPayrollBankCandidates(batchId: string) {
+  return getPrisma()!.$transaction(async (tx) => {
+    const batch = await lockBankParent(tx, batchId)
+    if (batch.status !== "BLOCKED" || batch.currency !== "PHP") return []
+    const payouts = await tx.payrollDisbursementItem.findMany({
+      where: {
+        batchId,
+        amount: { gt: 0 },
+        payrollItem: { status: "CALCULATED" },
+      },
+      select: {
+        id: true,
+        payrollItem: {
+          select: { id: true, employeeId: true, employeeNameSnapshot: true },
+        },
+      },
+      orderBy: { id: "asc" },
+    })
+    const destinations = await tx.payrollEmployeeDestination.findMany({
+      where: {
+        ...bankDestinationWhere(),
+        employeeId: {
+          in: payouts.map(({ payrollItem }) => payrollItem.employeeId),
+        },
+      },
+      select: { id: true, employeeId: true, masked: true, channel: true },
+    })
+    const rows = []
+    for (const { id, payrollItem } of payouts) {
+      const matches = destinations.filter(
+        (destination) => destination.employeeId === payrollItem.employeeId,
+      )
+      if (!matches.length) continue
+      const allocation = await readPayrollAllocation(tx, payrollItem.id)
+      if (allocation.available.gt(0))
+        rows.push({
+          payoutItemId: id,
+          employeeName: payrollItem.employeeNameSnapshot,
+          available: allocation.available.toFixed(2),
+          destinations: matches.map(({ id, masked, channel }) => ({
+            id,
+            masked,
+            channel,
+          })),
+        })
+    }
+    return rows.sort((a, b) => a.employeeName.localeCompare(b.employeeName))
+  })
+}
+
 export async function preparePayrollBankBatch(
   auth: AuthContext,
   batchId: string,
@@ -205,7 +267,11 @@ export async function preparePayrollBankBatch(
           fail(409, "Payment exceeds the unallocated outstanding balance")
         const employeeId = payout.payrollItem.employeeId
         const destination = await tx.payrollEmployeeDestination.findFirst({
-          where: { id: item.destinationId, employeeId, status: "APPROVED" },
+          where: {
+            ...bankDestinationWhere(),
+            id: item.destinationId,
+            employeeId,
+          },
           select: {
             environment: true,
             channel: true,

@@ -748,40 +748,43 @@ export function PayrollDisbursementsPage({
                   }
                 />
               )}
-            {!runs.error && !runs.loading && !runSearchPending && eligibleRuns.length > 0 && (
-              <fieldset className="min-w-0">
-                <legend className="mb-2 text-sm font-medium">
-                  Approved payroll run
-                </legend>
-                <div className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
-                  {eligibleRuns.map((run) => (
-                    <label
-                      key={run.id}
-                      className="flex min-h-14 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/60 has-[:checked]:bg-muted has-[:focus-visible]:outline has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ring has-[:disabled]:cursor-default"
-                    >
-                      <input
-                        type="radio"
-                        name="approved-payroll-run"
-                        value={run.id}
-                        checked={runId === run.id}
-                        disabled={busy}
-                        onChange={() => setRunId(run.id)}
-                        className="size-4 shrink-0 accent-[var(--portal-brand)]"
-                      />
-                      <span className="grid min-w-0 gap-0.5">
-                        <span className="break-words text-sm font-medium">
-                          {run.reference ?? run.period.cutoffLabel}
+            {!runs.error &&
+              !runs.loading &&
+              !runSearchPending &&
+              eligibleRuns.length > 0 && (
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-sm font-medium">
+                    Approved payroll run
+                  </legend>
+                  <div className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                    {eligibleRuns.map((run) => (
+                      <label
+                        key={run.id}
+                        className="flex min-h-14 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/60 has-[:checked]:bg-muted has-[:focus-visible]:outline has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ring has-[:disabled]:cursor-default"
+                      >
+                        <input
+                          type="radio"
+                          name="approved-payroll-run"
+                          value={run.id}
+                          checked={runId === run.id}
+                          disabled={busy}
+                          onChange={() => setRunId(run.id)}
+                          className="size-4 shrink-0 accent-[var(--portal-brand)]"
+                        />
+                        <span className="grid min-w-0 gap-0.5">
+                          <span className="break-words text-sm font-medium">
+                            {run.reference ?? run.period.cutoffLabel}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {run.reference && `${run.period.cutoffLabel} · `}
+                            Revision {run.latestCalculation?.revision}
+                          </span>
                         </span>
-                        <span className="text-xs text-muted-foreground">
-                          {run.reference && `${run.period.cutoffLabel} · `}
-                          Revision {run.latestCalculation?.revision}
-                        </span>
-                      </span>
-                    </label>
-                  ))}
-                </div>
-              </fieldset>
-            )}
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
             {selectedRun?.latestCalculation && (
               <DetailList>
                 <DetailItem label="Frequency">
@@ -819,7 +822,13 @@ export function PayrollDisbursementsPage({
             </Button>
             <Button
               variant="brand"
-              disabled={!selectedRun?.latestCalculation || runs.loading || runSearchPending || !!runs.error || busy}
+              disabled={
+                !selectedRun?.latestCalculation ||
+                runs.loading ||
+                runSearchPending ||
+                !!runs.error ||
+                busy
+              }
               onClick={() => void prepareBatch()}
             >
               {busy ? "Preparing…" : "Prepare batch"}
@@ -920,11 +929,15 @@ export function PayrollDisbursementsPage({
                 !cancel && <Alert role="alert">{error}</Alert>}
               {batch && !detail.error && (
                 <>
-                  <TabsContent value="bank-files" className="mt-0">
+                  <TabsContent
+                    value="bank-files"
+                    className="mt-0 grid gap-5 outline-none"
+                  >
                     <PayrollBankFilePreparation
                       key={batch.id}
                       batchId={batch.id}
                       manage={manage}
+                      validated={batch.status === "BLOCKED"}
                     />
                   </TabsContent>
                   <TabsContent

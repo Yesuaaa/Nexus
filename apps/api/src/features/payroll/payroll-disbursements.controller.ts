@@ -29,6 +29,7 @@ import { requirePermission } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
 import { writeWorkforceManagementChange } from "../employees/workforce-management-history.js"
 import {
+  listPayrollBankCandidates,
   preparePayrollBankBatch,
   readPayrollBankAllocations,
   releasePayrollBankAllocation,
@@ -853,6 +854,15 @@ disbursementsRouter.post("/disbursements", manage, async (req, res) => {
   })
   res.json(view(batch))
 })
+
+disbursementsRouter.get(
+  "/disbursements/:id/bank-batch-candidates",
+  manage,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store")
+    res.json(await listPayrollBankCandidates(String(req.params.id)))
+  },
+)
 
 disbursementsRouter.post(
   "/disbursements/:id/bank-batches",

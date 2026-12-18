@@ -1,7 +1,20 @@
 "use client"
 
-import { useState } from "react"
+import { Paperclip } from "lucide-react"
+import { AttachmentPreview } from "@/features/request-workflow/components/attachment-preview"
+import { useId, useRef, useState } from "react"
 import { Alert } from "@/components/ui/alert"
+import { Form } from "@/components/ui/form"
+import {
+  DetailItem,
+  DetailList,
+  SidePanel,
+  SidePanelBody,
+  SidePanelButton,
+  SidePanelFooter,
+  SidePanelHeader,
+  SidePanelSection,
+} from "@/components/ui/side-panel"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -138,6 +151,7 @@ function ResponseFormatsDialog({
   manage: boolean
   close: () => void
 }) {
+  const formId = useId()
   const path = formatUrl(profileId)
   const versions = useAsyncResource(
     (signal) => apiRequest<ResponseVersion[]>(path, { signal }),
@@ -180,24 +194,29 @@ function ResponseFormatsDialog({
     }
   }
   return (
-    <Dialog
+    <SidePanel
       open
-      onOpenChange={(next) => {
-        if (!next && !busy) close()
-      }}
+      readable
+      layout="responsive"
+      busy={busy}
+      dismissible={!draft}
+      onOpenChange={(open) => !open && close()}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>Bank response formats</DialogTitle>
-          <DialogDescription>{genericBankFormat}</DialogDescription>
-        </DialogHeader>
+      <SidePanelHeader
+        title="Bank response formats"
+        description={genericBankFormat}
+        closeDisabled={busy}
+      />
+      <SidePanelBody>
         {(versions.error || error) && (
           <Alert role="alert">{versions.error || error}</Alert>
         )}
         {versions.loading && <p role="status">Loading response formats</p>}
         {versions.data?.map((version) => (
-          <details key={version.id} className="border-b pb-2 text-sm">
-            <summary>Version {version.version}</summary>
+          <SidePanelSection
+            key={version.id}
+            title={"Version " + version.version}
+          >
             <p>
               Created {version.createdAt.slice(0, 10)} by {version.createdBy}
             </p>
@@ -205,22 +224,22 @@ function ResponseFormatsDialog({
               UTF-8 · {version.configuration.dateFormat} ·{" "}
               {version.configuration.amountFormat}
             </p>
-            <dl>
+            <DetailList>
               {Object.entries(version.configuration.columns).map(
                 ([key, value]) => (
-                  <div key={key} className="flex gap-2">
-                    <dt>
-                      {headers.find(([field]) => field === key)?.[1] ?? key}
-                    </dt>
-                    <dd>{value}</dd>
-                  </div>
+                  <DetailItem
+                    key={key}
+                    label={headers.find(([field]) => field === key)?.[1] ?? key}
+                  >
+                    {value}
+                  </DetailItem>
                 ),
               )}
-            </dl>
+            </DetailList>
             <p className="whitespace-pre-line">
               {statusText(version.configuration)}
             </p>
-          </details>
+          </SidePanelSection>
         ))}
         {manage && !draft && (
           <Button
@@ -235,7 +254,8 @@ function ResponseFormatsDialog({
           </Button>
         )}
         {draft && (
-          <form
+          <Form
+            id={formId}
             className="grid gap-3"
             onSubmit={(event) => {
               event.preventDefault()
@@ -307,15 +327,31 @@ function ResponseFormatsDialog({
                 </span>
               </label>
             </fieldset>
-            <div>
-              <Button type="submit" disabled={busy}>
-                Save response format version
-              </Button>
-            </div>
-          </form>
+          </Form>
         )}
-      </DialogContent>
-    </Dialog>
+      </SidePanelBody>
+      <SidePanelFooter>
+        <SidePanelButton
+          variant="secondary"
+          disabled={busy}
+          onClick={
+            draft
+              ? () => {
+                  setDraft(null)
+                  setError("")
+                }
+              : close
+          }
+        >
+          {draft ? "Cancel" : "Done"}
+        </SidePanelButton>
+        {draft && (
+          <SidePanelButton type="submit" form={formId} disabled={busy}>
+            {busy ? "Saving…" : "Save response format version"}
+          </SidePanelButton>
+        )}
+      </SidePanelFooter>
+    </SidePanel>
   )
 }
 
@@ -368,6 +404,7 @@ function ImportDialog({
   )
   const [version, setVersion] = useState("")
   const [file, setFile] = useState<File | null>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
   const [preview, setPreview] = useState<Preview | null>(null)
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
@@ -452,23 +489,54 @@ function ImportDialog({
                 Create a response format for this profile in Bank Formats.
               </p>
             )}
-            <label className="grid gap-1 text-sm">
-              Bank response CSV
-              <FormInput
+            <div className="grid gap-2">
+              <p className="m-0 text-sm font-medium">Bank response CSV</p>
+              <input
+                ref={fileInput}
                 type="file"
+                aria-label="Bank response CSV"
                 accept=".csv,text/csv"
                 disabled={busy}
+                className="sr-only"
+                tabIndex={-1}
                 onChange={(event) => {
-                  setFile(event.target.files?.[0] ?? null)
+                  const selected = event.currentTarget.files?.[0]
+                  event.currentTarget.value = ""
+                  if (!selected) return
+                  setFile(selected)
                   setPreview(null)
+                  setError("")
+                  setNotice("")
                 }}
               />
-            </label>
-            {file && (
-              <p className="text-sm">
-                {file.name} · {file.size.toLocaleString()} bytes
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="justify-self-start"
+                disabled={busy}
+                onClick={() => fileInput.current?.click()}
+              >
+                <Paperclip size={14} aria-hidden="true" />
+                {file ? "Replace CSV" : "Choose CSV"}
+              </Button>
+              {file && (
+                <AttachmentPreview
+                  file={file}
+                  compact
+                  disabled={busy}
+                  onRemove={() => {
+                    setFile(null)
+                    setPreview(null)
+                    setError("")
+                    setNotice("")
+                  }}
+                />
+              )}
+              <p className="m-0 text-xs text-muted-foreground">
+                CSV up to 256 KB.
               </p>
-            )}
+            </div>
             <div>
               <Button
                 variant="outline"
