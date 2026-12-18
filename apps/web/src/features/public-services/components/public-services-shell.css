@@ -6,11 +6,14 @@
   --catalog-line: #d7d6d2;
   color: var(--catalog-ink);
 }
-.public-services-services-root:has([data-services-hero-destination]) {
-  background-color: #fff;
+.public-services-services-root:has(.public-services-catalog) {
+  --landing-paper: #f1f6f8;
 }
-.public-services-services-root:has([data-services-hero-destination])::before {
+.public-services-services-root:has(.public-services-catalog)::before {
   display: none;
+}
+.public-services-main:has(> .public-services-catalog) + footer {
+  margin-top: 0;
 }
 .public-services-main {
   max-width: 1360px;
@@ -72,7 +75,7 @@
   letter-spacing: -2.6px;
   overflow-wrap: anywhere;
 }
-.public-services-main h1 > span {
+.public-services-main h1 > span:not([data-reveal-mask]) {
   color: var(--catalog-blue);
 }
 .public-services-main:has(
@@ -120,14 +123,19 @@
   color: var(--catalog-muted);
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 1101px) {
   .public-services-main {
-    padding-inline: 30px;
+    padding-inline: 32px;
+  }
+}
+@media (max-width: 761px) {
+  .public-services-main {
+    padding-inline: 24px;
   }
 }
 @media (max-width: 760px) {
   .public-services-main {
-    padding: 35px 24px 0;
+    padding-block: 35px 0;
   }
   .public-services-main :where(h1) {
     font-size: 43px;

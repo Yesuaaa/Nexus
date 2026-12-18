@@ -4,17 +4,17 @@
 /* Public routes and persistent UI only; portal utilities load with its layout. */
 @source "./app";
 @source not "./app/(portal)";
+@source "./components/layout/management-view-toggle.tsx";
 @source "./components/ui";
 @source "./features/auth";
 @source "./features/legal";
 @source "./features/landing";
 @source "./features/projects/components/project-showcase-card.tsx";
-@source "./features/projects/components/project-scroll-image.tsx";
 @source "./features/projects/components/showcase-image-grid.tsx";
 @source "./features/public-services";
 @source "./features/services/components/service-card-styles.ts";
 @source "./features/services/components/service-card.tsx";
-@source "./features/services/components/service-pagination.tsx";
+@source "./features/services/components/service-thumbnail.tsx";
 @source "./features/not-found";
 @source "./lib";
 

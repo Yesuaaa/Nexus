@@ -1,6 +1,6 @@
 "use client"
 
-import { useRef, useState, type CSSProperties, type PointerEvent } from "react"
+import { useRef, useState, type PointerEvent } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { motion, useReducedMotion } from "motion/react"
@@ -29,7 +29,7 @@ function ServiceImage({ service }: { service: PublicService }) {
       src={service.imageUrl}
       alt={service.imageAltText || service.name}
       fill
-      sizes="(max-width: 761px) 100vw, 360px"
+      sizes="(max-width: 1024px) 100vw, (max-width: 1596px) 39vw, 565px"
       unoptimized
       onLoad={() => setStatus("loaded")}
       onError={() => setStatus("failed")}
@@ -66,7 +66,7 @@ export function LandingServices() {
 
   if (resource.loading)
     return (
-      <p className="py-10 text-(color:--landing-muted)" role="status">
+      <p className="py-10 text-white/75" role="status">
         Loading services…
       </p>
     )
@@ -77,7 +77,7 @@ export function LandingServices() {
         <button
           type="button"
           onClick={resource.retry}
-          className="mt-3 underline"
+          className="mt-3 underline hover:text-(color:--landing-highlight)"
         >
           Try again
         </button>
@@ -85,55 +85,44 @@ export function LandingServices() {
     )
   if (!selected)
     return (
-      <p className="py-10 text-(color:--landing-muted)">
+      <p className="py-10 text-white/75">
         No services are available right now.
       </p>
     )
 
   return (
-    <div className="grid grid-cols-[minmax(0,0.8fr)_minmax(0,1.6fr)] min-[1025px]:min-h-[100vh] max-[1025px]:grid-cols-1">
+    <div className="mt-[clamp(1.25rem,3vh,2.5rem)] grid grid-cols-[minmax(0,0.39fr)_minmax(0,0.61fr)] items-start gap-x-[clamp(1.5rem,3.3vw,3.5rem)] gap-y-6 max-[1025px]:grid-cols-1">
       <div
-        className="flex flex-col items-start justify-center border-r border-(--landing-line) py-10 pr-10 max-[1025px]:order-2 max-[1025px]:border-r-0 max-[1025px]:py-7 max-[1025px]:pr-0"
+        className="min-w-0 min-[1025px]:sticky min-[1025px]:top-[calc(var(--landing-header-height)_+_1rem)] max-[1025px]:order-2"
         aria-live="polite"
         aria-atomic="true"
       >
-        <div
-          className="w-full translate-y-(--service-offset) transition-[translate] duration-500 ease-out max-[1025px]:translate-y-0 motion-reduce:translate-y-0 motion-reduce:transition-none"
-          style={
-            {
-              "--service-offset": `${(selectedIndex - (services.length - 1) / 2) * 18}px`,
-            } as CSSProperties
-          }
-        >
-          <div className="relative aspect-[4/3] w-full max-w-[360px] overflow-hidden bg-(--service-preview-background) text-(color:--landing-blue) [--service-preview-background:color-mix(in_srgb,var(--landing-ink)_5%,var(--landing-paper))]">
-            {services.map((service) =>
-              service.imageUrl ? (
-                <ServiceThumbnail
-                  key={service.imageUrl + service.id}
-                  src={service.imageUrl}
-                  visible={service.id === selected.id}
-                  eager
-                />
-              ) : null,
-            )}
-            <ServiceImage key={selected.id} service={selected} />
-          </div>
-          <p className="mt-7 text-sm text-(color:--landing-muted)">
-            {selected.name}
-          </p>
-          <p className="mt-2 max-w-[360px] text-[clamp(17px,1.6vw,21px)] leading-[1.5] tracking-[-0.02em]">
-            {selected.description}
-          </p>
-          <Link
-            href={publicServicePath(selected)}
-            className="mt-6 inline-flex items-center gap-3 text-sm font-medium hover:text-(color:--landing-blue)"
-          >
-            View service <ArrowUpRight size={16} aria-hidden="true" />
-          </Link>
+        <div className="relative aspect-[4/3] w-full overflow-hidden bg-(--service-preview-background) text-(color:--landing-highlight) [--service-preview-background:color-mix(in_srgb,white_8%,var(--landing-midnight))] min-[1025px]:max-h-[42vh]">
+          {services.map((service) =>
+            service.imageUrl ? (
+              <ServiceThumbnail
+                key={service.imageUrl + service.id}
+                src={service.imageUrl}
+                visible={service.id === selected.id}
+                eager
+              />
+            ) : null,
+          )}
+          <ServiceImage key={selected.id} service={selected} />
         </div>
+        <p className="mt-7 text-sm text-white/75">{selected.name}</p>
+        <p className="mt-2 text-[clamp(17px,1.6vw,21px)] leading-[1.5] tracking-[-0.02em]">
+          {selected.description}
+        </p>
+        <Link
+          href={publicServicePath(selected)}
+          className="mt-6 inline-flex items-center gap-3 text-sm font-medium hover:text-(color:--landing-highlight) focus-visible:text-(color:--landing-highlight)"
+        >
+          View service <ArrowUpRight size={16} aria-hidden="true" />
+        </Link>
       </div>
       <motion.div
-        className="flex flex-col justify-center gap-3 py-10 pl-12 max-[1025px]:order-1 max-[1025px]:gap-2 max-[1025px]:py-7 max-[1025px]:pl-0"
+        className="flex min-w-0 flex-col gap-[clamp(0.5rem,2.45vh,1.375rem)] max-[1025px]:order-1 max-[1025px]:gap-2"
         role="group"
         aria-label="Choose a service"
         initial={reduceMotion ? false : "hidden"}
@@ -145,17 +134,6 @@ export function LandingServices() {
           visible: { transition: { staggerChildren: reduceMotion ? 0 : 0.12 } },
         }}
       >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
-          <p className="text-sm font-semibold tracking-[0.12em] text-[#203f8c]">
-            [ SERVICES ]
-          </p>
-          <Link
-            href="/explore/services"
-            className="inline-flex shrink-0 items-center gap-3 text-sm font-medium whitespace-nowrap hover:text-(color:--landing-blue) [&_svg]:shrink-0"
-          >
-            View all services <ArrowUpRight size={16} aria-hidden="true" />
-          </Link>
-        </div>
         {services.map((service, index) => (
           <motion.div
             key={service.id}
@@ -172,12 +150,12 @@ export function LandingServices() {
               className="group flex w-full min-w-0 cursor-pointer items-start gap-4 text-left"
             >
               <span
-                className={`pointer-events-none pt-[0.45em] text-xs font-semibold transition-transform duration-500 ease-out group-hover:translate-x-4 group-focus-visible:translate-x-4 motion-reduce:translate-x-0 motion-reduce:transition-none ${selectedIndex === index ? "text-[#203f8c]" : "text-(color:--landing-muted)"}`}
+                className={`pointer-events-none pt-[0.45em] text-xs font-semibold transition-transform duration-500 ease-out group-hover:translate-x-4 group-focus-visible:translate-x-4 motion-reduce:translate-x-0 motion-reduce:transition-none ${selectedIndex === index ? "text-(color:--landing-highlight)" : "text-white/75"}`}
               >
                 [{String(index + 1).padStart(2, "0")}]
               </span>
               <span
-                className={`pointer-events-none min-w-0 text-[clamp(28px,5vw,68px)] leading-[1.12] font-medium tracking-[-0.055em] [overflow-wrap:anywhere] transition-[color,translate] duration-500 ease-out group-hover:translate-x-2 group-focus-visible:translate-x-2 motion-reduce:translate-x-0 motion-reduce:transition-none ${selectedIndex === index ? "text-[#203f8c]" : "text-(color:--landing-muted) group-hover:text-(color:--landing-ink)"}`}
+                className={`pointer-events-none min-w-0 text-[clamp(28px,min(5vw,8vh),68px)] leading-[1.12] font-medium tracking-[-0.055em] [overflow-wrap:anywhere] transition-[color,translate] duration-500 ease-out group-hover:translate-x-2 group-focus-visible:translate-x-2 motion-reduce:translate-x-0 motion-reduce:transition-none ${selectedIndex === index ? "text-(color:--landing-highlight)" : "text-white"}`}
               >
                 {service.name}
               </span>

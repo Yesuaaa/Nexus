@@ -13,6 +13,7 @@ publicServicesRouter.get("/services", async (request, response) => {
       request.query.q,
       request.query.page,
       request.query.category,
+      request.query.pageSize,
     ),
   )
 })

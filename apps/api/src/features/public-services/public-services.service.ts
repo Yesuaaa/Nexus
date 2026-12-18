@@ -8,6 +8,7 @@ import {
   idInput,
   pageInput,
   searchInput,
+  servicePageSizeInput,
   statusInput,
   validateInquiry,
   validateReview,
@@ -53,7 +54,12 @@ function present(
 }
 
 export const publicServicesService = {
-  async list(query: unknown, page: unknown, category: unknown) {
+  async list(
+    query: unknown,
+    page: unknown,
+    category: unknown,
+    pageSize?: unknown,
+  ) {
     if (
       category !== undefined &&
       (typeof category !== "string" ||
@@ -63,6 +69,7 @@ export const publicServicesService = {
     const result = await publicServicesRepository.list(
       searchInput(query),
       pageInput(page),
+      servicePageSizeInput(pageSize),
       category as string | undefined,
     )
     return { ...result, services: result.services.map(present) }

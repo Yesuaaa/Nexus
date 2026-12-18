@@ -8,6 +8,7 @@ import { HistoryBackLink } from "@/components/ui/history-back-link"
 import { ShowcaseImageGrid } from "@/features/projects/components/showcase-image-grid"
 import { showcaseImageLayouts } from "@/features/projects/model/showcase-images"
 import { buttonPrimaryClass } from "@/features/landing/components/public-button-styles"
+import { LandingRevealLine } from "@/features/landing/components/landing-reveal"
 import { ProjectsRevealMotion } from "@/features/projects/components/projects-hero-motion"
 
 export async function generateMetadata({
@@ -76,10 +77,10 @@ export default async function ProjectDetailPage({
             <div className="max-w-[580px]">
               <h1
                 id="project-detail-heading"
-                data-projects-reveal
+                data-hero-reveal
                 className="!text-[clamp(32px,3vw,44px)] !font-medium !tracking-[-0.04em]"
               >
-                {project.name}
+                <LandingRevealLine>{project.name}</LandingRevealLine>
               </h1>
               {project.fictional && (
                 <p

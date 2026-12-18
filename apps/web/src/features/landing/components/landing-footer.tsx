@@ -1,10 +1,10 @@
 import { Globe2, ArrowUpRight } from "lucide-react"
 import Link from "next/link"
 import Image from "next/image"
-import { contactPath } from "@/lib/support-contact"
+import { LandingContactLink } from "./landing-interactions"
 
 const footerClass = [
-  "mt-22 [border-top:1px_solid_var(--landing-line)] bg-[color-mix(in_srgb,var(--landing-ink)_3%,var(--landing-paper))]",
+  "mt-22 border-t border-(--footer-line) bg-[#121214] text-white [--footer-muted:#cbd0da] [--footer-line:#3e4048]",
   "max-[761px]:mt-16",
 ].join(" ")
 
@@ -16,8 +16,7 @@ const footerColumnsClass = [
 ].join(" ")
 
 const footerBrandClass = [
-  "[&>_p:first-child]:max-w-[none] [&>_p:first-child]:m-0 [&>_p:first-child]:text-[28px] [&>_p:first-child]:leading-[1.3] [&>_p:first-child]:text-(color:--landing-ink)",
-  "[&>_p:last-child]:max-w-[245px] [&>_p:last-child]:mt-5.5 [&>_p:last-child]:text-[13px] [&>_p:last-child]:leading-[1.95] [&>_p:last-child]:text-(color:--landing-muted)",
+  "[&>_p:last-child]:max-w-[245px] [&>_p:last-child]:mt-5.5 [&>_p:last-child]:text-[13px] [&>_p:last-child]:leading-[1.95] [&>_p:last-child]:text-(color:--footer-muted)",
   "max-[761px]:col-span-full",
   "max-[761px]:[&>_p:last-child]:max-w-[390px] max-[761px]:[&>_p:last-child]:mt-4.5",
 ].join(" ")
@@ -29,26 +28,26 @@ const footerLinksClass = [
 ].join(" ")
 
 const footerItemClass = [
-  "inline-flex items-center gap-3.5 text-(color:--landing-muted) text-[13px] leading-[1.6] [transition:color_250ms]",
+  "inline-flex items-center gap-3.5 text-(color:--footer-muted) text-[13px] leading-[1.6] [transition:color_250ms]",
   "[&>_svg]:[transition:transform_350ms]",
-  "hover:text-(color:--landing-blue)",
+  "hover:text-(color:--landing-highlight) focus-visible:text-(color:--landing-highlight) focus-visible:outline-(--landing-highlight)",
   "[&:hover_>_svg]:[transform:translate(2px,-2px)]",
 ].join(" ")
 
 const footerLegalClass = [
   "[&_h2]:[margin:4px_0_26px] [&_h2]:text-[14px] [&_h2]:font-semibold [&_h2]:leading-[1.5] [&_h2]:tracking-[-0.2px]",
-  "relative self-stretch pl-7 before:absolute before:-top-16 before:-bottom-15 before:left-0 before:w-px before:bg-(--landing-line) before:content-['']",
-  "[&>_p]:text-[12px] [&>_p]:leading-[1.95] [&>_p]:text-(color:--landing-muted)",
+  "relative self-stretch pl-7 before:absolute before:-top-16 before:-bottom-15 before:left-0 before:w-px before:bg-(--footer-line) before:content-['']",
+  "[&>_p]:text-[12px] [&>_p]:leading-[1.95] [&>_p]:text-(color:--footer-muted)",
   "max-[1101px]:pl-5.5",
-  "max-[851px]:col-span-full max-[851px]:[padding:26px_0_0] max-[851px]:[border-top:1px_solid_var(--landing-line)] max-[851px]:before:hidden",
+  "max-[851px]:col-span-full max-[851px]:[padding:26px_0_0] max-[851px]:[border-top:1px_solid_var(--footer-line)] max-[851px]:before:hidden",
   "max-[851px]:[&>_p]:max-w-[650px]",
   "max-[761px]:col-span-full",
   "max-[761px]:[&_h2]:mt-0 max-[761px]:[&_h2]:mb-5",
 ].join(" ")
 
 const footerBottomClass = [
-  "relative flex items-center justify-between gap-6 mt-15 pt-6.25 text-(color:--landing-muted) text-[11px] leading-[1.8]",
-  "before:absolute before:top-0 before:left-1/2 before:w-screen before:-translate-x-1/2 before:[border-top:1px_solid_var(--landing-line)] before:content-['']",
+  "relative flex items-center justify-between gap-6 mt-15 pt-6.25 text-(color:--footer-muted) text-[11px] leading-[1.8]",
+  "before:absolute before:top-0 before:left-1/2 before:w-screen before:-translate-x-1/2 before:[border-top:1px_solid_var(--footer-line)] before:content-['']",
   "max-[851px]:flex-wrap max-[851px]:gap-y-3.5",
   "max-[761px]:mt-8.75 max-[761px]:flex-col max-[761px]:items-start max-[761px]:gap-3.5 max-[761px]:text-[10px]",
 ].join(" ")
@@ -56,8 +55,6 @@ const footerBottomClass = [
 const footerPages = [
   { label: "About EXP Digital Solutions", href: "/about" },
   { label: "Services", href: "/explore/services" },
-  { label: "Flow", href: "/#approach" },
-  { label: "Contact", href: contactPath },
 ]
 
 export function LandingFooter({ flush = false }: { flush?: boolean }) {
@@ -67,7 +64,7 @@ export function LandingFooter({ flush = false }: { flush?: boolean }) {
         <div className={footerColumnsClass}>
           <div className={footerBrandClass}>
             <Image
-              src="/auth/exp-logo.svg"
+              src="/auth/exp-logo-white.svg"
               alt="EXP"
               width={134}
               height={67}
@@ -90,6 +87,11 @@ export function LandingFooter({ flush = false }: { flush?: boolean }) {
                   </Link>
                 </li>
               ))}
+              <li>
+                <LandingContactLink className={footerItemClass}>
+                  Contact <ArrowUpRight size={14} aria-hidden="true" />
+                </LandingContactLink>
+              </li>
             </ul>
           </nav>
 

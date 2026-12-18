@@ -1,70 +1,48 @@
 "use client"
 
+import "./landing-reveal.css"
 import Link from "next/link"
+import Image from "next/image"
 import { usePathname } from "next/navigation"
 import { ArrowUpRight, Menu, X } from "lucide-react"
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { animate, motion, useReducedMotion } from "motion/react"
 import type { AnimationPlaybackControls } from "motion/react"
-import { publicHorizontalPadding } from "./landing-layout"
-import { publicPrimaryHoverClass } from "./public-button-styles"
+import { Button } from "@/components/ui/button"
+import { contactPath } from "@/lib/support-contact"
+import { publicContentWidth, publicPaletteClass } from "./landing-layout"
+import { publicActionClass } from "./public-button-styles"
 
 const headerClass =
   "relative z-[60] border-b transition-[box-shadow,border-color] duration-300 min-[1025px]:sticky min-[1025px]:top-0 motion-reduce:transition-none"
 
 const navbarClass = [
-  "h-(--landing-header-height) flex items-center justify-between gap-7",
-  publicHorizontalPadding,
-  "max-[1025px]:gap-2",
+  "flex h-(--landing-header-height) items-center justify-between gap-2 min-[1025px]:grid min-[1025px]:grid-cols-[1fr_auto_1fr]",
+  publicContentWidth,
 ].join(" ")
 
-const desktopNavClass = [
-  "flex shrink-0 items-center gap-2 whitespace-nowrap",
-  "[&_a]:rounded-[4px] [&_button]:rounded-[4px]",
-  "[&_a]:px-3.5 [&_a]:py-2.5 [&_a]:text-[14px] [&_a]:leading-[1.5] [&_a]:text-(color:--landing-muted) [&_a]:transition-colors [&_a]:duration-200",
-  "[&_button]:px-3.5 [&_button]:py-2.5 [&_button]:text-[14px] [&_button]:leading-[1.5] [&_button]:text-(color:--landing-muted) [&_button]:transition-colors [&_button]:duration-200 [&_button]:[border:0] [&_button]:bg-transparent",
-  "[&_a:hover]:bg-black/8 [&_a:hover]:text-(color:--landing-ink)",
-  "[&_button:hover:not(:disabled)]:bg-black/8 [&_button:hover:not(:disabled)]:text-(color:--landing-ink)",
-  "max-[851px]:gap-1",
-  "max-[851px]:[&_a]:text-[13px]",
-  "max-[851px]:[&_button]:text-[13px]",
-  "max-[1025px]:hidden",
-].join(" ")
-
-const portalLinkClass = [
-  "text-[14px] leading-[1.5] text-(color:--landing-muted) [transition:color_250ms]",
-  "hover:text-(color:--landing-blue)",
-  "max-[851px]:text-[13px]",
-  "max-[1025px]:hidden",
-].join(" ")
-
-const navCtaClass = [
-  "inline-flex shrink-0 items-center justify-center gap-5 [padding:13px_20px] border rounded-[4px] text-[14px] whitespace-nowrap",
-  publicPrimaryHoverClass,
-  "max-[1025px]:min-h-11 max-[1025px]:gap-2 max-[1025px]:px-3 max-[1025px]:py-2.5 max-[1025px]:text-[13px]",
-].join(" ")
+const navLinkClass =
+  "group flex min-h-11 items-center whitespace-nowrap font-medium hover:text-(color:--landing-action) [&[aria-current]]:text-(color:--landing-action)"
 
 const menuToggleClass = [
-  "hidden size-11 shrink-0 items-center justify-center text-(color:--landing-ink) [border:1px_solid_var(--landing-line)] rounded-[4px] bg-transparent cursor-pointer",
+  "hidden size-11 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-(--landing-line) bg-transparent text-(color:--landing-ink)",
   "max-[1025px]:flex",
 ].join(" ")
 
 const mobileNavClass = [
   "grid max-h-[calc(100dvh-var(--landing-header-height))] overflow-y-auto [padding:6px_24px_20px] bg-(--landing-paper) [border-top:1px_solid_var(--landing-line)] min-[1025px]:hidden",
-  "[&_:is(a,button)]:flex [&_:is(a,button)]:items-center [&_:is(a,button)]:justify-between [&_:is(a,button)]:w-full [&_:is(a,button)]:[padding:16px_0] [&_:is(a,button)]:text-(color:--landing-ink) [&_:is(a,button)]:text-[15px] [&_:is(a,button)]:text-left [&_:is(a,button)]:[border:0] [&_:is(a,button)]:[border-bottom:1px_solid_var(--landing-line)] [&_:is(a,button)]:bg-transparent",
+  "[&_a]:justify-between [&_a]:border-b [&_a]:border-(--landing-line) [&_a]:py-4 [&_a]:text-base",
 ].join(" ")
 
 const pageClass = [
-  '[--landing-paper:var(--background)] [--landing-ink:#121214] [--landing-blue:#2f5bff] [--landing-action:#203f8c] [--landing-muted:color-mix(in_srgb,var(--landing-ink)_66%,var(--landing-paper))] [--landing-line:color-mix(in_srgb,var(--landing-ink)_16%,var(--landing-paper))] [--landing-frame-width:1360px] relative isolate overflow-clip bg-(--landing-paper) text-(color:--landing-ink) [font-family:var(--font-inter),"Inter_Variable",sans-serif] antialiased',
+  'relative isolate overflow-clip bg-(--landing-paper) text-(color:--landing-ink) [font-family:var(--font-inter),"Inter_Variable",sans-serif] antialiased selection:bg-(--landing-highlight) selection:text-(color:--landing-ink) [--landing-highlight:#a7e1ff] [--landing-frame-width:1360px]',
   "[container-type:inline-size] [--landing-header-height:92px] max-[1025px]:[--landing-header-height:76px] [--landing-frame-inset:max(0px,calc((100cqw_-_var(--landing-frame-width))_/_2))]",
   'before:absolute before:z-50 before:[inset:0_var(--landing-frame-inset)] before:[content:""] before:pointer-events-none before:[border-inline:1px_solid_var(--landing-line)]',
   "[:where(&)_:where(a)]:text-inherit [:where(&)_:where(a)]:no-underline [:where(&)_:where(a)]:touch-manipulation [:where(&)_:where(a)]:[-webkit-tap-highlight-color:transparent]",
   "[:where(&)_:where(button)]:[font-family:inherit] [:where(&)_:where(button)]:touch-manipulation [:where(&)_:where(button)]:[-webkit-tap-highlight-color:transparent]",
   "[:where(&)_:where(button:disabled)]:cursor-default",
   "[:where(&)_:where(summary)]:touch-manipulation [:where(&)_:where(summary)]:[-webkit-tap-highlight-color:transparent]",
-  "[:where(&)_:where(a:focus-visible)]:[outline:3px_solid_var(--landing-blue)] [:where(&)_:where(a:focus-visible)]:outline-offset-[5px]",
-  "[:where(&)_:where(button:focus-visible)]:[outline:3px_solid_var(--landing-blue)] [:where(&)_:where(button:focus-visible)]:outline-offset-[5px]",
-  "[:where(&)_:where(summary:focus-visible)]:[outline:3px_solid_var(--landing-blue)] [:where(&)_:where(summary:focus-visible)]:outline-offset-[5px]",
+  "[:where(&)_:where(a:focus-visible,button:focus-visible,summary:focus-visible)]:[outline:3px_solid_var(--landing-focus)] [:where(&)_:where(a:focus-visible,button:focus-visible,summary:focus-visible)]:outline-offset-[5px]",
   "[&_[id]]:scroll-mt-27.5",
   "max-[1025px]:[&_[id]]:scroll-mt-6",
   "[:where(&)_:where(h1)]:m-0",
@@ -72,7 +50,7 @@ const pageClass = [
   "[:where(&)_:where(h3)]:m-0",
   "[:where(&)_:where(h4)]:m-0",
   "[:where(&)_:where(p)]:m-0",
-  "[:where(&)_h2_>_span]:text-(color:--landing-blue)",
+  "[:where(&)_h2_>_span:not([data-reveal-mask])]:text-(color:--landing-blue)",
   "max-[851px]:[:where(&)_h2]:text-[38px] max-[851px]:[:where(&)_h2]:tracking-[-1.5px]",
   "max-[761px]:before:hidden",
   "max-[761px]:[:where(&)_h2]:text-[38px] max-[761px]:[:where(&)_h2]:leading-[1.2]",
@@ -81,6 +59,9 @@ const pageClass = [
   "motion-reduce:[&_*::before]:animate-none! motion-reduce:[&_*::before]:transition-none!",
   "motion-reduce:[&_*::after]:animate-none! motion-reduce:[&_*::after]:transition-none!",
 ].join(" ")
+
+const catalogPaletteClass =
+  "[--landing-paper:var(--background)] [--landing-ink:#121214] [--landing-blue:#2f5bff] [--landing-action:#203f8c] [--landing-focus:var(--landing-blue)] [--landing-muted:color-mix(in_srgb,var(--landing-ink)_66%,var(--landing-paper))] [--landing-line:color-mix(in_srgb,var(--landing-ink)_16%,var(--landing-paper))]"
 
 const marqueeHeadingClass = [
   "max-w-[760px] mx-auto px-8 text-center",
@@ -108,50 +89,65 @@ const marqueeItemClass = [
 ].join(" ")
 
 const navigation = [
-  { label: "Services", href: "/explore/services" },
+  { label: "Home", href: "/" },
   { label: "Projects", href: "/explore/projects" },
+  { label: "Services", href: "/explore/services" },
+  { label: "About", href: "/about" },
 ]
+
+export function LandingContactLink({
+  children,
+  className,
+}: {
+  children: ReactNode
+  className: string
+}) {
+  const pathname = usePathname()
+  return (
+    <Link
+      href={pathname === "/explore/services" ? "#contact" : contactPath}
+      className={className}
+    >
+      {children}
+    </Link>
+  )
+}
+
+function RollingLabel({ children }: { children: string }) {
+  return (
+    <span className="block overflow-hidden leading-[1.4]">
+      <span className="relative block duration-300 ease-out motion-safe:group-hover:-translate-y-full motion-safe:group-hover:transition-transform motion-safe:group-focus-visible:-translate-y-full motion-safe:group-focus-visible:transition-transform">
+        {children}
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute top-full left-0 select-none"
+        >
+          {children}
+        </span>
+      </span>
+    </span>
+  )
+}
 
 export function LandingHeader() {
   const pathname = usePathname()
   const isServicesCatalog = pathname === "/explore/services"
   const isServiceDetail = pathname.startsWith("/explore/services/")
   const [menuOpen, setMenuOpen] = useState(false)
-  const [overApproach, setOverApproach] = useState(false)
   const [scrolled, setScrolled] = useState(false)
-  const headerRef = useRef<HTMLElement>(null)
+
+  const currentPage = (href: string) => {
+    if (pathname === href) return "page"
+    if (pathname.startsWith(`${href}/`)) return "location"
+  }
 
   useEffect(() => {
-    let frame = 0
-    const update = () => {
-      frame = 0
-      setScrolled(window.scrollY > 0)
-      const approach = document.getElementById("approach")
-      const header = headerRef.current
-      if (
-        !approach ||
-        !header ||
-        !window.matchMedia("(min-width: 1025px)").matches
-      ) {
-        setOverApproach(false)
-        return
-      }
-      const bounds = approach.getBoundingClientRect()
-      const midpoint =
-        header.getBoundingClientRect().top +
-        (header.firstElementChild?.getBoundingClientRect().height ?? 0) / 2
-      setOverApproach(bounds.top <= midpoint && bounds.bottom > midpoint)
-    }
-    const schedule = () => {
-      if (!frame) frame = window.requestAnimationFrame(update)
-    }
-    update()
-    window.addEventListener("scroll", schedule, { passive: true })
-    window.addEventListener("resize", schedule)
+    const update = () => setScrolled(window.scrollY > 0)
+    const frame = window.requestAnimationFrame(update)
+    window.addEventListener("scroll", update, { passive: true })
     return () => {
-      window.removeEventListener("scroll", schedule)
-      window.removeEventListener("resize", schedule)
-      if (frame) window.cancelAnimationFrame(frame)
+      window.cancelAnimationFrame(frame)
+      window.removeEventListener("scroll", update)
     }
   }, [])
 
@@ -169,52 +165,57 @@ export function LandingHeader() {
 
   return (
     <header
-      ref={headerRef}
       data-services-hero-navbar
-      className={`${headerClass} ${isServiceDetail ? "transition-none!" : ""} ${isServicesCatalog ? "bg-white" : "bg-(--landing-paper)"} ${scrolled || isServicesCatalog || isServiceDetail ? "border-(--landing-line) shadow-[0_4px_16px_rgb(7_15_31_/_6%)]" : "border-transparent"} ${overApproach ? 'border-white/15! bg-[#121214]! text-white [&_nav[aria-label="Main_navigation"]_a]:text-white/85 [&_nav[aria-label="Main_navigation"]_a:hover]:bg-white/10 [&_nav[aria-label="Main_navigation"]_a:hover]:text-white' : ""}`}
+      className={`${headerClass} ${publicPaletteClass} border-(--landing-line) bg-(--landing-paper) text-(color:--landing-ink) ${isServiceDetail ? "transition-none!" : ""} ${scrolled || isServicesCatalog || isServiceDetail ? "shadow-[0_4px_16px_rgb(7_15_31_/_6%)]" : ""}`}
     >
       <div className={navbarClass}>
         <Link
           href="/"
-          className="min-w-0 text-(color:--landing-ink) text-[27px] font-semibold tracking-[-1.1px] leading-[1.3] max-[761px]:text-[25px]"
+          className="inline-flex w-fit shrink-0 items-center gap-2 text-(color:--landing-ink) sm:gap-3"
           aria-label="EXP Digital Solutions home"
         >
-          <img
-            src={
-              overApproach ? "/auth/exp-logo-white.svg" : "/auth/exp-logo.svg"
-            }
+          <Image
+            src="/auth/exp-logo.svg"
             alt=""
-            width={148}
-            height={74}
-            className="block h-[74px] w-[148px] max-w-full origin-left scale-50 object-contain max-[1025px]:h-14 max-[761px]:w-[clamp(112px,35vw,148px)]"
+            width={104}
+            height={38}
+            loading="eager"
+            className="h-auto w-[clamp(3.25rem,10vw,6.5rem)]"
           />
         </Link>
-        <nav className={desktopNavClass} aria-label="Main navigation">
-          {navigation.map((item) =>
-            item.href ? (
-              <Link key={item.label} href={item.href}>
-                {item.label}
-              </Link>
-            ) : (
-              <button key={item.label} type="button" disabled>
-                {item.label}
-              </button>
-            ),
-          )}
+        <nav
+          className="hidden items-center gap-[clamp(1.75rem,2.85vw,3.5rem)] text-base min-[1025px]:flex"
+          aria-label="Main navigation"
+        >
+          {navigation.map(({ label, href }) => (
+            <Link
+              key={href}
+              href={href}
+              className={navLinkClass}
+              aria-current={currentPage(href)}
+            >
+              <RollingLabel>{label}</RollingLabel>
+            </Link>
+          ))}
         </nav>
-        <div className="flex shrink-0 items-center gap-6.5 max-[1101px]:gap-5 max-[1025px]:gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-2 min-[1025px]:gap-[clamp(1.25rem,1.8vw,2.125rem)]">
           <Link
             href="/login"
-            className={`${portalLinkClass} ${overApproach ? "text-white/85 hover:text-white" : ""}`}
+            className={`${navLinkClass} hidden text-base text-(color:--landing-action) min-[1025px]:flex`}
           >
-            Log in
+            <RollingLabel>Log in</RollingLabel>
           </Link>
-          <Link href="/register" className={navCtaClass}>
-            Sign up <ArrowUpRight size={16} aria-hidden="true" />
-          </Link>
+          <Button
+            asChild
+            className={`${publicActionClass} min-h-11 gap-2 px-3 py-2.5 text-sm min-[1025px]:gap-5 min-[1025px]:px-5 min-[1025px]:py-3.25 min-[1025px]:text-base`}
+          >
+            <Link href="/register" onClick={() => setMenuOpen(false)}>
+              Sign up <ArrowUpRight size={16} aria-hidden="true" />
+            </Link>
+          </Button>
           <button
             id="landing-menu-toggle"
-            className={`${menuToggleClass} ${overApproach ? "border-white/25 text-white" : ""}`}
+            className={menuToggleClass}
             type="button"
             aria-label={menuOpen ? "Close navigation" : "Open navigation"}
             aria-expanded={menuOpen}
@@ -228,31 +229,23 @@ export function LandingHeader() {
       {menuOpen && (
         <nav
           id="landing-mobile-nav"
-          className={`${mobileNavClass} ${overApproach ? "border-white/15 bg-[#121214]/95 [&_:is(a,button)]:border-white/15 [&_:is(a,button)]:text-white" : ""}`}
+          className={mobileNavClass}
           aria-label="Mobile navigation"
         >
-          {navigation.map((item) =>
-            item.href ? (
+          {[...navigation, { label: "Log in", href: "/login" }].map(
+            ({ label, href }) => (
               <Link
-                key={item.label}
-                href={item.href}
+                key={href}
+                href={href}
+                className={navLinkClass}
+                aria-current={currentPage(href)}
                 onClick={() => setMenuOpen(false)}
               >
-                {item.label}
+                <RollingLabel>{label}</RollingLabel>
                 <ArrowUpRight size={17} aria-hidden="true" />
               </Link>
-            ) : (
-              <button key={item.label} type="button" disabled>
-                {item.label}
-              </button>
             ),
           )}
-          <Link href="/login" onClick={() => setMenuOpen(false)}>
-            Log in
-          </Link>
-          <Link href="/register" onClick={() => setMenuOpen(false)}>
-            Sign up
-          </Link>
         </nav>
       )}
     </header>
@@ -262,19 +255,19 @@ export function LandingHeader() {
 export function LandingMotion({
   children,
   className = "",
+  home = false,
 }: {
   children: ReactNode
   className?: string
+  home?: boolean
 }) {
   const root = useRef<HTMLDivElement>(null)
+  const pathname = usePathname()
 
   useEffect(() => {
+    const element = root.current
     const preference = window.matchMedia("(prefers-reduced-motion: reduce)")
-    if (
-      preference.matches ||
-      !root.current ||
-      !("IntersectionObserver" in window)
-    )
+    if (preference.matches || !element || !("IntersectionObserver" in window))
       return
 
     const animations = new Set<AnimationPlaybackControls>()
@@ -282,6 +275,12 @@ export function LandingMotion({
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue
+          observer.unobserve(entry.target)
+          if (entry.target.hasAttribute("data-scroll-reveal")) {
+            entry.target.removeAttribute("data-reveal-pending")
+            entry.target.setAttribute("data-revealed", "")
+            continue
+          }
           const animation = animate(
             entry.target,
             {
@@ -298,17 +297,24 @@ export function LandingMotion({
             },
           )
           animations.add(animation)
-          observer.unobserve(entry.target)
         }
       },
       { threshold: 0.1 },
     )
 
-    root.current
-      .querySelectorAll("[data-reveal]")
-      .forEach((node) => observer.observe(node))
+    const targets = element.querySelectorAll(
+      "[data-reveal], [data-scroll-reveal]:not([data-revealed])",
+    )
+    targets.forEach((node) => {
+      if (node.hasAttribute("data-scroll-reveal"))
+        node.setAttribute("data-reveal-pending", "")
+      observer.observe(node)
+    })
+    const clearPending = () =>
+      targets.forEach((node) => node.removeAttribute("data-reveal-pending"))
     const stopMotion = () => {
       if (!preference.matches) return
+      clearPending()
       observer.disconnect()
       animations.forEach((animation) => animation.cancel())
       animations.clear()
@@ -316,14 +322,19 @@ export function LandingMotion({
     preference.addEventListener("change", stopMotion)
 
     return () => {
+      clearPending()
       observer.disconnect()
       animations.forEach((animation) => animation.cancel())
       preference.removeEventListener("change", stopMotion)
     }
-  }, [])
+  }, [pathname])
 
   return (
-    <div ref={root} className={`${pageClass} ${className}`} data-landing-page>
+    <div
+      ref={root}
+      className={`${pageClass} ${home ? `${publicPaletteClass} [--landing-paper:#f1f6f8]` : catalogPaletteClass} ${className}`}
+      data-landing-page
+    >
       {children}
     </div>
   )
@@ -428,49 +439,83 @@ export function ServiceMarquee({
   items = expertise,
   label = "Creative and digital expertise",
   headingId = "converyn-expertise-heading",
+  inline = false,
 }: {
   heading?: string
   description?: string
   items?: readonly string[]
   label?: string
   headingId?: string
+  inline?: boolean
 }) {
   const reduceMotion = useReducedMotion()
+  const loop = items.length > 1 && !reduceMotion
   return (
     <section
-      className="[padding:48px_0_54px] [border-block:1px_solid_var(--landing-line)] max-[761px]:[padding-block:36px_38px]"
+      className={
+        inline
+          ? `${publicContentWidth} grid items-center gap-4 py-8 sm:grid-cols-[9rem_minmax(0,1fr)] sm:gap-8 sm:py-12`
+          : "[padding:48px_0_54px] [border-block:1px_solid_var(--landing-line)] max-[761px]:[padding-block:36px_38px]"
+      }
       aria-labelledby={headingId}
     >
-      <div className={marqueeHeadingClass}>
-        <p id={headingId}>{heading}</p>
-        <p className={marqueeDescriptionClass}>{description}</p>
-      </div>
+      {inline ? (
+        <p
+          id={headingId}
+          data-scroll-reveal="fade"
+          className="text-base leading-tight font-medium text-(color:--landing-muted) sm:max-w-32 max-[761px]:text-[15px]"
+        >
+          {heading}
+        </p>
+      ) : (
+        <div className={marqueeHeadingClass}>
+          <p id={headingId} data-scroll-reveal="fade">
+            {heading}
+          </p>
+          <p data-scroll-reveal="fade" className={marqueeDescriptionClass}>
+            {description}
+          </p>
+        </div>
+      )}
       <div
-        className={marqueeClass}
+        className={
+          inline
+            ? "@container min-w-0 overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--landing-focus) motion-reduce:overflow-x-auto"
+            : marqueeClass
+        }
         tabIndex={0}
         role="group"
         aria-label={label}
       >
         {/* Two copies scroll left by half their width, so the loop is seamless. */}
         <motion.div
-          className="flex w-[max-content]"
+          className="flex w-[max-content] motion-reduce:transform-none!"
           animate={
-            reduceMotion
-              ? undefined
-              : { transform: ["translateX(0%)", "translateX(-50%)"] }
+            loop
+              ? { transform: ["translateX(0%)", "translateX(-50%)"] }
+              : { transform: "none" }
           }
-          transition={{ duration: 50, ease: "linear", repeat: Infinity }}
+          transition={
+            loop
+              ? { duration: 50, ease: "linear", repeat: Infinity }
+              : { duration: 0 }
+          }
         >
-          {[0, 1].map((copy) => (
+          {(items.length > 1 ? [0, 1] : [0]).map((copy) => (
             <div
-              className={
-                'flex shrink-0 motion-reduce:[&[aria-hidden="true"]]:hidden'
-              }
+              className={`flex shrink-0 motion-reduce:[&[aria-hidden="true"]]:hidden ${inline ? "min-w-[100cqw] items-center justify-around" : ""}`}
               key={copy}
               aria-hidden={copy === 1 ? true : undefined}
             >
               {items.map((service) => (
-                <span className={marqueeItemClass} key={service}>
+                <span
+                  className={
+                    inline
+                      ? `${marqueeItemClass} justify-center text-center whitespace-nowrap`
+                      : marqueeItemClass
+                  }
+                  key={service}
+                >
                   {service}
                 </span>
               ))}

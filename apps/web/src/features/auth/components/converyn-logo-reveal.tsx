@@ -35,6 +35,13 @@ const xSegments = [
   },
 ]
 
+export const expWordmark = {
+  viewBox: "0 0 176 64",
+  width: 198,
+  height: 72,
+  offsetX: 6,
+}
+
 export type ConverynLogoRevealHandle = { replay: () => void }
 
 export function ConverynLogoReveal({
@@ -84,7 +91,7 @@ export function ConverynLogoReveal({
     <svg
       ref={logoRef}
       data-logo-fill
-      viewBox={isX ? "55 0 66 64" : "0 0 176 64"}
+      viewBox={isX ? "55 0 66 64" : expWordmark.viewBox}
       preserveAspectRatio="xMidYMid meet"
       role={isX ? undefined : "img"}
       aria-label={isX ? undefined : "EXP"}
@@ -92,10 +99,17 @@ export function ConverynLogoReveal({
       className={cn(
         "block max-w-[80vw]",
         styles.logo,
-        isX
-          ? [styles.symbol, "h-10 w-auto"]
-          : "relative left-[6px] h-[72px] w-[198px] overflow-visible",
+        isX ? [styles.symbol, "h-10 w-auto"] : "relative overflow-visible",
       )}
+      style={
+        isX
+          ? undefined
+          : {
+              left: expWordmark.offsetX,
+              width: expWordmark.width,
+              height: expWordmark.height,
+            }
+      }
     >
       <defs>
         <linearGradient
