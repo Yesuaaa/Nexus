@@ -33,6 +33,8 @@ Browser requests are same-origin through Next's existing `/api` proxy. The serve
 | GET /api/service-inquiries?status=PENDING&page=1 | Authenticated inquiry review inbox, 10/page. Status ALL lists every state. |
 | PATCH /api/service-inquiries/:id                 | Save a review with status, internalNote, version.                          |
 
+The public service list accepts an optional `pageSize` from 1 to 12 and defaults to 12. The Services catalog requests six services per page.
+
 Submission JSON: fullName (2–100), email (normalized, <=254), contactNumber (shared generic phone predicate), subject (3–160), message (10–6000), agreed=true, website="" (honeypot), submissionKey (UUID v4). The route's service ID is authoritative. The 32 KiB body cap accommodates Unicode. Server validation is independent of frontend validation.
 
 Success: 201 { inquiry: { id, status, createdAt }, replayed: false, message }. An identical submissionKey and normalized content replay returns the existing receipt with 200. A reused key with different content returns 409.

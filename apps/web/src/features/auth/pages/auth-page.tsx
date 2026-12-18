@@ -29,7 +29,6 @@ import { landingPathForRole } from "../model/auth-portal"
 import { takeReturnPath } from "../model/return-path"
 import { withInquiryService } from "@/features/public-services/model/service-inquiry-link"
 import { LegalFooter } from "@/features/legal/components/legal-footer"
-import { staffLoginCanvasClass } from "../styles/auth-styles"
 
 function authDestination(account: Account, inquiryService?: string) {
   const returnPath = takeReturnPath(account)
@@ -125,7 +124,7 @@ export function AuthPage({
       lang={language}
       className={cn(
         "grid min-h-dvh place-content-center px-6 text-center text-sm text-[#5a6f95]",
-        staffLogin ? staffLoginCanvasClass : "bg-[var(--portal-canvas)]",
+        staffLogin ? "bg-background" : "bg-[var(--portal-canvas)]",
       )}
     >
       <div
@@ -195,7 +194,11 @@ function AuthFormPage({
       staffLogin={portal === "workforce" && mode === "login"}
       visual={
         portal === "client" ? (
-          <ClientPhotoPanel copy={copy} mode={mode} />
+          <ClientPhotoPanel
+            key={mode}
+            copy={copy}
+            initialPhoto={mode === "register" ? 1 : 0}
+          />
         ) : null
       }
       header={
@@ -212,11 +215,7 @@ function AuthFormPage({
           privacyLabel={copy.privacy}
           termsLabel={copy.terms}
           rightsLabel={copy.rightsReserved}
-          className={
-            portal === "workforce"
-              ? "px-6 pb-6 sm:px-10 [&>div]:gap-2 min-[1050px]:[&>div]:flex-row-reverse min-[1050px]:[&>div]:justify-between"
-              : "mx-6 border-t border-[#e0e7ef] py-4 sm:mx-7 [&>div]:flex-wrap [&>div]:gap-x-4 sm:[&>div]:flex-row-reverse sm:[&>div]:justify-between"
-          }
+          className="mx-6 border-t border-[#d6dfec] pt-4 pb-6 sm:mx-7 min-[850px]:pb-0 [&>div]:flex-wrap [&>div]:gap-x-4 sm:[&>div]:flex-row-reverse sm:[&>div]:justify-between"
         />
       }
     >

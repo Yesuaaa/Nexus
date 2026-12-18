@@ -169,6 +169,16 @@ test("PG-056-T018 responsive and keyboard registration", async ({ page }) => {
         await expect(confirmation).toHaveAttribute("type", "password")
       }
       await page.keyboard.press("Tab")
+      await expect(form.getByRole("checkbox")).toBeFocused()
+      await page.keyboard.press("Tab")
+      await expect(
+        form.getByRole("link", { name: "Terms of Use" }),
+      ).toBeFocused()
+      await page.keyboard.press("Tab")
+      await expect(
+        form.getByRole("link", { name: "Privacy Policy" }),
+      ).toBeFocused()
+      await page.keyboard.press("Tab")
       await expect(button).toBeFocused()
       await page.keyboard.press("Enter")
       await expect(name).toBeFocused()
@@ -233,7 +243,7 @@ test("PG-056-T019 obsolete session and registration responses", async ({
     })
     await page.goto("/login")
     const registrationLink = page.getByRole("link", {
-      name: "Create one",
+      name: "Create an account",
       exact: true,
     })
     try {
@@ -327,6 +337,7 @@ test("PG-056-T019 obsolete session and registration responses", async ({
       await form.getByLabel("Email address", { exact: true }).fill(address)
       await form.getByLabel("Password", { exact: true }).fill(password)
       await form.getByLabel("Confirm Password", { exact: true }).fill(password)
+      await form.getByRole("checkbox").check()
     }
     await fill("obsolete@example.com")
     const requested = page.waitForRequest(
@@ -339,7 +350,9 @@ test("PG-056-T019 obsolete session and registration responses", async ({
     try {
       await page.locator('a[href="/login"]').click()
       await expect(page).toHaveURL(/\/login$/)
-      await page.getByRole("link", { name: "Create one", exact: true }).click()
+      await page
+        .getByRole("link", { name: "Create an account", exact: true })
+        .click()
       await expect(page).toHaveURL(/\/register$/)
       await fill("current@example.com")
       const newerResponse = page

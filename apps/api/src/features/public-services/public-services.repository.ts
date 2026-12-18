@@ -2,7 +2,7 @@ import type { Prisma } from "../../generated/prisma/client.js"
 import { getPrisma } from "../../lib/db.js"
 import { isUniqueConflict } from "../../lib/errors.js"
 import { HttpError } from "../../shared/http-error.js"
-import { containsText } from "../../shared/query/pagination.js"
+import { containsText, pageWindow } from "../../shared/query/pagination.js"
 import type {
   InquiryStatus,
   validateInquiry,
@@ -99,7 +99,7 @@ function replay(
 }
 
 export const publicServicesRepository = {
-  async list(query: string, page: number, category?: string) {
+  async list(query: string, page: number, pageSize: number, category?: string) {
     const where: Prisma.ServiceWhereInput = {
       isActive: true,
       ...(category ? { iconKey: category } : {}),
@@ -117,12 +117,11 @@ export const publicServicesRepository = {
         where,
         select: publicServiceSelect,
         orderBy: [{ name: "asc" }, { id: "asc" }],
-        skip: (page - 1) * 12,
-        take: 12,
+        ...pageWindow(page, pageSize),
       }),
       db().service.count({ where }),
     ])
-    return { services, total, page, pageSize: 12 }
+    return { services, total, page, pageSize }
   },
 
   async detail(identifier: string) {

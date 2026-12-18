@@ -121,9 +121,9 @@ test("[P21-WEB-005] the contact link leads to a section that exists", async ({
   await main.getByRole("link", { name: "Contact us" }).click()
 
   await expect(page).toHaveURL(/\/#contact$/)
-  const contact = page.getByRole("region", { name: "Contact us" })
+  const contact = page.getByRole("region", { name: "Let’s work together." })
   await expect(
-    contact.getByRole("link", { name: "Send an inquiry" }),
+    contact.getByRole("link", { name: "Start a project" }),
   ).toHaveAttribute("href", "/explore/services")
   await expect(page.locator('a[href$=".test"]')).toHaveCount(0)
 })

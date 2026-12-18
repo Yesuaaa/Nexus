@@ -1,3 +1,9 @@
+import { aboutVideos } from "../features/landing/model/about-videos.ts"
+
+const aboutVideoFrames = Object.values(aboutVideos)
+  .map(({ embedUrl }) => embedUrl)
+  .join(" ")
+
 export function buildContentSecurityPolicy(
   nonce: string,
   apiOrigin: string,
@@ -23,8 +29,8 @@ export function buildContentSecurityPolicy(
     "img-src 'self' data: blob: https://*.supabase.co https://*.supabase.com",
     "font-src 'self' data:",
     `connect-src 'self'${apiOrigin ? ` ${apiOrigin}` : ""}`,
-    // Client-side navigation retains the document policy used by PDF previews.
-    "frame-src 'self' blob:",
+    // Client-side navigation retains the initial document policy for PDF previews and About videos.
+    `frame-src 'self' blob: ${aboutVideoFrames}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",
