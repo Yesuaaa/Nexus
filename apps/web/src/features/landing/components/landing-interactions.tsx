@@ -461,6 +461,7 @@ export function ServiceMarquee({
   items = expertise,
   label = "Creative and digital expertise",
   headingId = "converyn-expertise-heading",
+  emptyMessage = "Nothing to showcase yet.",
   inline = false,
 }: {
   heading?: string
@@ -468,6 +469,7 @@ export function ServiceMarquee({
   items?: readonly string[]
   label?: string
   headingId?: string
+  emptyMessage?: string
   inline?: boolean
 }) {
   const reduceMotion = useReducedMotion()
@@ -499,52 +501,60 @@ export function ServiceMarquee({
           </p>
         </div>
       )}
-      <div
-        className={
-          inline
-            ? "@container min-w-0 overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--landing-focus) motion-reduce:overflow-x-auto"
-            : marqueeClass
-        }
-        tabIndex={0}
-        role="group"
-        aria-label={label}
-      >
-        {/* Two copies scroll left by half their width, so the loop is seamless. */}
-        <motion.div
-          className="flex w-[max-content] motion-reduce:transform-none!"
-          animate={
-            loop
-              ? { transform: ["translateX(0%)", "translateX(-50%)"] }
-              : { transform: "none" }
-          }
-          transition={
-            loop
-              ? { duration: 50, ease: "linear", repeat: Infinity }
-              : { duration: 0 }
-          }
+      {items.length === 0 ? (
+        <p
+          className={`text-sm leading-6 text-(color:--landing-muted) ${inline ? "" : "mt-6 px-7 text-center"}`}
         >
-          {(items.length > 1 ? [0, 1] : [0]).map((copy) => (
-            <div
-              className={`flex shrink-0 motion-reduce:[&[aria-hidden="true"]]:hidden ${inline ? "min-w-[100cqw] items-center justify-around" : ""}`}
-              key={copy}
-              aria-hidden={copy === 1 ? true : undefined}
-            >
-              {items.map((service) => (
-                <span
-                  className={
-                    inline
-                      ? `${marqueeItemClass} justify-center text-center whitespace-nowrap`
-                      : marqueeItemClass
-                  }
-                  key={service}
-                >
-                  {service}
-                </span>
-              ))}
-            </div>
-          ))}
-        </motion.div>
-      </div>
+          {emptyMessage}
+        </p>
+      ) : (
+        <div
+          className={
+            inline
+              ? "@container min-w-0 overflow-hidden focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-(--landing-focus) motion-reduce:overflow-x-auto"
+              : marqueeClass
+          }
+          tabIndex={0}
+          role="group"
+          aria-label={label}
+        >
+          {/* Two copies scroll left by half their width, so the loop is seamless. */}
+          <motion.div
+            className="flex w-[max-content] motion-reduce:transform-none!"
+            animate={
+              loop
+                ? { transform: ["translateX(0%)", "translateX(-50%)"] }
+                : { transform: "none" }
+            }
+            transition={
+              loop
+                ? { duration: 50, ease: "linear", repeat: Infinity }
+                : { duration: 0 }
+            }
+          >
+            {(items.length > 1 ? [0, 1] : [0]).map((copy) => (
+              <div
+                className={`flex shrink-0 motion-reduce:[&[aria-hidden="true"]]:hidden ${inline ? "min-w-[100cqw] items-center justify-around" : ""}`}
+                key={copy}
+                aria-hidden={copy === 1 ? true : undefined}
+              >
+                {items.map((service) => (
+                  <span
+                    className={
+                      inline
+                        ? `${marqueeItemClass} justify-center text-center whitespace-nowrap`
+                        : marqueeItemClass
+                    }
+                    key={service}
+                  >
+                    {service}
+                  </span>
+                ))}
+              </div>
+            ))}
+          </motion.div>
+        </div>
+      )}
     </section>
   )
 }

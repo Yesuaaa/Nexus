@@ -89,17 +89,16 @@ export function LandingPage({
 
         <main id="main-content">
           <LandingHero />
-          {brands.length > 0 && (
-            <div className="border-b border-(--landing-line)">
-              <ServiceMarquee
-                headingId="home-brands-heading"
-                heading="Brands we’ve worked with"
-                label="Showcase brands"
-                items={brands}
-                inline
-              />
-            </div>
-          )}
+          <div className="border-b border-(--landing-line)">
+            <ServiceMarquee
+              headingId="home-brands-heading"
+              heading="Brands we’ve worked with"
+              label="Showcase brands"
+              items={brands}
+              emptyMessage="No brands to showcase yet."
+              inline
+            />
+          </div>
 
           <LandingProjects projects={projects} />
 
