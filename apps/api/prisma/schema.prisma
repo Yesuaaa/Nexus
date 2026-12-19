@@ -1496,6 +1496,11 @@ model PayrollPremiumClaim {
 }
 
 model PayrollVerifiedSettlement {
+  evidenceFile PayrollSettlementEvidenceFile?
+  bankResponseRowId String?                 @unique
+  bankResponseRow   PayrollBankResponseRow? @relation(fields: [bankResponseRowId], references: [id], onDelete: Restrict)
+  bankInstructionId String?
+  bankInstruction PayrollBankPaymentInstruction? @relation(fields: [bankInstructionId], references: [id], onDelete: Restrict)
   deductionEvents PayrollDeductionEvidence[]
   id           String                     @id @default(cuid())
   itemId       String
@@ -1512,6 +1517,7 @@ model PayrollVerifiedSettlement {
   reversal     PayrollVerifiedSettlement? @relation("SettlementReversal")
 
   @@index([itemId, paymentDate])
+  @@index([bankInstructionId])
 }
 
 model PayrollRunItemComponent {
@@ -1546,8 +1552,17 @@ model PayrollBenefitInput {
   recordedBy User @relation(fields: [recordedById], references: [id], onDelete: Restrict, onUpdate: NoAction)
   recordedAt DateTime @default(now()) @db.Timestamptz(6)
   claim PayrollBenefitClaim?
+  evidenceFile PayrollBenefitEvidenceFile?
 
   @@unique([runId, employeeId, reference, revision])
+}
+
+model PayrollBenefitEvidenceFile {
+  inputId String @id
+  input PayrollBenefitInput @relation(fields: [inputId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  name String
+  mimeType String
+  data Bytes
 }
 
 model PayrollBenefitClaim {
@@ -3001,6 +3016,7 @@ model PayrollRequestMessage {
 }
 
 model PayrollDisbursementBatch {
+  bankBatches PayrollBankTransferBatch[]
   submittedAt DateTime? @db.Timestamptz(3)
   items         PayrollDisbursementItem[]
   id            String                    @id @default(cuid())
@@ -3022,6 +3038,7 @@ enum PayrollDisbursementStatus {
 }
 
 model PayrollDisbursementItem {
+  bankInstructions PayrollBankPaymentInstruction[]
   id            String                     @id @default(cuid())
   batchId       String
   batch         PayrollDisbursementBatch   @relation(fields: [batchId], references: [id], onDelete: Restrict)
@@ -3033,6 +3050,169 @@ model PayrollDisbursementItem {
   xenditPayout  PayrollXenditPayout?
 
   @@index([batchId])
+}
+
+model PayrollBankTransferBatch {
+  exports PayrollBankFileExport[]
+  id           String                    @id @default(cuid())
+  batchId      String
+  batch        PayrollDisbursementBatch  @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  requestId    String                    @db.Uuid
+  requestHash  String
+  preparedById String
+  preparedAt   DateTime                  @default(now()) @db.Timestamptz(3)
+  instructions PayrollBankPaymentInstruction[]
+
+  @@unique([batchId, requestId])
+}
+
+model PayrollBankFormatProfile {
+  responseFormats PayrollBankResponseFormat[]
+  id        String                     @id @default(cuid())
+  createdBy String
+  createdAt DateTime                   @default(now()) @db.Timestamptz(3)
+  retiredAt DateTime?                  @db.Timestamptz(3)
+  retiredBy String?
+  versions  PayrollBankFormatVersion[]
+}
+
+model PayrollBankFormatVersion {
+  id            String                   @id @default(cuid())
+  profileId     String
+  profile       PayrollBankFormatProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  version       Int
+  institution   String
+  name          String
+  description   String
+  currency      String                   @db.Char(3)
+  configuration Json
+  active        Boolean                  @default(false)
+  createdBy     String
+  createdAt     DateTime                 @default(now()) @db.Timestamptz(3)
+  activatedAt   DateTime?                @db.Timestamptz(3)
+  activatedBy   String?
+  exports       PayrollBankFileExport[]
+
+  @@unique([profileId, version])
+}
+
+model PayrollBankFileExport {
+  responses PayrollBankResponseImport[]
+  id               String                   @id @default(uuid()) @db.Uuid
+  bankBatchId      String
+  bankBatch        PayrollBankTransferBatch @relation(fields: [bankBatchId], references: [id], onDelete: Restrict)
+  versionId        String
+  version          PayrollBankFormatVersion @relation(fields: [versionId], references: [id], onDelete: Restrict)
+  requestId        String                   @db.Uuid
+  fileName         String
+  mimeType         String
+  size             Int
+  checksum         String
+  instructionCount Int
+  total            Decimal                  @db.Decimal(16, 2)
+  currency         String                   @db.Char(3)
+  createdBy        String
+  createdAt        DateTime                 @default(now()) @db.Timestamptz(3)
+  artifact         Json
+
+  @@unique([bankBatchId, requestId])
+  @@index([bankBatchId, createdAt])
+  @@index([versionId])
+}
+
+model PayrollBankResponseFormat {
+  id            String                   @id @default(cuid())
+  profileId     String
+  profile       PayrollBankFormatProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  version       Int
+  configuration Json
+  createdBy     String
+  createdAt     DateTime                 @default(now()) @db.Timestamptz(3)
+  imports       PayrollBankResponseImport[]
+
+  @@unique([profileId, version])
+}
+
+model PayrollBankResponseImport {
+  id          String                    @id @default(uuid()) @db.Uuid
+  exportId    String                    @db.Uuid
+  export      PayrollBankFileExport     @relation(fields: [exportId], references: [id], onDelete: Restrict)
+  formatId    String
+  format      PayrollBankResponseFormat @relation(fields: [formatId], references: [id], onDelete: Restrict)
+  fileName    String
+  checksum    String
+  size        Int
+  artifact    Json
+  summary     Json
+  createdAt   DateTime                  @default(now()) @db.Timestamptz(3)
+  createdBy   String
+  rows        PayrollBankResponseRow[]
+
+  @@unique([exportId, checksum])
+  @@index([formatId])
+}
+
+model PayrollBankResponseRow {
+  id                   String                       @id @default(cuid())
+  importId             String                       @db.Uuid
+  import               PayrollBankResponseImport    @relation(fields: [importId], references: [id], onDelete: Restrict)
+  rowNumber            Int
+  bankReference        String?
+  instructionReference String?
+  instructionId        String?
+  instruction          PayrollBankPaymentInstruction? @relation(fields: [instructionId], references: [id], onDelete: Restrict)
+  amount               Decimal?                      @db.Decimal(14, 2)
+  currency             String?                       @db.Char(3)
+  transactionDate      DateTime?                     @db.Date
+  resultCode           String?
+  classification       String
+  match                String
+  issue                String?
+  priorSettlementId    String?
+  settlement           PayrollVerifiedSettlement?
+  reviews              PayrollBankResponseReview[]
+
+  @@unique([importId, rowNumber])
+  @@index([bankReference])
+  @@index([instructionId])
+}
+
+model PayrollBankResponseReview {
+  id        String                 @id @default(cuid())
+  rowId     String
+  row       PayrollBankResponseRow @relation(fields: [rowId], references: [id], onDelete: Restrict)
+  decision  String
+  correctedInstructionId String?
+  correctedInstruction   PayrollBankPaymentInstruction? @relation(fields: [correctedInstructionId], references: [id], onDelete: Restrict)
+  reason    String
+  evidence  String
+  createdBy String
+  createdAt DateTime               @default(now()) @db.Timestamptz(3)
+
+  @@index([rowId, createdAt])
+}
+
+model PayrollBankPaymentInstruction {
+  bankResponses PayrollBankResponseRow[]
+  responseCorrections PayrollBankResponseReview[]
+  id                  String                    @id @default(cuid())
+  bankBatchId         String
+  bankBatch           PayrollBankTransferBatch  @relation(fields: [bankBatchId], references: [id], onDelete: Restrict)
+  payoutItemId        String
+  payoutItem          PayrollDisbursementItem   @relation(fields: [payoutItemId], references: [id], onDelete: Restrict)
+  employeeId          String
+  destinationId       String
+  destination         PayrollEmployeeDestination @relation(fields: [destinationId], references: [id], onDelete: Restrict)
+  destinationSnapshot Json
+  approvedAmount      Decimal                   @db.Decimal(14, 2)
+  amount              Decimal                   @db.Decimal(14, 2)
+  currency            String                    @default("PHP") @db.Char(3)
+  releasedAmount      Decimal                   @default(0) @db.Decimal(14, 2)
+  settlements         PayrollVerifiedSettlement[]
+
+  @@unique([bankBatchId, payoutItemId])
+  @@index([payoutItemId])
+  @@index([destinationId])
 }
 
 model PayrollXenditPayout {
@@ -3100,6 +3280,7 @@ model PayrollSandboxDestination {
 }
 
 model PayrollEmployeeDestination {
+  bankInstructions PayrollBankPaymentInstruction[]
   id           String   @id
   employeeId   String
   employee     Employee @relation(fields: [employeeId], references: [id], onDelete: Restrict)
@@ -3232,4 +3413,12 @@ model WorkspaceKanbanAssignment {
 
   @@id([workspaceKey, projectId, taskId])
   @@index([columnId])
+}
+
+model PayrollSettlementEvidenceFile {
+  settlementId String @id
+  settlement PayrollVerifiedSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  name String
+  mimeType String
+  data Bytes
 }

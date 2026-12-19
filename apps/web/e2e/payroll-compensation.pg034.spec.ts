@@ -512,9 +512,9 @@ for (const appearance of ["light", "dark"] as const) {
       name: /Recurring deductions/,
     })
     await deductions.getByLabel("Deduction name").fill("Synthetic deduction")
-    await deductions.getByLabel("Amount (PHP)", { exact: true }).fill("100")
+    await deductions.getByLabel(/^Amount \(PHP/).fill("100")
     await expect(
-      deductions.getByRole("button", { name: "Advanced configuration" }),
+      deductions.getByRole("button", { name: "Advanced", exact: true }),
     ).toHaveAttribute("aria-expanded", "false")
     await review(page).click()
     await expect(panel(page).getByRole("alert")).toContainText(
@@ -547,7 +547,7 @@ for (const appearance of ["light", "dark"] as const) {
         animations: "disabled",
       })
     await deductions
-      .getByRole("button", { name: "Done editing configuration" })
+      .getByRole("button", { name: "Hide advanced settings" })
       .click()
     await expect(review(page)).toBeVisible()
     await review(page).click()
@@ -615,14 +615,9 @@ for (const appearance of ["light", "dark"] as const) {
       .getByLabel("Deduction name")
       .nth(1)
       .fill("Second deduction")
-    await deductions
-      .getByRole("button", { name: "Advanced configuration" })
-      .nth(0)
-      .click()
-    await deductions
-      .getByRole("button", { name: "Advanced configuration" })
-      .nth(1)
-      .click()
+    await expect(
+      deductions.getByRole("button", { name: "Hide deduction settings" }),
+    ).toHaveCount(2)
     await expect(
       deductions.getByRole("combobox", { name: "Deduction amount basis" }),
     ).toHaveCount(2)
@@ -845,7 +840,7 @@ for (const appearance of ["light", "dark"] as const) {
     await screenshot("allowance")
     await drawer
       .getByRole("group", { name: /Recurring deductions/ })
-      .getByRole("button", { name: "Advanced configuration" })
+      .getByRole("button", { name: "Advanced", exact: true })
       .click()
     await drawer.getByLabel("Deduction recipient").scrollIntoViewIfNeeded()
     await screenshot("deduction")

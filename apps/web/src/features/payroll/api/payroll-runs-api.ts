@@ -200,6 +200,11 @@ export type PayrollRunItem = {
       allowanceAllocation?: string
     }[]
   }[]
+  attendanceReviewHours?: {
+    workDate: string
+    expectedMinutes: number
+    recordedMilliseconds: number | null
+  }[]
   attendanceSnapshot: {
     policyMissing: boolean
     expectedWorkdays: { workDate: string; requiredMinutes: number }[]
@@ -419,7 +424,13 @@ export function listVerifiedPayrollSettlements(
 
 export function recordVerifiedPayrollSettlement(
   runId: string,
-  body: Record<string, string | boolean | null>,
+  body: Record<
+    string,
+    | string
+    | boolean
+    | null
+    | { name: string; mimeType: string; content: string; uploadId: string }
+  >,
 ) {
   return apiRequest<VerifiedPayrollSettlement>(
     reconciliationPath(runId, "verified-settlements"),

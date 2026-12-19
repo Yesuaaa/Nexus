@@ -248,7 +248,7 @@ test(
           }
           assert.deepEqual(adjustments[0], adjustment)
           assert.deepEqual(adjustment.capabilities, {
-            approve: route === "HR",
+            approve: false,
             verify: route === "HEAD",
             reject: true,
           })
@@ -409,7 +409,8 @@ test(
         const headlessId = await submit(headless)
         await expectReviewer(hr, headlessId, "HR")
         await review(headless, headlessId, 403)
-        await review(hr, headlessId, 200, "APPROVED")
+        await review(hr, headlessId, 409)
+        await review(hr, headlessId, 200, "REJECTED", "REJECTED")
       },
     )
 
@@ -487,7 +488,8 @@ test(
         await expectReviewer(to.original, id, "HIDDEN")
         await expectReviewer(hr, id, "HR")
         assert.equal((await notice(hr, id)).readAt, null)
-        await review(hr, id, 200, "APPROVED")
+        await review(hr, id, 409)
+        await review(hr, id, 200, "REJECTED", "REJECTED")
       },
     )
 

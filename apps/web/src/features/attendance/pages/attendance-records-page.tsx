@@ -9,6 +9,9 @@ import { TableSearchStatus } from "@/components/ui/table-search-status"
 import { usePaginatedList } from "@/components/ui/use-paginated-list"
 import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import { usePortalAccount } from "@/features/auth/providers/account-context"
+import { canAccessPersonalAttendance } from "@/features/auth/model/permissions"
+import { AdjustmentDialog } from "../components/adjustment-dialog"
 import { AttendanceShell } from "../components/attendance-shell"
 import {
   RangeFields,
@@ -19,6 +22,7 @@ import { AttendanceHistoryTable } from "../components/attendance-history"
 import { AttendanceReconciliationDialog } from "../components/attendance-reconciliation-dialog"
 import {
   attendanceMonitoring,
+  currentAttendance,
   attendanceDepartments,
   attendanceEmployees,
   type AttendanceEmployee,
@@ -43,15 +47,29 @@ function matchesAttendanceEmployee(item: AttendanceEmployee, query: string) {
   )
 }
 
-export function AttendanceRecordsPage() {
-  const [view, setView] = useState<RecordView>("employees")
+export function AttendanceRecordsPage({
+  linkedFilter,
+}: { linkedFilter?: { employee: string; date: string } } = {}) {
+  const account = usePortalAccount()
+  const personalAttendance = useAsyncResource(currentAttendance, [], {
+    enabled: canAccessPersonalAttendance(account),
+    fallbackError: "Could not check personal attendance access.",
+  })
+  const [correction, setCorrection] = useState<AttendanceSession | null>(null)
+  const [view, setView] = useState<RecordView>(
+    linkedFilter ? "logs" : "employees",
+  )
   const [selected, setSelected] = useState<{
     id: string
     fullName: string
-  } | null>(null)
+  } | null>(linkedFilter ? { id: linkedFilter.employee, fullName: "" } : null)
   const employeeId = selected?.id ?? ""
   const [search, setSearch] = useState("")
-  const [range, setRange] = useState(defaultRange)
+  const [range, setRange] = useState(() =>
+    linkedFilter
+      ? { from: linkedFilter.date, to: linkedFilter.date }
+      : defaultRange(),
+  )
   const [page, setPage] = useState(1)
   const [departmentId, setDepartmentId] = useState("")
   const [exporting, setExporting] = useState(false)
@@ -162,7 +180,9 @@ export function AttendanceRecordsPage() {
       tab="records"
       title={
         view === "logs" && selected
-          ? `Time Logs for ${selected.fullName}`
+          ? selected.fullName
+            ? `Time Logs for ${selected.fullName}`
+            : "Employee Time Logs"
           : undefined
       }
       actions={
@@ -290,6 +310,10 @@ export function AttendanceRecordsPage() {
             loading={history.loading}
             error={history.error}
             onRetry={history.retry}
+            onCorrect={setCorrection}
+            canCorrect={(day) =>
+              personalAttendance.data?.employeeId === day.employeeId
+            }
             onReconcile={(session, day) => setReconciliation({ session, day })}
           />
           {matching && (
@@ -305,6 +329,13 @@ export function AttendanceRecordsPage() {
         <AttendanceReconciliationDialog
           {...reconciliation}
           onClose={() => setReconciliation(null)}
+          onSaved={history.retry}
+        />
+      )}
+      {correction && (
+        <AdjustmentDialog
+          session={correction}
+          onClose={() => setCorrection(null)}
           onSaved={history.retry}
         />
       )}

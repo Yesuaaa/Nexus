@@ -10,7 +10,10 @@ export function showcaseUuid(kind: string, index: number): string {
     .digest("hex")
   return `${bytes.slice(0, 8)}-${bytes.slice(8, 12)}-4${bytes.slice(13, 16)}-a${bytes.slice(17, 20)}-${bytes.slice(20, 32)}`
 }
-export function assertShowcaseTarget(env: NodeJS.ProcessEnv) {
+export function assertShowcaseTarget(
+  env: NodeJS.ProcessEnv,
+  databases = ["/nexus_dev", "/nexus_showcase"],
+) {
   const raw = env.DATABASE_URL || env.DIRECT_URL || ""
   const url = URL.parse(raw)
   if (
@@ -18,11 +21,12 @@ export function assertShowcaseTarget(env: NodeJS.ProcessEnv) {
     !url ||
     !["postgres:", "postgresql:"].includes(url.protocol) ||
     !["localhost", "127.0.0.1", "[::1]"].includes(url.hostname) ||
-    !["/nexus_dev", "/nexus_showcase"].includes(url.pathname) ||
+    !databases.includes(url.pathname) ||
     !["", "?sslmode=disable"].includes(url.search)
   )
     throw new Error(
-      "Showcase seed only supports a local nexus_dev or nexus_showcase database with NODE_ENV=development",
+      "Showcase seed requires NODE_ENV=development and a local database from: " +
+        databases.join(", "),
     )
   const direct = env.DIRECT_URL ? URL.parse(env.DIRECT_URL) : url
   if (

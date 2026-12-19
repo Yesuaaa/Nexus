@@ -386,12 +386,14 @@ export type Figure = {
   /** Short qualifier under the value, e.g. "2 without a head". */
   note?: string
   /** Colors the value and note (e.g. something needs action). */
-  tone?: "warning" | "danger"
+  tone?: "warning" | "danger" | "success" | "info"
 }
 
 const figureTones = {
   warning: "text-[color:var(--portal-warning,#a45b12)]",
   danger: "text-[color:var(--portal-danger,#b4234d)]",
+  success: "text-[color:var(--portal-success,#19703a)]",
+  info: "text-[color:var(--portal-selected-text,#3159b5)]",
 }
 
 /**
@@ -408,6 +410,7 @@ export function FiguresRow({
   columns = 4,
   iconPosition = "value",
   tileSurface = "card",
+  valueWeight,
 }: {
   /** Designed for a compact three- or four-figure summary. */
   items: [Figure, Figure, Figure] | [Figure, Figure, Figure, Figure]
@@ -417,6 +420,7 @@ export function FiguresRow({
   columns?: 2 | 4
   iconPosition?: "value" | "label"
   tileSurface?: "card" | "background"
+  valueWeight?: "normal" | "medium" | "semibold"
 }) {
   const tiles = variant === "tiles"
   return (
@@ -475,8 +479,13 @@ export function FiguresRow({
               <>
                 <span
                   className={cn(
-                    "text-2xl leading-tight font-semibold tracking-[-0.02em] text-[color:var(--portal-foreground,#101d35)] tabular-nums max-[560px]:text-xl",
-                    tiles && "font-medium wrap-break-word",
+                    "text-2xl leading-tight tracking-[-0.02em] text-[color:var(--portal-foreground,#101d35)] tabular-nums max-[560px]:text-xl",
+                    valueWeight === "normal"
+                      ? "font-normal"
+                      : valueWeight === "medium" || (!valueWeight && tiles)
+                        ? "font-medium"
+                        : "font-semibold",
+                    tiles && "wrap-break-word",
                     tiles && columns !== 2 && "sm:text-3xl",
                     item.tone && figureTones[item.tone],
                   )}

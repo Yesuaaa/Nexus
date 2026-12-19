@@ -19,7 +19,7 @@ import {
   type ManagementOperation,
   type HistoryValueCheck,
 } from "../../shared/management-history.js"
-import { isRecordId } from "../../shared/validation.js"
+import { isRecordId, isUuidV4 } from "../../shared/validation.js"
 
 type Assignments = {
   departmentId?: Transition<string | null>
@@ -46,6 +46,15 @@ type PayrollDocumentActivity =
   | "DISBURSEMENT_SIMULATED"
   | "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED"
   | "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
+  | "DISBURSEMENT_XENDIT_RESIDUAL_AUTHORIZED"
+  | "DISBURSEMENT_BANK_PREPARED"
+  | "DISBURSEMENT_BANK_RELEASED"
+  | "DISBURSEMENT_BANK_CONSUMED"
+  | "DISBURSEMENT_BANK_REOPENED"
+  | "DISBURSEMENT_FILE_EXPORTED"
+  | "DISBURSEMENT_RESPONSE_IMPORTED"
+  | "DISBURSEMENT_RESPONSE_REPLAYED"
+  | "DISBURSEMENT_RESPONSE_REVIEWED"
   | "DISBURSEMENT_BATCH_SUBMITTED"
   | "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED"
   | "RECONCILIATION_OBSERVED"
@@ -107,6 +116,18 @@ type Payloads = Record<
     previousState?: "INVESTIGATE_REVERSAL_ORDER"
     requestedState?: "PENDING"
     reason?: "VERIFIED_SUCCESS_NOW_AVAILABLE"
+    bankBatchId?: string
+    exportId?: string
+    responseImportId?: string
+    responseRowId?: string
+    formatVersionId?: string
+    bankInstructionId?: string
+    reservedBefore?: string
+    reservedAfter?: string
+    allocationReason?:
+      "PREPARATION_CANCELLED" | "NO_PAYMENT_VERIFIED" | "RETURN_VERIFIED"
+    allocationEvidenceId?: string
+    settlementId?: string
   }
   PAYROLL_PAYMENT_SCHEDULE_CHANGED: {
     calculationId: string
@@ -468,7 +489,45 @@ export async function writeWorkforceManagementChange(
         required.push("batchId")
       if (run && input.changes?.activity === "RECONCILIATION_DECIDED")
         required.push("decisionId")
+      const bank =
+        run && String(input.changes?.activity).startsWith("DISBURSEMENT_BANK_")
+      const bankRelease =
+        input.changes?.activity === "DISBURSEMENT_BANK_RELEASED"
+      const bankSettlement =
+        input.changes?.activity === "DISBURSEMENT_BANK_CONSUMED" ||
+        input.changes?.activity === "DISBURSEMENT_BANK_REOPENED"
+      if (bank)
+        required.push(
+          "bankBatchId",
+          "bankInstructionId",
+          "reservedBefore",
+          "reservedAfter",
+        )
+      if (bankRelease) required.push("allocationReason", "allocationEvidenceId")
+      if (bankSettlement) required.push("settlementId")
+      const auditAmount = (value: unknown) =>
+        typeof value === "string" && /^\d{1,12}\.\d{2}$/.test(value)
       checks = {
+        ...(bank
+          ? {
+              bankBatchId: isRecordId,
+              bankInstructionId: isRecordId,
+              reservedBefore: auditAmount,
+              reservedAfter: auditAmount,
+              ...(bankRelease
+                ? {
+                    allocationEvidenceId: isUuidV4,
+                    allocationReason: (value: unknown) =>
+                      [
+                        "PREPARATION_CANCELLED",
+                        "NO_PAYMENT_VERIFIED",
+                        "RETURN_VERIFIED",
+                      ].some((reason) => reason === value),
+                  }
+                : {}),
+              ...(bankSettlement ? { settlementId: isRecordId } : {}),
+            }
+          : {}),
         activity: (v) =>
           run
             ? operation.actorRoleAtTime === "ADMIN" &&
@@ -482,6 +541,15 @@ export async function writeWorkforceManagementChange(
                 v === "DISBURSEMENT_SIMULATED" ||
                 v === "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED" ||
                 v === "DISBURSEMENT_XENDIT_RETRY_SCHEDULED" ||
+                v === "DISBURSEMENT_XENDIT_RESIDUAL_AUTHORIZED" ||
+                v === "DISBURSEMENT_BANK_PREPARED" ||
+                v === "DISBURSEMENT_BANK_RELEASED" ||
+                v === "DISBURSEMENT_BANK_CONSUMED" ||
+                v === "DISBURSEMENT_BANK_REOPENED" ||
+                v === "DISBURSEMENT_FILE_EXPORTED" ||
+                v === "DISBURSEMENT_RESPONSE_IMPORTED" ||
+                v === "DISBURSEMENT_RESPONSE_REPLAYED" ||
+                v === "DISBURSEMENT_RESPONSE_REVIEWED" ||
                 v === "DISBURSEMENT_BATCH_SUBMITTED" ||
                 v === "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED" ||
                 v === "RECONCILIATION_OBSERVED" ||
@@ -497,6 +565,25 @@ export async function writeWorkforceManagementChange(
         ...(run
           ? {
               calculationId: isRecordId,
+              ...(String(input.changes?.activity).startsWith(
+                "DISBURSEMENT_RESPONSE_",
+              )
+                ? {
+                    responseImportId: isUuidV4,
+                    exportId: isUuidV4,
+                    bankBatchId: isRecordId,
+                  }
+                : {}),
+              ...(input.changes?.activity === "DISBURSEMENT_RESPONSE_REVIEWED"
+                ? { responseRowId: isRecordId }
+                : {}),
+              ...(input.changes?.activity === "DISBURSEMENT_FILE_EXPORTED"
+                ? {
+                    bankBatchId: isRecordId,
+                    exportId: isUuidV4,
+                    formatVersionId: isRecordId,
+                  }
+                : {}),
               ...(input.changes?.activity ===
               "DISBURSEMENT_WEBHOOK_REPROCESS_REQUESTED"
                 ? {
@@ -512,6 +599,13 @@ export async function writeWorkforceManagementChange(
               ...(input.changes?.activity ===
               "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
                 ? { previousAttemptId: isRecordId, retryAttemptId: isRecordId }
+                : {}),
+              ...(input.changes?.activity ===
+              "DISBURSEMENT_XENDIT_RESIDUAL_AUTHORIZED"
+                ? {
+                    previousAttemptId: isRecordId,
+                    residualAttemptId: isRecordId,
+                  }
                 : {}),
               ...(input.changes?.activity === "RECONCILIATION_DECIDED"
                 ? { decisionId: isRecordId }

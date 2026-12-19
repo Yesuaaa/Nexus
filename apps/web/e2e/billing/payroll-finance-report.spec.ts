@@ -7,11 +7,6 @@ test.setTimeout(90_000)
 const today = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Manila",
 }).format(new Date())
-const historicalAsOf = new Date(
-  new Date(today + "T00:00:00Z").getTime() - 86400000,
-)
-  .toISOString()
-  .slice(0, 10)
 const metrics = (asOf: string) => [
   {
     label: "Approved Payroll",
@@ -192,17 +187,16 @@ for (const appearance of ["light", "dark"] as const) {
     await page.getByLabel("From", { exact: true }).fill("2026-10-01")
     await page.getByLabel("To", { exact: true }).fill("2026-10-31")
     const basis = page.getByRole("button", { name: "Reporting basis" })
-    await basis.focus()
-    await page.keyboard.press("Enter")
-    await page.getByLabel("Outstanding as of").fill(historicalAsOf)
+    await basis.hover()
+    await expect(page.getByRole("tooltip")).toContainText(
+      "Approved payroll uses the cutoff end date",
+    )
+    await expect(page.getByLabel("Outstanding as of")).toHaveCount(0)
     await expect
       .poll(() =>
         ["from", "to", "asOf"].map((key) => seen.at(-1)?.searchParams.get(key)),
       )
-      .toEqual(["2026-10-01", "2026-10-31", historicalAsOf])
-    await page.getByRole("button", { name: "Reset to today" }).click()
-    await expect.poll(() => seen.at(-1)?.searchParams.get("asOf")).toBe("")
-    await page.keyboard.press("Escape")
+      .toEqual(["2026-10-01", "2026-10-31", today])
     await page.getByRole("combobox", { name: "Reporting period" }).click()
     await page.getByRole("option", { name: "Choose Month" }).click()
     await page.getByLabel("Month", { exact: true }).fill("2026-11")

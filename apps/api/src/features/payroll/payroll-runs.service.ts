@@ -95,6 +95,7 @@ import {
   allowanceTransitionIssue,
   calculatePayrollEmployee,
   type PayrollEmployeeCalculationInput,
+  attendanceReviewHours,
 } from "./payroll-calculator.js"
 
 const calculationSummarySelect = {
@@ -550,6 +551,7 @@ function itemView<
     netAmount: value.netAmount ? moneyString(value.netAmount) : null,
     compensationSnapshot: value.compensationSnapshot,
     attendanceSnapshot: value.attendanceSnapshot,
+    attendanceReviewHours: attendanceReviewHours(value.attendanceSnapshot),
     warnings: value.warnings,
     blocks: value.blocks,
     calculation: {
@@ -1341,7 +1343,7 @@ export const payrollRunsService = {
           }),
         )
       },
-      { isolationLevel: "Serializable" },
+      { isolationLevel: "Serializable", timeout: 30_000 },
     )
   },
 
@@ -3099,7 +3101,7 @@ export const payrollRunsService = {
             include: runInclude,
           })
         },
-        { isolationLevel: "Serializable" },
+        { isolationLevel: "Serializable", timeout: 30_000 },
       )
       return runView(calculated)
     } catch (error) {

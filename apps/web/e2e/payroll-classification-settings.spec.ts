@@ -55,13 +55,16 @@ for (const appearance of ["light", "dark"] as const) {
       "data-portal-appearance",
       appearance,
     )
+    await page.getByRole("tab", { name: "Employee eligibility" }).click()
     await expect(page.getByText("Synthetic Employee · SYNTH")).toBeVisible()
     await expect(
       page.getByText("Review required", { exact: true }),
     ).toBeVisible()
+    await page.getByRole("tab", { name: "Holiday calendar" }).click()
     await expect(
       page.getByRole("region", { name: "Holiday calendar" }),
     ).toBeVisible()
+    await page.getByRole("tab", { name: "Employee eligibility" }).click()
     await page.getByLabel("Profile name").fill("Synthetic profile")
     await page.getByLabel("Profile change reason").fill("Synthetic review")
     await page.getByRole("button", { name: "Create profile" }).click()
@@ -94,12 +97,17 @@ test("superadmin can inspect but cannot edit classification settings", async ({
     route.fulfill({ json: { revisions: [], coverage: [] } }),
   )
   await page.goto("/module/payroll/settings/overtime-premium")
+  await page.getByRole("tab", { name: "Employee eligibility" }).click()
   await expect(
     page.getByRole("region", { name: "Employee eligibility" }),
   ).toBeVisible()
   await expect(
     page.getByRole("button", { name: "Create profile" }),
   ).toHaveCount(0)
+  await page.getByRole("tab", { name: "Holiday calendar" }).click()
+  await expect(
+    page.getByRole("region", { name: "Holiday calendar" }),
+  ).toBeVisible()
   await expect(page.getByRole("button", { name: "Save holiday" })).toHaveCount(
     0,
   )

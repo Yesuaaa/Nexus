@@ -76,12 +76,23 @@ function requireMatchingSession(
     fail("Xendit checkout does not match this booking payment.", 409)
 }
 
-export function xenditMessagesReturn(requestId: string, result: string) {
+export function xenditMessagesReturn(
+  requestId: string,
+  result: string,
+  target: "web" | "mobile" = "web",
+) {
   const { webOrigin } = requireCheckoutConfig(
     xenditConfig() ?? xenditConfig("test"),
   )
   if (result !== "success" && result !== "cancelled")
     fail("Invalid checkout return status.")
+  if (target === "mobile") {
+    const url = new URL("/payments/mobile-return", webOrigin)
+    url.searchParams.set("kind", "workflow")
+    url.searchParams.set("request", requestId)
+    url.searchParams.set("result", result)
+    return url.href
+  }
   const url = new URL("/messages", webOrigin)
   url.searchParams.set("scope", "service")
   url.searchParams.set("request", requestId)
@@ -89,7 +100,11 @@ export function xenditMessagesReturn(requestId: string, result: string) {
   return url.href
 }
 
-export async function startXenditCheckout(userId: string, requestId: string) {
+export async function startXenditCheckout(
+  userId: string,
+  requestId: string,
+  returnTarget: "web" | "mobile" = "web",
+) {
   const { apiKey, publicApiOrigin, isTest } = requireCheckoutConfig(
     xenditCheckoutConfig(userId),
   )
@@ -168,8 +183,8 @@ export async function startXenditCheckout(userId: string, requestId: string) {
         amount: payment.amount.toNumber(),
         allowed_payment_channels: ["CARDS"],
         description: "Commencement payment",
-        success_return_url: `${checkoutReturn}/success`,
-        cancel_return_url: `${checkoutReturn}/cancelled`,
+        success_return_url: `${checkoutReturn}/success${returnTarget === "mobile" ? "?target=mobile" : ""}`,
+        cancel_return_url: `${checkoutReturn}/cancelled${returnTarget === "mobile" ? "?target=mobile" : ""}`,
       })
       requireMatchingSession(payment, session)
       if (session.status !== "ACTIVE" || session.reference_id !== reference)

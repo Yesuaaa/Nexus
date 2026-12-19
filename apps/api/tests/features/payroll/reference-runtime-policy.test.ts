@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { PGlite } from "@electric-sql/pglite"
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist"
 import { applyMigrations, readMigration } from "../../support/pglite-app.js"
 
 test("payroll reference trigger works under the verified runtime RLS policy", async (t) => {
-  const db = new PGlite()
+  const db = new PGlite({ extensions: { btree_gist } })
   t.after(() => db.close())
   const migration = "20261211120000_payroll_reference_runtime_policy"
   await applyMigrations(db, (name) => name < migration)

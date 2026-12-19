@@ -43,7 +43,8 @@ type Discrepancy = {
 type Result = {
   period: string
   status: string
-  amounts: { approved: string; realPaid: string; unresolved: string }
+  outstanding: string
+  amounts: { approved: string; realPaid: string }
   preview?: { totalEmployees: number; attentionEmployees: number }
   employees: { total: number }
   exceptions: { rows: Discrepancy[]; total: number; pageSize: number }
@@ -87,7 +88,7 @@ export function PayrollReconciliationOverview() {
         status: "APPROVED",
         signal,
       })
-      return Promise.all(
+      const results = await Promise.all(
         runs.rows
           .filter((run) => run.latestCalculation)
           .slice(0, 6)
@@ -107,22 +108,23 @@ export function PayrollReconciliationOverview() {
               )
               rows.push(...next.exceptions.rows)
             }
-            return { run, result, rows, fetchedAt: Date.now() }
+            return { run, result, rows }
           }),
       )
+      return { runs: results, loadedAt: Date.now() }
     },
     [],
     { fallbackError: "Couldn't load reconciliation overview." },
   )
-  const runs = overview.data ?? []
+  const runs = overview.data?.runs ?? []
+  const loadedAt = overview.data?.loadedAt
   const current = runs[0]
   const rows = runs
-    .flatMap(({ run, result, rows, fetchedAt }) =>
+    .flatMap(({ run, result, rows }) =>
       rows.map((row) => ({
         ...row,
         period: result.period,
         runId: run.id,
-        fetchedAt,
       })),
     )
     .sort((a, b) =>
@@ -215,7 +217,7 @@ export function PayrollReconciliationOverview() {
                       Outstanding
                     </dt>
                     <dd className="m-0 font-medium">
-                      {formatPayrollMoney(current.result.amounts.unresolved)}
+                      {formatPayrollMoney(current.result.outstanding)}
                     </dd>
                   </div>
                   <div>
@@ -398,16 +400,16 @@ export function PayrollReconciliationOverview() {
                     <tbody>
                       {rows.slice(0, 6).map((row) => {
                         const state = states[stateIndex(row)]!
-                        const age = row.firstDetectedAt
-                          ? Math.max(
-                              0,
-                              Math.floor(
-                                (row.fetchedAt -
-                                  Date.parse(row.firstDetectedAt)) /
-                                  86_400_000,
-                              ),
-                            )
-                          : null
+                        const age =
+                          row.firstDetectedAt && loadedAt !== undefined
+                            ? Math.max(
+                                0,
+                                Math.floor(
+                                  (loadedAt - Date.parse(row.firstDetectedAt)) /
+                                    86_400_000,
+                                ),
+                              )
+                            : null
                         return (
                           <tr
                             key={`${row.runId}:${row.category}:${row.subjectId}`}

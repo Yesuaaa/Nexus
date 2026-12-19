@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { Prisma } from "../../../src/generated/prisma/client.js"
 import { thirteenthMonthEntitlement } from "../../../src/features/payroll/payroll-benefits.js"
@@ -127,17 +128,41 @@ test(
       priorExternalInstallments: "0.00",
     }
     await post(`${release}/benefits/${employee.id}`, evidence, 201)
-    await post(
-      `${release}/benefits/${employee.id}`,
+    const attachmentPath = `${release}/benefits/${employee.id}`
+    const attachmentText = "Verified synthetic annual earnings"
+    const withFile = (await post(
+      attachmentPath,
       {
         ...evidence,
+        evidence: "",
+        evidenceFile: {
+          uploadId: randomUUID(),
+          name: "earnings.txt",
+          mimeType: "text/plain",
+          content: Buffer.from(attachmentText).toString("base64"),
+        },
         decemberEarnedThrough: "2026-12-20",
         decemberEarnedAmount: "1200.00",
         decemberEarningsReference:
           "Verified performed work, December 1 through 20",
       },
       201,
+    )) as { id: string }
+    const download = await fetch(
+      `${base}/payroll${attachmentPath}/evidence/${withFile.id}`,
+      { headers: reviewer.headers },
     )
+    assert.equal(download.status, 200)
+    assert.match(
+      download.headers.get("content-disposition") ?? "",
+      /^attachment/,
+    )
+    assert.equal(await download.text(), attachmentText)
+    const wrongScope = await fetch(
+      `${base}/payroll/runs/${november.id}/benefits/${employee.id}/evidence/${withFile.id}`,
+      { headers: reviewer.headers },
+    )
+    assert.equal(wrongScope.status, 404)
     await post(
       `${release}/withholding-inputs/${employee.id}`,
       {

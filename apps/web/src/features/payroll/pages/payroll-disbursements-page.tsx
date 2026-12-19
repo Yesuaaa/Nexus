@@ -5,6 +5,7 @@ import { HoverTooltip } from "@/components/ui/hover-tooltip"
 
 import { useState } from "react"
 import { PayrollPayoutDetailsPanel } from "../components/payroll-payout-details-panel"
+import { PayrollBankFilePreparation } from "../components/payroll-bank-file-preparation"
 import {
   Ban,
   Check,
@@ -695,40 +696,25 @@ export function PayrollDisbursementsPage({
           if (!open) setError("")
         }}
       >
-        <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Prepare Disbursement Batch</DialogTitle>
+        <DialogContent className="flex max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] flex-col gap-0 overflow-hidden rounded-lg p-0 sm:max-w-xl">
+          <DialogHeader className="shrink-0 border-b border-border px-5 py-5 pr-12 text-left sm:px-6 sm:pr-12">
+            <DialogTitle>Prepare disbursement batch</DialogTitle>
             <DialogDescription>
-              Select an approved payroll run to create a sandbox-ready batch.
+              Choose an approved payroll run to prepare a batch for review.
             </DialogDescription>
           </DialogHeader>
-          <div className="grid gap-4">
-            <div className={filterBarClass}>
-              <SearchField
-                label="Search approved runs"
-                placeholder="Search payroll periods…"
-                value={runSearch}
-                onChange={(event) => {
-                  setRunSearch(event.target.value)
-                  setRunId("")
-                }}
-              />
-              <FilterSelect
-                fitOptions
-                label="Approved payroll run"
-                value={runId}
-                onChange={setRunId}
-                options={[
-                  { value: "", label: "Select approved run" },
-                  ...eligibleRuns.map((run) => ({
-                    value: run.id,
-                    label: run.reference
-                      ? run.reference + " · " + run.period.cutoffLabel
-                      : run.period.cutoffLabel,
-                  })),
-                ]}
-              />
-            </div>
+          <div className="grid min-h-0 gap-4 overflow-y-auto px-5 py-4 sm:px-6">
+            <SearchField
+              label="Search approved runs"
+              placeholder="Search by run reference or payroll period"
+              value={runSearch}
+              disabled={busy}
+              fullWidth
+              onChange={(event) => {
+                setRunSearch(event.target.value)
+                setRunId("")
+              }}
+            />
             {runs.error && (
               <Alert as="div" className="flex flex-wrap items-center gap-3">
                 <span>{runs.error}</span>
@@ -762,11 +748,45 @@ export function PayrollDisbursementsPage({
                   }
                 />
               )}
+            {!runs.error &&
+              !runs.loading &&
+              !runSearchPending &&
+              eligibleRuns.length > 0 && (
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-sm font-medium">
+                    Approved payroll run
+                  </legend>
+                  <div className="max-h-56 divide-y divide-border overflow-y-auto rounded-lg border border-border">
+                    {eligibleRuns.map((run) => (
+                      <label
+                        key={run.id}
+                        className="flex min-h-14 cursor-pointer items-center gap-3 px-3 py-2 hover:bg-muted/60 has-[:checked]:bg-muted has-[:focus-visible]:outline has-[:focus-visible]:-outline-offset-2 has-[:focus-visible]:outline-ring has-[:disabled]:cursor-default"
+                      >
+                        <input
+                          type="radio"
+                          name="approved-payroll-run"
+                          value={run.id}
+                          checked={runId === run.id}
+                          disabled={busy}
+                          onChange={() => setRunId(run.id)}
+                          className="size-4 shrink-0 accent-[var(--portal-brand)]"
+                        />
+                        <span className="grid min-w-0 gap-0.5">
+                          <span className="break-words text-sm font-medium">
+                            {run.reference ?? run.period.cutoffLabel}
+                          </span>
+                          <span className="text-xs text-muted-foreground">
+                            {run.reference && `${run.period.cutoffLabel} · `}
+                            Revision {run.latestCalculation?.revision}
+                          </span>
+                        </span>
+                      </label>
+                    ))}
+                  </div>
+                </fieldset>
+              )}
             {selectedRun?.latestCalculation && (
               <DetailList>
-                <DetailItem label="Payroll period">
-                  {selectedRun.period.cutoffLabel}
-                </DetailItem>
                 <DetailItem label="Frequency">
                   {humanizeEnum(selectedRun.period.frequency)}
                 </DetailItem>
@@ -789,7 +809,7 @@ export function PayrollDisbursementsPage({
             )}
             {error && <Alert>{error}</Alert>}
           </div>
-          <DialogFooter className="flex-row flex-wrap justify-end gap-2 sm:space-x-0">
+          <DialogFooter className="shrink-0 flex-row flex-wrap justify-end gap-2 border-t border-border px-5 py-4 sm:space-x-0 sm:px-6">
             <Button
               variant="outline"
               disabled={busy}
@@ -801,7 +821,14 @@ export function PayrollDisbursementsPage({
               Cancel
             </Button>
             <Button
-              disabled={!selectedRun?.latestCalculation || busy}
+              variant="brand"
+              disabled={
+                !selectedRun?.latestCalculation ||
+                runs.loading ||
+                runSearchPending ||
+                !!runs.error ||
+                busy
+              }
               onClick={() => void prepareBatch()}
             >
               {busy ? "Preparing…" : "Prepare batch"}
@@ -878,6 +905,9 @@ export function PayrollDisbursementsPage({
                 <TabsTrigger value="activity" variant="underline">
                   Activity history
                 </TabsTrigger>
+                <TabsTrigger value="bank-files" variant="underline">
+                  Bank files
+                </TabsTrigger>
               </TabsList>
             </div>
             <SidePanelBody>
@@ -899,6 +929,17 @@ export function PayrollDisbursementsPage({
                 !cancel && <Alert role="alert">{error}</Alert>}
               {batch && !detail.error && (
                 <>
+                  <TabsContent
+                    value="bank-files"
+                    className="mt-0 grid gap-5 outline-none"
+                  >
+                    <PayrollBankFilePreparation
+                      key={batch.id}
+                      batchId={batch.id}
+                      manage={manage}
+                      validated={batch.status === "BLOCKED"}
+                    />
+                  </TabsContent>
                   <TabsContent
                     value="source"
                     className="mt-0 grid gap-5 outline-none"

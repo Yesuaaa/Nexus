@@ -30,10 +30,10 @@ for (const appearance of ["light", "dark"] as const) {
       appearance,
     )
     await expect(
-      page.getByRole("heading", { name: "Overtime & Premium Pay" }),
+      page.getByRole("heading", { name: "Overtime and pay differentials" }),
     ).toBeVisible()
     await expect(
-      page.getByRole("region", { name: "Premium Pay Rates" }),
+      page.getByRole("region", { name: "Overtime and pay differential rates" }),
     ).toBeVisible()
     await expect(
       page.getByRole("textbox", {

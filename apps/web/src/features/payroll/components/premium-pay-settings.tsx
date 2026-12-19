@@ -2,15 +2,13 @@
 
 import { AccordionSection } from "@/components/ui/simple-accordion"
 import { useState } from "react"
+import { OverviewPanel } from "@/components/ui/overview-panel"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { Pill } from "@/components/ui/pill"
-import {
-  SettingsSection,
-  SettingsSwitchRow,
-} from "@/components/ui/settings-section"
+import { SettingsSwitchRow } from "@/components/ui/settings-section"
 import {
   ResponsiveDataTable,
   ResponsiveDataTableBody,
@@ -117,7 +115,7 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
     (signal) =>
       apiRequest<{ current: Policy | null; rows: Policy[] }>(path, { signal }),
     [],
-    { fallbackError: "Couldn't load premium pay policies." },
+    { fallbackError: "Couldn't load overtime and pay differential policies." },
   )
   const [draft, setDraft] = useState<Draft>(blank)
   const [busy, setBusy] = useState(false)
@@ -199,18 +197,21 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
     </label>
   )
   return (
-    <div className="mt-5 grid gap-5">
+    <div className="grid min-w-0 gap-4">
       <Alert>
-        Configuration only. Overtime and premium pay are not yet calculated;
-        disabling these settings does not establish that compensation is zero.
+        Payroll uses applicable policies and approved work records to calculate
+        overtime and pay differentials when a run is calculated.
       </Alert>
       {resource.error && <Alert>{resource.error}</Alert>}
       {error && <Alert role="alert">{error}</Alert>}
-      {resource.loading && <p role="status">Loading premium pay policies…</p>}
+      {resource.loading && (
+        <p role="status">Loading overtime and pay differential policies…</p>
+      )}
       {canManage && (
         <>
-          <SettingsSection
-            title="Overtime Configuration"
+          <OverviewPanel
+            variant="compact"
+            title="Draft policy"
             description="Save each change as a new draft revision. Coverage and eligibility require EXP confirmation."
           >
             <div className="grid gap-3 md:grid-cols-2">
@@ -275,13 +276,14 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                 disabled={busy}
               />
             ))}
-          </SettingsSection>
-          <SettingsSection
-            title="Premium Pay Rates"
+          </OverviewPanel>
+          <OverviewPanel
+            variant="compact"
+            title="Overtime and pay differential rates"
             description="Enter separate multipliers for the first hours and overtime. Blank values are allowed in drafts; review requires a complete matrix."
           >
             <ResponsiveDataTable
-              label="Premium pay rates"
+              label="Overtime and pay differential rates"
               className="overflow-x-auto"
             >
               <ResponsiveDataTableHeader rowClassName={grid}>
@@ -329,71 +331,84 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                 ))}
               </ResponsiveDataTableBody>
             </ResponsiveDataTable>
-          </SettingsSection>
-          <SettingsSection
-            title="Night Shift Differential"
-            description="Enter the differential percentage and local time window. Payroll Run totals remain unchanged."
-          >
-            <SettingsSwitchRow
-              label="Enable night differential configuration"
-              description="Coverage and minimum rates must be reviewed."
-              checked={draft.nightEnabled}
-              onChange={(event) => update("nightEnabled", event.target.checked)}
-              disabled={busy}
-            />
-            <div className="grid gap-3 md:grid-cols-3">
-              {field("Differential (%)", "nightPercent")}
-              {field("Start time", "nightStart", "time")}
-              {field("End time", "nightEnd", "time")}
-            </div>
-          </SettingsSection>
-          <SettingsSection
-            title="Overtime thresholds"
-            description="Set the applicable overtime threshold in worked minutes for each pay basis. Leave unconfirmed values blank; scheduled hours and rate-derivation hours do not establish this threshold."
-          >
-            <div className="grid gap-3 md:grid-cols-3">
-              {(
-                [
-                  ["Monthly", "monthlyOvertimeThresholdMinutes"],
-                  ["Daily", "dailyOvertimeThresholdMinutes"],
-                  ["Hourly", "hourlyOvertimeThresholdMinutes"],
-                ] as const
-              ).map(([label, key]) => (
-                <label key={key} className="grid gap-1 text-sm">
-                  {label} overtime threshold (minutes)
-                  <FormInput
-                    type="number"
-                    min={1}
-                    max={1440}
-                    step={1}
-                    value={draft[key] ?? ""}
-                    disabled={busy}
-                    onChange={(event) =>
-                      update(
-                        key,
-                        event.target.value ? Number(event.target.value) : null,
-                      )
-                    }
-                  />
-                </label>
-              ))}
-            </div>
-          </SettingsSection>
-          <SettingsSection
-            title="Rate Derivation Policy"
-            description="Leave values blank until EXP confirms the applicable policy."
-          >
-            <div className="grid gap-3 md:grid-cols-3">
-              {field("Monthly annual paid days", "monthlyAnnualDays")}
-              {field("Monthly normal paid hours", "monthlyNormalHours")}
-              {field("Daily normal paid hours", "dailyNormalHours")}
-            </div>
-            <p className="text-xs">
-              Hourly employees use their existing hourly basic rate. The policy
-              reference above records the source for these assumptions.
+          </OverviewPanel>
+          <AccordionSection title="Advanced calculation settings">
+            <OverviewPanel
+              variant="compact"
+              title="Night Shift Differential"
+              description="Set the extra percentage and the local hours when it applies."
+            >
+              <SettingsSwitchRow
+                label="Enable night differential configuration"
+                description="Coverage and minimum rates must be reviewed."
+                checked={draft.nightEnabled}
+                onChange={(event) =>
+                  update("nightEnabled", event.target.checked)
+                }
+                disabled={busy}
+              />
+              <div className="grid gap-3 md:grid-cols-3">
+                {field("Differential (%)", "nightPercent")}
+                {field("Start time", "nightStart", "time")}
+                {field("End time", "nightEnd", "time")}
+              </div>
+            </OverviewPanel>
+            <OverviewPanel
+              variant="compact"
+              title="Overtime thresholds"
+              description="Set the applicable overtime threshold in worked minutes for each pay basis. Leave unconfirmed values blank; scheduled hours and rate-derivation hours do not establish this threshold."
+            >
+              <div className="grid gap-3 md:grid-cols-3">
+                {(
+                  [
+                    ["Monthly", "monthlyOvertimeThresholdMinutes"],
+                    ["Daily", "dailyOvertimeThresholdMinutes"],
+                    ["Hourly", "hourlyOvertimeThresholdMinutes"],
+                  ] as const
+                ).map(([label, key]) => (
+                  <label key={key} className="grid gap-1 text-sm">
+                    {label} overtime threshold (minutes)
+                    <FormInput
+                      type="number"
+                      min={1}
+                      max={1440}
+                      step={1}
+                      value={draft[key] ?? ""}
+                      disabled={busy}
+                      onChange={(event) =>
+                        update(
+                          key,
+                          event.target.value
+                            ? Number(event.target.value)
+                            : null,
+                        )
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </OverviewPanel>
+            <OverviewPanel
+              variant="compact"
+              title="Rate Derivation Policy"
+              description="Leave values blank until EXP confirms the applicable policy."
+            >
+              <div className="grid gap-3 md:grid-cols-3">
+                {field("Monthly annual paid days", "monthlyAnnualDays")}
+                {field("Monthly normal paid hours", "monthlyNormalHours")}
+                {field("Daily normal paid hours", "dailyNormalHours")}
+              </div>
+              <p className="text-xs">
+                Hourly employees use their existing hourly basic rate. The
+                policy reference above records the source for these assumptions.
+              </p>
+            </OverviewPanel>
+          </AccordionSection>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
+            <p className="text-xs text-muted-foreground">
+              Saved drafts require review and activation before they can apply
+              to payroll.
             </p>
-          </SettingsSection>
-          <div>
             <Button
               type="button"
               onClick={() => void submit("", draft)}
@@ -404,29 +419,36 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
           </div>
         </>
       )}
-      <SettingsSection
-        title="Configuration History"
+      <OverviewPanel
+        variant="compact"
+        title="Policy history"
         description="Active revisions apply from their effective dates until the next active revision. Drafts do not affect payroll."
       >
-        {resource.data?.current ? (
-          <p>
-            Current: <strong>{resource.data.current.name}</strong> · effective{" "}
-            {resource.data.current.effectiveFrom.slice(0, 10)}
+        {resource.data && !resource.data.current && (
+          <p className="text-sm text-muted-foreground">
+            No active premium policy.
           </p>
-        ) : (
-          <p>No active premium policy.</p>
         )}
-        {!resource.loading && !resource.data?.rows.length && (
-          <p>No premium policy revisions have been recorded.</p>
+        {resource.data && !resource.data.rows.length && (
+          <p className="text-sm text-muted-foreground">
+            No policy revisions have been recorded.
+          </p>
         )}
         <div className="grid gap-3">
           {resource.data?.rows.map((policy) => (
             <div
               key={policy.id}
-              className="border-t border-[color:var(--portal-border,#dfe6f0)] pt-3"
+              className="grid min-w-0 gap-3 rounded-lg border border-border p-4"
             >
-              <div className="flex flex-wrap items-center gap-2">
-                <strong>{policy.name}</strong>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <h3 className="break-words text-sm font-semibold">
+                    {policy.name}
+                  </h3>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Effective {policy.effectiveFrom.slice(0, 10)}
+                  </p>
+                </div>
                 <Pill tone={policy.status === "ACTIVE" ? "success" : "neutral"}>
                   {policy.status === "ACTIVE"
                     ? resource.data?.current?.id === policy.id
@@ -437,20 +459,43 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                           }).format(new Date())
                         ? "Scheduled"
                         : "Past"
-                    : policy.status}
+                    : policy.status.charAt(0) +
+                      policy.status.slice(1).toLowerCase()}
                 </Pill>
-                <span>Effective {policy.effectiveFrom.slice(0, 10)}</span>
               </div>
-              <p className="text-xs">
-                Created by {policy.createdBy} ·{" "}
-                {new Date(policy.createdAt).toLocaleString()} · {policy.reason}
-                {policy.reviewedBy && policy.reviewedAt
-                  ? ` · Reviewed by ${policy.reviewedBy} on ${new Date(policy.reviewedAt).toLocaleString()}`
-                  : ""}
-                {policy.activatedBy
-                  ? ` · Activated by ${policy.activatedBy} on ${new Date(policy.activatedAt!).toLocaleString()}`
-                  : ""}
-              </p>
+              <dl className="grid gap-3 border-t border-border pt-3 text-xs sm:grid-cols-3">
+                <div className="min-w-0">
+                  <dt className="text-muted-foreground">Created</dt>
+                  <dd className="mt-1 break-words">{policy.createdBy}</dd>
+                  <dd className="text-muted-foreground">
+                    {new Date(policy.createdAt).toLocaleString()}
+                  </dd>
+                </div>
+                {policy.reviewedBy && policy.reviewedAt && (
+                  <div className="min-w-0">
+                    <dt className="text-muted-foreground">Reviewed</dt>
+                    <dd className="mt-1 break-words">{policy.reviewedBy}</dd>
+                    <dd className="text-muted-foreground">
+                      {new Date(policy.reviewedAt).toLocaleString()}
+                    </dd>
+                  </div>
+                )}
+                {policy.activatedBy && policy.activatedAt && (
+                  <div className="min-w-0">
+                    <dt className="text-muted-foreground">Activated</dt>
+                    <dd className="mt-1 break-words">{policy.activatedBy}</dd>
+                    <dd className="text-muted-foreground">
+                      {new Date(policy.activatedAt).toLocaleString()}
+                    </dd>
+                  </div>
+                )}
+                {policy.reason && (
+                  <div className="min-w-0 sm:col-span-3">
+                    <dt className="text-muted-foreground">Reason for change</dt>
+                    <dd className="mt-1 break-words">{policy.reason}</dd>
+                  </div>
+                )}
+              </dl>
               <AccordionSection title="View revision values">
                 <p className="text-xs">
                   Configuration: {policy.enabled ? "Enabled" : "Disabled"} ·
@@ -517,7 +562,7 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
             </div>
           ))}
         </div>
-      </SettingsSection>
+      </OverviewPanel>
       {activation && (
         <ConfirmationDialog
           title="Activate premium policy"

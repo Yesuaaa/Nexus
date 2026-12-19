@@ -40,8 +40,13 @@ test(
           number: "PG037-JO",
         },
         {
-          snapshot: "Synthetic Lee Payroll",
+          snapshot: "Synthetic Missing Payroll",
           amount: "0.20",
+          number: "PG037-MISSING",
+        },
+        {
+          snapshot: "Synthetic Lee Payroll",
+          amount: "18.05",
           number: "PG037-LEE",
         },
       ],
@@ -69,6 +74,48 @@ test(
             idempotencyKey: randomUUID(),
             outcome: "FAILED",
             createdBy: preparer.user.id,
+          },
+        },
+      },
+    })
+    const employeeId = source.items[2]!.employeeId
+    const destination = await prisma.payrollEmployeeDestination.create({
+      data: {
+        id: "pg037-confirmed-destination",
+        employeeId,
+        channel: "PH_GCASH",
+        holderName: "Synthetic Lee",
+        masked: "•••• 0001",
+        ciphertext: "synthetic",
+        nonce: "synthetic",
+        tag: "synthetic",
+        status: "APPROVED",
+        submittedBy: preparer.user.id,
+      },
+    })
+    const providerUpdatedAt = new Date("2026-01-01T00:00:00Z")
+    await prisma.payrollDisbursementItem.create({
+      data: {
+        payrollItemId: source.items[2]!.id,
+        batchId: batch.id,
+        amount: "18.05",
+        xenditPayout: {
+          create: {
+            status: "SUCCEEDED",
+            providerId: "po-pg037-evidence-only",
+            providerUpdatedAt,
+            requestHash: "synthetic",
+            attempts: {
+              create: {
+                destinationId: destination.id,
+                amount: "18.05",
+                status: "SUCCEEDED",
+                providerId: "po-pg037-evidence-only",
+                providerUpdatedAt,
+                requestedBy: preparer.user.id,
+                requestHash: "synthetic",
+              },
+            },
           },
         },
       },

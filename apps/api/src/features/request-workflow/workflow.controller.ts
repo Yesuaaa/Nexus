@@ -1,3 +1,4 @@
+import { fail } from "../../shared/http-error.js"
 import { parsePage } from "../../shared/query/pagination.js"
 import { listClientOutstandingActions } from "./workflow.client-actions.js"
 import { json, Router } from "express"
@@ -74,17 +75,31 @@ xenditWebhookRouter.post(
     response.json({ received: true })
   },
 )
+function parseReturnTarget(value: unknown): "web" | "mobile" {
+  if (value === undefined || value === "web") return "web"
+  if (value === "mobile") return "mobile"
+  fail(400, "Invalid checkout return target")
+}
+
 xenditWebhookRouter.param("id", recordIdParam("Invalid record ID"))
 xenditWebhookRouter.get("/invoice-return/:id", (request, response) => {
   response.redirect(
     303,
-    invoiceXenditReturn(request.params.id, request.query.project),
+    invoiceXenditReturn(
+      request.params.id,
+      request.query.project,
+      request.query.target === "mobile" ? "mobile" : "web",
+    ),
   )
 })
 xenditWebhookRouter.get("/return/:id/:result", (request, response) => {
   response.redirect(
     303,
-    xenditMessagesReturn(request.params.id, request.params.result),
+    xenditMessagesReturn(
+      request.params.id,
+      request.params.result,
+      request.query.target === "mobile" ? "mobile" : "web",
+    ),
   )
 })
 
@@ -216,6 +231,7 @@ requestWorkflowRouter.post(
     if (user.role !== "USER")
       return response.status(403).json({ error: "Client access required" })
     const { action, reference, fromProjectMessages } = request.body ?? {}
+    const returnTarget = parseReturnTarget(request.body?.returnTarget)
     const config = xenditCheckoutConfig(user.id)
     response.set("Cache-Control", "private, no-store")
     if (config) {
@@ -230,6 +246,7 @@ requestWorkflowRouter.post(
           action,
           config,
           fromProjectMessages === true,
+          returnTarget,
         ),
       )
     }
@@ -290,11 +307,13 @@ requestWorkflowRouter.get("/:id", async (request, response) => {
 })
 requestWorkflowRouter.post(
   "/:id/xendit/checkout",
+  json({ limit: "2kb" }),
   async (request, response) => {
     response.json(
       await startXenditCheckout(
         request.auth!.user.id,
         String(request.params.id),
+        parseReturnTarget(request.body?.returnTarget),
       ),
     )
   },

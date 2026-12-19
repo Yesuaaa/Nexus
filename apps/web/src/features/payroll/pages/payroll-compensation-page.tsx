@@ -24,6 +24,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
+import {
+  dropdownItemClass,
+  dropdownMenuClass,
+} from "@/components/ui/dropdown-styles"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
   ClearFiltersButton,
@@ -81,6 +85,7 @@ import { apiRequest } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
 import { decimalMoneyValue } from "@/lib/money-input"
 import { useAsyncResource } from "@/lib/use-async-resource"
+import { downloadAuthenticatedFile } from "@/features/auth/api/auth-api"
 import { sileo } from "@/lib/toast"
 import {
   createPayrollCompensationVersion,
@@ -541,7 +546,8 @@ type EarningHistoryRow = {
   kind: string
   earningName: string | null
   amount: string | null
-  run: { reference: string; period: { cutoffLabel: string } }
+  evidenceFile: { id: string; name: string } | null
+  run: { id: string; reference: string; period: { cutoffLabel: string } }
 }
 
 const allowanceOptions = {
@@ -753,6 +759,18 @@ export function CompensationPanel({
       fallbackError: "Couldn't load payroll runs.",
     },
   )
+  const eligibleEarningRuns = (earningRuns.data?.rows ?? []).filter(
+    (run) =>
+      (premiumReview ||
+        ["DRAFT", "CALCULATED", "REJECTED"].includes(run.status)) &&
+      !run.transitionTargetRunId &&
+      !run.period.isBenefitRelease,
+  )
+  const noEligibleEarningRuns =
+    Boolean(earningRuns.data) &&
+    !earningRuns.loading &&
+    !earningRuns.error &&
+    eligibleEarningRuns.length === 0
   const [discard, setDiscard] = useState(false)
   const [closeAfterDiscard, setCloseAfterDiscard] = useState(false)
   const originalDraft = useRef("")
@@ -914,12 +932,16 @@ export function CompensationPanel({
         : frequency === "MONTHLY"
           ? "Monthly (once a month)"
           : "No active schedule"
+  const hasCompensation = Boolean(history.length || current || future)
   const revisionAction =
     canManage && employee && employee.status !== "INACTIVE" ? (
-      <Button type="button" variant="outline" size="sm" onClick={beginEdit}>
-        {history.length || current || future
-          ? "Create revision"
-          : "Configure compensation"}
+      <Button
+        type="button"
+        variant={hasCompensation ? "brand" : "outline"}
+        size="sm"
+        onClick={beginEdit}
+      >
+        {hasCompensation ? "Create revision" : "Configure compensation"}
       </Button>
     ) : undefined
 
@@ -1032,7 +1054,16 @@ export function CompensationPanel({
         name: "",
         amount: "",
         ...(type === "RECURRING_DEDUCTION"
-          ? { deductionRule: { authorizedThrough: null } }
+          ? {
+              deductionRule: {
+                authorizedThrough: null,
+                ...(frequency === "MONTHLY"
+                  ? { basis: "MONTHLY", allocation: "BOTH_CUTOFFS" }
+                  : frequency === "SEMI_MONTHLY"
+                    ? { basis: "PER_CUTOFF", allocation: "BOTH_CUTOFFS" }
+                    : {}),
+              },
+            }
           : {}),
       },
     ])
@@ -1217,7 +1248,9 @@ export function CompensationPanel({
         <SidePanelHeader
           title={
             earningMode
-              ? "Add additional earning"
+              ? premiumReview
+                ? "Review overtime and pay differentials"
+                : "Add additional earning"
               : editing
                 ? "New compensation revision"
                 : (employee?.fullName ?? "Employee compensation")
@@ -1259,7 +1292,7 @@ export function CompensationPanel({
             <SidePanelBody>
               <p className="m-0 text-xs text-muted-foreground">
                 {premiumReview
-                  ? "Work premiums are calculated from approved source records when payroll is recalculated. This is a read-only review."
+                  ? "Review premiums calculated from approved attendance records. To add overtime, submit and approve an overtime request in Attendance, then recalculate the payroll run."
                   : "This earning is saved to the selected payroll run. Recalculate the run to review its result."}
               </p>
               {earningRuns.error && (
@@ -1285,7 +1318,11 @@ export function CompensationPanel({
                         setEarningSaved(false)
                       }
                     }}
-                    disabled={earningSaving || earningRuns.loading}
+                    disabled={
+                      earningSaving ||
+                      earningRuns.loading ||
+                      noEligibleEarningRuns
+                    }
                     fullWidth
                     fitOptions
                     options={[
@@ -1295,22 +1332,19 @@ export function CompensationPanel({
                           ? "Loading payroll runs…"
                           : "Select a payroll run",
                       },
-                      ...(earningRuns.data?.rows ?? [])
-                        .filter(
-                          (run) =>
-                            (premiumReview ||
-                              ["DRAFT", "CALCULATED", "REJECTED"].includes(
-                                run.status,
-                              )) &&
-                            !run.transitionTargetRunId &&
-                            !run.period.isBenefitRelease,
-                        )
-                        .map((run) => ({
-                          value: run.id,
-                          label: `${run.reference ?? run.id} · ${run.period.cutoffLabel}${run.period.startDate && run.period.endDate ? ` (${formatDate(run.period.startDate, true)} – ${formatDate(run.period.endDate, true)})` : ""}`,
-                        })),
+                      ...eligibleEarningRuns.map((run) => ({
+                        value: run.id,
+                        label: `${run.reference ?? run.id} · ${run.period.cutoffLabel}${run.period.startDate && run.period.endDate ? ` (${formatDate(run.period.startDate, true)} – ${formatDate(run.period.endDate, true)})` : ""}`,
+                      })),
                     ]}
                   />
+                  {noEligibleEarningRuns && (
+                    <p className="text-xs text-muted-foreground" role="status">
+                      {premiumReview
+                        ? "No regular payroll runs are available to review overtime and pay differentials."
+                        : "No eligible payroll runs. Additional earnings require a regular run in Draft, Calculated, or Rejected status. Approved runs are locked."}
+                    </p>
+                  )}
                 </div>
               )}
               {!earningSaved && (
@@ -1352,10 +1386,9 @@ export function CompensationPanel({
               {earningRun && premiumReview && (
                 <>
                   <p className="m-0 text-xs text-muted-foreground">
-                    Showing saved work premium evidence for this employee and
-                    run. Evidence may be stale if source records have changed;
-                    recalculate to review current results. Other categories
-                    remain review-only unless separately supported.
+                    This view shows what the selected run saved for this
+                    employee and premium category. If the source records
+                    changed, recalculate an eligible run to see updated results.
                   </p>
                   {premiumItem.loading ? (
                     <p role="status">Loading calculation…</p>
@@ -1599,18 +1632,25 @@ export function CompensationPanel({
                         Add item
                       </Button>
                     </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
+                    <DropdownMenuContent
+                      align="end"
+                      sideOffset={6}
+                      className={dropdownMenuClass}
+                    >
                       <DropdownMenuItem
+                        className={dropdownItemClass}
                         onSelect={() => addComponent("ALLOWANCE")}
                       >
                         Allowance
                       </DropdownMenuItem>
                       <DropdownMenuItem
+                        className={dropdownItemClass}
                         onSelect={() => addComponent("RECURRING_DEDUCTION")}
                       >
                         Deduction
                       </DropdownMenuItem>
                       <DropdownMenuItem
+                        className={dropdownItemClass}
                         onSelect={() => {
                           setEarningRun(null)
                           setEarningSaved(false)
@@ -1811,7 +1851,7 @@ export function CompensationPanel({
                                       ? deductionRuleSummary(
                                           component.deductionRule,
                                         ).startsWith("Incomplete")
-                                        ? "Incomplete configuration"
+                                        ? "Setup required"
                                         : "Configured"
                                       : "Unclassified deduction"}
                                   </Pill>
@@ -1832,40 +1872,16 @@ export function CompensationPanel({
                                       Configure deduction
                                     </Button>
                                   )}
-                                  {component.deductionRule && (
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      aria-expanded={advancedComponents.has(
-                                        component.key,
-                                      )}
-                                      onClick={() =>
-                                        toggleAdvanced(component.key)
-                                      }
-                                    >
-                                      Advanced configuration
-                                    </Button>
-                                  )}
                                 </div>
                                 {component.deductionRule && (
                                   <p className="m-0 text-xs text-muted-foreground">
-                                    {component.carriedForward &&
-                                      "Carried forward from the previous revision · "}
-                                    {deductionRuleSummary(
-                                      component.deductionRule,
-                                    )}
                                     {missingDeductionRequirements(
                                       component.deductionRule,
-                                    ).length > 0 && (
-                                      <>
-                                        {" "}
-                                        · Required:{" "}
-                                        {missingDeductionRequirements(
+                                    ).length
+                                      ? "Check the collection schedule and record the authorization. Complete any remaining choices under Advanced before reviewing."
+                                      : deductionRuleSummary(
                                           component.deductionRule,
-                                        ).join(", ")}
-                                      </>
-                                    )}
+                                        )}
                                   </p>
                                 )}
                                 {component.deductionRule &&
@@ -1899,26 +1915,25 @@ export function CompensationPanel({
                                     </Alert>
                                   )}
                                 {component.deductionRule ? (
-                                  <div
-                                    style={{
-                                      display: advancedComponents.has(
-                                        component.key,
-                                      )
-                                        ? undefined
-                                        : "none",
-                                    }}
-                                    className="grid gap-2 sm:grid-cols-2"
-                                  >
+                                  <div className="grid gap-3 border-t border-border pt-3 sm:grid-cols-2">
+                                    <h4 className="m-0 text-xs font-semibold sm:col-span-2">
+                                      Collection and status
+                                    </h4>
                                     {(
-                                      Object.keys(
-                                        deductionOptions,
-                                      ) as (keyof typeof deductionOptions)[]
+                                      [
+                                        "basis",
+                                        "allocation",
+                                        "authorizationStatus",
+                                      ] as const
                                     ).map((field) => (
                                       <label
                                         key={field}
                                         className="grid min-w-0 gap-1 text-[11px] font-medium"
                                       >
-                                        {deductionLabels[field]}
+                                        <span>
+                                          {deductionLabels[field]}{" "}
+                                          <RequiredMark />
+                                        </span>
                                         <Select
                                           value={
                                             component.deductionRule?.[field] ??
@@ -1950,6 +1965,9 @@ export function CompensationPanel({
                                         </Select>
                                       </label>
                                     ))}
+                                    <h4 className="m-0 text-xs font-semibold sm:col-span-2">
+                                      Authorization details
+                                    </h4>
                                     {(
                                       Object.keys(
                                         deductionText,
@@ -1959,7 +1977,10 @@ export function CompensationPanel({
                                         key={field}
                                         className="grid gap-1 text-[11px] font-medium"
                                       >
-                                        {deductionText[field]}
+                                        <span>
+                                          {deductionText[field]}{" "}
+                                          <RequiredMark />
+                                        </span>
                                         <FormInput
                                           maxLength={250}
                                           value={
@@ -1975,7 +1996,9 @@ export function CompensationPanel({
                                       </label>
                                     ))}
                                     <label className="grid gap-1 text-[11px] font-medium">
-                                      Authorization starts
+                                      <span>
+                                        Authorization starts <RequiredMark />
+                                      </span>
                                       <DateInput
                                         value={
                                           component.deductionRule
@@ -1988,75 +2011,131 @@ export function CompensationPanel({
                                         }
                                       />
                                     </label>
-                                    <label className="grid gap-1 text-[11px] font-medium">
-                                      Authorization ends
-                                      <DateInput
-                                        value={
-                                          component.deductionRule
-                                            .authorizedThrough ?? ""
-                                        }
-                                        onChange={(event) =>
-                                          updateDeduction(index, {
-                                            authorizedThrough:
-                                              event.target.value || null,
-                                          })
-                                        }
-                                      />
-                                    </label>
-                                    {(
-                                      Object.keys(
-                                        deductionPolicy,
-                                      ) as (keyof typeof deductionPolicy)[]
-                                    ).map((field) => (
-                                      <label
-                                        key={field}
-                                        className="grid gap-1 text-[11px] font-medium"
-                                      >
-                                        {deductionPolicy[field]}
-                                        <Select
-                                          value={
-                                            component.deductionRule?.[
-                                              field
-                                            ]?.toString() ?? ""
-                                          }
-                                          onValueChange={(value) =>
-                                            updateDeduction(index, {
-                                              [field]: value === "true",
-                                            })
-                                          }
-                                        >
-                                          <SelectTrigger
-                                            aria-label={deductionPolicy[field]}
-                                          >
-                                            <SelectValue placeholder="Choose a policy" />
-                                          </SelectTrigger>
-                                          <SelectContent>
-                                            <SelectItem value="true">
-                                              Permitted
-                                            </SelectItem>
-                                            <SelectItem value="false">
-                                              Prohibited
-                                            </SelectItem>
-                                          </SelectContent>
-                                        </Select>
-                                      </label>
-                                    ))}
-                                    <p className="m-0 text-xs text-muted-foreground sm:col-span-2">
-                                      Authorization details remain in this
-                                      revision. Complete the applicable fields
-                                      before reviewing.
-                                    </p>
                                     <div className="sm:col-span-2">
                                       <Button
                                         type="button"
                                         variant="outline"
                                         size="sm"
+                                        aria-expanded={advancedComponents.has(
+                                          component.key,
+                                        )}
                                         onClick={() =>
                                           toggleAdvanced(component.key)
                                         }
                                       >
-                                        Done editing configuration
+                                        {advancedComponents.has(component.key)
+                                          ? "Hide advanced settings"
+                                          : "Advanced"}
                                       </Button>
+                                    </div>
+                                    <div
+                                      style={{
+                                        display: advancedComponents.has(
+                                          component.key,
+                                        )
+                                          ? undefined
+                                          : "none",
+                                      }}
+                                      className="grid gap-3 border-t border-border pt-3 sm:col-span-2 sm:grid-cols-2"
+                                    >
+                                      <label className="grid min-w-0 gap-1 text-[11px] font-medium">
+                                        <span>
+                                          Deduction proration <RequiredMark />
+                                        </span>
+                                        <Select
+                                          value={
+                                            component.deductionRule.proration ??
+                                            ""
+                                          }
+                                          onValueChange={(value) =>
+                                            updateDeduction(index, {
+                                              proration:
+                                                value as RecurringDeductionRule["proration"],
+                                            })
+                                          }
+                                        >
+                                          <SelectTrigger
+                                            aria-label={
+                                              deductionLabels.proration
+                                            }
+                                          >
+                                            <SelectValue placeholder="Choose a value" />
+                                          </SelectTrigger>
+                                          <SelectContent>
+                                            {deductionOptions.proration.map(
+                                              ([value, label]) => (
+                                                <SelectItem
+                                                  key={value}
+                                                  value={value}
+                                                >
+                                                  {label}
+                                                </SelectItem>
+                                              ),
+                                            )}
+                                          </SelectContent>
+                                        </Select>
+                                      </label>
+                                      <label className="grid gap-1 text-[11px] font-medium">
+                                        Authorization ends (optional)
+                                        <DateInput
+                                          value={
+                                            component.deductionRule
+                                              .authorizedThrough ?? ""
+                                          }
+                                          onChange={(event) =>
+                                            updateDeduction(index, {
+                                              authorizedThrough:
+                                                event.target.value || null,
+                                            })
+                                          }
+                                        />
+                                      </label>
+                                      <h4 className="m-0 text-xs font-semibold sm:col-span-2">
+                                        When net pay is insufficient
+                                      </h4>
+                                      {(
+                                        Object.keys(
+                                          deductionPolicy,
+                                        ) as (keyof typeof deductionPolicy)[]
+                                      ).map((field) => (
+                                        <label
+                                          key={field}
+                                          className="grid gap-1 text-[11px] font-medium"
+                                        >
+                                          <span>
+                                            {deductionPolicy[field]}{" "}
+                                            <RequiredMark />
+                                          </span>
+                                          <Select
+                                            value={
+                                              component.deductionRule?.[
+                                                field
+                                              ]?.toString() ?? ""
+                                            }
+                                            onValueChange={(value) =>
+                                              updateDeduction(index, {
+                                                [field]: value === "true",
+                                              })
+                                            }
+                                          >
+                                            <SelectTrigger
+                                              aria-label={
+                                                deductionPolicy[field]
+                                              }
+                                            >
+                                              <SelectValue placeholder="Choose a policy" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              <SelectItem value="true">
+                                                Permitted
+                                              </SelectItem>
+                                              <SelectItem value="false">
+                                                Prohibited
+                                              </SelectItem>
+                                            </SelectContent>
+                                          </Select>
+                                        </label>
+                                      ))}
                                     </div>
                                   </div>
                                 ) : null}
@@ -2254,6 +2333,31 @@ export function CompensationPanel({
                                 {record.reference} ·{" "}
                                 {formatDate(record.recordedAt)}
                               </p>
+                              {record.evidenceFile && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  className="mt-2"
+                                  onClick={async () => {
+                                    const file = record.evidenceFile
+                                    if (!file) return
+                                    try {
+                                      await downloadAuthenticatedFile(
+                                        `/api/payroll/runs/${encodeURIComponent(record.run.id)}/benefits/${encodeURIComponent(employeeId)}/evidence/${encodeURIComponent(file.id)}`,
+                                        file.name,
+                                      )
+                                    } catch {
+                                      sileo.error({
+                                        title:
+                                          "Couldn't download the supporting evidence.",
+                                      })
+                                    }
+                                  }}
+                                >
+                                  Download {record.evidenceFile.name}
+                                </Button>
+                              )}
                             </li>
                           ))}
                         </ol>

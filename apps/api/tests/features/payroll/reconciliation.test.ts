@@ -198,14 +198,16 @@ test("provider attempts reconcile once, preserve simulator totals, and surface u
     [record([providerAttempt("REVERSED", "first")])],
     "batch",
   )
-  assert.equal(linkedReversal.amounts.realPaid, "0.00")
+  assert.equal(linkedReversal.amounts.realPaid, "0.10")
+  assert.equal(linkedReversal.rows[0]?.outstanding, "0.00")
   assert.equal(linkedReversal.amounts.unresolved, "0.10")
   assert.equal(linkedReversal.amounts.reversed, "0.10")
   const legacyRecord = record([providerAttempt("SUCCEEDED", "first")])
   legacyRecord.xenditPayout.attempts = []
   const legacy = evaluateReconciliation(one, [legacyRecord], "batch")
-  assert.equal(legacy.amounts.providerConfirmed, "0.10")
-  assert.equal(legacy.status, "MATCHED")
+  assert.equal(legacy.amounts.providerConfirmed, "0.00")
+  assert.equal(legacy.amounts.unresolved, "0.10")
+  assert.equal(legacy.status, "EXCEPTION")
   const disagreement = record([providerAttempt("SUCCEEDED", "first")])
   disagreement.xenditPayout.status = "FAILED"
   const disputed = evaluateReconciliation(one, [disagreement], "batch")
@@ -253,8 +255,8 @@ test("provider attempts reconcile once, preserve simulator totals, and surface u
     amount: new Prisma.Decimal("0.09"),
   }
   const mismatch = evaluateReconciliation(one, [record([short])], "batch")
-  assert.equal(mismatch.amounts.providerConfirmed, "0.09")
-  assert.equal(mismatch.amounts.unresolved, "0.01")
+  assert.equal(mismatch.amounts.providerConfirmed, "0.00")
+  assert.equal(mismatch.amounts.unresolved, "0.10")
   assert.ok(
     mismatch.exceptions.some(({ category }) => category === "AMOUNT_MISMATCH"),
   )

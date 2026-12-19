@@ -1,6 +1,10 @@
 /** Not a formula risk, and an apostrophe would turn the amount into text. */
 const negativeNumber = /^-\d+(\.\d+)?$/
 
+export function quoteCsvField(value: string) {
+  return '"' + value.replaceAll('"', '""') + '"'
+}
+
 export function reportCsv<Row extends { cells: readonly string[] }>(
   columns: readonly string[],
   rows: readonly Row[],
@@ -16,7 +20,7 @@ export function reportCsv<Row extends { cells: readonly string[] }>(
               !negativeNumber.test(cell)
                 ? "'" + cell
                 : cell
-            return '"' + safe.replaceAll('"', '""') + '"'
+            return quoteCsvField(safe)
           })
           .join(","),
       )

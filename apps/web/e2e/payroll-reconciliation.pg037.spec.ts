@@ -252,6 +252,9 @@ for (const width of [559, 560, 561]) {
       await expect(
         details.getByText("Feb 1, 2071, 8:00 AM", { exact: true }).first(),
       ).toBeVisible()
+      const investigation = details.getByRole("tab", { name: "Investigation" })
+      await investigation.focus()
+      await page.keyboard.press("Enter")
       const action = details.getByRole("button", { name: "Start Review" })
       await expect(action).toBeEnabled()
       for (
@@ -263,9 +266,10 @@ for (const width of [559, 560, 561]) {
         await page.keyboard.press("Tab")
       await expect(action).toBeFocused()
       await page.keyboard.press("Enter")
+      const review = page.getByRole("dialog", { name: "Start Review" })
       await expect(
-        page.getByRole("dialog", { name: "Start Review" }),
-      ).toBeVisible()
+        review.getByRole("textbox", { name: "Reason" }),
+      ).toBeFocused()
       await page.keyboard.press("Escape")
       await expect(action).toBeFocused()
       await page.keyboard.press("Escape")
@@ -330,6 +334,7 @@ test("PG-037-F001-A006-T006 renders reason literally with read-only controls", a
     .getByRole("button", { name: "View Failed Payout for Synthetic Reviewer" })
     .click()
   const drawer = page.getByRole("dialog", { name: "Exception Details" })
+  await drawer.getByRole("tab", { name: "Investigation" }).click()
   await expect(drawer.getByText(literal, { exact: true })).toBeVisible()
   await expect(page.locator("pg037-marker")).toHaveCount(0)
   expect(
@@ -373,6 +378,7 @@ test("PG-037-F001-A006-T006 renders reason literally with read-only controls", a
       const investigation = writer.getByRole("dialog", {
         name: "Exception Details",
       })
+      await investigation.getByRole("tab", { name: "Investigation" }).click()
       await expect(
         investigation.getByText(copy!, { exact: true }),
       ).toBeVisible()
@@ -550,6 +556,7 @@ test("PG-037-F001-A007-T007 discards obsolete runs after actual abort or deliver
               { timeout: 8000 },
             )
             await details.click()
+            await page.getByRole("tab", { name: "Investigation" }).click()
             const history = await starts
             const settles = deliver
               ? page.waitForEvent("requestfinished", {
@@ -594,6 +601,7 @@ test("PG-037-F001-A007-T007 discards obsolete runs after actual abort or deliver
               .getByRole("button", { name: "Try again", exact: true })
               .click()
             await details.click()
+            await page.getByRole("tab", { name: "Investigation" }).click()
             await expect(
               page.getByText("Current history reason", { exact: true }),
             ).toBeVisible()
@@ -835,8 +843,7 @@ test("PG-037-F001-A002-T002 selects and recovers the exact approved run", async 
     .toBe("October")
   await page
     .getByRole("menuitem", {
-      name: "Synthetic October Supplement · Revision 3",
-      exact: true,
+      name: /Synthetic October Supplement · Revision 3$/,
     })
     .click()
   await expect(page).toHaveURL(/run=run-supplement/)

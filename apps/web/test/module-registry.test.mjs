@@ -38,8 +38,8 @@ test("an unassigned Superadmin enters every implemented registered module", () =
       "project-management",
       "people-hr",
       "attendance-monitoring",
-      "administration",
       "billing-finance",
+      "administration",
     ],
   )
   for (const module of modules) {

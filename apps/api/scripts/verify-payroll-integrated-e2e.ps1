@@ -217,7 +217,7 @@ try {
     }
     $databaseReady = $false
     for ($attempt = 0; $attempt -lt 60; $attempt++) {
-        docker exec $databaseContainer pg_isready -U $databaseUser -d $database *> $null
+        docker exec $databaseContainer pg_isready -h 127.0.0.1 -U $databaseUser -d $database *> $null
         if ($LASTEXITCODE -eq 0) { $databaseReady = $true; break }
         Start-Sleep -Milliseconds 500
     }

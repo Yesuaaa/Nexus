@@ -9,11 +9,15 @@ import { projectLogsRouter } from "./features/project-management-logs/controller
 import { peopleHrLogsRouter } from "./features/people-hr-logs/controller.js"
 import { workforceComplianceLogsRouter } from "./features/workforce-compliance-logs/controller.js"
 import { trustedProxyAddresses } from "./features/auth/session-location.js"
-import { requireAuth } from "./features/auth/auth.middleware.js"
+import {
+  requireAuth,
+  requirePermission,
+} from "./features/auth/auth.middleware.js"
 import {
   BillingCapability,
   hasBillingCapability,
 } from "./features/auth/auth.capabilities.js"
+import { Permission } from "./features/auth/auth.permissions.js"
 import { authRateLimit } from "./features/auth/auth.limiter.js"
 import express from "express"
 import { localServiceImageDirectory } from "./features/services/service-image-storage.js"
@@ -164,6 +168,24 @@ export function createApp(
       ["POST", "PATCH"].includes(request.method)
     )
       return express.json({ limit: "64kb" })(request, response, next)
+    if (
+      request.method === "POST" &&
+      /^\/api\/payroll\/runs\/[^/?]+\/(?:benefits\/[^/?]+|reconciliation\/verified-settlements)(?:\?.*)?$/.test(
+        path,
+      )
+    ) {
+      return requireAuth(request, response, (error?: unknown) => {
+        if (error) return next(error)
+        return requirePermission(Permission.PAYROLL_MANAGE)(
+          request,
+          response,
+          (permissionError?: unknown) =>
+            permissionError
+              ? next(permissionError)
+              : express.json({ limit: "7mb" })(request, response, next),
+        )
+      })
+    }
     const isDeliverableUpload =
       request.method === "POST" &&
       /^\/api\/project-workspace\/[^/]+\/projects\/[^/]+\/deliverables\/[^/]+\/attachment(?:\?.*)?$/.test(

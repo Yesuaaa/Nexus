@@ -4,6 +4,7 @@ import { AccordionSection } from "@/components/ui/simple-accordion"
 import { HoverTooltip } from "@/components/ui/hover-tooltip"
 import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { FormTextarea } from "@/components/ui/form-input"
+import { PayrollBankResponseReconciliation } from "../components/payroll-bank-response-reconciliation"
 
 import { Suspense, useState, type ReactNode } from "react"
 import { createPortal } from "react-dom"
@@ -116,6 +117,7 @@ type Exception = {
 
 type Employee = {
   payrollItemId: string
+  outstanding: string
   employeeName: string
   employeeNumber: string
   status: string
@@ -164,7 +166,7 @@ const amountLabels: Record<keyof Amounts, string> = {
   realPaid: "Verified external settlements",
   pending: "Pending",
   failed: "Failed",
-  unresolved: "Outstanding after recorded outcomes",
+  unresolved: "Unmatched after recorded outcomes",
   providerConfirmed: "Provider confirmed",
   uncertain: "Uncertain",
   reversed: "Reversed",
@@ -424,6 +426,7 @@ function PayoutHistoryDetails({
       </DetailList>
     ) : null
   }
+  if (!payout?.attempt && !payout?.xenditPayout?.attempts.length) return null
   return (
     <>
       <SidePanelSection title="Payout attempt history">
@@ -471,39 +474,34 @@ function PayoutHistoryDetails({
             </DetailList>
           </div>
         ))}
-        {!payout?.attempt && !payout?.xenditPayout?.attempts.length && (
-          <p className="text-xs text-muted-foreground">
-            No recorded payout attempts.
-          </p>
-        )}
       </SidePanelSection>
-      <SidePanelSection title="Provider webhook history">
-        {payout?.xenditPayout?.attempts.flatMap((attempt) =>
-          attempt.events.map((event) => (
-            <div key={event.id} className="min-w-0 border-t border-border py-3">
-              <p className="text-sm font-medium">{label(event.event)}</p>
-              <DetailList>
-                <DetailItem label="Attempt reference">{attempt.id}</DetailItem>
-                <DetailItem label="Provider update">
-                  {date(event.providerUpdatedAt)}
-                </DetailItem>
-                <DetailItem label="Observed">
-                  {date(event.observedAt)}
-                </DetailItem>
-              </DetailList>
-            </div>
-          )),
-        )}
-        {!payout?.xenditPayout?.attempts.some(
-          (attempt) => attempt.events.length,
-        ) && (
-          <p className="text-xs text-muted-foreground">
-            {payout?.attempt && !payout?.xenditPayout
-              ? "Local simulator records do not have provider webhook history."
-              : "No recorded provider webhook events."}
-          </p>
-        )}
-      </SidePanelSection>
+      {payout?.xenditPayout?.attempts.some(
+        (attempt) => attempt.events.length,
+      ) && (
+        <SidePanelSection title="Provider webhook history">
+          {payout?.xenditPayout?.attempts.flatMap((attempt) =>
+            attempt.events.map((event) => (
+              <div
+                key={event.id}
+                className="min-w-0 border-t border-border py-3"
+              >
+                <p className="text-sm font-medium">{label(event.event)}</p>
+                <DetailList>
+                  <DetailItem label="Attempt reference">
+                    {attempt.id}
+                  </DetailItem>
+                  <DetailItem label="Provider update">
+                    {date(event.providerUpdatedAt)}
+                  </DetailItem>
+                  <DetailItem label="Observed">
+                    {date(event.observedAt)}
+                  </DetailItem>
+                </DetailList>
+              </div>
+            )),
+          )}
+        </SidePanelSection>
+      )}
     </>
   )
 }
@@ -1330,10 +1328,8 @@ function ReconciliationDashboard() {
                         ]}
                       />
                       <InfoTip label="About outstanding balances" align="end">
-                        Outstanding reflects verified external settlements,
-                        provider-confirmed payouts, and simulated outcomes. A
-                        simulated success is not confirmation of an actual
-                        payment.
+                        Outstanding is approved net pay less verified
+                        settlements and reflects any linked reversals.
                       </InfoTip>
                     </div>
                   </div>
@@ -1372,7 +1368,7 @@ function ReconciliationDashboard() {
                       formatPayrollMoney(employee.amounts.approved),
                       formatPayrollMoney(employee.amounts.allocated),
                       formatPayrollMoney(employee.amounts.realPaid),
-                      formatPayrollMoney(employee.amounts.unresolved),
+                      formatPayrollMoney(employee.outstanding),
                       <Pill
                         key="source"
                         tone={
@@ -1412,6 +1408,15 @@ function ReconciliationDashboard() {
                   }))}
                 />
               </section>
+            )}
+            {section === "exceptions" && (
+              <PayrollBankResponseReconciliation
+                key={runId}
+                runId={runId}
+                exceptions
+                manage={manage}
+                onChange={resource.retry}
+              />
             )}
             {section === "exceptions" && (
               <SidePanelSection
@@ -1833,14 +1838,22 @@ function ReconciliationDashboard() {
                     value="history"
                     className="mt-0 gap-5 data-[state=active]:grid"
                   >
-                    <PayoutHistoryDetails
-                      path={path}
-                      payrollItemId={selected.employee.payrollItemId}
+                    <PayrollBankResponseReconciliation
+                      key={selected.employee.payrollItemId}
+                      runId={runId}
+                      itemId={selected.employee.payrollItemId}
+                      exceptions={false}
+                      manage={manage}
+                      onChange={resource.retry}
                     />
                     <PayrollTransitionReview
                       linkedRunId={runId}
                       scopedItemId={selected.employee.payrollItemId}
                       onChanged={resource.retry}
+                    />
+                    <PayoutHistoryDetails
+                      path={path}
+                      payrollItemId={selected.employee.payrollItemId}
                     />
                   </TabsContent>
                   <TabsContent

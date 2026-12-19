@@ -136,6 +136,7 @@ for (const appearance of ["light", "dark"] as const) {
         expect(request.postDataJSON()).toEqual({
           fixture: "GCASH_TEST",
           testReference: "4826",
+          holderName: "Test Employee",
         })
         status = "DRAFT"
         return route.fulfill({ json: { destination: { id: "fixture" } } })
@@ -147,6 +148,7 @@ for (const appearance of ["light", "dark"] as const) {
       if (path.endsWith("/destinations")) {
         return route.fulfill({
           json: {
+            testRegistrationAvailable: true,
             destinations: status
               ? [
                   {
@@ -178,14 +180,20 @@ for (const appearance of ["light", "dark"] as const) {
       "data-portal-appearance",
       appearance,
     )
-    const section = page.getByRole("region", { name: "My payment details" })
+    await page.getByRole("button", { name: "My payment destination" }).click()
+    const section = page.getByRole("dialog", { name: "My payment destination" })
     await expect(section).toBeVisible()
-    await section.getByLabel("Four-digit test account reference").fill("4826")
     await section.getByRole("button", { name: "Add test destination" }).click()
+    const drawer = page.getByRole("dialog", { name: "Add test destination" })
+    await drawer
+      .getByLabel("Fictional account holder (begin with Test)")
+      .fill("Test Employee")
+    await drawer.getByLabel("Four-digit fictional test reference").fill("4826")
+    await drawer.getByRole("button", { name: "Save test destination" }).click()
     await expect(section.getByText("DRAFT", { exact: true })).toBeVisible()
     await section.getByRole("button", { name: "Submit for approval" }).click()
     await expect(section.getByText("PENDING", { exact: true })).toBeVisible()
-    await expect(section.getByText("GCash · •••• 4826")).toBeVisible()
+    await expect(section.getByText("•••• 4826", { exact: true })).toBeVisible()
   })
 
   test(`administrator can review a masked destination in ${appearance} mode`, async ({

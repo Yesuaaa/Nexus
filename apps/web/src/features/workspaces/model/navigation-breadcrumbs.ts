@@ -258,7 +258,7 @@ export function getNavigationBreadcrumbs(
     if (settingsPage) {
       const labels: Record<string, string> = {
         schedule: "Schedule",
-        "overtime-premium": "Overtime & Premium Pay",
+        "overtime-premium": "Overtime and pay differentials",
         payslips: "Payslips",
         disbursements: "Disbursements",
         readiness: "Readiness",

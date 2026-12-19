@@ -12,6 +12,10 @@ import {
 } from "../billing/billing-payroll-settlements.js"
 import { manilaToday } from "./payroll.service.js"
 import {
+  isResidualPayoutAttempt,
+  providerEvidencePrefix,
+} from "./payroll-residual-payout.js"
+import {
   payrollPayoutInternalStatus,
   sandboxStatuses,
 } from "./payroll-xendit-payout.js"
@@ -21,6 +25,7 @@ import {
 } from "./payroll-tax-payment-period.js"
 
 const zero = new Prisma.Decimal(0)
+
 type Amount = Prisma.Decimal
 
 type Obligation = {
@@ -28,7 +33,11 @@ type Obligation = {
   amount: Amount
   approvedAmount?: Amount
   realPaid?: Amount
-  verifiedReferences?: { reference: string; amount: Amount }[]
+  verifiedReferences?: {
+    reference: string
+    amount: Amount
+    providerAttemptId?: string
+  }[]
   employeeName?: string
   employeeNumber?: string
 }
@@ -52,7 +61,10 @@ type Payout = {
       providerUpdatedAt: Date | null
       createdAt: Date
       requestedBy: string
+      nextDispatchAt?: Date | null
+      requestPayload?: string | null
       destination: { employeeId: string }
+      events?: { processingState: string; evidence: Prisma.JsonValue }[]
     }[]
   } | null
   attempt: {
@@ -139,28 +151,33 @@ export function evaluateReconciliation(
           a.createdAt.getTime() - b.createdAt.getTime() ||
           a.id.localeCompare(b.id),
       )
-      const legacy =
-        provider &&
-        attempts.length === 0 &&
-        provider.providerId &&
-        provider.providerUpdatedAt
-          ? {
-              id: provider.id,
-              status: provider.status,
-              amount: allocated,
-              currency: "PHP",
-              providerId: provider.providerId,
-              providerUpdatedAt: provider.providerUpdatedAt,
-              createdAt: provider.providerUpdatedAt,
-              requestedBy: "",
-              destination: { employeeId: payout?.employeeId ?? "" },
-            }
-          : undefined
-      const latest = attempts.at(-1) ?? legacy
+      const legacy = Boolean(provider && attempts.length === 0)
+      const latest = attempts.at(-1)
+      const residual = Boolean(
+        latest && isResidualPayoutAttempt(latest, allocated),
+      )
+      const dispatched = residual && latest ? latest.amount : allocated
+      const review = (residual && latest ? [latest] : attempts)
+        .flatMap((entry) =>
+          (entry.events ?? []).map((event) => ({ entry, event })),
+        )
+        .at(-1)
+      const reported = review?.event.evidence
+      const reportedAmount =
+        reported && typeof reported === "object" && !Array.isArray(reported)
+          ? reported.destination_amount
+          : null
       const verified = (entry: typeof latest) =>
         Boolean(entry?.providerId && entry.providerUpdatedAt)
       const successful = attempts.filter(
-        (entry) => entry.status === "SUCCEEDED" && verified(entry),
+        (entry) =>
+          entry.status === "SUCCEEDED" &&
+          verified(entry) &&
+          (!residual ||
+            entry.id === latest?.id ||
+            !verifiedReferences.some(
+              (row) => row.providerAttemptId === entry.id,
+            )),
       )
       const providerState =
         latest && verified(latest)
@@ -175,13 +192,15 @@ export function evaluateReconciliation(
         latest?.providerId &&
         verifiedReferences.some(
           (entry) =>
-            entry.reference === latest.providerId &&
-            entry.amount.eq(latest.amount),
+            (entry.reference === latest.providerId &&
+              entry.amount.eq(latest.amount)) ||
+            (residual && entry.providerAttemptId === latest.id),
         ),
       )
       const settlementConflict = Boolean(
         provider &&
-        ((providerState === "SUCCEEDED" &&
+        ((!residual &&
+          providerState === "SUCCEEDED" &&
           realPaid.gt(0) &&
           !matchingSettlement) ||
           (matchingSettlement &&
@@ -206,9 +225,12 @@ export function evaluateReconciliation(
             provider.providerUpdatedAt?.getTime()),
       )
       const invalidAmount = Boolean(
-        latest && (latest.currency !== "PHP" || !latest.amount.eq(allocated)),
+        latest &&
+        (latest.currency !== "PHP" ||
+          (!residual && !latest.amount.eq(allocated))),
       )
       const reversedSettlement =
+        !residual &&
         matchingSettlement &&
         !conflict &&
         !invalidDestination &&
@@ -218,15 +240,12 @@ export function evaluateReconciliation(
         latest
           ? latest.amount
           : zero
-      const effectiveRealPaid = Prisma.Decimal.max(
-        zero,
-        realPaid.minus(reversedSettlement),
-      )
       const effectiveAmount = Prisma.Decimal.min(
         approvedAmount,
         amount.plus(reversedSettlement),
       )
       const providerConfirmed =
+        !review &&
         !conflict &&
         !settlementConflict &&
         !invalidDestination &&
@@ -240,50 +259,63 @@ export function evaluateReconciliation(
       const confirmed =
         !provider && attempt?.outcome === "SUCCEEDED" ? allocated : zero
       const paid = confirmed.plus(providerConfirmed)
-      const providerApplied = matchingSettlement ? zero : providerConfirmed
+      const providerApplied =
+        residual || matchingSettlement ? zero : providerConfirmed
       const pending =
         attempt?.outcome === "PENDING" ||
         (latest &&
           verified(latest) &&
           ["PENDING", "PROCESSING"].includes(providerState))
-          ? allocated
+          ? dispatched
           : zero
       const failed =
         attempt?.outcome === "FAILED" || (latest && providerState === "FAILED")
-          ? allocated
+          ? dispatched
           : zero
       const reversed =
         latest && providerState === "REVERSED" && latest.currency === "PHP"
           ? latest.amount
           : zero
       const uncertain =
-        provider && (!latest || !verified(latest)) ? allocated : zero
+        provider && (!latest || !verified(latest)) ? dispatched : zero
       const unresolved = Prisma.Decimal.max(
         zero,
         effectiveAmount.minus(confirmed).minus(providerApplied),
       )
-      const category = conflict
-        ? "DUPLICATE_PAYOUT"
-        : invalidDestination ||
-            invalidStatus ||
-            inconsistent ||
-            settlementConflict
-          ? "PROVIDER_CONFLICT"
-          : invalidAmount
+      const category = legacy
+        ? "UNCERTAIN_PAYOUT"
+        : review
+          ? review.event.processingState === "INVESTIGATE_AMOUNT"
             ? "AMOUNT_MISMATCH"
-            : provider && (!latest || !verified(latest))
-              ? "UNCERTAIN_PAYOUT"
-              : latest && providerState === "REVERSED"
-                ? "REVERSED_PAYOUT"
-                : batchId && !payout && amount.gt(0)
-                  ? "MISSING_PAYOUT_RECORD"
-                  : attempt?.outcome === "FAILED" ||
-                      (latest && providerState === "FAILED")
-                    ? "FAILED_PAYOUT"
-                    : paid.gt(0) &&
-                        !paid.eq(matchingSettlement ? allocated : amount)
-                      ? "AMOUNT_MISMATCH"
-                      : null
+            : "PROVIDER_CONFLICT"
+          : conflict
+            ? "DUPLICATE_PAYOUT"
+            : invalidDestination ||
+                invalidStatus ||
+                inconsistent ||
+                settlementConflict
+              ? "PROVIDER_CONFLICT"
+              : invalidAmount
+                ? "AMOUNT_MISMATCH"
+                : provider && (!latest || !verified(latest))
+                  ? "UNCERTAIN_PAYOUT"
+                  : latest && providerState === "REVERSED"
+                    ? "REVERSED_PAYOUT"
+                    : batchId && !payout && amount.gt(0)
+                      ? "MISSING_PAYOUT_RECORD"
+                      : attempt?.outcome === "FAILED" ||
+                          (latest && providerState === "FAILED")
+                        ? "FAILED_PAYOUT"
+                        : paid.gt(0) &&
+                            !paid.eq(
+                              residual && latest
+                                ? latest.amount
+                                : matchingSettlement
+                                  ? allocated
+                                  : amount,
+                            )
+                          ? "AMOUNT_MISMATCH"
+                          : null
       if (category) {
         exceptions.push({
           category,
@@ -291,22 +323,30 @@ export function evaluateReconciliation(
           payrollItemId: id,
           payoutId: payout?.id ?? null,
           batchId: batchId ?? null,
-          attemptId: legacy ? null : (latest?.id ?? attempt?.id ?? null),
+          attemptId:
+            review?.entry.id ??
+            (legacy ? null : (latest?.id ?? attempt?.id ?? null)),
           ...(provider
             ? { providerId: latest?.providerId ?? provider.providerId }
             : {}),
-          expected: effectiveAmount.toFixed(2),
-          observed: latest
-            ? latest.amount.toFixed(2)
-            : payout
-              ? allocated.toFixed(2)
-              : null,
+          expected: (review?.entry.amount ?? effectiveAmount).toFixed(2),
+          observed: review
+            ? typeof reportedAmount === "number" &&
+              Number.isSafeInteger(reportedAmount)
+              ? new Prisma.Decimal(reportedAmount).div(100).toFixed(2)
+              : null
+            : latest
+              ? latest.amount.toFixed(2)
+              : payout
+                ? allocated.toFixed(2)
+                : null,
         })
       }
-      const matched = !category && (unresolved.isZero() || paid.eq(amount))
+      const matched =
+        !category && (unresolved.isZero() || (!residual && paid.eq(amount)))
       if (matched && amount.gt(0)) verifiedCount++
       totals.approved = totals.approved.plus(approvedAmount)
-      totals.realPaid = totals.realPaid.plus(effectiveRealPaid)
+      totals.realPaid = totals.realPaid.plus(realPaid)
       totals.allocated = totals.allocated.plus(allocated)
       totals.simulatedConfirmed = totals.simulatedConfirmed.plus(confirmed)
       totals.providerConfirmed =
@@ -318,6 +358,7 @@ export function evaluateReconciliation(
       totals.unresolved = totals.unresolved.plus(unresolved)
       return {
         payrollItemId: id,
+        outstanding: amount.toFixed(2),
         employeeName,
         employeeNumber,
         payoutId: payout?.id ?? null,
@@ -343,7 +384,7 @@ export function evaluateReconciliation(
         amounts: {
           approved: approvedAmount.toFixed(2),
           allocated: allocated.toFixed(2),
-          realPaid: effectiveRealPaid.toFixed(2),
+          realPaid: realPaid.toFixed(2),
           simulatedConfirmed: confirmed.toFixed(2),
           providerConfirmed: providerConfirmed.toFixed(2),
           providerApplied: providerApplied.toFixed(2),
@@ -405,7 +446,11 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
       id: true,
       verifiedSettlements: {
         where: { paymentDate: { lte: manilaToday() } },
-        select: { ...verifiedSettlementSelect, reference: true },
+        select: {
+          ...verifiedSettlementSelect,
+          reference: true,
+          evidence: true,
+        },
       },
     },
   })
@@ -437,7 +482,15 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
             !entry.reversesId &&
             !entries.some((reversal) => reversal.reversesId === entry.id),
         )
-        .map(({ reference, amount }) => ({ reference, amount })),
+        .map(({ reference, amount, evidence }) => ({
+          reference,
+          amount,
+          ...(evidence.startsWith(providerEvidencePrefix) && {
+            providerAttemptId: evidence
+              .slice(providerEvidencePrefix.length)
+              .split("\n", 1)[0],
+          }),
+        })),
       employeeName: item.employeeNameSnapshot,
       employeeNumber: item.employeeNumberSnapshot,
     }
@@ -474,7 +527,19 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
               providerUpdatedAt: true,
               createdAt: true,
               requestedBy: true,
+              nextDispatchAt: true,
+              requestPayload: true,
               destination: { select: { employeeId: true } },
+              events: {
+                where: {
+                  processingState: {
+                    in: ["INVESTIGATE_AMOUNT", "INVESTIGATE_CURRENCY"],
+                  },
+                },
+                orderBy: [{ providerUpdatedAt: "desc" }, { id: "desc" }],
+                select: { processingState: true, evidence: true },
+                take: 1,
+              },
             },
           },
         },
@@ -502,19 +567,8 @@ async function evaluateRun(tx: Prisma.TransactionClient, runId: string) {
     revision: revision.revision,
     approval,
     batch,
-    outstanding: evaluated.rows
-      .reduce(
-        (total, row) =>
-          total.plus(
-            Prisma.Decimal.max(
-              zero,
-              new Prisma.Decimal(row.amounts.approved)
-                .minus(row.amounts.realPaid)
-                .minus(row.amounts.providerApplied),
-            ),
-          ),
-        zero,
-      )
+    outstanding: obligations
+      .reduce((total, obligation) => total.plus(obligation.amount), zero)
       .toFixed(2),
     ...evaluated,
     status: taxExceptions.length ? "EXCEPTION" : evaluated.status,

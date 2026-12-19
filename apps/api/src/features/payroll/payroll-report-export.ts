@@ -83,7 +83,34 @@ export function serializePayrollExport(
       rows: details,
     },
   }
-  const detail = sheets[filters.kind]
+  const detail: PayrollSheet =
+    filters.dashboard &&
+    filters.kind !== "summary" &&
+    filters.kind !== "remittances"
+      ? {
+          name: sheets[filters.kind].name,
+          columns: report.columns,
+          rows: report.rows,
+          numeric: new Set(
+            report.columns.flatMap((column, index) =>
+              column === "Employees" ? [index] : [],
+            ),
+          ),
+          currency: new Set(
+            report.columns.flatMap((column, index) =>
+              [
+                "Withheld",
+                "Amount",
+                "Expected",
+                "Observed",
+                "Variance",
+              ].includes(column)
+                ? [index]
+                : [],
+            ),
+          ),
+        }
+      : sheets[filters.kind]
   const scope =
     report.scope.from && report.scope.to
       ? report.scope.from.toISOString().slice(0, 10) +

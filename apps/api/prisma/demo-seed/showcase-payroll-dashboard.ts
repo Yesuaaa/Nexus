@@ -7,6 +7,8 @@ import { assertPhase2Target } from "./showcase-phase2-foundation.js"
 import { assertShowcaseRealtimeDisabled } from "./showcase-realtime.js"
 import { showcaseId, showcaseUuid } from "./showcase-plan.js"
 
+import { showcasePayrollMonths } from "../seed/showcase-integrated-attendance.js"
+
 const reviewerEmail = "payroll.reviewer@showcase.invalid"
 const fixtureEmails = [
   "demo.staff@example.test",
@@ -18,8 +20,23 @@ const dateKey = (date: Date) => date.toISOString().slice(0, 10)
 export async function seedPayrollDashboard(
   password: string,
   enrichTrend = false,
+  validateBatches = false,
 ) {
-  const target = assertPhase2Target(process.env)
+  return applyPayrollDashboard(
+    password,
+    assertPhase2Target(process.env).database,
+    enrichTrend,
+    validateBatches,
+  )
+}
+
+export async function applyPayrollDashboard(
+  password: string,
+  database: string,
+  enrichTrend: boolean,
+  validateBatches: boolean,
+  decemberOnly = false,
+) {
   if (
     process.env.NODE_ENV !== "development" ||
     process.env.PAYROLL_LOCAL_SIMULATOR !== "true" ||
@@ -33,7 +50,7 @@ export async function seedPayrollDashboard(
     const [connected] = await tx.$queryRaw<
       { name: string }[]
     >`SELECT current_database() AS name`
-    if (connected?.name !== target.database)
+    if (connected?.name !== database)
       throw new Error(
         "The connected database does not match the confirmed target",
       )
@@ -42,14 +59,7 @@ export async function seedPayrollDashboard(
   const baseline = await db.employeeCompensation.findUniqueOrThrow({
     where: { id: showcaseId("compensation", 0) },
   })
-  const anchor = new Date(baseline.effectiveFrom.getTime() + 365 * 86400000)
-  const months = Array.from(
-    { length: 6 },
-    (_, index) =>
-      new Date(
-        Date.UTC(anchor.getUTCFullYear(), anchor.getUTCMonth() - 6 + index, 1),
-      ),
-  )
+  const months = showcasePayrollMonths(baseline.effectiveFrom)
   const effective = dateKey(months[0])
   const fixtureStart = dateKey(
     new Date(
@@ -152,7 +162,7 @@ export async function seedPayrollDashboard(
       include: { employee: true },
     })
     if (
-      target.database === "nexus_dev" &&
+      database === "nexus_dev" &&
       fixtureUsers.length !== fixtureEmails.length
     )
       throw new Error("The expected three local test accounts were not found")
@@ -238,6 +248,7 @@ export async function seedPayrollDashboard(
       await call("/payroll/periods", admin, "POST", { year })
     const summary = []
     for (let index = 0; index < months.length; index++) {
+      if (decemberOnly && index !== months.length - 1) continue
       if (enrichTrend && index >= 4) {
         for (let staffIndex = 0; staffIndex < 20; staffIndex++) {
           const employeeId = showcaseId("employee", staffIndex)
@@ -312,11 +323,17 @@ export async function seedPayrollDashboard(
       }
       if (run.createdById !== showcaseId("user", 1))
         throw new Error("A payroll run belongs to another preparer")
-      if ((index < 4 || enrichTrend) && run.status === "DRAFT") {
+      if (
+        (decemberOnly || index < 4 || enrichTrend) &&
+        run.status === "DRAFT"
+      ) {
         await call(`/payroll/runs/${run.id}/calculate`, admin, "POST")
         run = await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })
       }
-      if ((index < 4 || enrichTrend) && run.status === "CALCULATED") {
+      if (
+        (decemberOnly || index < 4 || enrichTrend) &&
+        run.status === "CALCULATED"
+      ) {
         const revision = await db.payrollRunCalculation.findFirstOrThrow({
           where: { runId: run.id },
           orderBy: { revision: "desc" },
@@ -335,7 +352,7 @@ export async function seedPayrollDashboard(
         run = await db.payrollRun.findUniqueOrThrow({ where: { id: run.id } })
       }
       if (
-        (index < 2 || (enrichTrend && index >= 4)) &&
+        (decemberOnly || index < 2 || (enrichTrend && index >= 4)) &&
         run.status === "PENDING_APPROVAL"
       ) {
         const revision = await db.payrollRunCalculation.findFirstOrThrow({
@@ -377,7 +394,13 @@ export async function seedPayrollDashboard(
               "DRAFT",
             ]
       )[index]
-      if (!enrichTrend && index >= 4 && run.status === "APPROVED") {
+      if (decemberOnly) expected = "APPROVED"
+      if (
+        !decemberOnly &&
+        !enrichTrend &&
+        index >= 4 &&
+        run.status === "APPROVED"
+      ) {
         const seededRevisions = await db.employeeCompensation.count({
           where: {
             employeeId: {
@@ -405,6 +428,12 @@ export async function seedPayrollDashboard(
         const batch = await call("/payroll/disbursements", admin, "POST", {
           runId: run.id,
         })
+        if (validateBatches)
+          await call(
+            `/payroll/disbursements/${batch.id}/validate`,
+            admin,
+            "POST",
+          )
         const items = await db.payrollDisbursementItem.findMany({
           where: { batchId: batch.id },
           include: { destination: true, attempt: true },
@@ -451,7 +480,7 @@ export async function seedPayrollDashboard(
       }
       summary.push({ period: dateKey(months[index]), status: run.status })
     }
-    return { database: target.database, runs: summary, reviewer: reviewerEmail }
+    return { database: database, runs: summary, reviewer: reviewerEmail }
   } finally {
     for (const session of sessions) await authService.logout(session)
     await new Promise<void>((resolve, reject) =>

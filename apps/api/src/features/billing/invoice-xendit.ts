@@ -34,9 +34,19 @@ type Session = Awaited<ReturnType<typeof xenditSession>>
 const capturedBookingLimit =
   "The captured payment exceeds the remaining agreed booking balance. Refund the excess in Xendit before applying the payment."
 
-export function invoiceXenditReturn(invoiceId: string, projectId: unknown) {
+export function invoiceXenditReturn(
+  invoiceId: string,
+  projectId: unknown,
+  target: "web" | "mobile" = "web",
+) {
   const config = xenditConfig() ?? xenditConfig("test")
   if (!config) fail(403, "Xendit checkout is disabled")
+  if (target === "mobile") {
+    const destination = new URL("/payments/mobile-return", config.webOrigin)
+    destination.searchParams.set("kind", "invoice")
+    destination.searchParams.set("invoice", invoiceId)
+    return destination.href
+  }
   const fromProject = isRecordId(projectId)
   const destination = new URL(
     fromProject ? "/messages" : "/billing-logs",
@@ -165,6 +175,7 @@ export async function actOnXenditInvoice(
   action: "start" | "check",
   config: Config,
   fromProjectMessages = false,
+  returnTarget: "web" | "mobile" = "web",
 ) {
   return withInvoice(
     invoiceId,
@@ -247,7 +258,9 @@ export async function actOnXenditInvoice(
       const returnUrl = new URL(
         `${config.publicApiOrigin}/api/webhooks/xendit/invoice-return/${invoiceId}`,
       )
-      if (fromProjectMessages && request.project)
+      if (returnTarget === "mobile")
+        returnUrl.searchParams.set("target", "mobile")
+      else if (fromProjectMessages && request.project)
         returnUrl.searchParams.set("project", request.project.id)
       const attempt = {
         reference,

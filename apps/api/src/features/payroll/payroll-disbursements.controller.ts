@@ -1,4 +1,7 @@
-import { livePayrollDisbursements } from "./payroll-xendit-payout.js"
+import {
+  livePayrollDisbursements,
+  requirePayrollProviderReviewCleared,
+} from "./payroll-xendit-payout.js"
 import { randomInt, randomUUID } from "node:crypto"
 import { Router } from "express"
 import {
@@ -16,11 +19,27 @@ import {
   paginate,
   parsePage,
 } from "../../shared/query/pagination.js"
-import { isRecordId, isUuidV4, recordIdParam } from "../../shared/validation.js"
+import {
+  isPlainObject,
+  isRecordId,
+  isUuidV4,
+  recordIdParam,
+} from "../../shared/validation.js"
 import { requirePermission } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
 import { writeWorkforceManagementChange } from "../employees/workforce-management-history.js"
+import {
+  listPayrollBankCandidates,
+  preparePayrollBankBatch,
+  readPayrollBankAllocations,
+  releasePayrollBankAllocation,
+} from "./payroll-bank-allocations.js"
+import {
+  lockPayrollPaymentRun,
+  requirePayrollAllocationCapacity,
+} from "./payroll-payment-allocation.js"
 import { approvedRevision } from "./payroll-documents.controller.js"
+import { bankFilesRouter } from "./payroll-bank-files.controller.js"
 import {
   approvedPayrollObligations,
   verifiedObligationBalance,
@@ -28,6 +47,7 @@ import {
 } from "../billing/billing-payroll-settlements.js"
 import { manilaToday } from "./payroll.service.js"
 import { isPayrollSimulatorEnabled as simulatorEnabled } from "./payroll-simulator.js"
+import { eligibleResidualPayout } from "./payroll-residual-payout.js"
 import {
   buildPayrollAttemptRequest,
   canRetryPayrollPayout,
@@ -39,7 +59,6 @@ import {
   payrollXenditConfig,
   refreshAttempt,
   sendPayrollAttempt,
-  submitSandboxPayrollPayout,
 } from "./payroll-xendit-payout.js"
 
 export const disbursementsRouter = Router()
@@ -345,6 +364,7 @@ disbursementsRouter.use("/disbursements", (_req, res, next) => {
   next()
 })
 disbursementsRouter.param("id", recordIdParam("Invalid disbursement reference"))
+disbursementsRouter.use(bankFilesRouter)
 
 disbursementsRouter.get("/disbursements", read, async (req, res) => {
   const page = parsePage(req.query.page)
@@ -394,7 +414,12 @@ disbursementsRouter.get(
   async (req, res) => {
     const page = parsePage(req.query.page)
     if (page === null) fail(400, "Invalid page")
-    const where = { processingState: { startsWith: "INVESTIGATE" } }
+    const where = {
+      OR: [
+        { processingState: { startsWith: "INVESTIGATE" } },
+        { processingState: "PROCESSED", attemptId: null },
+      ],
+    }
     const result = await paginate(page, {
       count: (tx) => tx.payrollXenditWebhookEvent.count({ where }),
       rows: (tx, window) =>
@@ -409,6 +434,7 @@ disbursementsRouter.get(
             observedAt: true,
             providerUpdatedAt: true,
             attemptId: true,
+            evidence: true,
             attempt: {
               select: {
                 providerId: true,
@@ -423,7 +449,35 @@ disbursementsRouter.get(
           },
         }),
     })
-    res.json(result)
+    res.set("Cache-Control", "private, no-store")
+    res.json({
+      ...result,
+      rows: result.rows.map(({ evidence, ...event }) => {
+        const data = isPlainObject(evidence) ? evidence : {}
+        return {
+          ...event,
+          attribution: event.attemptId ? "ATTEMPT_BACKED" : "UNVERIFIED",
+          classification:
+            event.processingState === "PROCESSED"
+              ? "UNATTRIBUTED_HISTORY"
+              : event.processingState,
+          providerReference:
+            typeof data.payout_id === "string" ? data.payout_id : null,
+          suppliedReference:
+            typeof data.reference_id === "string" ? data.reference_id : null,
+          providerStatus: typeof data.status === "string" ? data.status : null,
+          reportedAmountMinor:
+            typeof data.destination_amount === "number" &&
+            Number.isSafeInteger(data.destination_amount)
+              ? data.destination_amount
+              : null,
+          reportedCurrency:
+            typeof data.destination_currency === "string"
+              ? data.destination_currency
+              : null,
+        }
+      }),
+    })
   },
 )
 
@@ -713,7 +767,7 @@ disbursementsRouter.post("/disbursements", manage, async (req, res) => {
   if (!isRecordId(runId)) fail(400, "Invalid payroll run reference")
   const auth = req.auth!
   const batch = await db().$transaction(async (tx) => {
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+    await lockPayrollPaymentRun(tx, runId)
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(848227, hashtext(${runId}))`
     const { revision, balances } = await payableBalances(tx, runId)
     const existing = await tx.payrollDisbursementBatch.findUnique({
@@ -801,6 +855,56 @@ disbursementsRouter.post("/disbursements", manage, async (req, res) => {
   res.json(view(batch))
 })
 
+disbursementsRouter.get(
+  "/disbursements/:id/bank-batch-candidates",
+  manage,
+  async (req, res) => {
+    res.set("Cache-Control", "private, no-store")
+    res.json(await listPayrollBankCandidates(String(req.params.id)))
+  },
+)
+
+disbursementsRouter.post(
+  "/disbursements/:id/bank-batches",
+  manage,
+  async (req, res) => {
+    const result = await preparePayrollBankBatch(
+      req.auth!,
+      String(req.params.id),
+      req.body,
+    )
+    res.status(result.replayed ? 200 : 201).json(result.batch)
+  },
+)
+
+disbursementsRouter.get(
+  "/disbursements/:id/items/:itemId/bank-allocations",
+  read,
+  async (req, res) => {
+    const itemId = req.params.itemId
+    if (!isRecordId(itemId)) fail(400, "Invalid payout item reference")
+    res.json(await readPayrollBankAllocations(String(req.params.id), itemId))
+  },
+)
+
+disbursementsRouter.post(
+  "/disbursements/:id/bank-instructions/:instructionId/release",
+  manage,
+  async (req, res) => {
+    const instructionId = req.params.instructionId
+    if (!isRecordId(instructionId))
+      fail(400, "Invalid bank instruction reference")
+    res.json(
+      await releasePayrollBankAllocation(
+        req.auth!,
+        String(req.params.id),
+        instructionId,
+        req.body,
+      ),
+    )
+  },
+)
+
 for (const action of ["validate", "cancel"] as const) {
   disbursementsRouter.post(
     "/disbursements/:id/" + action,
@@ -815,7 +919,7 @@ for (const action of ["validate", "cancel"] as const) {
           include,
         })
         if (!batch) fail(404, "Disbursement batch not found")
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${batch.calculation.runId}))`
+        await lockPayrollPaymentRun(tx, batch.calculation.runId)
         if (action === "validate" && batch.status !== "CANCELLED") {
           const { balances } = await payableBalances(
             tx,
@@ -828,6 +932,15 @@ for (const action of ["validate", "cancel"] as const) {
             where: { item: { batchId: id } },
             select: { id: true },
           })
+          const bankBatch = await tx.payrollBankTransferBatch.findFirst({
+            where: { batchId: id },
+            select: { id: true },
+          })
+          if (bankBatch)
+            fail(
+              409,
+              "A batch with bank preparation history cannot be cancelled",
+            )
           if (submitted)
             fail(
               409,
@@ -889,7 +1002,7 @@ disbursementsRouter.post(
       if (batch.status !== "BLOCKED" || batch.currency !== "PHP")
         fail(409, "Validate the PHP batch before submitting")
       const runId = batch.calculation.runId
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+      await lockPayrollPaymentRun(tx, runId)
       const { revision, balances } = await payableBalances(tx, runId)
       if (revision.id !== batch.calculationId)
         fail(409, "Payroll revision changed")
@@ -901,9 +1014,17 @@ disbursementsRouter.post(
       )
         fail(409, "Batch has no payable items or already has payout activity")
       const now = new Date()
-      for (const item of items) {
-        const employeeId = item.payrollItem.employeeId
+      for (const employeeId of [
+        ...new Set(items.map((item) => item.payrollItem.employeeId)),
+      ].sort())
         await tx.$executeRaw`SELECT pg_advisory_xact_lock(848242, hashtext(${employeeId}))`
+      for (const item of items) {
+        await requirePayrollAllocationCapacity(
+          tx,
+          item.payrollItemId,
+          item.amount,
+        )
+        const employeeId = item.payrollItem.employeeId
         const destination = await tx.payrollEmployeeDestination.findFirst({
           where: {
             employeeId,
@@ -986,6 +1107,19 @@ disbursementsRouter.post(
     const itemId = String(req.params.itemId)
     if (req.body?.retry !== undefined && req.body.retry !== true)
       fail(400, "Invalid payout retry request")
+    const residual = req.body?.residual as unknown
+    if (
+      residual !== undefined &&
+      (!isPlainObject(residual) ||
+        !isUuidV4(residual.requestId) ||
+        typeof residual.expectedAmount !== "string" ||
+        !/^\d{1,12}\.\d{2}$/.test(residual.expectedAmount) ||
+        req.body?.retry !== undefined ||
+        req.body?.resume !== undefined)
+    )
+      fail(400, "Provide a residual request ID and the reviewed PHP balance")
+    const residualRequest = residual as
+      { requestId: string; expectedAmount: string } | undefined
     if (
       req.body?.resume !== undefined &&
       (req.body.resume !== true || req.body.retry)
@@ -1010,24 +1144,43 @@ disbursementsRouter.post(
       if (item.attempt)
         fail(409, "This payout already has local simulation history")
       const previous = item.xenditPayout?.attempts[0]
-      if (item.xenditPayout && !previous) {
-        if (!item.xenditPayout.providerId)
+      if (residualRequest) {
+        const existing = await tx.payrollXenditAttempt.findUnique({
+          where: { id: residualRequest.requestId },
+        })
+        if (existing) {
+          if (
+            existing.payoutId !== item.xenditPayout?.id ||
+            existing.requestedBy !== req.auth!.user.id ||
+            !existing.amount.lt(item.amount) ||
+            !existing.amount.eq(residualRequest.expectedAmount)
+          )
+            fail(409, "The residual request ID was already used")
+          return { kind: "residualReplay" as const, attempt: existing }
+        }
+        if (!previous || payrollNewDispatchPaused())
           fail(
             409,
-            "The previous payout outcome is uncertain and needs provider investigation",
+            "Residual dispatch requires an existing payout and enabled dispatch",
           )
-        return {
-          kind: "legacy" as const,
-          payout: item.xenditPayout,
-          amount: item.amount,
-        }
       }
-      if (previous && !req.body?.retry)
+      if (previous && (req.body?.retry || req.body?.resume))
+        await requirePayrollProviderReviewCleared(
+          tx,
+          item.xenditPayout!.attempts,
+        )
+      if (item.xenditPayout && !previous)
+        fail(
+          409,
+          "The original payout attempt is unavailable and requires Finance investigation",
+        )
+      if (previous && !req.body?.retry && !residualRequest)
         return { kind: "existing" as const, attempt: previous }
       if (req.body?.resume)
         fail(409, "There is no existing payout attempt to resume")
       if (
         previous &&
+        !residualRequest &&
         (!canRetryPayrollPayout(previous.status, previous.failureCode) ||
           !previous.providerId ||
           item.xenditPayout!.attempts.some(
@@ -1041,15 +1194,19 @@ disbursementsRouter.post(
         fail(409, "New Xendit test dispatch is paused")
       if (req.body?.retry && (item.xenditPayout?.attempts.length ?? 0) >= 2)
         fail(409, "This payout has reached its scheduled retry limit")
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${item.batch.calculation.runId}))`
+      await lockPayrollPaymentRun(tx, item.batch.calculation.runId)
       const { balances } = await payableBalances(
         tx,
         item.batch.calculation.runId,
       )
+      const dispatchAmount = residualRequest
+        ? await eligibleResidualPayout(tx, item.xenditPayout!.id)
+        : item.amount
       if (
         !balances
           .find(({ id }) => id === item.payrollItemId)
-          ?.outstanding.eq(item.amount)
+          ?.outstanding.eq(dispatchAmount) ||
+        (residualRequest && !dispatchAmount.eq(residualRequest.expectedAmount))
       )
         fail(
           409,
@@ -1061,6 +1218,11 @@ disbursementsRouter.post(
         !item.amount.gt(0)
       )
         fail(409, "Validate the batch before a positive PHP sandbox payout")
+      await requirePayrollAllocationCapacity(
+        tx,
+        item.payrollItemId,
+        dispatchAmount,
+      )
       const { revision } = await approvedRevision(
         tx,
         item.batch.calculation.runId,
@@ -1086,13 +1248,13 @@ disbursementsRouter.post(
             requestHash: payrollPayoutRequestHash(config, item.amount),
           },
         }))
-      const attemptId = randomUUID()
+      const attemptId = residualRequest?.requestId ?? randomUUID()
       const requestPayload = JSON.stringify(
         buildPayrollAttemptRequest(
           config,
           attemptId,
           destination.channel,
-          item.amount,
+          dispatchAmount,
         ),
       )
       const attempt = await tx.payrollXenditAttempt.create({
@@ -1100,12 +1262,14 @@ disbursementsRouter.post(
           id: attemptId,
           payoutId: payout.id,
           destinationId: destination.id,
-          amount: item.amount,
+          amount: dispatchAmount,
           requestedBy: req.auth!.user.id,
           requestPayload,
-          ...(previous && {
-            nextDispatchAt: new Date(Date.now() + payrollRetryDelayMs()),
-          }),
+          ...(residualRequest
+            ? { nextDispatchAt: new Date() }
+            : previous && {
+                nextDispatchAt: new Date(Date.now() + payrollRetryDelayMs()),
+              }),
           requestHash: payrollAttemptPayloadHash(
             config,
             destination.id,
@@ -1131,13 +1295,20 @@ disbursementsRouter.post(
           subjectId: item.batch.calculation.runId,
           changedFields: [],
           changes: {
-            activity: previous
-              ? "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
-              : "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED",
-            ...(previous && {
-              previousAttemptId: previous.id,
-              retryAttemptId: attempt.id,
-            }),
+            activity: residualRequest
+              ? "DISBURSEMENT_XENDIT_RESIDUAL_AUTHORIZED"
+              : previous
+                ? "DISBURSEMENT_XENDIT_RETRY_SCHEDULED"
+                : "DISBURSEMENT_XENDIT_SANDBOX_REQUESTED",
+            ...(residualRequest
+              ? {
+                  previousAttemptId: previous!.id,
+                  residualAttemptId: attempt.id,
+                }
+              : previous && {
+                  previousAttemptId: previous.id,
+                  retryAttemptId: attempt.id,
+                }),
             calculationId: item.batch.calculationId,
             batchId: id,
           },
@@ -1145,16 +1316,10 @@ disbursementsRouter.post(
       )
       return { kind: "new" as const, attempt }
     })
-    if (result.kind === "legacy")
-      return res.json({
-        id,
-        payout: await submitSandboxPayrollPayout(
-          config,
-          result.payout,
-          result.amount,
-        ),
-      })
-    if (result.kind === "new" && result.attempt.nextDispatchAt)
+    if (
+      result.kind === "residualReplay" ||
+      (result.kind === "new" && result.attempt.nextDispatchAt)
+    )
       return res.status(202).json({
         id,
         payout: {
@@ -1205,7 +1370,7 @@ for (const action of ["destination", "simulate"] as const) {
         })
         const item = batch?.items.find((entry) => entry.id === itemId)
         if (!batch || !item) fail(404, "Payout item not found")
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${batch.calculation.runId}))`
+        await lockPayrollPaymentRun(tx, batch.calculation.runId)
         if (batch.status !== "CANCELLED") {
           const { balances } = await payableBalances(
             tx,

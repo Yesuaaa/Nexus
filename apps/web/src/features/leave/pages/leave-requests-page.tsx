@@ -35,7 +35,11 @@ import { LeaveReviewPanel } from "../components/leave-review-panel"
 
 export function LeaveRequestsPage({
   linkedId: requestedId,
-}: { linkedId?: string } = {}) {
+  linkedFilter,
+}: {
+  linkedId?: string
+  linkedFilter?: { employee: string; date: string }
+} = {}) {
   const { linkedId, linkedOpen, setLinkedOpen, clearLink } =
     useLinkedRequest(requestedId)
   const account = usePortalAccount()
@@ -45,14 +49,17 @@ export function LeaveRequestsPage({
   const [scope, setScope] = useState<"mine" | "team">(manager ? "team" : "mine")
   const effectiveScope =
     manager && (!selfService || scope === "team") ? "team" : "mine"
-  const [search, setSearch] = useState("")
-  const [settledSearch, setSettledSearch] = useState("")
+  const [search, setSearch] = useState(linkedFilter?.employee ?? "")
+  const [settledSearch, setSettledSearch] = useState(
+    linkedFilter?.employee ?? "",
+  )
   const [type, setType] = useState("")
   const [status, setStatus] = useState("")
-  const [from, setFrom] = useState("")
-  const [to, setTo] = useState("")
+  const [from, setFrom] = useState(linkedFilter?.date ?? "")
+  const [to, setTo] = useState(linkedFilter?.date ?? "")
   const [page, setPage] = useState(1)
   const [requestOpen, setRequestOpen] = useState(false)
+  const [payrollLinkOpen, setPayrollLinkOpen] = useState(Boolean(linkedFilter))
   const [selection, setSelection] = useState<{
     request: LeaveRequest
     action: LeaveAction | null
@@ -98,12 +105,25 @@ export function LeaveRequestsPage({
   const current = list.loading
     ? undefined
     : data?.requests.find((request) => request.id === selection?.request.id)
+  const payrollLinkedRequest =
+    payrollLinkOpen &&
+    linkedFilter &&
+    !list.error &&
+    !list.loading &&
+    !searchPending &&
+    search === linkedFilter.employee &&
+    from === linkedFilter.date &&
+    to === linkedFilter.date &&
+    data?.total === 1 &&
+    data.requests[0]?.employeeId === linkedFilter.employee
+      ? data.requests[0]
+      : undefined
   const selectedRequest =
     current ??
     selection?.request ??
     (linkedOpen && linkedId && !list.error && !list.loading
       ? data?.requests[0]
-      : undefined)
+      : payrollLinkedRequest)
   const selectedAction = selection?.action
   const availableAction =
     selectedAction && selectedRequest?.capabilities[selectedAction]
@@ -319,6 +339,7 @@ export function LeaveRequestsPage({
           onClose={() => {
             setSelection(null)
             setLinkedOpen(false)
+            setPayrollLinkOpen(false)
             setActionError("")
           }}
           onSubmit={submitAction}

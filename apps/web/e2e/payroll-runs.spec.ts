@@ -682,7 +682,7 @@ test("Payroll Runs shows known totals and keeps warning evidence in the employee
   ).toBeVisible()
   await expect(
     breakdown
-      .getByRole("region", { name: "Work premium evidence" })
+      .getByRole("region", { name: "Overtime and pay differential evidence" })
       .getByText("₱125.00")
       .filter({ visible: true }),
   ).toBeVisible()

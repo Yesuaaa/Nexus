@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { randomUUID } from "node:crypto"
+import { randomBytes, randomUUID } from "node:crypto"
 import { test, type TestContext } from "node:test"
 import { PGlite } from "@electric-sql/pglite"
 import { Prisma, Role } from "../../../src/generated/prisma/client.js"
@@ -13,8 +13,13 @@ import { cancelProjectWorkspace } from "../../../src/features/project-workspace/
 import { reviewProjectCancellationRequest } from "../../../src/features/projects/projects.service.js"
 import { requireCancellablePayments } from "../../../src/features/request-workflow/workflow-cancellation.js"
 import { manilaCalendarDay } from "../../../src/shared/calendar-date.js"
+import { createApp } from "../../../src/app.js"
+import { disconnectPrisma, getPrisma } from "../../../src/lib/db.js"
+import { billingProjectFinancial } from "../../../src/features/billing/billing-project-financial.js"
 import {
   applyMigrations,
+  closeServer,
+  listen,
   readMigration,
   startPgliteApp,
 } from "../../support/pglite-app.js"
@@ -48,8 +53,38 @@ type InvoiceRow = {
   hasNetCollections: boolean
 }
 
-async function heldCaptureFixture(t: TestContext) {
-  const { prisma, base } = await startPgliteApp(t)
+async function refundNativeApp(t: TestContext) {
+  const target = new URL(process.env.DATABASE_URL ?? "")
+  assert.equal(target.host, "127.0.0.1:5433")
+  assert.equal(target.username, "nexus")
+  assert.equal(target.pathname, "/nexus_r0173_test")
+  assert.equal(process.env.DIRECT_URL, target.href)
+  const prisma = getPrisma()!
+  t.after(disconnectPrisma)
+  const [identity] = await prisma.$queryRaw<
+    { db: string; role: string; version: string }[]
+  >`
+    SELECT current_database() as db, current_user as role, current_setting('server_version') as version
+  `
+  assert.equal(identity?.db, "nexus_r0173_test")
+  assert.equal(identity.role, "nexus")
+  assert.match(identity.version, /^16\./)
+  assert.equal(await prisma.user.count(), 0)
+  const oldSecret = process.env.JWT_SECRET
+  process.env.JWT_SECRET = randomBytes(32).toString("base64url")
+  const { server, origin } = await listen(createApp())
+  t.after(async () => {
+    await closeServer(server)
+    if (oldSecret === undefined) delete process.env.JWT_SECRET
+    else process.env.JWT_SECRET = oldSecret
+  })
+  return { prisma, base: origin + "/api" }
+}
+
+async function heldCaptureFixture(t: TestContext, native = false) {
+  const { prisma, base } = await (native
+    ? refundNativeApp(t)
+    : startPgliteApp(t))
   const environment = {
     NODE_ENV: "production",
     WORKFLOW_XENDIT_LIVE_ENABLED: "true",
@@ -77,7 +112,7 @@ async function heldCaptureFixture(t: TestContext) {
     data: { name: "Held capture", description: "Test" },
   })
   const today = manilaCalendarDay()
-  const issuedInvoice = async (invoiceNumber: string) => {
+  const issuedInvoice = async (invoiceNumber: string, total = "120.00") => {
     const request = await prisma.serviceRequest.create({
       data: {
         clientId: client.id,
@@ -93,7 +128,7 @@ async function heldCaptureFixture(t: TestContext) {
         createdById: admin.id,
         description: "Held capture fixture",
         status: "ISSUED",
-        total: "120.00",
+        total,
         issueDate: today,
         dueDate: new Date(today.getTime() + 7 * 86_400_000),
       },
@@ -108,7 +143,7 @@ async function heldCaptureFixture(t: TestContext) {
   const captures = new Map<string, number>()
   const refunds = new Map<
     string,
-    { paymentId: string; amount: number; status: string }
+    { paymentId: string; amount: number; status: string; currency: string }
   >()
   const xendit = { down: false }
   const fetchOriginal = globalThis.fetch
@@ -117,7 +152,10 @@ async function heldCaptureFixture(t: TestContext) {
     "fetch",
     async (input: Parameters<typeof fetchOriginal>[0], init?: RequestInit) => {
       const url = new URL(String(input))
-      if (url.hostname !== "api.xendit.co") return fetchOriginal(input, init)
+      if (url.hostname !== "api.xendit.co") {
+        assert.equal(url.origin, new URL(base).origin)
+        return fetchOriginal(input, init)
+      }
       if (xendit.down) return new Response("unavailable", { status: 503 })
       if (url.pathname === "/v3/refunds") {
         const paymentId = url.searchParams.get("payment_id")
@@ -128,7 +166,7 @@ async function heldCaptureFixture(t: TestContext) {
               refund_id: id,
               payment_id: refund.paymentId,
               status: refund.status,
-              currency: "PHP",
+              currency: refund.currency,
               amount: refund.amount,
               updated: "2026-01-02T00:00:00.000Z",
             })),
@@ -160,7 +198,7 @@ async function heldCaptureFixture(t: TestContext) {
           refund_id: id,
           payment_id: refund.paymentId,
           status: refund.status,
-          currency: "PHP",
+          currency: refund.currency,
           amount: refund.amount,
           updated: "2026-01-02T00:00:00.000Z",
         })
@@ -223,7 +261,8 @@ async function heldCaptureFixture(t: TestContext) {
     paymentId: string,
     amount: number,
     status = "SUCCEEDED",
-  ) => refunds.set(refundId, { paymentId, amount, status })
+    currency = "PHP",
+  ) => refunds.set(refundId, { paymentId, amount, status, currency })
   return {
     base,
     clientHeaders,
@@ -327,6 +366,214 @@ const view = (rows: HeldCaptureView[]) =>
     applied,
   }))
 const overBooking = /exceed the agreed booking total/
+
+test("invoice refund integrity preserves balances, history and atomicity", async (t) => {
+  const f = await heldCaptureFixture(
+    t,
+    process.env.BILLING_R0173_NATIVE === "1",
+  )
+  const invoice = await f.issuedInvoice("R0173-REFUND", "10.00")
+  const project = await f.prisma.project.create({
+    data: {
+      name: "Reversal fixture",
+      clientId: f.client.id,
+      requestId: invoice.requestId,
+    },
+  })
+  await f.prisma.invoice.update({
+    where: { id: invoice.id },
+    data: { projectId: project.id },
+  })
+  assert.equal((await f.invoiceRow(invoice.id)).outstanding, "10.00")
+  const paymentId = "py-r0173"
+  const held = await f.seedHeld(invoice.id, paymentId)
+  await f.prisma.invoiceCheckout.update({
+    where: { id: held.id },
+    data: { amount: "4.00", status: "SUCCEEDED", exception: null },
+  })
+  const original = await f.prisma.invoicePayment.create({
+    data: {
+      invoiceId: invoice.id,
+      amount: "4.00",
+      xenditReference: paymentId,
+      createdById: f.client.id,
+      paidAt: new Date("2026-01-01T00:00:00Z"),
+      idempotencyKey: randomUUID(),
+      methodLabel: "Xendit",
+    },
+  })
+  async function reports(collected: string, due: string) {
+    const row = await f.invoiceRow(invoice.id)
+    assert.deepEqual([row.collected, row.outstanding], [collected, due])
+    for (const [kind, expected] of [
+      ["revenue", "10.00"],
+      ["collections", collected],
+      ["receivables", due],
+    ])
+      assert.equal((await billingReport(kind!, "", "")).total, expected, kind)
+    const planning = await billingCashPlanning({
+      from: "",
+      to: "",
+      search: "",
+      type: "",
+      direction: "",
+      status: "",
+      sortBy: "",
+      sortOrder: "",
+    })
+    assert.equal(
+      planning.rows.find(({ id }) => id === invoice.id)?.cells[5],
+      due,
+    )
+    const projects = await billingProjectFinancial({
+      from: "",
+      to: "",
+      clientId: "",
+      search: "",
+      sortBy: "project",
+      sortOrder: "asc",
+    })
+    assert.equal(projects.coverage.attributedRevenue, "10.00")
+  }
+  const audits = () =>
+    f.prisma.serviceOperationLog.count({
+      where: {
+        subjectId: invoice.id,
+        event: "INVOICE_PAYMENT_RECORDED",
+        outcome: "SUCCESS",
+      },
+    })
+  const payments = () =>
+    f.prisma.invoicePayment.findMany({
+      where: { invoiceId: invoice.id },
+      orderBy: { createdAt: "asc" },
+    })
+  await reports("4.00", "6.00")
+  const unauthenticated = await fetch(f.base + "/webhooks/xendit", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      event: "refund.succeeded",
+      data: { refund_id: "rfd-no-token", payment_id: paymentId },
+    }),
+  })
+  assert.equal(unauthenticated.status, 401)
+  assert.equal((await f.refund("rfd-excess", paymentId, 4.01)).status, 409)
+  assert.equal((await f.refund("rfd-precision", paymentId, 1.001)).status, 409)
+  f.xenditRefund("rfd-wrong-currency", paymentId, 1, "SUCCEEDED", "USD")
+  assert.equal(
+    (
+      await f.webhook("refund.succeeded", {
+        refund_id: "rfd-wrong-currency",
+        payment_id: paymentId,
+      })
+    ).status,
+    409,
+  )
+  f.xenditRefund("rfd-wrong-payment", "py-other-payment", 1)
+  const wrong = await f.webhook("refund.succeeded", {
+    refund_id: "rfd-wrong-payment",
+    payment_id: paymentId,
+  })
+  assert.equal(wrong.status, 502)
+  assert.equal((await payments()).length, 1)
+  assert.equal(await audits(), 0)
+  assert.equal((await f.refund("rfd-first", paymentId, 1.5)).status, 200)
+  await reports("2.50", "7.50")
+  assert.equal(await audits(), 1)
+
+  await f.prisma.$executeRawUnsafe(`
+    CREATE FUNCTION r0173_fail_audit() RETURNS trigger LANGUAGE plpgsql AS $$
+    BEGIN
+      IF NEW.event::text = 'INVOICE_PAYMENT_RECORDED' AND NEW.outcome::text = 'SUCCESS' THEN
+        RAISE EXCEPTION 'Synthetic reversal audit failure';
+      END IF;
+      RETURN NEW;
+    END $$;`)
+  await f.prisma.$executeRawUnsafe(
+    'CREATE TRIGGER r0173_fail_audit BEFORE INSERT ON "ServiceOperationLog" FOR EACH ROW EXECUTE FUNCTION r0173_fail_audit()',
+  )
+  try {
+    const before = await payments()
+    const beforeInvoice = await f.prisma.invoice.findUnique({
+      where: { id: invoice.id },
+    })
+    assert.equal((await f.refund("rfd-rollback", paymentId, 2.5)).status, 500)
+    assert.deepEqual(await payments(), before)
+    assert.deepEqual(
+      await f.prisma.invoice.findUnique({ where: { id: invoice.id } }),
+      beforeInvoice,
+    )
+    assert.equal(await audits(), 1)
+    await reports("2.50", "7.50")
+  } finally {
+    await f.prisma.$executeRawUnsafe(
+      'DROP TRIGGER r0173_fail_audit ON "ServiceOperationLog"',
+    )
+    await f.prisma.$executeRawUnsafe("DROP FUNCTION r0173_fail_audit()")
+  }
+  const competing = await Promise.all([
+    f.refund("rfd-rollback", paymentId, 2.5),
+    f.refund("rfd-competing", paymentId, 2.5),
+  ])
+  assert.deepEqual(competing.map(({ status }) => status).sort(), [200, 409])
+  const winner = competing[0]?.status === 200 ? "rfd-rollback" : "rfd-competing"
+  assert.equal((await f.refund(winner, paymentId, 2.5)).status, 200)
+  assert.equal(
+    (await f.refund("rfd-new-duplicate", paymentId, 2.5)).status,
+    409,
+  )
+  const entries = await payments()
+  assert.deepEqual(
+    entries.find(({ id }) => id === original.id),
+    original,
+  )
+  assert.deepEqual(
+    entries
+      .filter(({ id }) => id !== original.id)
+      .map(({ amount, reference, xenditReference }) => [
+        amount.toFixed(2),
+        reference,
+        xenditReference,
+      ])
+      .sort(),
+    [
+      ["-1.50", paymentId + "/rfd-first", "rfd-first"],
+      ["-2.50", paymentId + "/" + winner, winner],
+    ],
+  )
+  assert.equal(await audits(), 2)
+  assert.equal(
+    (await f.prisma.invoice.findUniqueOrThrow({ where: { id: invoice.id } }))
+      .status,
+    "ISSUED",
+  )
+  await reports("0.00", "10.00")
+  assert.equal(
+    (await billingReport("collections", "2026-01-01", "2026-01-01")).total,
+    "4.00",
+  )
+  assert.equal(
+    (await billingReport("collections", "2026-01-02", "2026-01-02")).total,
+    "-4.00",
+  )
+
+  const paid = await f.issuedInvoice("R0173-OFFLINE", "10.00")
+  for (const [amount, balance] of [
+    ["4.00", "6.00"],
+    ["6.00", "0.00"],
+  ]) {
+    assert.equal(
+      (await f.payOffline(paid.id, amount!, "offline-" + amount)).status,
+      201,
+    )
+    assert.equal((await f.invoiceRow(paid.id)).outstanding, balance)
+  }
+  assert.equal(
+    await f.prisma.invoicePayment.count({ where: { invoiceId: paid.id } }),
+    2,
+  )
+})
 
 test("a stored fixed price caps collections on legacy invoices without an approved quotation", async (t) => {
   const f = await heldCaptureFixture(t)

@@ -1,9 +1,16 @@
 "use client"
 
 import { useState } from "react"
-import { Eye } from "lucide-react"
+import { Eye, Plus } from "lucide-react"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { FilterSelect, filterBarClass } from "@/components/ui/filter-select"
 import { FormInput } from "@/components/ui/form-input"
 import { SearchField } from "@/components/ui/search-field"
@@ -31,6 +38,7 @@ import {
   SidePanel,
   SidePanelHeader,
   SidePanelBody,
+  SidePanelFooter,
   SidePanelError,
 } from "@/components/ui/side-panel"
 import { apiRequest } from "@/features/auth/api/auth-api"
@@ -136,15 +144,22 @@ function DestinationHistory({ id }: { id: string }) {
 export function PayrollDestinations({
   admin = false,
   canManage = false,
+  onClose,
 }: {
   admin?: boolean
   canManage?: boolean
+  onClose?: () => void
 }) {
   const [refresh, setRefresh] = useState(0)
   const [status, setStatus] = useState("")
   const [payoutMethod, setPayoutMethod] = useState("")
+  const [addOpen, setAddOpen] = useState(false)
   const [fixture, setFixture] = useState("GCASH_TEST")
+  const [holderName, setHolderName] = useState("")
   const [testReference, setTestReference] = useState("")
+  const validTestDestination =
+    /^\d{4}$/.test(testReference) &&
+    /^Test [\p{L}][\p{L} .'-]{0,54}$/iu.test(holderName.trim())
   const [search, setSearch] = useState("")
   const [reasons, setReasons] = useState<Record<string, string>>({})
   const [error, setError] = useState("")
@@ -158,7 +173,11 @@ export function PayrollDestinations({
     ? "/api/payroll/disbursements/destinations"
     : "/api/staff/my-payroll/destinations"
   const resource = useAsyncResource(
-    (signal) => apiRequest<{ destinations: Destination[] }>(path, { signal }),
+    (signal) =>
+      apiRequest<{
+        destinations: Destination[]
+        testRegistrationAvailable?: boolean
+      }>(path, { signal }),
     [path, refresh],
     { fallbackError: "Couldn't load payment details." },
   )
@@ -180,6 +199,11 @@ export function PayrollDestinations({
     setError("")
     try {
       await apiRequest(url, { method: "POST", body: JSON.stringify(body) })
+      if (!admin && url === path) {
+        setAddOpen(false)
+        setTestReference("")
+        setHolderName("")
+      }
       setReasons({})
       setRefresh((value) => value + 1)
     } catch (cause) {
@@ -191,12 +215,6 @@ export function PayrollDestinations({
   }
   const content = (
     <>
-      {!admin && (
-        <p className="m-0 text-sm text-muted-foreground">
-          Xendit Test Mode uses synthetic destinations only. Provider requests
-          use configured test recipients, not your four-digit reference.
-        </p>
-      )}
       {admin ? (
         <div className={filterBarClass}>
           <SearchField
@@ -244,42 +262,8 @@ export function PayrollDestinations({
             </InfoTip>
           </div>
         </div>
-      ) : (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(event) => {
-            event.preventDefault()
-            if (!busy) void change(path, { fixture, testReference })
-          }}
-        >
-          <FilterSelect
-            label="Xendit test destination type"
-            value={fixture}
-            onChange={setFixture}
-            options={[
-              { value: "GCASH_TEST", label: "Test GCash" },
-              { value: "BPI_TEST", label: "Test BPI bank account" },
-            ]}
-          />
-          <label className="grid gap-1 text-sm">
-            Four-digit fictional test reference
-            <FormInput
-              value={testReference}
-              onChange={(event) => setTestReference(event.target.value)}
-              inputMode="numeric"
-              pattern="[0-9]{4}"
-              maxLength={4}
-              placeholder="e.g. 1234"
-              required
-              autoComplete="off"
-            />
-          </label>
-          <Button disabled={busy} type="submit">
-            {busy ? "Adding…" : "Add test destination"}
-          </Button>
-        </form>
-      )}
-      {error && <Alert role="alert">{error}</Alert>}
+      ) : null}
+      {error && !addOpen && <Alert role="alert">{error}</Alert>}
       {resource.error &&
         (admin ? (
           <SidePanelError message={resource.error} onRetry={resource.retry} />
@@ -598,6 +582,123 @@ export function PayrollDestinations({
   return admin ? (
     <div className="grid min-w-0 gap-3">{content}</div>
   ) : (
-    <SidePanelSection title="My payment details">{content}</SidePanelSection>
+    <SidePanel
+      readable
+      layout="responsive"
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose?.()
+      }}
+      busy={busy}
+    >
+      <SidePanelHeader
+        title={addOpen ? "Add test destination" : "My payment destination"}
+        description={
+          addOpen
+            ? "Xendit Test Mode uses configured test recipients. Enter only a fictional reference."
+            : undefined
+        }
+      />
+      <SidePanelBody>
+        {addOpen ? (
+          <form
+            id="staff-test-payout-destination"
+            className="grid gap-4"
+            onSubmit={(event) => {
+              event.preventDefault()
+              if (!busy && validTestDestination)
+                void change(path, {
+                  fixture,
+                  testReference,
+                  holderName: holderName.trim(),
+                })
+            }}
+          >
+            <label className="grid gap-2 text-sm">
+              Bank or e-wallet
+              <Select value={fixture} onValueChange={setFixture}>
+                <SelectTrigger aria-label="Bank or e-wallet">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="GCASH_TEST">
+                    GCash (test e-wallet)
+                  </SelectItem>
+                  <SelectItem value="BPI_TEST">
+                    Test BPI bank account
+                  </SelectItem>
+                </SelectContent>
+              </Select>
+            </label>
+            <label className="grid gap-2 text-sm">
+              Fictional account holder (begin with Test)
+              <FormInput
+                value={holderName}
+                onChange={(event) => setHolderName(event.target.value)}
+                placeholder="e.g. Test Employee"
+                maxLength={60}
+                required
+                autoComplete="off"
+              />
+            </label>
+            <label className="grid gap-2 text-sm">
+              Four-digit fictional test reference
+              <FormInput
+                value={testReference}
+                onChange={(event) => setTestReference(event.target.value)}
+                inputMode="numeric"
+                pattern="[0-9]{4}"
+                maxLength={4}
+                placeholder="e.g. 1234"
+                required
+                autoComplete="off"
+              />
+            </label>
+            {error && <Alert role="alert">{error}</Alert>}
+          </form>
+        ) : (
+          <SidePanelSection title="My payment details">
+            <div className="grid gap-3 text-sm">{content}</div>
+          </SidePanelSection>
+        )}
+      </SidePanelBody>
+      {(addOpen || resource.data?.testRegistrationAvailable) && (
+        <SidePanelFooter>
+          {addOpen ? (
+            <>
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setError("")
+                  setAddOpen(false)
+                }}
+              >
+                Back
+              </Button>
+              <Button
+                variant="brand"
+                type="submit"
+                form="staff-test-payout-destination"
+                disabled={busy || !validTestDestination}
+              >
+                {busy ? "Saving…" : "Save test destination"}
+              </Button>
+            </>
+          ) : (
+            <Button
+              variant="brand"
+              onClick={() => {
+                setError("")
+                setAddOpen(true)
+              }}
+            >
+              <Plus size={14} aria-hidden="true" />
+              Add test destination
+            </Button>
+          )}
+        </SidePanelFooter>
+      )}
+    </SidePanel>
   )
 }

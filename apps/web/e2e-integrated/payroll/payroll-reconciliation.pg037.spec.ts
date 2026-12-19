@@ -43,6 +43,69 @@ async function state(page: Page) {
   }
 }
 
+test("Reconciliation shows canonical balances for exact provider success", async ({
+  page,
+}, testInfo) => {
+  const initial = await state(page)
+  await authenticate(page, "reader")
+  const root = "/module/payroll/reconciliation"
+  const run = "?run=" + encodeURIComponent(initial.run)
+  await page.goto(root + "/employees" + run)
+  const lee = page.getByRole("row").filter({ hasText: "Synthetic Lee Payroll" })
+  const jo = page.getByRole("row").filter({ hasText: "Synthetic Jo Payroll" })
+  await expect(lee).toBeVisible()
+  await expect(lee.getByRole("cell").nth(3)).toHaveText(/0\.00/)
+  await expect(lee.getByRole("cell").nth(4)).toHaveText(/₱18\.05/)
+  await expect(lee.getByText("Xendit", { exact: true })).toBeVisible()
+  await expect(jo.getByText("Local simulator", { exact: true })).toBeVisible()
+  await page.screenshot({
+    path: testInfo.outputPath("reconciliation-employees.png"),
+  })
+  await lee
+    .getByRole("button", {
+      name: "View reconciliation for Synthetic Lee Payroll",
+    })
+    .click()
+  await expect(
+    page.getByText("po-pg037-evidence-only", { exact: true }),
+  ).toBeVisible()
+  await page.keyboard.press("Escape")
+  await page
+    .getByRole("searchbox", { name: "Search employees" })
+    .fill("no-such-employee")
+  await expect(page.getByText("No matching employees")).toBeVisible()
+
+  await page.goto(root + "/overview")
+  await expect(
+    page.getByText("Outstanding", { exact: true }).first().locator(".."),
+  ).toContainText(/₱18\.35/)
+  await expect(
+    page
+      .getByText("Verified settlements", { exact: true })
+      .first()
+      .locator(".."),
+  ).toContainText(/₱0\.00/)
+  await page.screenshot({
+    path: testInfo.outputPath("reconciliation-overview.png"),
+  })
+  await page.setViewportSize({ width: 390, height: 844 })
+  await page.getByRole("button", { name: "Switch to dark mode" }).click()
+  await expect(page.locator("body")).toHaveAttribute(
+    "data-portal-appearance",
+    "dark",
+  )
+  await expect(
+    page.getByRole("button", { name: "Switch to light mode" }),
+  ).toBeEnabled()
+  await expect(
+    page.getByText("Outstanding", { exact: true }).first().locator(".."),
+  ).toContainText(/₱18\.35/)
+  await page.screenshot({
+    path: testInfo.outputPath("reconciliation-overview-mobile.png"),
+    fullPage: true,
+  })
+})
+
 test("PG-037-F006-A024-T024 records and reviews synthetic reconciliation through the actual rewrite", async ({
   page,
   browser,
@@ -66,6 +129,11 @@ test("PG-037-F006-A024-T024 records and reviews synthetic reconciliation through
     name: /View failed payout for Synthetic Jo Payroll/i,
   })
   await details.click()
+  await page.getByRole("tab", { name: "Payment History" }).click()
+  await expect(
+    page.getByRole("tabpanel", { name: "Payment History" }),
+  ).toBeVisible()
+  await page.getByRole("tab", { name: "Investigation" }).click()
   await page.getByRole("button", { name: "Start Review", exact: true }).click()
   await page
     .getByRole("textbox", { name: "Reason" })
@@ -87,6 +155,7 @@ test("PG-037-F006-A024-T024 records and reviews synthetic reconciliation through
         name: /View failed payout for Synthetic Jo Payroll/i,
       })
       .click()
+    await reader.getByRole("tab", { name: "Investigation" }).click()
     await expect(
       reader.getByText("Synthetic rewrite investigation", { exact: true }),
     ).toBeVisible()

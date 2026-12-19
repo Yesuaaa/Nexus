@@ -202,13 +202,16 @@ for (const theme of ["light", "dark"] as const) {
       .getByRole("button", { name: "About outstanding balances" })
       .focus()
     await expect(
-      page
-        .getByRole("tooltip")
-        .filter({ hasText: "A simulated success is not confirmation" }),
+      page.getByRole("tooltip").filter({
+        hasText: "Outstanding is approved net pay less verified settlements",
+      }),
     ).toBeVisible()
     await expect(
       page.getByRole("link", { name: "Reconciliation Overview" }),
-    ).toHaveCount(0)
+    ).toHaveAttribute(
+      "href",
+      "/module/payroll/reconciliation/overview?run=run-a&revision=2",
+    )
     await page.getByRole("button", { name: "Payroll tools" }).click()
     for (const action of [
       "Transition review",
@@ -273,13 +276,15 @@ for (const theme of ["light", "dark"] as const) {
         .getByRole("button", { name: "About outstanding balances" })
         .focus()
       await expect(
-        page
-          .getByRole("tooltip")
-          .filter({ hasText: "A simulated success is not confirmation" }),
+        page.getByRole("tooltip").filter({
+          hasText: "Outstanding is approved net pay less verified settlements",
+        }),
       ).toBeVisible()
       const tip = await page
         .getByRole("tooltip")
-        .filter({ hasText: "A simulated success is not confirmation" })
+        .filter({
+          hasText: "Outstanding is approved net pay less verified settlements",
+        })
         .boundingBox()
       expect(tip && tip.x >= 0 && tip.x + tip.width <= 390).toBe(true)
       await page.setViewportSize({ width: 1280, height: 800 })
@@ -326,8 +331,8 @@ for (const theme of ["light", "dark"] as const) {
       page.getByText("No current reconciliation exceptions"),
     ).toBeVisible()
     await page
-      .getByRole("button", { name: "Close", exact: true })
-      .last()
+      .getByRole("dialog")
+      .getByRole("button", { name: "Close panel" })
       .click()
     await expect(page.getByLabel("Search employees")).toHaveValue("Synthetic")
     await page.getByRole("link", { name: "Reconciliation Exceptions" }).click()
