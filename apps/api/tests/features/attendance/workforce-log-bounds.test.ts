@@ -109,7 +109,7 @@ test(
 )
 
 test(
-  "PG-032-F011-A001-T011 search cap and oldest-window eviction",
+  "PG-032-F011-A001-T011 search cap and persisted window expiration",
   { timeout: 180_000 },
   async (t) => {
     await t.test("10,000 and 10,001 matching groups", async (sub) => {
@@ -138,28 +138,37 @@ test(
       )
       assert.deepEqual(ids(narrow), ["attendance:cap-only-extra"])
     })
-    await t.test("64 and 65 live windows", async (sub) => {
-      const { prisma, get } = await fixture(sub)
-      const before = await history(prisma)
-      const oldest = await get()
-      assert.equal(oldest.status, 200)
-      const reuse = (row: typeof oldest) =>
-        get({
-          asOf: String(row.body.asOf),
-          snapshot: String(row.body.snapshot),
+    await t.test(
+      "live windows remain available until expiration",
+      async (sub) => {
+        const { prisma, get } = await fixture(sub)
+        const before = await history(prisma)
+        const oldest = await get()
+        assert.equal(oldest.status, 200)
+        const reuse = (row: typeof oldest) =>
+          get({
+            asOf: String(row.body.asOf),
+            snapshot: String(row.body.snapshot),
+          })
+        for (let i = 1; i < 64; i++) assert.equal((await get()).status, 200)
+        assert.equal((await reuse(oldest)).status, 200)
+        const extra = await get()
+        assert.equal(extra.status, 200)
+        assert.equal((await reuse(oldest)).status, 200)
+        await prisma.workforceLogWindow.update({
+          where: { id: String(oldest.body.snapshot) },
+          data: { expiresAt: new Date(0) },
         })
-      for (let i = 1; i < 64; i++) assert.equal((await get()).status, 200)
-      assert.equal((await reuse(oldest)).status, 200)
-      const extra = await get()
-      const evicted = await reuse(oldest)
-      const newest = await reuse(extra)
-      assert.deepEqual(await history(prisma), before)
-      assertError(
-        evicted,
-        409,
-        "This log window is no longer available. Refresh logs to start again.",
-      )
-      assert.equal(newest.status, 200)
-    })
+        const expired = await reuse(oldest)
+        const newest = await reuse(extra)
+        assert.deepEqual(await history(prisma), before)
+        assertError(
+          expired,
+          409,
+          "This log window is no longer available. Refresh logs to start again.",
+        )
+        assert.equal(newest.status, 200)
+      },
+    )
   },
 )

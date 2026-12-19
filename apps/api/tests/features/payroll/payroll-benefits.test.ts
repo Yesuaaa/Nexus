@@ -153,7 +153,10 @@ test(
       { headers: reviewer.headers },
     )
     assert.equal(download.status, 200)
-    assert.match(download.headers.get("content-disposition") ?? "", /^attachment/)
+    assert.match(
+      download.headers.get("content-disposition") ?? "",
+      /^attachment/,
+    )
     assert.equal(await download.text(), attachmentText)
     const wrongScope = await fetch(
       `${base}/payroll/runs/${november.id}/benefits/${employee.id}/evidence/${withFile.id}`,

@@ -105,9 +105,10 @@ export async function recordPayrollBenefit(
     )
       fail(409, "Record benefit evidence in an open regular payroll run.")
     const request = value as Record<string, unknown>
-    const file = request.evidenceFile === undefined
-      ? undefined
-      : parseWorkflowUpload(request.evidenceFile)
+    const file =
+      request.evidenceFile === undefined
+        ? undefined
+        : parseWorkflowUpload(request.evidenceFile)
     const id = randomUUID()
     let evidenceFile: Input["details"]["evidenceFile"] = file
       ? { id, name: file.name }
@@ -323,8 +324,14 @@ function parseBenefitInput(
   return { kind, earningYear, reference, details }
 }
 
-export async function readPayrollBenefitEvidence(runId: string, employeeId: string, fileId: string) {
-  const [file] = await getPrisma()!.$queryRaw<{ name: string; mimeType: string; data: Uint8Array }[]>`
+export async function readPayrollBenefitEvidence(
+  runId: string,
+  employeeId: string,
+  fileId: string,
+) {
+  const [file] = await getPrisma()!.$queryRaw<
+    { name: string; mimeType: string; data: Uint8Array }[]
+  >`
     SELECT f.name, f."mimeType", f.data FROM "PayrollBenefitEvidenceFile" f
     JOIN "PayrollBenefitInput" i ON i.id = f."inputId"
     WHERE i.id = ${fileId} AND i."runId" = ${runId} AND i."employeeId" = ${employeeId}

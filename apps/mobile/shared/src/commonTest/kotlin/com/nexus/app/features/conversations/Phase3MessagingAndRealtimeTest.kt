@@ -19,9 +19,10 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -149,7 +150,7 @@ class Phase3MessagingAndRealtimeTest {
             vm.onSessionChanged(2L)
             assertEquals(null, vm.state.value.history)
         } finally {
-            vm.viewModelScope.cancel()
+            vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
             client.close()
         }
     }
@@ -183,7 +184,7 @@ class Phase3MessagingAndRealtimeTest {
             vm.state.first { it.page.conversations.isEmpty() }
             assertEquals("/api/request-conversations/conv-old", deletedPath)
         } finally {
-            vm.viewModelScope.cancel()
+            vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
             client.close()
         }
     }

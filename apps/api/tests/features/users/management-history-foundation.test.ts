@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { PGlite } from "@electric-sql/pglite"
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist"
 import {
   AccountManagementAction as AccountAction,
   AccountManagementOrigin as AccountOrigin,
@@ -34,7 +35,7 @@ test(
   "management history migration applies to a fresh offline schema without foreign keys",
   { timeout: 120_000 },
   async (t) => {
-    const db = new PGlite()
+    const db = new PGlite({ extensions: { btree_gist } })
     t.after(() => db.close())
     await applyMigrations(db)
     const tables = await db.query<{ table_name: string }>(

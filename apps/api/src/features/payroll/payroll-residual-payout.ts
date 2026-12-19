@@ -6,12 +6,18 @@ import { isPlainObject } from "../../shared/validation.js"
 export const providerEvidencePrefix = "Payroll provider attempt: "
 
 export function isResidualPayoutAttempt(
-  attempt: { amount: Prisma.Decimal; nextDispatchAt?: Date | null; requestPayload?: string | null },
+  attempt: {
+    amount: Prisma.Decimal
+    nextDispatchAt?: Date | null
+    requestPayload?: string | null
+  },
   allocation: Prisma.Decimal,
 ) {
   return Boolean(
-    attempt.nextDispatchAt && attempt.requestPayload &&
-    attempt.amount.gt(0) && attempt.amount.lt(allocation),
+    attempt.nextDispatchAt &&
+    attempt.requestPayload &&
+    attempt.amount.gt(0) &&
+    attempt.amount.lt(allocation),
   )
 }
 
@@ -34,7 +40,11 @@ export async function eligibleResidualPayout(
     },
   })
   const item = payout.item.payrollItem
-  if (!item.netAmount || item.currency !== "PHP" || item.status !== "CALCULATED")
+  if (
+    !item.netAmount ||
+    item.currency !== "PHP" ||
+    item.status !== "CALCULATED"
+  )
     fail(409, "The approved payroll obligation is unavailable")
   const settlements = item.verifiedSettlements
   const balance = verifiedObligationBalance(item.netAmount, settlements)
@@ -59,14 +69,23 @@ export async function eligibleResidualPayout(
       },
       select: { id: true },
     })
-    if (unlinked || attempt.events.some(({ processingState }) => processingState === "PENDING"))
-      fail(409, "Unattributed or pending provider evidence requires Finance review")
+    if (
+      unlinked ||
+      attempt.events.some(
+        ({ processingState }) => processingState === "PENDING",
+      )
+    )
+      fail(
+        409,
+        "Unattributed or pending provider evidence requires Finance review",
+      )
 
     const prefix = providerEvidencePrefix + attempt.id + "\n"
-    const receipt = settlements.find((row) =>
-      !row.reversesId &&
-      row.evidence.startsWith(prefix) &&
-      !settlements.some(({ reversesId }) => reversesId === row.id),
+    const receipt = settlements.find(
+      (row) =>
+        !row.reversesId &&
+        row.evidence.startsWith(prefix) &&
+        !settlements.some(({ reversesId }) => reversesId === row.id),
     )
     const confirmsReceipt = (event: (typeof attempt.events)[number]) => {
       const { evidence, processingState } = event
@@ -83,27 +102,43 @@ export async function eligibleResidualPayout(
         Number.isSafeInteger(evidence.destination_amount) &&
         receipt.amount.mul(100).eq(evidence.destination_amount) &&
         receipt.amount.lte(attempt.amount) &&
-        (evidence.source_currency === undefined || evidence.source_currency === "PHP") &&
-        (evidence.source_amount === undefined || evidence.source_amount === evidence.destination_amount),
+        (evidence.source_currency === undefined ||
+          evidence.source_currency === "PHP") &&
+        (evidence.source_amount === undefined ||
+          evidence.source_amount === evidence.destination_amount),
       )
     }
-    const disputed = attempt.events.some((event) =>
-      (event.processingState.startsWith("INVESTIGATE") ||
-        event.event === "v3_payout.succeeded" ||
-        event.event === "v3_payout.reversed") &&
-      !confirmsReceipt(event),
+    const disputed = attempt.events.some(
+      (event) =>
+        (event.processingState.startsWith("INVESTIGATE") ||
+          event.event === "v3_payout.succeeded" ||
+          event.event === "v3_payout.reversed") &&
+        !confirmsReceipt(event),
     )
     const failedWithoutReceipt = attempt.status === "FAILED" && !receipt
-    const terminalReceipt = attempt.events.some((event) =>
-      confirmsReceipt(event) &&
-      event.providerUpdatedAt >= attempt.providerUpdatedAt! &&
-      attempt.events.every((other) =>
-        other.providerUpdatedAt <= event.providerUpdatedAt || confirmsReceipt(other),
-      ),
+    const terminalReceipt = attempt.events.some(
+      (event) =>
+        confirmsReceipt(event) &&
+        event.providerUpdatedAt >= attempt.providerUpdatedAt! &&
+        attempt.events.every(
+          (other) =>
+            other.providerUpdatedAt <= event.providerUpdatedAt ||
+            confirmsReceipt(other),
+        ),
     )
-    if (disputed || (!failedWithoutReceipt &&
-        (["REVERSED", "FAILED", "REJECTED", "CANCELLED", "EXPIRED", "COMPLIANCE_REJECTED"].includes(attempt.status) ||
-          !terminalReceipt)))
+    if (
+      disputed ||
+      (!failedWithoutReceipt &&
+        ([
+          "REVERSED",
+          "FAILED",
+          "REJECTED",
+          "CANCELLED",
+          "EXPIRED",
+          "COMPLIANCE_REJECTED",
+        ].includes(attempt.status) ||
+          !terminalReceipt))
+    )
       fail(409, "A prior payout is unresolved and requires Finance review")
   }
   return balance.outstanding

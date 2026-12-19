@@ -52,7 +52,7 @@ class CommunicationRecoveryTest {
             assertEquals(bodies[0]["clientMessageId"], bodies[1]["clientMessageId"])
             assertEquals(1, vm.state.value.messages.size)
             assertTrue(vm.state.value.pending.isEmpty())
-        } finally { vm.foreground(false); vm.viewModelScope.cancel(); client.close() }
+        } finally { vm.foreground(false); vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin(); client.close() }
     }
     @Test fun attachmentsFollowSelectedBookingRefreshAndDownloadFromTheirOwnBooking() = runTest {
         var received = false
@@ -109,7 +109,7 @@ class CommunicationRecoveryTest {
             vm.foreground(false)
             vm.open("other")
             assertTrue(vm.state.value.attachments.isEmpty())
-        } finally { vm.foreground(false); vm.viewModelScope.cancel(); client.close() }
+        } finally { vm.foreground(false); vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin(); client.close() }
     }
 
     @Test fun accessDeniedNotificationNeverNavigates() = runTest {
@@ -121,7 +121,7 @@ class CommunicationRecoveryTest {
             vm.state.first { it.error != null }
             assertFalse(navigated)
             assertNotNull(vm.state.value.error)
-        } finally { vm.viewModelScope.cancel(); client.close() }
+        } finally { vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin(); client.close() }
     }
     @Test fun staleWorkflowRefreshesWithoutReplayingAction() = runTest {
         var posts = 0
@@ -146,7 +146,7 @@ class CommunicationRecoveryTest {
             assertEquals(2, reads)
             assertEquals(2, vm.state.value.workflow?.version)
             assertTrue(vm.state.value.error!!.contains("changed"))
-        } finally { vm.viewModelScope.cancel(); client.close() }
+        } finally { vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin(); client.close() }
     }
     @Test fun fileValidationRejectsOversizedAndMismatchedFiles() {
         assertFailsWith<IllegalArgumentException> { validateFile(SelectedFile("photo.pdf", "image/png", byteArrayOf(1))) }

@@ -246,11 +246,11 @@ test(
     )
     assert.deepEqual(
       global.adjustments.find((row) => row.id === overtime.id)!.capabilities,
-      { approve: true, verify: false, reject: true },
+      { approve: false, verify: false, reject: true },
     )
     assert.deepEqual(
       global.adjustments.find((row) => row.id === verified.id)!.capabilities,
-      { approve: true, verify: false, reject: true },
+      { approve: false, verify: false, reject: true },
     )
     const adminRows = await adjustments(admin)
     assert.equal(adminRows.capabilities.requestCorrection, true)
@@ -374,17 +374,30 @@ test(
       ).status,
       403,
     )
-    const approved = await request(`/adjustments/${overtime.id}/review`, sa, {
-      decision: "APPROVED",
-      note: "Existing HR approval authority",
-    })
+    assert.equal(
+      (
+        await request(`/adjustments/${overtime.id}/review`, sa, {
+          decision: "APPROVED",
+          note: "Oversight cannot finalize overtime",
+        })
+      ).status,
+      409,
+    )
+    const approved = await request(
+      `/adjustments/${overtime.id}/review`,
+      admin,
+      {
+        decision: "APPROVED",
+        note: "Independent HR approval",
+      },
+    )
     assert.equal(approved.status, 200, await approved.clone().text())
     const final = await prisma.attendanceAdjustment.findUniqueOrThrow({
       where: { id: overtime.id },
     })
     assert.equal(final.status, "APPROVED")
     assert.equal(final.verifiedById, head.user.id)
-    assert.equal(final.reviewedById, sa.user.id)
+    assert.equal(final.reviewedById, admin.user.id)
     assert.deepEqual(
       (await adjustments()).adjustments.find((row) => row.id === overtime.id)!
         .capabilities,

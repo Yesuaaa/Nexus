@@ -204,7 +204,9 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
       </Alert>
       {resource.error && <Alert>{resource.error}</Alert>}
       {error && <Alert role="alert">{error}</Alert>}
-      {resource.loading && <p role="status">Loading overtime and pay differential policies…</p>}
+      {resource.loading && (
+        <p role="status">Loading overtime and pay differential policies…</p>
+      )}
       {canManage && (
         <>
           <OverviewPanel
@@ -340,7 +342,9 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                 label="Enable night differential configuration"
                 description="Coverage and minimum rates must be reviewed."
                 checked={draft.nightEnabled}
-                onChange={(event) => update("nightEnabled", event.target.checked)}
+                onChange={(event) =>
+                  update("nightEnabled", event.target.checked)
+                }
                 disabled={busy}
               />
               <div className="grid gap-3 md:grid-cols-3">
@@ -374,7 +378,9 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                       onChange={(event) =>
                         update(
                           key,
-                          event.target.value ? Number(event.target.value) : null,
+                          event.target.value
+                            ? Number(event.target.value)
+                            : null,
                         )
                       }
                     />
@@ -393,14 +399,15 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                 {field("Daily normal paid hours", "dailyNormalHours")}
               </div>
               <p className="text-xs">
-                Hourly employees use their existing hourly basic rate. The policy
-                reference above records the source for these assumptions.
+                Hourly employees use their existing hourly basic rate. The
+                policy reference above records the source for these assumptions.
               </p>
             </OverviewPanel>
           </AccordionSection>
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-3">
             <p className="text-xs text-muted-foreground">
-              Saved drafts require review and activation before they can apply to payroll.
+              Saved drafts require review and activation before they can apply
+              to payroll.
             </p>
             <Button
               type="button"
@@ -418,7 +425,9 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
         description="Active revisions apply from their effective dates until the next active revision. Drafts do not affect payroll."
       >
         {resource.data && !resource.data.current && (
-          <p className="text-sm text-muted-foreground">No active premium policy.</p>
+          <p className="text-sm text-muted-foreground">
+            No active premium policy.
+          </p>
         )}
         {resource.data && !resource.data.rows.length && (
           <p className="text-sm text-muted-foreground">
@@ -433,7 +442,9 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
             >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <h3 className="break-words text-sm font-semibold">{policy.name}</h3>
+                  <h3 className="break-words text-sm font-semibold">
+                    {policy.name}
+                  </h3>
                   <p className="mt-1 text-xs text-muted-foreground">
                     Effective {policy.effectiveFrom.slice(0, 10)}
                   </p>
@@ -448,7 +459,8 @@ export function PremiumPaySettings({ canManage }: { canManage: boolean }) {
                           }).format(new Date())
                         ? "Scheduled"
                         : "Past"
-                    : policy.status.charAt(0) + policy.status.slice(1).toLowerCase()}
+                    : policy.status.charAt(0) +
+                      policy.status.slice(1).toLowerCase()}
                 </Pill>
               </div>
               <dl className="grid gap-3 border-t border-border pt-3 text-xs sm:grid-cols-3">

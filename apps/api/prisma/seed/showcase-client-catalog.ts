@@ -1,5 +1,5 @@
 import type { PrismaClient } from "../../src/generated/prisma/client.js"
-import { assertShowcaseRealtimeDisabled } from "./showcase-realtime.js"
+import { assertShowcaseRealtimeDisabled } from "../demo-seed/showcase-realtime.js"
 
 const offerings = [
   {

@@ -461,9 +461,15 @@ test("invoice refund integrity preserves balances, history and atomicity", async
   assert.equal((await f.refund("rfd-excess", paymentId, 4.01)).status, 409)
   assert.equal((await f.refund("rfd-precision", paymentId, 1.001)).status, 409)
   f.xenditRefund("rfd-wrong-currency", paymentId, 1, "SUCCEEDED", "USD")
-  assert.equal((await f.webhook("refund.succeeded", {
-    refund_id: "rfd-wrong-currency", payment_id: paymentId,
-  })).status, 409)
+  assert.equal(
+    (
+      await f.webhook("refund.succeeded", {
+        refund_id: "rfd-wrong-currency",
+        payment_id: paymentId,
+      })
+    ).status,
+    409,
+  )
   f.xenditRefund("rfd-wrong-payment", "py-other-payment", 1)
   const wrong = await f.webhook("refund.succeeded", {
     refund_id: "rfd-wrong-payment",

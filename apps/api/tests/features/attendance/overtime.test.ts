@@ -625,6 +625,7 @@ test(
         ["ATTENDANCE_OVERTIME_APPROVED", pending.id, null],
         ["ATTENDANCE_OVERTIME_REJECTED", overnightRequest.id, null],
         ["ATTENDANCE_OVERTIME_VERIFIED", auto.id, null],
+        ["ATTENDANCE_OVERTIME_VERIFIED", pending.id, null],
       ].sort(),
     )
     assert.equal(

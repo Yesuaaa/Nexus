@@ -853,11 +853,15 @@ export async function readPayrollReport(
           if (!current.has(key(entry))) {
             const savedEvidence = entry.lastEvidence
             const evidence =
-              savedEvidence && typeof savedEvidence === "object" && !Array.isArray(savedEvidence)
+              savedEvidence &&
+              typeof savedEvidence === "object" &&
+              !Array.isArray(savedEvidence)
                 ? savedEvidence
                 : null
             const amount = (value: unknown) =>
-              typeof value === "string" && /^-?\d+(?:\.\d{1,2})?$/.test(value) ? value : null
+              typeof value === "string" && /^-?\d+(?:\.\d{1,2})?$/.test(value)
+                ? value
+                : null
             add(
               {
                 category: entry.category,
@@ -865,7 +869,9 @@ export async function readPayrollReport(
                 expected: amount(evidence?.expected),
                 observed: amount(evidence?.observed),
               },
-              typeof evidence?.payrollItemId === "string" ? evidence.payrollItemId : "",
+              typeof evidence?.payrollItemId === "string"
+                ? evidence.payrollItemId
+                : "",
               false,
               false,
             )

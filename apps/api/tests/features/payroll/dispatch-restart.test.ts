@@ -3,6 +3,7 @@ import { fork, type ChildProcess } from "node:child_process"
 import { once } from "node:events"
 import { setTimeout as delay } from "node:timers/promises"
 import { test } from "node:test"
+import type { readReconciliation } from "../../../src/features/payroll/payroll-reconciliation.service.js"
 import { encryptPayrollDestination } from "../../../src/features/payroll/payroll-destination-encryption.js"
 import {
   actor,
@@ -15,6 +16,31 @@ import { randomUUID } from "node:crypto"
 import { createApp } from "../../../src/app.js"
 import { disconnectPrisma, getPrisma } from "../../../src/lib/db.js"
 import { closeServer, listen } from "../../support/pglite-app.js"
+
+type ReconciliationResponse = Awaited<ReturnType<typeof readReconciliation>>
+type DisbursementProcessingResponse = {
+  processing: { status: string }
+  items: {
+    xenditPayout: { attempts: { requiresProviderInvestigation: boolean }[] }
+  }[]
+}
+
+const sourceWorker = import.meta.url.endsWith(".ts")
+const workerEntry = new URL(
+  sourceWorker
+    ? "../../../src/payroll-dispatch-worker.ts"
+    : "../../../src/payroll-dispatch-worker.js",
+  import.meta.url,
+)
+const workerPreload = new URL(
+  "../../support/payroll-worker-provider-mock.mjs",
+  import.meta.url,
+)
+const workerArgs = [
+  ...(sourceWorker ? ["--import", "tsx"] : []),
+  "--import",
+  workerPreload.href,
+]
 
 for (const scenario of [
   "twenty aged payouts",
@@ -149,13 +175,8 @@ for (const scenario of [
       pauseWebhook = false,
       pauseNewDispatch = false,
     ) => {
-      const child = fork("src/payroll-dispatch-worker.ts", [], {
-        execArgv: [
-          "--import",
-          "tsx",
-          "--import",
-          "./tests/support/payroll-worker-provider-mock.mjs",
-        ],
+      const child = fork(workerEntry, [], {
+        execArgv: workerArgs,
         env: {
           ...process.env,
           PAYROLL_TEST_PAUSE_AFTER_CLAIM: pauseBeforeProvider ? "1" : "0",
@@ -373,13 +394,8 @@ for (const scenario of [
         )
         await stop(pausedWorker)
       }
-      const invalidWorker = fork("src/payroll-dispatch-worker.ts", [], {
-        execArgv: [
-          "--import",
-          "tsx",
-          "--import",
-          "./tests/support/payroll-worker-provider-mock.mjs",
-        ],
+      const invalidWorker = fork(workerEntry, [], {
+        execArgv: workerArgs,
         env: { ...process.env, PAYROLL_XENDIT_TEST_BUSINESS_ID: "" },
       })
       children.push(invalidWorker)
@@ -470,7 +486,8 @@ for (const scenario of [
           { headers: admin.headers },
         )
         assert.equal(reconciliation.status, 200)
-        const { amounts } = await reconciliation.json()
+        const { amounts } =
+          (await reconciliation.json()) as ReconciliationResponse
         assert.equal(amounts.providerConfirmed, "0.00")
         assert.equal(amounts.reversed, "18.05")
         assert.equal(amounts.unresolved, "18.05")
@@ -548,7 +565,7 @@ for (const scenario of [
         { headers: admin.headers },
       )
       assert.equal(response.status, 200)
-      const { amounts } = await response.json()
+      const { amounts } = (await response.json()) as ReconciliationResponse
       assert.equal(amounts.providerConfirmed, "18.05")
       assert.equal(amounts.unresolved, "0.00")
       return
@@ -643,7 +660,8 @@ for (const scenario of [
         { headers: admin.headers },
       )
       assert.equal(reconciliation.status, 200)
-      const { amounts } = await reconciliation.json()
+      const { amounts } =
+        (await reconciliation.json()) as ReconciliationResponse
       assert.equal(amounts.providerConfirmed, "0.00")
       assert.equal(amounts.reversed, "18.05")
       assert.equal(amounts.unresolved, "18.05")
@@ -684,7 +702,8 @@ for (const scenario of [
         { headers: admin.headers },
       )
       assert.equal(reconciliation.status, 200)
-      const { amounts } = await reconciliation.json()
+      const { amounts } =
+        (await reconciliation.json()) as ReconciliationResponse
       assert.equal(amounts.providerConfirmed, "18.05")
       assert.equal(amounts.unresolved, "0.00")
       return
@@ -719,7 +738,7 @@ for (const scenario of [
           base + "/payroll/disbursements/" + batch.id,
           { headers: admin.headers },
         )
-        const data = await detail.json()
+        const data = (await detail.json()) as DisbursementProcessingResponse
         assert.equal(data.processing.status, "PROCESSING")
         assert.equal(
           data.items[0].xenditPayout.attempts[0].requiresProviderInvestigation,
@@ -803,17 +822,20 @@ for (const scenario of [
     const detail = await fetch(base + "/payroll/disbursements/" + batch.id, {
       headers: admin.headers,
     })
-    assert.deepEqual((await detail.json()).processing, {
-      succeeded: 18,
-      failed: 1,
-      pending: 1,
-      status: "PROCESSING",
-    })
+    assert.deepEqual(
+      ((await detail.json()) as DisbursementProcessingResponse).processing,
+      {
+        succeeded: 18,
+        failed: 1,
+        pending: 1,
+        status: "PROCESSING",
+      },
+    )
     const reconciliation = await fetch(
       base + "/payroll/runs/" + source.run.id + "/reconciliation",
       { headers: admin.headers },
     )
-    const { amounts } = await reconciliation.json()
+    const { amounts } = (await reconciliation.json()) as ReconciliationResponse
     assert.equal(amounts.approved, "361.00")
     assert.equal(amounts.providerConfirmed, "324.90")
     assert.equal(amounts.unresolved, "36.10")

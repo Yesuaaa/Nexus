@@ -1,11 +1,7 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": [
-      "DOM",
-      "DOM.Iterable",
-      "ES2022"
-    ],
+    "lib": ["DOM", "DOM.Iterable", "ES2022"],
     "allowJs": true,
     "skipLibCheck": true,
     "strict": true,
@@ -28,9 +24,7 @@
     ],
     "baseUrl": ".",
     "paths": {
-      "@/*": [
-        "./src/*"
-      ]
+      "@/*": ["./src/*"]
     }
   },
   "include": [
@@ -52,8 +46,5 @@
     ".next/payroll-e2e-2e74d7df5df346f3b1b95e263790b0ca/types/**/*.ts",
     ".next/payroll-e2e-2e74d7df5df346f3b1b95e263790b0ca/dev/types/**/*.ts"
   ],
-  "exclude": [
-    "node_modules",
-    "e2e"
-  ]
+  "exclude": ["node_modules", "e2e"]
 }

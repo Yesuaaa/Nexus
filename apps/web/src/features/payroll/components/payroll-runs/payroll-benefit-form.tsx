@@ -28,8 +28,8 @@ function BonusTaxClassificationHelp() {
     <p className="m-0 text-xs text-muted-foreground">
       Choose annual benefit if the bonus qualifies under the shared ₱90,000
       annual exemption for 13th-month pay and other benefits. Only the amount
-      above the remaining exemption is taxable. Choose supplementary for a
-      bonus treated as taxable compensation.
+      above the remaining exemption is taxable. Choose supplementary for a bonus
+      treated as taxable compensation.
     </p>
   )
 }
@@ -96,7 +96,10 @@ export function PayrollBenefitForm({
     setError("")
     try {
       const attachment = evidenceFile
-        ? { ...await prepareDocumentUpload(evidenceFile), uploadId: crypto.randomUUID() }
+        ? {
+            ...(await prepareDocumentUpload(evidenceFile)),
+            uploadId: crypto.randomUUID(),
+          }
         : undefined
       const recorded = await apiRequest<{ id: string; reference: string }>(
         `/api/payroll/runs/${encodeURIComponent(runId)}/benefits/${encodeURIComponent(employeeId)}`,
@@ -739,7 +742,8 @@ function SavedEarningVerification({
           )}
           <label className="grid gap-1.5 text-xs font-medium">
             <span>
-              Supporting evidence {!selected.details.evidenceFile && <RequiredMark />}
+              Supporting evidence{" "}
+              {!selected.details.evidenceFile && <RequiredMark />}
             </span>
             <FormTextarea
               name="evidence"

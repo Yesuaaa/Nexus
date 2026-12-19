@@ -151,7 +151,11 @@ export function WorkClassificationSettings({
   )
   return (
     <>
-      <TabsContent value="eligibility" forceMount className="mt-4 grid gap-4 data-[state=inactive]:hidden">
+      <TabsContent
+        value="eligibility"
+        forceMount
+        className="mt-4 grid gap-4 data-[state=inactive]:hidden"
+      >
         {resource.loading && <p>Loading classification settings…</p>}
         {resource.error && <Alert>{resource.error}</Alert>}
         {error && <Alert role="alert">{error}</Alert>}
@@ -264,7 +268,10 @@ export function WorkClassificationSettings({
                   type="checkbox"
                   checked={profile.legallyConfirmed}
                   onChange={(e) =>
-                    setProfile({ ...profile, legallyConfirmed: e.target.checked })
+                    setProfile({
+                      ...profile,
+                      legallyConfirmed: e.target.checked,
+                    })
                   }
                 />
                 Legally confirmed by an authorized administrator
@@ -346,7 +353,10 @@ export function WorkClassificationSettings({
                   required
                   value={assignment.locationCode}
                   onChange={(e) =>
-                    setAssignment({ ...assignment, locationCode: e.target.value })
+                    setAssignment({
+                      ...assignment,
+                      locationCode: e.target.value,
+                    })
                   }
                 />
               </label>
@@ -394,7 +404,11 @@ export function WorkClassificationSettings({
           </AccordionSection>
         </OverviewPanel>
       </TabsContent>
-      <TabsContent value="holidays" forceMount className="mt-4 grid gap-4 data-[state=inactive]:hidden">
+      <TabsContent
+        value="holidays"
+        forceMount
+        className="mt-4 grid gap-4 data-[state=inactive]:hidden"
+      >
         {resource.loading && <p>Loading classification settings…</p>}
         {resource.error && <Alert>{resource.error}</Alert>}
         {error && <Alert role="alert">{error}</Alert>}
@@ -533,27 +547,27 @@ export function WorkClassificationSettings({
                   ))}
                 </select>
               </label>
-              {(["locationCode", "source", "description", "reason"] as const).map(
-                (key) => (
-                  <label className={label} key={key}>
+              {(
+                ["locationCode", "source", "description", "reason"] as const
+              ).map((key) => (
+                <label className={label} key={key}>
+                  {
                     {
-                      {
-                        locationCode: "Location code",
-                        source: "Official source",
-                        description: "Description",
-                        reason: "Holiday change reason",
-                      }[key]
+                      locationCode: "Location code",
+                      source: "Official source",
+                      description: "Description",
+                      reason: "Holiday change reason",
+                    }[key]
+                  }
+                  <FormInput
+                    required={key !== "description"}
+                    value={holiday[key]}
+                    onChange={(e) =>
+                      setHoliday({ ...holiday, [key]: e.target.value })
                     }
-                    <FormInput
-                      required={key !== "description"}
-                      value={holiday[key]}
-                      onChange={(e) =>
-                        setHoliday({ ...holiday, [key]: e.target.value })
-                      }
-                    />
-                  </label>
-                ),
-              )}
+                  />
+                </label>
+              ))}
               <label className="flex gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -582,12 +596,16 @@ export function WorkClassificationSettings({
             <form
               className="mt-5 grid gap-3"
               onSubmit={(e) =>
-                save(e, "/api/payroll/settings/holidays/coverage", coverage, () =>
-                  setCoverage({
-                    year: new Date().getFullYear(),
-                    locationCode: "PH",
-                    source: "",
-                  }),
+                save(
+                  e,
+                  "/api/payroll/settings/holidays/coverage",
+                  coverage,
+                  () =>
+                    setCoverage({
+                      year: new Date().getFullYear(),
+                      locationCode: "PH",
+                      source: "",
+                    }),
                 )
               }
             >

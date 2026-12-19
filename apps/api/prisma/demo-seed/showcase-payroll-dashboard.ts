@@ -7,7 +7,7 @@ import { assertPhase2Target } from "./showcase-phase2-foundation.js"
 import { assertShowcaseRealtimeDisabled } from "./showcase-realtime.js"
 import { showcaseId, showcaseUuid } from "./showcase-plan.js"
 
-import { showcasePayrollMonths } from "./showcase-integrated-attendance.js"
+import { showcasePayrollMonths } from "../seed/showcase-integrated-attendance.js"
 
 const reviewerEmail = "payroll.reviewer@showcase.invalid"
 const fixtureEmails = [

@@ -1,7 +1,7 @@
 if (process.env.NODE_ENV !== "test" || !process.send)
   throw new Error("Worker mock requires test IPC")
 
-const { getPrisma } = await import("../../src/lib/db.ts")
+const { getPrisma } = await import("../../src/lib/db.js")
 const prisma = getPrisma()
 const query = prisma.$queryRaw.bind(prisma)
 prisma.$queryRaw = async (...args) => {

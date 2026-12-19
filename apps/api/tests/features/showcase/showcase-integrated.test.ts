@@ -2,15 +2,15 @@ import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
 import { startPgliteApp } from "../../support/pglite-app.js"
-import { bootstrapShowcase } from "../../../prisma/seed/showcase-phase2-foundation.js"
-import { seedShowcase } from "../../../prisma/seed/showcase-core.js"
+import { bootstrapShowcase } from "../../../prisma/demo-seed/showcase-phase2-foundation.js"
+import { seedShowcase } from "../../../prisma/demo-seed/showcase-core.js"
 import {
   seedShowcaseAttendance,
   showcasePayrollMonths,
 } from "../../../prisma/seed/showcase-integrated-attendance.js"
 import { applyIntegratedShowcase } from "../../../prisma/seed/showcase-integrated-apply.js"
 import { issueSession } from "../../../src/features/auth/auth.service.js"
-import { showcaseId } from "../../../prisma/seed/showcase-plan.js"
+import { showcaseId } from "../../../prisma/demo-seed/showcase-plan.js"
 
 test(
   "integrated showcase aligns attendance and payroll while retaining fictional billing",

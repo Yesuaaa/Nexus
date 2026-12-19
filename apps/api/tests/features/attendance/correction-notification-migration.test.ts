@@ -17,15 +17,24 @@ test(
         applyMigrations(database, (name) => name < migration),
     })
     async function staff(name: string) {
-      return prisma.user.create({
-        data: {
-          email: `${name}@correction-upgrade.test`,
-          passwordHash: "test-only",
-          role: "STAFF",
-        },
-        select: { id: true },
-      })
+      const id = randomUUID()
+      await prisma.$executeRaw`
+        INSERT INTO "User" (id, email, "passwordHash", role, "updatedAt")
+        VALUES (${id}, ${`${name}@correction-upgrade.test`}, 'test-only', 'STAFF', now())
+      `
+      return { id }
     }
+    const notificationFields = {
+      id: true,
+      userId: true,
+      requestId: true,
+      eventId: true,
+      attendanceAdjustmentId: true,
+      type: true,
+      summary: true,
+      readAt: true,
+      createdAt: true,
+    } as const
     const requester = await staff("requester")
     const formerHead = await staff("former-head")
     const currentHead = await staff("current-head")
@@ -59,10 +68,12 @@ test(
         summary: "Previous correction notice",
         readAt: new Date("2026-11-14T09:00:00Z"),
       },
+      select: notificationFields,
     })
     await db.exec(await readMigration(migration))
     const rows = await prisma.workflowNotification.findMany({
       where: { attendanceAdjustmentId: correction.id },
+      select: notificationFields,
     })
     assert.equal(rows.length, 2)
     assert.deepEqual(

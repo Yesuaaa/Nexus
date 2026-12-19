@@ -96,7 +96,8 @@ const configurationGrid =
 export const payrollSettingsSections = {
   "overtime-premium": {
     label: "Overtime and pay differentials",
-    description: "Review work classifications and policies for overtime and pay differentials.",
+    description:
+      "Review work classifications and policies for overtime and pay differentials.",
   },
   schedule: {
     label: "Schedule",
@@ -219,12 +220,26 @@ export function PayrollSettingsPage({
           className="mt-0 grid min-w-0 gap-4"
         >
           <Tabs defaultValue="rates" className="min-w-0">
-            <TabsList variant="underline" aria-label="Overtime settings" className="px-0 max-[560px]:px-0">
-              <TabsTrigger variant="underline" value="rates">Pay rates</TabsTrigger>
-              <TabsTrigger variant="underline" value="eligibility">Employee eligibility</TabsTrigger>
-              <TabsTrigger variant="underline" value="holidays">Holiday calendar</TabsTrigger>
+            <TabsList
+              variant="underline"
+              aria-label="Overtime settings"
+              className="px-0 max-[560px]:px-0"
+            >
+              <TabsTrigger variant="underline" value="rates">
+                Pay rates
+              </TabsTrigger>
+              <TabsTrigger variant="underline" value="eligibility">
+                Employee eligibility
+              </TabsTrigger>
+              <TabsTrigger variant="underline" value="holidays">
+                Holiday calendar
+              </TabsTrigger>
             </TabsList>
-            <TabsContent value="rates" forceMount className="mt-4 data-[state=inactive]:hidden">
+            <TabsContent
+              value="rates"
+              forceMount
+              className="mt-4 data-[state=inactive]:hidden"
+            >
               <PremiumPaySettings canManage={canManage} />
             </TabsContent>
             <WorkClassificationSettings canManage={canManage} />

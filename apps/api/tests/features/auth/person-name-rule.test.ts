@@ -92,7 +92,7 @@ test(
       const response = await register(fullName, "refused@person-name.test")
       assert.equal(response.status, 400, fullName)
       assert.deepEqual(await response.json(), {
-        error: "Provide a valid name and contact number",
+        error: "Provide a valid name and contact number if provided",
       })
     }
     assert.equal(

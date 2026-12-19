@@ -2,7 +2,7 @@ import "dotenv/config"
 import {
   assertShowcasePassword,
   assertShowcaseTarget,
-} from "./showcase-plan.js"
+} from "../demo-seed/showcase-plan.js"
 
 async function main() {
   const mode = process.argv[2] ?? "--dry-run"

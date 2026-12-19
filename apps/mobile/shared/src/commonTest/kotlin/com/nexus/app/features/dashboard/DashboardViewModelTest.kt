@@ -18,8 +18,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.serialization.kotlinx.json.json
+import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -75,7 +78,7 @@ class DashboardViewModelTest {
         }""",
         projectConversationsJson: String = """{
             "conversations":[
-                {"id":"proj-1","name":"Website Redesign","unreadCount":2,"participants":[{"id":"u-1","fullName":"Alex Rivera"},{"id":"u-2","fullName":"Jamie Tan"}],"lastMessage":{"id":"pm-1","body":null,"createdAt":"2026-12-03T03:00:00Z"}},
+                {"id":"proj-1","name":"Website Redesign","unreadCount":2,"participants":[{"id":"u-1","fullName":"Alex Rivera"},{"id":"u-2","fullName":"Jamie Tan"}],"lastMessage":{"id":"pm-1","body":null,"deliverable":{"id":"milestone-1","title":"Homepage mockup","fileName":"mockup.pdf"},"createdAt":"2026-12-03T03:00:00Z"}},
                 {"id":"proj-2","name":"Completed Campaign","unreadCount":0,"participants":[],"lastMessage":{"id":"pm-del","body":"Removed","deletedAt":"2026-12-03T04:00:00Z","createdAt":"2026-12-03T04:00:00Z"}}
             ]
         }""",
@@ -130,6 +133,7 @@ class DashboardViewModelTest {
             val projectMsg = state.messages.first { it.project }
             assertEquals("Shared a deliverable", projectMsg.preview)
         } finally {
+            vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
             client.close()
         }
     }
@@ -151,6 +155,7 @@ class DashboardViewModelTest {
             assertTrue(recovered.errors.isEmpty())
             assertEquals(2, recovered.actionCount)
         } finally {
+            vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
             client.close()
         }
     }

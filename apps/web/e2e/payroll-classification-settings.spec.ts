@@ -105,7 +105,9 @@ test("superadmin can inspect but cannot edit classification settings", async ({
     page.getByRole("button", { name: "Create profile" }),
   ).toHaveCount(0)
   await page.getByRole("tab", { name: "Holiday calendar" }).click()
-  await expect(page.getByRole("region", { name: "Holiday calendar" })).toBeVisible()
+  await expect(
+    page.getByRole("region", { name: "Holiday calendar" }),
+  ).toBeVisible()
   await expect(page.getByRole("button", { name: "Save holiday" })).toHaveCount(
     0,
   )

@@ -24,7 +24,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { dropdownItemClass, dropdownMenuClass } from "@/components/ui/dropdown-styles"
+import {
+  dropdownItemClass,
+  dropdownMenuClass,
+} from "@/components/ui/dropdown-styles"
 import { EmptyState } from "@/components/ui/empty-state"
 import {
   ClearFiltersButton,

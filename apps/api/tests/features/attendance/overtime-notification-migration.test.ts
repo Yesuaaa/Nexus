@@ -17,17 +17,29 @@ test(
       migrate: (database) =>
         applyMigrations(database, (name) => name < migration),
     })
-    function account(name: string, role: Role = "STAFF", isActive = true) {
-      return prisma.user.create({
-        data: {
-          email: `${name}@overtime-upgrade.test`,
-          passwordHash: "test-only",
-          role,
-          isActive,
-        },
-        select: { id: true },
-      })
+    async function account(
+      name: string,
+      role: Role = "STAFF",
+      isActive = true,
+    ) {
+      const id = randomUUID()
+      await prisma.$executeRaw`
+        INSERT INTO "User" (id, email, "passwordHash", role, "isActive", "updatedAt")
+        VALUES (${id}, ${`${name}@overtime-upgrade.test`}, 'test-only', ${role}::"Role", ${isActive}, now())
+      `
+      return { id }
     }
+    const notificationFields = {
+      id: true,
+      userId: true,
+      requestId: true,
+      eventId: true,
+      attendanceAdjustmentId: true,
+      type: true,
+      summary: true,
+      readAt: true,
+      createdAt: true,
+    } as const
     const requester = await account("requester")
     const formerHead = await account("former-head")
     const currentHead = await account("current-head")
@@ -94,6 +106,7 @@ test(
           summary: "Previous overtime notice",
           readAt: new Date("2026-11-14T09:00:00Z"),
         },
+        select: notificationFields,
       })
     }
     const historical = [
@@ -110,7 +123,9 @@ test(
     const beforeAudit = await audit()
     await db.exec(await readMigration(migration))
 
-    const rows = await prisma.workflowNotification.findMany()
+    const rows = await prisma.workflowNotification.findMany({
+      select: notificationFields,
+    })
     for (const row of historical)
       assert.deepEqual(
         rows.find(({ id }) => id === row.id),

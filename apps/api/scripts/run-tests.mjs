@@ -109,6 +109,11 @@ await cp(
   join(runRoot, "certs/supabase-root-2021.crt"),
 )
 
+await cp(
+  join(apiRoot, "tests/support/payroll-worker-provider-mock.mjs"),
+  join(compiledApi, "tests/support/payroll-worker-provider-mock.mjs"),
+)
+
 if (fixture) {
   const entry = args[1]
   await import(

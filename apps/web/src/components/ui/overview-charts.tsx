@@ -84,7 +84,13 @@ export function MonthlyComparison({
   formatValue,
   formatAxis,
 }: {
-  rows: { label: string; first: number; second: number; third?: number; fourth?: number }[]
+  rows: {
+    label: string
+    first: number
+    second: number
+    third?: number
+    fourth?: number
+  }[]
   series: readonly (string | undefined)[]
   colors?: readonly string[]
   stacked?: boolean
@@ -95,10 +101,14 @@ export function MonthlyComparison({
   const singleSeries = !series[1]
   const labelStep = singleSeries || formatValue ? Math.ceil(rows.length / 7) : 1
   const rowValues = (row: (typeof rows)[number]) =>
-    [row.first, row.second, row.third ?? 0, row.fourth ?? 0].slice(0, series.length)
-  const values = rows.flatMap((row) => stacked
-    ? [rowValues(row).reduce((sum, value) => sum + value, 0)]
-    : rowValues(row),
+    [row.first, row.second, row.third ?? 0, row.fourth ?? 0].slice(
+      0,
+      series.length,
+    )
+  const values = rows.flatMap((row) =>
+    stacked
+      ? [rowValues(row).reduce((sum, value) => sum + value, 0)]
+      : rowValues(row),
   )
   const low = Math.min(0, ...values)
   const high = Math.max(1, ...values)

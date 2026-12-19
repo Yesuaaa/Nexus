@@ -1,5 +1,5 @@
 import type { PrismaClient } from "../../src/generated/prisma/client.js"
-import { showcaseId } from "./showcase-plan.js"
+import { showcaseId } from "../demo-seed/showcase-plan.js"
 
 const dayMs = 86_400_000
 const hourMs = 3_600_000

@@ -1,8 +1,8 @@
 import { getPrisma } from "../../src/lib/db.js"
-import { bootstrapShowcase } from "./showcase-phase2-foundation.js"
+import { bootstrapShowcase } from "../demo-seed/showcase-phase2-foundation.js"
 import { seedShowcaseClientCatalog } from "./showcase-client-catalog.js"
-import { showcaseId } from "./showcase-plan.js"
-import { assertShowcaseRealtimeDisabled } from "./showcase-realtime.js"
+import { showcaseId } from "../demo-seed/showcase-plan.js"
+import { assertShowcaseRealtimeDisabled } from "../demo-seed/showcase-realtime.js"
 
 const backupOversightEmail = "oversight.backup@showcase.invalid"
 
@@ -51,11 +51,11 @@ export async function applyIntegratedShowcase(
     return users.length === 0
   })
   if (fresh) await bootstrapShowcase(prisma, password)
-  const { seedShowcase } = await import("./showcase-core.js")
+  const { seedShowcase } = await import("../demo-seed/showcase-core.js")
   const { seedShowcaseAttendance } =
     await import("./showcase-integrated-attendance.js")
   const { applyPayrollDashboard } =
-    await import("./showcase-payroll-dashboard.js")
+    await import("../demo-seed/showcase-payroll-dashboard.js")
   const fixtureDate = december2026
     ? new Date("2027-01-12T00:00:00Z")
     : new Date()
