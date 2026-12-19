@@ -96,6 +96,7 @@ for (const preview of [true, false]) {
         req.body,
         preview,
         req.get("X-Bank-Response-Checksum"),
+        req.get("X-Bank-Response-Classification"),
       )
       res
         .status(!preview && "replay" in result && !result.replay ? 201 : 200)

@@ -25,6 +25,10 @@ const digest = (bytes: Buffer) =>
 const money = (value: string) => new Prisma.Decimal(value)
 const success = (classification: string) =>
   classification === "SUCCESS" || classification === "PARTIAL_SUCCESS"
+const unverifiedOriginal =
+  "Original payment reference is not verified for this export"
+const missingReturnSettlement =
+  "Find the original verified settlement before reviewing this return"
 const history = {
   id: true,
   fileName: true,
@@ -37,11 +41,6 @@ const history = {
 } satisfies Prisma.PayrollBankResponseImportSelect
 const settlement = {
   select: { id: true, reference: true, amount: true, reversesId: true },
-} as const
-const correctedLink = {
-  where: { decision: "CORRECT_MATCH" },
-  select: { correctedInstructionId: true },
-  take: 1,
 } as const
 const exportsScope = {
   id: true,
@@ -194,21 +193,39 @@ async function classifyBankResponse(
       },
       reviews: { none: { decision: "REJECTED" } },
     },
+    orderBy: { id: "asc" },
     select: {
       bankReference: true,
       instructionId: true,
       match: true,
       classification: true,
       amount: true,
+      transactionDate: true,
       priorSettlementId: true,
       settlement,
-      reviews: correctedLink,
+      reviews: {
+        where: { decision: { in: ["CORRECT_MATCH", "RETURN_REVALIDATED"] } },
+        select: {
+          decision: true,
+          correctedInstructionId: true,
+          evidence: true,
+        },
+        take: 1,
+      },
     },
   })
   const previous = priorRows.map((row) => {
     const correction = row.reviews[0]?.correctedInstructionId
     return correction
-      ? { ...row, instructionId: correction, match: "EXACT_MATCH" }
+      ? {
+          ...row,
+          instructionId: correction,
+          match: "EXACT_MATCH",
+          priorSettlementId:
+            row.reviews[0]?.decision === "RETURN_REVALIDATED"
+              ? row.reviews[0].evidence
+              : row.priorSettlementId,
+        }
       : row
   })
   const originalReferences = [
@@ -255,7 +272,8 @@ async function classifyBankResponse(
       successesByInstruction.set(row.instructionReference, reported)
     }
   }
-  return parsed.map(({ batchReference, originalPaymentReference, ...row }) => {
+  const classified = parsed.map((entry) => {
+    const { batchReference, originalPaymentReference, ...row } = entry
     const linked = previous.filter(
       (entry) =>
         entry.bankReference === row.bankReference &&
@@ -325,10 +343,7 @@ async function classifyBankResponse(
         "Transaction reference belongs to a different instruction",
       )
     if (originalPaymentReference && !originalPayment)
-      return result(
-        "INVALID_REFERENCE",
-        "Original payment reference is not verified for this export",
-      )
+      return result("INVALID_REFERENCE", unverifiedOriginal)
     if (verifiedInstruction && verifiedInstruction.id !== matchInstruction?.id)
       return result(
         "CONFLICTING_REFERENCE",
@@ -347,6 +362,9 @@ async function classifyBankResponse(
           other.classification !== row.classification ||
           other.amount !== row.amount ||
           other.currency !== row.currency ||
+          other.transactionDate?.getTime() !== row.transactionDate?.getTime() ||
+          other.batchReference !== batchReference ||
+          Boolean(other.issue) !== Boolean(row.issue) ||
           other.originalPaymentReference !== originalPaymentReference,
       )
     )
@@ -382,10 +400,7 @@ async function classifyBankResponse(
         linked.find((entry) => entry.settlement && !entry.settlement.reversesId)
           ?.settlement
       if (!original?.amount.eq(reported))
-        return result(
-          "AMOUNT_MISMATCH",
-          "Find the original verified settlement before reviewing this return",
-        )
+        return result("AMOUNT_MISMATCH", missingReturnSettlement)
       if (
         previous.some(
           (entry) =>
@@ -401,7 +416,11 @@ async function classifyBankResponse(
     }
     const priorPaid = linked.find((entry) => success(entry.classification))
     if (priorPaid) {
-      if (!success(classification) || !priorPaid.amount?.eq(reported))
+      if (
+        !success(classification) ||
+        !priorPaid.amount?.eq(reported) ||
+        priorPaid.transactionDate?.getTime() !== row.transactionDate?.getTime()
+      )
         return result(
           "CONFLICTING_REFERENCE",
           "This result conflicts with a prior bank success",
@@ -433,6 +452,24 @@ async function classifyBankResponse(
       return result("DUPLICATE", "This status was already reported")
     return result("EXACT_MATCH")
   })
+  const returnClaims = new Map<string, number>()
+  for (const row of classified) {
+    if (row.priorSettlementId)
+      returnClaims.set(
+        row.priorSettlementId,
+        (returnClaims.get(row.priorSettlementId) ?? 0) + 1,
+      )
+  }
+  return classified.map((row) =>
+    row.priorSettlementId && (returnClaims.get(row.priorSettlementId) ?? 0) > 1
+      ? {
+          ...row,
+          match: "CONFLICTING_REFERENCE",
+          issue: "Multiple returns claim the same verified settlement",
+          priorSettlementId: undefined,
+        }
+      : row,
+  )
 }
 
 export async function submitBankResponse(
@@ -447,6 +484,7 @@ export async function submitBankResponse(
   bytes: Buffer,
   preview: boolean,
   reviewedChecksum?: string,
+  reviewedClassification?: string,
 ) {
   const { batchId, bankBatchId, exportId, formatId } = identifiers
   const checksum = digest(bytes)
@@ -464,19 +502,29 @@ export async function submitBankResponse(
         fail(404, "Response format version does not belong to this export")
       const replay = await tx.payrollBankResponseImport.findUnique({
         where: { exportId_checksum: { exportId, checksum } },
-        select: history,
+        select: {
+          ...history,
+          rows: {
+            select: {
+              id: true,
+              rowNumber: true,
+              classification: true,
+              issue: true,
+              priorSettlementId: true,
+              reviews: {
+                where: { decision: { in: ["REJECTED", "RETURN_REVALIDATED"] } },
+                select: { decision: true },
+                take: 1,
+              },
+            },
+          },
+        },
       })
-      if (replay && !preview) {
-        await auditResponse(
-          tx,
-          auth,
-          record,
-          bankBatchId,
-          replay.id,
-          "DISBURSEMENT_RESPONSE_REPLAYED",
+      if (replay && replay.format.id !== formatId)
+        fail(
+          409,
+          "This bank file was imported using a different response format",
         )
-        return { replay: true, record: replay, checksum }
-      }
       if (record.bankBatch.instructions.length !== record.instructionCount)
         fail(409, "The prepared instructions differ from this export")
       const parsed = readBankResponseRows(
@@ -484,6 +532,41 @@ export async function submitBankResponse(
         parseResponseFormat(format.configuration),
       )
       const rows = await classifyBankResponse(tx, record, parsed)
+      const { rows: historicalRows = [], ...existing } = replay ?? {}
+      const storedByNumber = new Map(
+        historicalRows.map((row) => [row.rowNumber, row]),
+      )
+      const recoverable = rows.flatMap((row) => {
+        const stored = storedByNumber.get(row.rowNumber)
+        return stored?.classification === "RETURNED" &&
+          (stored.issue === unverifiedOriginal ||
+            stored.issue === missingReturnSettlement) &&
+          !stored.priorSettlementId &&
+          !stored.reviews.length &&
+          row.match === "EXACT_MATCH" &&
+          row.priorSettlementId &&
+          row.instructionId
+          ? [
+              {
+                id: stored.id,
+                settlementId: row.priorSettlementId,
+                instructionId: row.instructionId,
+              },
+            ]
+          : []
+      })
+      const classificationToken = digest(
+        Buffer.from(
+          JSON.stringify([
+            auth.user.id,
+            exportId,
+            formatId,
+            checksum,
+            rows,
+            recoverable,
+          ]),
+        ),
+      )
       const statuses: Record<string, number> = {}
       for (const row of rows)
         statuses[row.classification] = (statuses[row.classification] ?? 0) + 1
@@ -491,7 +574,15 @@ export async function submitBankResponse(
         total: rows.length,
         parsed: parsed.filter((row) => !row.issue).length,
         matched: rows.filter((row) => row.match === "EXACT_MATCH").length,
-        invalid: rows.filter((row) => row.match === "INVALID_REFERENCE").length,
+        invalid: rows.filter(
+          (row) =>
+            ![
+              "EXACT_MATCH",
+              "UNMATCHED",
+              "DUPLICATE",
+              "ALREADY_PROCESSED",
+            ].includes(row.match),
+        ).length,
         duplicates: rows.filter((row) =>
           ["DUPLICATE", "ALREADY_PROCESSED"].includes(row.match),
         ).length,
@@ -499,7 +590,67 @@ export async function submitBankResponse(
         statuses,
       }
       if (preview)
-        return { checksum, summary, rows, alreadyImported: Boolean(replay) }
+        return {
+          checksum,
+          classificationToken,
+          summary,
+          rows,
+          alreadyImported: Boolean(replay) && !recoverable.length,
+          recoverableReturns: recoverable.length,
+        }
+      const unresolvedReturn = historicalRows.some(
+        (row) =>
+          row.classification === "RETURNED" &&
+          (row.issue === unverifiedOriginal ||
+            row.issue === missingReturnSettlement) &&
+          !row.reviews.length,
+      )
+      if (
+        (!replay || unresolvedReturn) &&
+        reviewedClassification !== classificationToken
+      )
+        fail(
+          409,
+          "Bank response matches changed or were not reviewed. Validate and preview the file again.",
+        )
+      if (replay) {
+        const importedId = replay.id
+        for (const recovery of recoverable) {
+          await tx.payrollBankResponseReview.create({
+            data: {
+              rowId: recovery.id,
+              decision: "RETURN_REVALIDATED",
+              correctedInstructionId: recovery.instructionId,
+              evidence: recovery.settlementId,
+              reason: "Original settlement verified after bank response import",
+              createdBy: auth.user.id,
+            },
+          })
+          await auditResponse(
+            tx,
+            auth,
+            record,
+            bankBatchId,
+            importedId,
+            "DISBURSEMENT_RESPONSE_REVIEWED",
+            recovery.id,
+          )
+        }
+        await auditResponse(
+          tx,
+          auth,
+          record,
+          bankBatchId,
+          importedId,
+          "DISBURSEMENT_RESPONSE_REPLAYED",
+        )
+        return {
+          replay: true,
+          record: existing,
+          checksum,
+          revalidated: recoverable.length,
+        }
+      }
       const id = randomUUID()
       const imported = await tx.payrollBankResponseImport.create({
         data: {
@@ -729,21 +880,21 @@ export async function listBankResponseRows(
   const corrections = await db().payrollBankResponseReview.findMany({
     where: {
       rowId: { in: rows.map((row) => row.id) },
-      decision: "CORRECT_MATCH",
+      decision: { in: ["CORRECT_MATCH", "RETURN_REVALIDATED"] },
     },
     select: {
       rowId: true,
+      decision: true,
+      evidence: true,
       correctedInstruction: { select: visibleInstruction },
     },
   })
-  const corrected = new Map(
-    corrections.map((review) => [review.rowId, review.correctedInstruction]),
-  )
+  const corrected = new Map(corrections.map((review) => [review.rowId, review]))
   return {
     total,
     rows: rows.map((row) => {
       const correction = corrected.get(row.id)
-      const instruction = row.instruction ?? correction
+      const instruction = correction?.correctedInstruction ?? row.instruction
       const effectiveMatch = correction ? "MANUALLY_MATCHED" : row.match
       if (!instruction) return { ...row, effectiveMatch }
       let reserved: string | null = null
@@ -765,6 +916,10 @@ export async function listBankResponseRows(
         ...row,
         classification,
         effectiveMatch,
+        priorSettlementId:
+          correction?.decision === "RETURN_REVALIDATED"
+            ? correction.evidence
+            : row.priorSettlementId,
         instruction: { ...instruction, reserved },
       }
     }),
@@ -820,6 +975,7 @@ export async function reviewBankResponse(
     if (!row) fail(404, "Bank response row not found")
     const record = row.import.export
     await lockBankParent(tx, record.bankBatch.batchId)
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(848261, hashtext(lower(${record.version.institution})))`
     if (
       ["REJECTED", "CLOSED_NO_TRANSFER"].includes(decision) &&
       [
@@ -887,10 +1043,10 @@ export async function reviewBankResponse(
           409,
           "Only a valid unmatched success can be corrected to an instruction from the original export",
         )
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(848261, hashtext(lower(${record.version.institution})))`
       const conflicting = await tx.payrollBankResponseRow.count({
         where: {
           id: { not: rowId },
+          reviews: { none: { decision: "REJECTED" } },
           import: {
             export: {
               version: {
@@ -1000,9 +1156,12 @@ export async function requireBankResponseSettlement(
       priorSettlementId: true,
       settlement,
       reviews: {
-        where: { decision: { in: ["REJECTED", "CORRECT_MATCH"] } },
+        where: {
+          decision: { in: ["REJECTED", "CORRECT_MATCH", "RETURN_REVALIDATED"] },
+        },
         select: {
           decision: true,
+          evidence: true,
           createdBy: true,
           correctedInstructionId: true,
         },
@@ -1050,7 +1209,9 @@ export async function requireBankResponseSettlement(
   if (input.reversalId) {
     if (
       row.classification !== "RETURNED" ||
-      row.priorSettlementId !== input.reversalId
+      (correction?.decision === "RETURN_REVALIDATED"
+        ? correction.evidence
+        : row.priorSettlementId) !== input.reversalId
     )
       fail(
         409,

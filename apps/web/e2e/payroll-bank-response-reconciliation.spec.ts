@@ -3,8 +3,11 @@ import { configureRegressionTest, restoreSession } from "./regression-support"
 
 configureRegressionTest()
 
-for (const returning of [false, true]) {
-  test(`reviewing bank ${returning ? "return" : "payment"} evidence uses the existing settlement endpoint`, async ({
+for (const scenario of ["payment", "return", "failed transfer"] as const) {
+  const returning = scenario === "return"
+  const releasing = scenario === "failed transfer"
+  const exceptions = returning || releasing
+  test(`reviewing bank ${scenario} evidence uses the existing Finance endpoint`, async ({
     page,
   }) => {
     await restoreSession(page, "ADMIN")
@@ -55,7 +58,7 @@ for (const returning of [false, true]) {
             exceptions: [],
           },
           employees: {
-            rows: returning
+            rows: exceptions
               ? []
               : [
                   {
@@ -69,7 +72,7 @@ for (const returning of [false, true]) {
                 ],
             page: 1,
             pageSize: 10,
-            total: returning ? 0 : 1,
+            total: exceptions ? 0 : 1,
           },
           exceptions: { rows: [], page: 1, pageSize: 10, total: 0 },
         },
@@ -88,6 +91,7 @@ for (const returning of [false, true]) {
       (route) => route.fulfill({ json: { payout: null } }),
     )
     let settlement: unknown
+    let release: unknown
     await page.route(
       "**/api/payroll/runs/run-a/reconciliation/bank-responses?**",
       (route) =>
@@ -102,9 +106,13 @@ for (const returning of [false, true]) {
                 amount: "60.00",
                 currency: "PHP",
                 transactionDate: "2026-12-10",
-                classification: returning ? "RETURNED" : "PARTIAL_SUCCESS",
-                match: "EXACT_MATCH",
-                effectiveMatch: "EXACT_MATCH",
+                classification: releasing
+                  ? "FAILED"
+                  : returning
+                    ? "RETURNED"
+                    : "PARTIAL_SUCCESS",
+                match: returning ? "INVALID_REFERENCE" : "EXACT_MATCH",
+                effectiveMatch: returning ? "MANUALLY_MATCHED" : "EXACT_MATCH",
                 resultCode: returning ? "RETURN" : "PAID",
                 issue: null,
                 priorSettlementId: returning ? "settlement-one" : null,
@@ -117,12 +125,23 @@ for (const returning of [false, true]) {
                         : { name: "synthetic-receipt.pdf" },
                     }
                   : null,
-                reviews: [],
+                reviews: releasing
+                  ? [
+                      {
+                        id: "closed-review",
+                        decision: "CLOSED_NO_TRANSFER",
+                        reason: "Bank confirmed the failure",
+                        evidence: "Synthetic response",
+                        createdAt: "2026-12-10",
+                        createdBy: "finance-reviewer",
+                      },
+                    ]
+                  : [],
                 instruction: {
                   id: "bank-instruction",
                   amount: "100.00",
                   approvedAmount: "100.00",
-                  reserved: "40.00",
+                  reserved: release ? "0.00" : "40.00",
                   settlements: [
                     { id: "settlement-one", amount: "60.00", reversesId: null },
                   ],
@@ -139,6 +158,7 @@ for (const returning of [false, true]) {
                   export: {
                     id: "bank-export",
                     bankBatchId: "bank-batch",
+                    bankBatch: { batchId: "batch" },
                     version: { institution: "Synthetic Bank" },
                   },
                 },
@@ -146,6 +166,13 @@ for (const returning of [false, true]) {
             ],
           },
         }),
+    )
+    await page.route(
+      "**/api/payroll/disbursements/batch/bank-instructions/bank-instruction/release",
+      (route) => {
+        release = route.request().postDataJSON()
+        return route.fulfill({ json: { releasedAmount: "40.00" } })
+      },
     )
     await page.route(
       "**/api/payroll/runs/run-a/reconciliation/verified-settlements",
@@ -160,9 +187,9 @@ for (const returning of [false, true]) {
       },
     )
     await page.goto(
-      `/module/payroll/reconciliation/${returning ? "exceptions" : "employees"}?run=run-a`,
+      `/module/payroll/reconciliation/${exceptions ? "exceptions" : "employees"}?run=run-a`,
     )
-    if (!returning) {
+    if (!exceptions) {
       await page
         .getByRole("button", {
           name: "View reconciliation for Synthetic Person",
@@ -170,15 +197,38 @@ for (const returning of [false, true]) {
         .click()
       await page.getByRole("tab", { name: "Payment History" }).click()
     }
-    if (returning)
+    if (exceptions)
       await page.getByText("Bank response exceptions", { exact: true }).click()
     const evidence = page.getByRole("region", {
       name: "Bank response evidence",
     })
-    await expect(evidence.getByText("Awaiting review")).toBeVisible()
+    await expect(
+      evidence.getByText(
+        releasing ? "No transfer verified" : "Awaiting review",
+      ),
+    ).toBeVisible()
     const dialog = page.getByRole("dialog", {
-      name: returning ? "Bank response evidence" : "Review settlement",
+      name: exceptions ? "Bank response evidence" : "Review settlement",
     })
+    if (releasing) {
+      await evidence.getByRole("button", { name: "View evidence" }).click()
+      await dialog.getByText("Other review actions", { exact: true }).click()
+      await dialog.getByRole("button", { name: "Release reservation" }).click()
+      const submit = dialog.getByRole("button", { name: "Release reservation" })
+      await expect(submit).toBeDisabled()
+      await dialog
+        .getByRole("checkbox", { name: /no outstanding bank transfer/ })
+        .check()
+      await submit.click()
+      await expect(dialog).not.toBeVisible()
+      expect(release).toEqual({
+        reason: "NO_PAYMENT_VERIFIED",
+        evidenceId: "bank-import",
+        expectedReserved: "40.00",
+        confirmedNoOutstandingTransfer: true,
+      })
+      return
+    }
     if (returning) {
       await evidence.getByRole("button", { name: "View evidence" }).click()
       await expect(dialog.getByText("₱40.00", { exact: true })).toBeVisible()

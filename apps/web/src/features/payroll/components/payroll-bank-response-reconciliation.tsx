@@ -7,6 +7,7 @@ import { AttachmentPreview } from "@/features/request-workflow/components/attach
 import { prepareDocumentUpload } from "@/lib/file-base64"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import { Pill } from "@/components/ui/pill"
 import {
@@ -78,6 +79,7 @@ type ResponseRow = {
     export: {
       id: string
       bankBatchId: string
+      bankBatch: { batchId: string }
       version: { institution: string }
     }
   }
@@ -310,6 +312,7 @@ function ResponseDetails({
     | "REJECTED"
     | "CORRECT_MATCH"
     | "CLOSED_NO_TRANSFER"
+    | "RELEASE_RESERVATION"
     | "CONFIRM"
     | null
   >(review ? "CONFIRM" : null)
@@ -326,6 +329,11 @@ function ResponseDetails({
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const instruction = row.instruction
+  const canRelease =
+    manage &&
+    Number(instruction?.reserved) > 0 &&
+    row.reviews.some(({ decision }) => decision === "CLOSED_NO_TRANSFER") &&
+    !row.reviews.some(({ decision }) => decision === "REJECTED")
   const canConfirm = canConfirmResponse(row, manage)
   const attachingEvidence = action === "CONFIRM" && !useEvidenceReference
   const savedEvidence = row.settlement?.evidenceFile
@@ -358,6 +366,16 @@ function ResponseDetails({
             ? { reversesId: row.priorSettlementId }
             : { bankInstructionId: instruction.id }),
         })
+      } else if (action === "RELEASE_RESERVATION" && instruction) {
+        await postBankFile(
+          `/api/payroll/disbursements/${row.import.export.bankBatch.batchId}/bank-instructions/${instruction.id}/release`,
+          {
+            reason: "NO_PAYMENT_VERIFIED",
+            evidenceId: row.import.id,
+            expectedReserved: instruction.reserved,
+            confirmedNoOutstandingTransfer: confirmed,
+          },
+        )
       } else {
         await postBankFile(`${path}/${row.id}/review`, {
           decision: action,
@@ -559,6 +577,17 @@ function ResponseDetails({
                     Verify no transfer
                   </Button>
                 )}
+              {canRelease && (
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    setConfirmed(false)
+                    setAction("RELEASE_RESERVATION")
+                  }}
+                >
+                  Release reservation
+                </Button>
+              )}
               {row.effectiveMatch === "UNMATCHED" &&
                 row.classification === "SUCCESS" &&
                 !row.reviews.some(
@@ -584,171 +613,188 @@ function ResponseDetails({
             }}
           >
             <fieldset disabled={busy} className="grid gap-3">
-              {action === "CONFIRM" && (
-                <>
-                  <label className="grid gap-1 text-sm">
-                    <span>
-                      Actual verified PHP amount <RequiredMark />
-                    </span>
-                    <FormInput
-                      required
-                      inputMode="decimal"
-                      value={amount}
-                      onChange={(event) => setAmount(event.target.value)}
-                    />
-                  </label>
-                  <label className="grid gap-1 text-sm">
-                    <span>
-                      External reference <RequiredMark />
-                    </span>
-                    <FormInput
-                      required
-                      value={reference}
-                      maxLength={160}
-                      onChange={(event) => setReference(event.target.value)}
-                    />
-                  </label>
-                  <label className="text-sm">
-                    <input
-                      required
-                      type="checkbox"
-                      checked={confirmed}
-                      onChange={(event) => setConfirmed(event.target.checked)}
-                    />{" "}
-                    <span>
-                      I independently verified the actual payment evidence.{" "}
-                      <RequiredMark />
-                    </span>
-                  </label>
-                </>
-              )}
-              {action === "CORRECT_MATCH" && (
-                <label className="grid gap-1 text-sm">
+              {action === "RELEASE_RESERVATION" ? (
+                <label className="flex items-start gap-2 text-sm">
+                  <Checkbox
+                    checked={confirmed}
+                    onChange={(event) => setConfirmed(event.target.checked)}
+                  />
                   <span>
-                    Verified instruction reference from the original export{" "}
-                    <RequiredMark />
+                    I confirmed there is no outstanding bank transfer for this
+                    reservation.
                   </span>
-                  <FormInput
-                    required
-                    maxLength={160}
-                    value={correctedInstructionId}
-                    onChange={(event) =>
-                      setCorrectedInstructionId(event.target.value)
-                    }
-                  />
                 </label>
-              )}
-              <label className="grid gap-1 text-sm">
-                <span>
-                  Reason <RequiredMark />
-                </span>
-                <FormTextarea
-                  required
-                  minLength={3}
-                  maxLength={500}
-                  value={reason}
-                  onChange={(event) => setReason(event.target.value)}
-                />
-              </label>
-              {attachingEvidence ? (
-                <div className="grid gap-2">
-                  <p className="text-sm">
-                    Supporting evidence <RequiredMark />
-                  </p>
-                  <input
-                    ref={evidenceInput}
-                    type="file"
-                    accept=".pdf,.png,.jpg,.jpeg"
-                    aria-label="Supporting evidence file"
-                    aria-describedby={formId + "-evidence-hint"}
-                    className="sr-only"
-                    tabIndex={-1}
-                    onChange={(event) => {
-                      const input = event.currentTarget
-                      const file = input.files?.[0]
-                      input.value = ""
-                      if (!file) return
-                      if (
-                        !file.size ||
-                        file.size > 5 * 1024 * 1024 ||
-                        !/\.(pdf|png|jpe?g)$/i.test(file.name)
-                      ) {
-                        setError(
-                          "Choose a nonempty PDF, PNG, or JPEG up to 5 MB.",
-                        )
-                        return
-                      }
-                      setError("")
-                      setEvidenceFile(file)
-                    }}
-                  />
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => evidenceInput.current?.click()}
-                    >
-                      <Paperclip aria-hidden="true" />
-                      {evidenceFile ? "Replace file" : "Attach file"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => {
-                        setError("")
-                        setUseEvidenceReference(true)
-                      }}
-                    >
-                      Use a reference instead
-                    </Button>
-                  </div>
-                  {evidenceFile && (
-                    <AttachmentPreview
-                      file={evidenceFile}
-                      onRemove={() => setEvidenceFile(null)}
-                      disabled={busy}
-                      compact
-                    />
-                  )}
-                  <p
-                    id={formId + "-evidence-hint"}
-                    className="text-xs text-muted-foreground"
-                  >
-                    Attach a receipt or bank statement. PDF, PNG, or JPEG up to
-                    5 MB.
-                  </p>
-                </div>
               ) : (
-                <div className="grid gap-2">
+                <>
+                  {action === "CONFIRM" && (
+                    <>
+                      <label className="grid gap-1 text-sm">
+                        <span>
+                          Actual verified PHP amount <RequiredMark />
+                        </span>
+                        <FormInput
+                          required
+                          inputMode="decimal"
+                          value={amount}
+                          onChange={(event) => setAmount(event.target.value)}
+                        />
+                      </label>
+                      <label className="grid gap-1 text-sm">
+                        <span>
+                          External reference <RequiredMark />
+                        </span>
+                        <FormInput
+                          required
+                          value={reference}
+                          maxLength={160}
+                          onChange={(event) => setReference(event.target.value)}
+                        />
+                      </label>
+                      <label className="text-sm">
+                        <input
+                          required
+                          type="checkbox"
+                          checked={confirmed}
+                          onChange={(event) =>
+                            setConfirmed(event.target.checked)
+                          }
+                        />{" "}
+                        <span>
+                          I independently verified the actual payment evidence.{" "}
+                          <RequiredMark />
+                        </span>
+                      </label>
+                    </>
+                  )}
+                  {action === "CORRECT_MATCH" && (
+                    <label className="grid gap-1 text-sm">
+                      <span>
+                        Verified instruction reference from the original export{" "}
+                        <RequiredMark />
+                      </span>
+                      <FormInput
+                        required
+                        maxLength={160}
+                        value={correctedInstructionId}
+                        onChange={(event) =>
+                          setCorrectedInstructionId(event.target.value)
+                        }
+                      />
+                    </label>
+                  )}
                   <label className="grid gap-1 text-sm">
                     <span>
-                      Supporting evidence reference <RequiredMark />
+                      Reason <RequiredMark />
                     </span>
-                    <FormInput
+                    <FormTextarea
                       required
                       minLength={3}
                       maxLength={500}
-                      value={evidence}
-                      onChange={(event) => setEvidence(event.target.value)}
+                      value={reason}
+                      onChange={(event) => setReason(event.target.value)}
                     />
                   </label>
-                  {action === "CONFIRM" && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      className="justify-self-start"
-                      onClick={() => {
-                        setError("")
-                        setUseEvidenceReference(false)
-                      }}
-                    >
-                      Attach a file instead
-                    </Button>
+                  {attachingEvidence ? (
+                    <div className="grid gap-2">
+                      <p className="text-sm">
+                        Supporting evidence <RequiredMark />
+                      </p>
+                      <input
+                        ref={evidenceInput}
+                        type="file"
+                        accept=".pdf,.png,.jpg,.jpeg"
+                        aria-label="Supporting evidence file"
+                        aria-describedby={formId + "-evidence-hint"}
+                        className="sr-only"
+                        tabIndex={-1}
+                        onChange={(event) => {
+                          const input = event.currentTarget
+                          const file = input.files?.[0]
+                          input.value = ""
+                          if (!file) return
+                          if (
+                            !file.size ||
+                            file.size > 5 * 1024 * 1024 ||
+                            !/\.(pdf|png|jpe?g)$/i.test(file.name)
+                          ) {
+                            setError(
+                              "Choose a nonempty PDF, PNG, or JPEG up to 5 MB.",
+                            )
+                            return
+                          }
+                          setError("")
+                          setEvidenceFile(file)
+                        }}
+                      />
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => evidenceInput.current?.click()}
+                        >
+                          <Paperclip aria-hidden="true" />
+                          {evidenceFile ? "Replace file" : "Attach file"}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setError("")
+                            setUseEvidenceReference(true)
+                          }}
+                        >
+                          Use a reference instead
+                        </Button>
+                      </div>
+                      {evidenceFile && (
+                        <AttachmentPreview
+                          file={evidenceFile}
+                          onRemove={() => setEvidenceFile(null)}
+                          disabled={busy}
+                          compact
+                        />
+                      )}
+                      <p
+                        id={formId + "-evidence-hint"}
+                        className="text-xs text-muted-foreground"
+                      >
+                        Attach a receipt or bank statement. PDF, PNG, or JPEG up
+                        to 5 MB.
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="grid gap-2">
+                      <label className="grid gap-1 text-sm">
+                        <span>
+                          Supporting evidence reference <RequiredMark />
+                        </span>
+                        <FormInput
+                          required
+                          minLength={3}
+                          maxLength={500}
+                          value={evidence}
+                          onChange={(event) => setEvidence(event.target.value)}
+                        />
+                      </label>
+                      {action === "CONFIRM" && (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="justify-self-start"
+                          onClick={() => {
+                            setError("")
+                            setUseEvidenceReference(false)
+                          }}
+                        >
+                          Attach a file instead
+                        </Button>
+                      )}
+                    </div>
                   )}
-                </div>
+                </>
               )}
             </fieldset>
           </form>
@@ -767,13 +813,19 @@ function ResponseDetails({
           <Button
             type="submit"
             form={formId}
-            disabled={busy || (attachingEvidence && !evidenceFile)}
+            disabled={
+              busy ||
+              (attachingEvidence && !evidenceFile) ||
+              (action === "RELEASE_RESERVATION" && !confirmed)
+            }
           >
             {action === "CONFIRM"
               ? row.priorSettlementId
                 ? "Confirm linked reversal"
                 : "Confirm verified settlement"
-              : "Save decision"}
+              : action === "RELEASE_RESERVATION"
+                ? "Release reservation"
+                : "Save decision"}
           </Button>
         ) : (
           canConfirm && (

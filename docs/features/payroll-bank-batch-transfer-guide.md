@@ -31,6 +31,8 @@ Use this workflow to prepare bank transfers for an approved payroll run, import 
 3. Click **Validate and preview**. Review the matched, unmatched, invalid, and duplicate counts. Check the reported outcomes and amounts.
 4. Click **Confirm import**. The panel shows **Response imported** and saves the import in its history. Use **Done** to close the panel.
 
+If matching changes before confirmation, validate and preview again. Review the updated results before confirming.
+
 ## 4. Verify each settlement
 
 1. Sign in as the independent Finance reviewer. Go to **Payroll → Reconciliation → Employees** and select the same payroll run.
@@ -42,12 +44,13 @@ Use this workflow to prepare bank transfers for an approved payroll run, import 
 
 ## 5. Resolve exceptions and finish
 
-| Situation                                            | What to do                                                                                                                                                           |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Unmatched, invalid, duplicate, or competing response | Check **Reconciliation → Exceptions → Bank response exceptions**. Compare the row with the exact export and bank evidence before recording a correction or decision. |
-| Failed or rejected transfer                          | Verify that no funds moved. Where available, use **Verify no transfer** on the evidence before releasing the reservation or preparing a replacement payment.         |
-| Returned payment linked to a verified settlement     | Use **Review linked reversal**. Once verified, the reversal restores the applicable outstanding amount.                                                              |
-| Partial payment                                      | Verify the amount supported by the evidence and review what remains outstanding before arranging another transfer.                                                   |
+| Situation                                                   | What to do                                                                                                                                                                                                             |
+| ----------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Unmatched, invalid, duplicate, or competing response        | Check **Reconciliation → Exceptions → Bank response exceptions**. Compare the row with the exact export and bank evidence before recording a correction or decision.                                                   |
+| Failed or rejected transfer                                 | In **Other review actions**, use **Verify no transfer**. Reopen **View evidence**, choose **Release reservation**, and confirm that no transfer is outstanding before preparing a replacement.                         |
+| Returned payment linked to a verified settlement            | Use **Review linked reversal**. Once verified, the reversal restores the applicable outstanding amount.                                                                                                                |
+| Return received before the original settlement was verified | Verify the original payment. Preview the same bank response CSV against the same export and choose **Confirm return revalidation**. An independent reviewer can then use **Review linked reversal** in Reconciliation. |
+| Partial payment                                             | Verify the amount supported by the evidence and review what remains outstanding before arranging another transfer.                                                                                                     |
 
 The run’s bank payout reconciliation is finished when each instruction has a reviewed outcome, all intended payments are accounted for, and any exceptions or unused reservations have been resolved. Check **Billing & Finance → Reports → Payroll Report** and **Cash Planning** for the updated balances. The settlement feeds those views directly.
 

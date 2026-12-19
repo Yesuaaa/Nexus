@@ -268,13 +268,21 @@ function bankResponseWorkflow(synthetic: boolean) {
         header +
           `${ref};${instructionId};${amount};${currency};2026-01-01;${status};${account};private bank description;${original}\r\n`,
       )
-    const upload = (
+    const previewTokens = new Map<string, string>()
+    const previewResult = async (response: Response) =>
+      (await response.json()) as {
+        summary: { matched: number; invalid: number }
+        recoverableReturns: number
+      }
+    const upload = async (
       bytes: Buffer,
       preview: boolean,
       filename = "bank-response.csv",
       headers = maker.headers,
-    ) =>
-      fetch(path + (preview ? "/preview" : ""), {
+    ) => {
+      const checksum = createHash("sha256").update(bytes).digest("hex")
+      const token = previewTokens.get(checksum)
+      const response = await fetch(path + (preview ? "/preview" : ""), {
         method: "POST",
         body: new Uint8Array(bytes),
         headers: {
@@ -282,11 +290,18 @@ function bankResponseWorkflow(synthetic: boolean) {
           "Content-Type": "text/csv",
           "X-Bank-Response-Filename": filename,
           "X-Bank-Response-Format": String(format.json.id),
-          "X-Bank-Response-Checksum": createHash("sha256")
-            .update(bytes)
-            .digest("hex"),
+          "X-Bank-Response-Checksum": checksum,
+          ...(token && { "X-Bank-Response-Classification": token }),
         },
       })
+      if (preview && response.ok) {
+        const { classificationToken } = (await response.clone().json()) as {
+          classificationToken: string
+        }
+        previewTokens.set(checksum, classificationToken)
+      }
+      return response
+    }
     const submit = async (bytes: Buffer) => {
       assert.equal((await upload(bytes, true)).status, 200)
       const response = await upload(bytes, false)
@@ -338,6 +353,8 @@ function bankResponseWorkflow(synthetic: boolean) {
       403,
     )
     const pendingBytes = csv("txn-1", "WAIT")
+    assert.equal((await upload(pendingBytes, false)).status, 409)
+    assert.equal((await upload(pendingBytes, true)).status, 200)
     assert.equal(
       (
         await withRejectedBankAudit(
@@ -413,13 +430,29 @@ function bankResponseWorkflow(synthetic: boolean) {
       ).status,
       409,
     )
-    await submit(csv("txn-wrong", "PAID", "10000.01"))
-    await submit(csv("txn-currency", "PAID", "6000.00", "USD"))
+    for (const mismatch of [
+      csv("txn-wrong", "PAID", "10000.01"),
+      csv("txn-currency", "PAID", "6000.00", "USD"),
+    ]) {
+      const preview = await upload(mismatch, true)
+      assert.equal((await previewResult(preview)).summary.invalid, 1)
+      await submit(mismatch)
+    }
+    const dated = csv("txn-dates", "PAID").toString()
+    const conflictingDates = Buffer.from(
+      dated + dated.slice(header.length).replace("2026-01-01", "2026-01-02"),
+    )
+    const datePreview = await upload(conflictingDates, true)
+    assert.equal((await previewResult(datePreview)).summary.invalid, 2)
     await submit(csv("txn-unmatched", "UNKNOWN", "0.00", "PHP", ""))
     await submit(csv("txn-failed", "FAIL", "0.00"))
     const bytes = csv("txn-1", "PAID", "6000.00", "PHP", "")
+    const competingBytes = csv("txn-competing", "PAID", "6000.01")
+    const competingPreview = await upload(competingBytes, true)
+    assert.equal((await previewResult(competingPreview)).summary.matched, 1)
     const imported = await submit(bytes)
-    const conflicting = await submit(csv("txn-competing", "PAID", "6000.01"))
+    assert.equal((await upload(competingBytes, false)).status, 409)
+    const conflicting = await submit(competingBytes)
     assert.equal((await upload(bytes, false, "different-name.csv")).status, 200)
     assert.deepEqual(await readBalances(), opening)
     const evidence = await fetch(
@@ -541,6 +574,13 @@ function bankResponseWorkflow(synthetic: boolean) {
     assert.equal(await prisma.payrollBankResponseReview.count(), 0)
     const reject = await rejectConflict()
     assert.equal(reject.status, 201, await reject.clone().text())
+    const returnBytes = csv("txn-return", "BACK", "6000.00", "PHP", "", "txn-1")
+    const returned = await submit(returnBytes)
+    const returnRow = await prisma.payrollBankResponseRow.findFirstOrThrow({
+      where: { importId: returned.record.id },
+    })
+    assert.equal(returnRow.match, "INVALID_REFERENCE")
+    assert.equal(returnRow.priorSettlementId, null)
     if (synthetic) {
       const previousMode = process.env.NODE_ENV
       t.after(() => {
@@ -606,16 +646,39 @@ function bankResponseWorkflow(synthetic: boolean) {
     const partial = await readBalances()
     assert.equal(partial.report?.outstanding, "9000.00")
     assert.match(JSON.stringify(partial.allocation), /"bankReserved":"4000"/)
+    const otherInstruction =
+      await prisma.payrollBankPaymentInstruction.findFirstOrThrow({
+        where: { payoutItem: { payrollItemId: pay.items[1]!.id } },
+      })
+    const rejectedClaim = await submit(
+      csv("txn-rejected-claim", "PAID", "5000.00", "PHP", otherInstruction.id),
+    )
+    const rejectedClaimRow =
+      await prisma.payrollBankResponseRow.findFirstOrThrow({
+        where: { importId: rejectedClaim.record.id },
+      })
+    const rejectedClaimReview = await fetch(
+      `${reconciliation}/bank-responses/${rejectedClaimRow.id}/review`,
+      {
+        method: "POST",
+        headers: {
+          ...investigator.headers,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          decision: "REJECTED",
+          reason: "Earlier claim was not a payment",
+          evidence: "Synthetic bank evidence",
+        }),
+      },
+    )
+    assert.equal(rejectedClaimReview.status, 201)
     const corrected = await submit(
       csv("txn-corrected", "PAID", "5000.00", "PHP", ""),
     )
     const correctedRow = await prisma.payrollBankResponseRow.findFirstOrThrow({
       where: { importId: corrected.record.id },
     })
-    const otherInstruction =
-      await prisma.payrollBankPaymentInstruction.findFirstOrThrow({
-        where: { payoutItem: { payrollItemId: pay.items[1]!.id } },
-      })
     const correction = await fetch(
       `${reconciliation}/bank-responses/${correctedRow.id}/review`,
       {
@@ -654,13 +717,30 @@ function bankResponseWorkflow(synthetic: boolean) {
       403,
     )
     assert.equal((await confirm(correctedPayment)).status, 201)
-    const returned = await submit(
-      csv("txn-return", "BACK", "6000.00", "PHP", "", "txn-1"),
+    const returnPreview = await upload(returnBytes, true)
+    assert.equal((await previewResult(returnPreview)).recoverableReturns, 1)
+    const reimports = await Promise.all([
+      upload(returnBytes, false),
+      upload(returnBytes, false),
+    ])
+    assert.deepEqual(
+      (
+        await Promise.all(
+          reimports.map(async (response) => {
+            assert.equal(response.status, 200)
+            return ((await response.json()) as { revalidated: number })
+              .revalidated
+          }),
+        )
+      ).sort(),
+      [0, 1],
     )
-    const returnRow = await prisma.payrollBankResponseRow.findFirstOrThrow({
-      where: { importId: returned.record.id },
-    })
-    assert.equal(returnRow.priorSettlementId, payment.id)
+    assert.deepEqual(
+      await prisma.payrollBankResponseRow.findUnique({
+        where: { id: returnRow.id },
+      }),
+      returnRow,
+    )
     const reversalPayload = {
       ...payload,
       bankInstructionId: null,
@@ -689,7 +769,7 @@ function bankResponseWorkflow(synthetic: boolean) {
     assert.equal(after.report?.outstanding, "10000.00")
     assert.match(JSON.stringify(after.allocation), /"bankReserved":"10000"/)
     assert.equal(after.providerCount, 0)
-    assert.equal(await prisma.payrollBankResponseImport.count(), 9)
+    assert.equal(await prisma.payrollBankResponseImport.count(), 10)
   }
 }
 

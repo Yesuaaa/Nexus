@@ -20,6 +20,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import {
+  ApiError,
   apiRequest,
   downloadAuthenticatedFile,
 } from "@/features/auth/api/auth-api"
@@ -83,6 +84,8 @@ type Import = {
 }
 type Preview = {
   checksum: string
+  classificationToken: string
+  recoverableReturns: number
   summary: Summary
   alreadyImported: boolean
   rows: {
@@ -455,16 +458,20 @@ function ImportPanel({
           "Content-Type": "text/csv",
           "X-Bank-Response-Filename": file.name,
           "X-Bank-Response-Format": version,
-          ...(preview && { "X-Bank-Response-Checksum": preview.checksum }),
+          ...(preview && {
+            "X-Bank-Response-Checksum": preview.checksum,
+            "X-Bank-Response-Classification": preview.classificationToken,
+          }),
         },
       }
       if (validate)
         setPreview(await apiRequest<Preview>(path + "/preview", request))
       else {
-        const response = await apiRequest<{ replay: boolean; record: Import }>(
-          path,
-          request,
-        )
+        const response = await apiRequest<{
+          replay: boolean
+          record: Import
+          revalidated?: number
+        }>(path, request)
         imports.setData((records) => {
           if (records?.some(({ id }) => id === response.record.id))
             return records
@@ -472,9 +479,15 @@ function ImportPanel({
         })
         resetUpload()
         setImportingAnother(false)
-        if (response.replay) setNotice("This file was already imported.")
+        if (response.revalidated)
+          setNotice(
+            "Bank return revalidated. Review the linked reversal in Reconciliation.",
+          )
+        else if (response.replay) setNotice("This file was already imported.")
       }
     } catch (reason) {
+      if (!validate && reason instanceof ApiError && reason.status === 409)
+        setPreview(null)
       setError(errorMessage(reason, "The bank response request failed."))
     } finally {
       setBusy(false)
@@ -773,9 +786,11 @@ function ImportPanel({
         )}
         {showForm && preview && (
           <SidePanelButton disabled={busy} onClick={() => void upload(false)}>
-            {preview.alreadyImported
-              ? "Acknowledge import replay"
-              : "Confirm import"}
+            {preview.recoverableReturns
+              ? "Confirm return revalidation"
+              : preview.alreadyImported
+                ? "Acknowledge import replay"
+                : "Confirm import"}
           </SidePanelButton>
         )}
       </SidePanelFooter>
