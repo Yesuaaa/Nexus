@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react"
+import { ArrowUp, ArrowUpDown } from "lucide-react"
 import { focusRing } from "@/components/layout/styles"
 import { cn } from "@/lib/utils"
 
@@ -17,9 +17,6 @@ export function TableSortButton({
   ariaLabel?: string
   className?: string
 }) {
-  const Icon =
-    direction === null ? ArrowUpDown : direction === "asc" ? ArrowUp : ArrowDown
-
   return (
     <button
       type="button"
@@ -32,7 +29,23 @@ export function TableSortButton({
       aria-label={ariaLabel ?? `Sort by ${label}`}
     >
       <span className="min-w-0 text-left">{label}</span>
-      <Icon size={12} className="shrink-0" aria-hidden="true" />
+      <span className="relative size-3 shrink-0" aria-hidden="true">
+        <ArrowUpDown
+          size={12}
+          className={cn(
+            "absolute inset-0 transition-opacity duration-(--table-feedback-time) motion-reduce:transition-none",
+            direction && "opacity-0",
+          )}
+        />
+        <ArrowUp
+          size={12}
+          className={cn(
+            "absolute inset-0 transition-[opacity,rotate] duration-(--table-feedback-time) motion-reduce:transition-none",
+            !direction && "opacity-0",
+            direction === "desc" && "rotate-180",
+          )}
+        />
+      </span>
     </button>
   )
 }

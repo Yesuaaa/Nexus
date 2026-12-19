@@ -28,16 +28,24 @@ test("all web responses disable MIME sniffing", async () => {
   assert.equal(nosniff, "nosniff")
 })
 
-test("page CSP allows blob PDF frames and retains embedding protections", () => {
+test("page CSP permits PDF previews and the two About video frames", () => {
   for (const development of [false, true]) {
     const directives = buildContentSecurityPolicy(
       "test-nonce",
       "",
       development,
     ).split("; ")
-    assert.equal(
-      directives.find((directive) => directive.startsWith("frame-src ")),
-      "frame-src 'self' blob:",
+    assert.deepEqual(
+      directives
+        .find((directive) => directive.startsWith("frame-src "))
+        ?.split(" "),
+      [
+        "frame-src",
+        "'self'",
+        "blob:",
+        "https://www.youtube-nocookie.com/embed/My9sPOb0tHo",
+        "https://www.youtube-nocookie.com/embed/m32W6F7u6Mw",
+      ],
     )
     assert.ok(directives.includes("object-src 'none'"))
     assert.ok(directives.includes("frame-ancestors 'none'"))

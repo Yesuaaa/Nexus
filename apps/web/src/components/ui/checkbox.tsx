@@ -32,7 +32,7 @@ export function Checkbox({ className, ...props }: CheckboxProps) {
         className={cn(
           "pointer-events-none absolute inset-0 z-[1] m-auto size-[11px] text-white opacity-0 peer-checked:opacity-100",
           "[stroke-dasharray:1] [stroke-dashoffset:1] peer-checked:[stroke-dashoffset:0]",
-          "motion-safe:peer-checked:transition-[stroke-dashoffset] motion-safe:peer-checked:duration-200",
+          "motion-safe:transition-[stroke-dashoffset,opacity] motion-safe:duration-(--table-feedback-time)",
         )}
       />
     </span>

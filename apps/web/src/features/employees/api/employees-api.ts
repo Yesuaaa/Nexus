@@ -133,7 +133,11 @@ export async function getEmployeeStatusOptions(
 }
 
 export async function createEmployee(
-  input: EmployeeInput & { accountRole?: EmployeeAccountRole },
+  input: EmployeeInput &
+    (
+      | { accountRole: "ADMIN"; adminPageAccess?: string[] }
+      | { accountRole?: "STAFF"; adminPageAccess?: never }
+    ),
 ): Promise<Employee> {
   const result = await apiRequest<{ employee: Employee }>("/api/employees", {
     method: "POST",

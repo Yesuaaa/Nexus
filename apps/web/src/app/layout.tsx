@@ -30,6 +30,7 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic"
 
 const portalLoadingAppearance = `try{if(sessionStorage.getItem("nexus.auth.token")?.trim()&&sessionStorage.getItem("nexus.portal.appearance")==="dark")document.documentElement.dataset.portalLoadingAppearance="dark"}catch{}`
+const skipLandingIntroOnReload = `if(location.pathname==="/"&&performance.getEntriesByType("navigation")[0]?.type==="reload")document.documentElement.dataset.skipLandingIntro=""`
 
 export default async function RootLayout({
   children,
@@ -43,6 +44,10 @@ export default async function RootLayout({
         <script
           nonce={nonce}
           dangerouslySetInnerHTML={{ __html: portalLoadingAppearance }}
+        />
+        <script
+          nonce={nonce}
+          dangerouslySetInnerHTML={{ __html: skipLandingIntroOnReload }}
         />
       </head>
       <body suppressHydrationWarning>

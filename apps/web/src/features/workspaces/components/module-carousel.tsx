@@ -6,6 +6,9 @@ import { Button } from "@/components/ui/button"
 import type { WorkspaceModule } from "../../dashboard/model/workspace-modules"
 import { ModuleCard } from "./module-card"
 
+const visibleModules = 5
+const centerOffset = Math.floor(visibleModules / 2)
+
 export function ModuleCarousel({ modules }: { modules: WorkspaceModule[] }) {
   const [selectedIndex, setSelectedIndex] = useState(
     Math.floor((modules.length - 1) / 2),
@@ -14,13 +17,16 @@ export function ModuleCarousel({ modules }: { modules: WorkspaceModule[] }) {
   const swiped = useRef(false)
   const moduleCount = modules.length
   const activeIndex = Math.min(selectedIndex, moduleCount - 1)
-  const previewCount = 3
+  const lastStart = Math.max(0, moduleCount - visibleModules)
+  const clampStart = (start: number) => Math.max(0, Math.min(start, lastStart))
+  const firstVisible = clampStart(activeIndex - centerOffset)
 
   function move(direction: number) {
-    if (moduleCount > 1)
-      setSelectedIndex((current) =>
-        Math.max(0, Math.min(moduleCount - 1, current + direction)),
-      )
+    setSelectedIndex((current) => {
+      const start = clampStart(current - centerOffset)
+      const nextStart = clampStart(start + direction)
+      return nextStart === start ? current : nextStart + centerOffset
+    })
   }
 
   return (
@@ -59,19 +65,16 @@ export function ModuleCarousel({ modules }: { modules: WorkspaceModule[] }) {
     >
       {/* Clipping must not create a scroll container: focusing a distant card
           would otherwise scroll the track independently of activeIndex. */}
-      <div className="absolute inset-y-0 inset-x-14 overflow-clip [container-type:inline-size]">
+      <div className="absolute inset-y-0 inset-x-14 mx-auto max-w-[1480px] overflow-clip [container-type:inline-size] [--module-card-width:calc((100cqw_-_80px)/5)]">
         {modules.map((module, position) => {
-          const offset = position - activeIndex
-          const distance = Math.abs(offset)
+          const slot = position - firstVisible
 
           return (
             <div
-              key={`${module.id}-${position}`}
-              className="absolute top-1/2 w-[min(280px,100cqw)] transition-[left,transform] duration-500 ease-out motion-reduce:transition-none"
+              key={module.id}
+              className="absolute top-1/2 w-(--module-card-width) -translate-y-1/2 transition-[left] duration-500 ease-out motion-reduce:transition-none"
               style={{
-                left: `calc(50% + ${offset} * (min(280px, 100cqw) + 20px))`,
-                transform: "translate(-50%, -50%)",
-                zIndex: previewCount + 1 - distance,
+                left: `calc(${slot} * (var(--module-card-width) + 20px))`,
               }}
               onFocusCapture={(event) => {
                 // Keep pointer targets stationary between pointer-down and click.
@@ -99,7 +102,7 @@ export function ModuleCarousel({ modules }: { modules: WorkspaceModule[] }) {
           aria-label={label}
           data-no-tooltip
           disabled={
-            direction < 0 ? activeIndex === 0 : activeIndex === moduleCount - 1
+            direction < 0 ? firstVisible === 0 : firstVisible === lastStart
           }
           onClick={() => move(direction)}
           className="absolute z-30 size-11 -translate-y-1/2 rounded-full !border-0 p-0 text-[var(--portal-selected-text,#294c96)] hover:!border-0 disabled:opacity-0"
@@ -113,8 +116,8 @@ export function ModuleCarousel({ modules }: { modules: WorkspaceModule[] }) {
         </Button>
       ))}
       <span className="sr-only" aria-live="polite" aria-atomic="true">
-        {modules[activeIndex]?.title}, module {activeIndex + 1} of{" "}
-        {modules.length}
+        Modules {firstVisible + 1}–
+        {Math.min(firstVisible + visibleModules, moduleCount)} of {moduleCount}
       </span>
     </section>
   )

@@ -11,7 +11,7 @@ const email = (page: Page) => page.locator("#email")
 const password = (page: Page) => page.locator("#password")
 const submit = (page: Page) => page.locator('button[type="submit"]')
 const heading = (page: Page) =>
-  page.getByRole("heading", { name: "Sign in to Team Portal" })
+  page.getByRole("heading", { name: "Staff sign in", exact: true })
 const copy = getAuthCopy("en")
 
 async function fill(page: Page) {
@@ -157,7 +157,7 @@ test("PG-026-F006-A001-T006 workforce controls remain reachable at form breakpoi
         toggle: page.getByRole("button", { name: "Show password" }),
         language: page.getByRole("button", { name: "Language: English" }),
         submit: submit(page),
-        client: page.getByRole("link").and(page.locator('a[href="/login"]')),
+        recovery: page.getByRole("link", { name: "Forgot password?" }),
       }
       for (const control of Object.values(controls))
         await expect.soft(control).toBeVisible()
@@ -176,6 +176,7 @@ test("PG-026-F006-A001-T006 workforce controls remain reachable at form breakpoi
       expect.soft([...reached].sort()).toEqual(Object.keys(controls).sort())
       const padding = await page
         .locator(".auth-form-enter")
+        .first()
         .evaluate((node) => getComputedStyle(node).paddingLeft)
       testInfo.annotations.push({
         type: "form padding",
@@ -210,6 +211,7 @@ test("PG-026-F008-A001-T008 wrong portal clears local credentials when logout fa
     .soft(page.getByText(copy.workforceAccountRequired, { exact: true }))
     .toBeVisible()
   await expect.soft(submit(page)).toBeEnabled()
+  await expect(page.locator('a[href="/login"]')).toHaveCount(0)
   expect.soft(attempted).toBe(true)
   expect.soft(await storedTokens(page)).toEqual([null, null])
   expect(destinations).toEqual([])

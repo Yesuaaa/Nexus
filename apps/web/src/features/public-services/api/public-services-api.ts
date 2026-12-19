@@ -54,10 +54,11 @@ export function listPublicServices(
   query: string,
   page: number,
   signal?: AbortSignal,
-  category?: string,
+  { category, pageSize }: { category?: string; pageSize?: number } = {},
 ) {
   const params = new URLSearchParams({ q: query, page: String(page) })
   if (category) params.set("category", category)
+  if (pageSize !== undefined) params.set("pageSize", String(pageSize))
   return publicRequest<ServiceListing>("/services?" + params.toString(), {
     signal,
   })

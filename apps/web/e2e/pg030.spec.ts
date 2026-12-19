@@ -119,7 +119,7 @@ test("PG-030-F017-A001-T017 swipe thresholds and suppressed click", async ({
 }) => {
   const page = await browser.newPage({
     baseURL,
-    viewport: { width: 390, height: 844 },
+    viewport: { width: 1100, height: 844 },
     hasTouch: true,
   })
   try {
@@ -147,22 +147,22 @@ test("PG-030-F017-A001-T017 swipe thresholds and suppressed click", async ({
         emit("touchstart", 180)
         emit("touchend", 180 - delta)
       }, distance)
-    await expect(label).toContainText("module 3 of 6")
+    await expect(label).toContainText("Modules 1–5 of 6")
     for (const distance of [39, 40, -39, -40, 41, -41]) {
       await test.step("displacement " + distance, async () => {
         await swipe(distance)
         await expect(label).toContainText(
-          distance === 41 ? "module 4 of 6" : "module 3 of 6",
+          distance === 41 ? "Modules 2–6 of 6" : "Modules 1–5 of 6",
         )
       })
     }
     for (let index = 0; index < 6; index++) await swipe(41)
-    await expect(label).toContainText("module 6 of 6")
+    await expect(label).toContainText("Modules 2–6 of 6")
     await expect(
       rail.getByRole("button", { name: "Next module" }),
     ).toBeDisabled()
     for (let index = 0; index < 7; index++) await swipe(-41)
-    await expect(label).toContainText("module 1 of 6")
+    await expect(label).toContainText("Modules 1–5 of 6")
     await expect(
       rail.getByRole("button", { name: "Previous module" }),
     ).toBeDisabled()

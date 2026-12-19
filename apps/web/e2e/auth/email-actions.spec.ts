@@ -33,7 +33,7 @@ test("registration waits for the verification code before signing in", async ({
   })
   await page.goto("/register")
   await expect(
-    page.getByText("Begin your digital journey with EXP today."),
+    page.getByText("Track your bookings and work with your EXP team."),
   ).toBeVisible()
   await page.getByLabel("First name", { exact: true }).fill("Taylor")
   await page.getByLabel("Last name", { exact: true }).fill("Client")
@@ -55,7 +55,10 @@ test("registration waits for the verification code before signing in", async ({
   ).toBeVisible()
   expect(await storedTokens(page)).toEqual([null, null])
 
-  const input = page.getByLabel("Verification code")
+  const input = page.getByRole("textbox", {
+    name: "Verification code",
+    exact: true,
+  })
   const slots = page.locator('[data-slot="verification-code-digit"]')
   await expect(input).toBeFocused()
   await expect(input).toHaveAttribute("autocomplete", "one-time-code")

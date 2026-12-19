@@ -11,8 +11,7 @@ export async function NotFoundPage() {
       <PortalAppearanceBootstrap nonce={nonce} scope="parent" />
       <FullPageError
         code={404}
-        title="Page not found"
-        description="The page you are looking for may have moved, or the link is incorrect. Check the address or head back to your dashboard."
+        title="Sorry, We couldn't find this page"
         action={<NotFoundHomeLink />}
       />
     </div>

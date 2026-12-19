@@ -4,21 +4,109 @@
 /* Public routes and persistent UI only; portal utilities load with its layout. */
 @source "./app";
 @source not "./app/(portal)";
+@source "./components/layout/management-view-toggle.tsx";
 @source "./components/ui";
 @source "./features/auth";
 @source "./features/legal";
 @source "./features/landing";
+@source "./features/projects/components/featured-projects.tsx";
+@source "./features/projects/components/project-cover.tsx";
+@source "./features/projects/components/project-name.tsx";
 @source "./features/projects/components/project-showcase-card.tsx";
-@source "./features/projects/components/project-scroll-image.tsx";
 @source "./features/projects/components/showcase-image-grid.tsx";
+@source "./features/projects/pages/public-project-detail-page.tsx";
+@source "./features/projects/pages/public-projects-page.tsx";
 @source "./features/public-services";
 @source "./features/services/components/service-card-styles.ts";
 @source "./features/services/components/service-card.tsx";
-@source "./features/services/components/service-pagination.tsx";
+@source "./features/services/components/service-thumbnail.tsx";
 @source "./features/not-found";
 @source "./lib";
 
+@layer base {
+  :where(tbody > tr, [role="rowgroup"] > [role="row"]:has(> [role="cell"])) {
+    background-color: var(--background);
+    transition: background-color var(--table-feedback-time) ease-out;
+  }
+
+  @media (hover: hover) {
+    :where(
+      tbody > tr,
+      [role="rowgroup"] > [role="row"]:has(> [role="cell"])
+    ):where(:hover) {
+      background-color: var(--portal-hover, #f8fafd);
+    }
+  }
+
+  :where(tbody > tr, [role="row"]) :where([data-table-cell-highlight]) {
+    animation: table-highlight var(--table-update-time) ease-out;
+  }
+
+  :where(tbody > tr, [role="row"]):where([data-table-inserted]) {
+    animation: table-highlight var(--table-insert-time) ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :where(tbody > tr, [role="row"], [data-table-cell-highlight]) {
+      animation: none;
+      transition: none;
+    }
+  }
+
+  @keyframes table-highlight {
+    from {
+      box-shadow: inset 0 0 0 100vmax var(--table-feedback-tint);
+    }
+    to {
+      box-shadow: inset 0 0 0 100vmax transparent;
+    }
+  }
+
+  @keyframes table-skeleton-pulse {
+    50% {
+      opacity: 0.72;
+    }
+  }
+
+  :where(
+    .portal-table-frame [role="rowgroup"]:last-child > [role="row"]:last-child,
+    .portal-table-frame tbody:last-child > tr:last-child
+  ) {
+    border-radius: 0 0 7px 7px;
+  }
+
+  :where(.portal-table-frame tbody:last-child > tr:last-child > :first-child) {
+    border-bottom-left-radius: 7px;
+  }
+
+  :where(.portal-table-frame tbody:last-child > tr:last-child > :last-child) {
+    border-bottom-right-radius: 7px;
+  }
+}
+
+:where(tbody > tr, [role="rowgroup"] > [role="row"]):is(
+  [aria-selected="true"],
+  [data-state="selected"],
+  :has(input[type="checkbox"]:not([role="switch"]):checked)
+) {
+  background-color: var(--table-feedback-tint);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :is(tbody, [role="rowgroup"]) [data-skeleton] {
+    animation: table-skeleton-pulse 1800ms ease-in-out infinite;
+  }
+}
+
 :root {
+  --table-feedback-time: 150ms;
+  --table-update-time: 800ms;
+  --table-insert-time: 1000ms;
+  --table-feedback-tint: color-mix(
+    in srgb,
+    var(--portal-brand, #203f8c) 12%,
+    transparent
+  );
   font-family:
     var(--font-inter), "Inter Variable", ui-sans-serif, system-ui, sans-serif;
   color-scheme: light;
@@ -42,6 +130,11 @@
 }
 
 [data-portal-appearance="dark"] {
+  --table-feedback-tint: color-mix(
+    in srgb,
+    var(--portal-selected-text) 18%,
+    transparent
+  );
   color-scheme: dark;
   --portal-canvas: #101521;
   --error-page-canvas: var(--portal-canvas);
@@ -57,6 +150,8 @@
   --accent: #293b62;
   --accent-foreground: #e0e9ff;
   --ring: #83a2ff;
+  --portal-field-fill: var(--muted);
+  --portal-placeholder: #91a3bd;
   --portal-foreground: var(--foreground);
   --portal-muted-foreground: var(--muted-foreground);
   --portal-border: var(--border);
@@ -108,6 +203,38 @@
   --portal-scroll-track: #151c2b;
   --portal-scroll-thumb: #5679cf;
   --portal-scroll-thumb-hover: #789bf4;
+}
+
+/* Text entry and select controls share the dark surface across routes. */
+[data-portal-appearance="dark"] {
+  &
+    :is(
+      input:not([type]),
+      input:is(
+        [type="text"],
+        [type="email"],
+        [type="password"],
+        [type="tel"],
+        [type="url"],
+        [type="number"],
+        [type="date"],
+        [type="datetime-local"],
+        [type="month"],
+        [type="time"],
+        [type="week"]
+      ),
+      textarea,
+      select,
+      button[role="combobox"]
+    ):not(:disabled, [readonly], [aria-disabled="true"]) {
+    background-color: var(--portal-field-fill);
+  }
+
+  & :is(input, textarea)::placeholder,
+  & button[role="combobox"][data-placeholder],
+  & select:has(option[value=""]:checked) {
+    color: var(--portal-placeholder);
+  }
 }
 
 * {
@@ -223,7 +350,9 @@ body {
 
 @media (width >= 640px) {
   .toast-viewport[data-auth-toast] {
-    inset-block-start: max(96px, calc(env(safe-area-inset-top) + 88px));
+    inset-block-start: calc(
+      max(96px, env(safe-area-inset-top) + 88px) + var(--auth-gutter, 0px)
+    );
   }
 }
 

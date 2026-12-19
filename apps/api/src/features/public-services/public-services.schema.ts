@@ -31,6 +31,13 @@ export function pageInput(value: unknown): number {
   return Number(value)
 }
 
+export function servicePageSizeInput(value: unknown): number {
+  if (value === undefined) return 12
+  if (typeof value !== "string" || !/^(?:[1-9]|1[0-2])$/.test(value))
+    throw new HttpError(400, "Page size must be between 1 and 12.")
+  return Number(value)
+}
+
 export function searchInput(value: unknown): string {
   if (value === undefined) return ""
   if (typeof value !== "string" || value.length > 120)

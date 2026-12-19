@@ -7,7 +7,11 @@ import {
 } from "../auth/auth.middleware.js"
 import { Permission } from "../auth/auth.permissions.js"
 import { usersService } from "./users.service.js"
-import { readAdminAccess, updateAdminAccess } from "./admin-access.service.js"
+import {
+  readAdminAccess,
+  readAdminAccessCatalog,
+  updateAdminAccess,
+} from "./admin-access.service.js"
 import { listAdministrationLogs } from "./administration-logs.service.js"
 import { getPrisma } from "../../lib/db.js"
 import { fail } from "../../shared/http-error.js"
@@ -26,6 +30,11 @@ usersRouter.get(
     return response.json(await listAdministrationLogs(request.query))
   },
 )
+
+usersRouter.get("/access-catalog", async (_request, response) => {
+  response.set("Cache-Control", "private, no-store")
+  return response.json(await readAdminAccessCatalog())
+})
 
 usersRouter.get("/:id/access", async (request, response) => {
   response.set("Cache-Control", "private, no-store")

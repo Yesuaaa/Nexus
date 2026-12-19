@@ -171,6 +171,7 @@ export async function createEmployeeAccount(
   },
   passwordHash: string,
   role: typeof Role.ADMIN | typeof Role.STAFF = Role.STAFF,
+  adminPageAccess?: string[],
 ) {
   if (!employee.email) {
     throw new EmployeeError(400, "Email is required to create an account")
@@ -183,7 +184,9 @@ export async function createEmployeeAccount(
       position: employee.position,
       passwordHash,
       role,
-      ...(role === Role.ADMIN ? { adminAccessProfiles: [] } : {}),
+      ...(role === Role.ADMIN
+        ? { adminAccessProfiles: [], adminPageAccess }
+        : {}),
       isActive: employee.status !== EmployeeStatus.INACTIVE,
       departmentId: employee.departmentId,
       teamId: employee.teamId,

@@ -1003,7 +1003,7 @@ export function WorkspaceDeliverables({
             items={filteredRows}
             viewKey={JSON.stringify([settledQuery, serviceFilter])}
             quickKey={settledQuery}
-            animateRows={false}
+            animateRows
             autoRowHeight
             getKey={deliverableRowKey}
             rowClassName={(_row, _index, isLast) =>

@@ -1,12 +1,14 @@
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import { randomUUID } from "node:crypto"
 import { test } from "node:test"
+import { fileURLToPath } from "node:url"
 import type { PrismaClient } from "../src/generated/prisma/client.js"
 import { validateDepartmentCreateInput } from "../src/features/departments/departments.schema.js"
 import {
   DEFAULT_DEPARTMENTS,
   seedServiceCatalog,
-} from "../prisma/seed/service-catalog.js"
+} from "../prisma/demo-seed/setup.js"
 import {
   applyMigrations,
   migrationNames,
@@ -22,6 +24,29 @@ const catalogNames = [
   "Marketing Analytics & Reporting",
   "Technical SEO Audit",
 ]
+
+test("the seed entry point runs the local-only guard for development accounts", () => {
+  const seed = fileURLToPath(
+    new URL("../prisma/demo-seed/setup.js", import.meta.url),
+  )
+  const target = "postgresql://fixture:fixture@127.0.0.1:1/nexus_dev"
+  const result = spawnSync(process.execPath, [seed, "--dev-accounts"], {
+    env: {
+      ...process.env,
+      NODE_ENV: "production",
+      DATABASE_URL: target,
+      DIRECT_URL: target,
+    },
+    encoding: "utf8",
+    timeout: 10_000,
+  })
+  assert.ifError(result.error)
+  assert.equal(result.status, 1)
+  assert.match(
+    result.stderr,
+    /The development seed requires the local nexus_dev/,
+  )
+})
 
 /** The listings the catalog refresh retired, read from the migration itself. */
 async function retiredListings() {
@@ -143,14 +168,18 @@ test(
           departments: { connect: { name: "Marketing" } },
         },
       })
-    const client = await prisma.user.create({
-      data: { email: "seed-client@example.com", passwordHash: "unused" },
-    })
+    // The fixture still has the User columns from before the catalog release.
+    const clientId = randomUUID()
+    await db.query(
+      `INSERT INTO "User" ("id", "email", "passwordHash", "updatedAt")
+       VALUES ($1, $2, $3, CURRENT_TIMESTAMP)`,
+      [clientId, "seed-client@example.com", "unused"],
+    )
     const booked = await prisma.service.findUniqueOrThrow({
       where: { name: retired[0]!.name },
     })
     await prisma.serviceRequest.create({
-      data: { clientId: client.id, serviceId: booked.id, title: "Booking" },
+      data: { clientId, serviceId: booked.id, title: "Booking" },
     })
     for (const name of await migrationNames())
       if (name >= catalogMigration) await db.exec(await readMigration(name))

@@ -28,7 +28,7 @@ copy docker.env.example .env
 copy apps/api/.env.example apps/api/.env
 ```
 
-On macOS or Linux, use `cp` instead of `copy`. Generate a local `JWT_SECRET` using the command in `apps/api/.env.example` and set it in both files. Set `DEV_SEED_PASSWORD` in `apps/api/.env` to a strong local password if you want the four starter accounts.
+On macOS or Linux, use `cp` instead of `copy`. Generate a local `JWT_SECRET` using the command in `apps/api/.env.example` and set it in both files. Set `DEV_SEED_PASSWORD` in `apps/api/.env` to a strong local password if you want the five starter accounts.
 
 ```sh
 docker compose up -d --wait db
@@ -37,7 +37,7 @@ pnpm --filter @nexus/api db:seed:dev
 pnpm dev
 ```
 
-The optional seed creates `superadmin@nexus.test`, `admin@nexus.test`, `staff@nexus.test`, and `client@nexus.test` with the shared local password. It can fill missing starter accounts and preserves existing credentials. It accepts only the local `nexus_dev` database in development mode and refuses a database with other accounts.
+The optional seed creates `superadmin@nexus.test`, `admin@nexus.test`, `staff@nexus.test`, `head@nexus.test`, and `client@nexus.test` with the shared local password. It can fill missing starter accounts and preserves existing credentials. It accepts only the local `nexus_dev` database in development mode and refuses a database with other accounts.
 
 Open http://localhost:5173. Next.js forwards `/api` to the API on port 3001. `/api/health` checks process liveness, `/api/db-check` checks PostgreSQL connectivity, and `/api/ready` also verifies the required schema and migration history. Optional frontend settings are documented in `apps/web/.env.example`.
 
@@ -66,8 +66,6 @@ The API follows the same feature layout under `apps/api/src/features`: auth owns
 The API stores users and sessions in PostgreSQL. Apply the migrations above before using these endpoints. New passwords require at least 12 characters. Registration always creates a `USER`; a client-supplied role is ignored. Roles are `SUPERADMIN`, `ADMIN`, `STAFF`, and `USER` in API requests and responses. Their fixed permissions are documented in [docs/rbac.md](docs/rbac.md).
 
 Set `BOOTSTRAP_EMAIL` and `BOOTSTRAP_PASSWORD` in the API environment, then run `pnpm --filter @nexus/api db:seed` to create the first Superadmin. The seed skips creation if a Superadmin already exists, so it is safe to rerun. It will not change an existing account or password. Remove the bootstrap credentials from the environment afterward. An existing Superadmin can promote other accounts through the role endpoint. Prisma 7 only runs seeds when `prisma db seed` is invoked explicitly; applying migrations does not run the seed.
-
-To seed a separate Admin account, set `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` (at least 12 characters) in the API environment and run the same seed command. The Admin seed is skipped unless these variables are set. It creates an `ADMIN` account if the email is unused, skips an existing `ADMIN`, and fails if that email belongs to another role. It never changes an existing account or password. Remove the Admin bootstrap credentials after seeding.
 
 | Method  | Endpoint                    | Access            | Purpose                                   |
 | ------- | --------------------------- | ----------------- | ----------------------------------------- |

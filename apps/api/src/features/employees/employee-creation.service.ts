@@ -1,6 +1,7 @@
 /** Attribution wrapper for the two explicit Employee creation entry points. */
 import type { Prisma } from "../../generated/prisma/client.js"
 import type { ManagementOperation } from "../../shared/management-history.js"
+import { isAdminPageGrant } from "../auth/admin-access-catalog.js"
 import { writeAccountManagementChange } from "../users/account-management-history.js"
 import {
   createEmployee,
@@ -31,17 +32,34 @@ export async function createEmployeeWithAttribution(
   const employee = await createEmployee(tx, input, operation)
   const after = await tx.user.findUniqueOrThrow({
     where: { id: input.userId },
-    select: { role: true, isActive: true, departmentId: true, teamId: true },
+    select: {
+      role: true,
+      isActive: true,
+      departmentId: true,
+      teamId: true,
+      adminPageAccess: true,
+    },
   })
   if (mode === "NEW_ACCOUNT") {
+    const access = Array.isArray(after.adminPageAccess)
+      ? after.adminPageAccess.filter(isAdminPageGrant)
+      : undefined
     await writeAccountManagementChange(tx, operation, {
       origin: "EMPLOYEE_MANAGEMENT",
       action: "CREATED",
       subjectAccountId: input.userId,
-      changedFields: ["role", "isActive", "fullName", "email", "contactNumber"],
+      changedFields: [
+        "role",
+        "isActive",
+        "fullName",
+        "email",
+        "contactNumber",
+        ...(access ? ["adminPageAccess" as const] : []),
+      ],
       changes: {
         role: { before: null, after: after.role },
         isActive: { before: null, after: after.isActive },
+        ...(access ? { adminPageAccess: { before: null, after: access } } : {}),
       },
     })
   }

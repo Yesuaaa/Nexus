@@ -4,7 +4,7 @@ import {
   photographyShowcasePlan,
   preparePhotographyShowcaseBoard,
   showcaseBoardPlan,
-} from "../../../prisma/seed/showcase-kanban.js"
+} from "../../../prisma/demo-seed/showcase-kanban.js"
 
 test("photography showcase plan has distinct tasks and approved assignees", () => {
   const staff = ["staff-one", "staff-two", "staff-three"]

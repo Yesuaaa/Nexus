@@ -50,23 +50,13 @@ function parseAccess(input: unknown) {
   return input.slice().sort()
 }
 
-export async function readAdminAccess(auth: AuthContext, id: string) {
-  requireAccessEditor(auth, id)
-  const db = getPrisma()!
-  const [account, roles] = await Promise.all([
-    db.user.findFirst({
-      where: { id, role: Role.ADMIN, accountDeletedAt: null },
-      select: accessSelect,
-    }),
-    db.adminAccessRole.findMany({
-      where: { id: { in: adminAccessProfileIds } },
-      orderBy: { name: "asc" },
-      select: { id: true, name: true, permissions: true },
-    }),
-  ])
-  if (!account) fail(404, "Admin account not found")
+export async function readAdminAccessCatalog() {
+  const roles = await getPrisma()!.adminAccessRole.findMany({
+    where: { id: { in: adminAccessProfileIds } },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, permissions: true },
+  })
   return {
-    access: currentAccess(account),
     pages: adminAccessPages.map(({ id, group, label, grants }) => ({
       id,
       group,
@@ -78,8 +68,35 @@ export async function readAdminAccess(auth: AuthContext, id: string) {
       label: name,
       access: adminPageKeysForLegacy(permissions),
     })),
+  }
+}
+
+export async function readAdminAccess(auth: AuthContext, id: string) {
+  requireAccessEditor(auth, id)
+  const [account, catalog] = await Promise.all([
+    getPrisma()!.user.findFirst({
+      where: { id, role: Role.ADMIN, accountDeletedAt: null },
+      select: accessSelect,
+    }),
+    readAdminAccessCatalog(),
+  ])
+  if (!account) fail(404, "Admin account not found")
+  return {
+    ...catalog,
+    access: currentAccess(account),
     employeeId: account.employee?.employeeId ?? null,
   }
+}
+
+export function validateAdminAccess(input: unknown) {
+  const access = parseAccess(input)
+  const selected = new Set(access)
+  for (const key of access) {
+    const [page, action] = key.split(":")
+    if (action !== "read" && !selected.has(page + ":read"))
+      fail(400, "Select Read for each page before granting other actions")
+  }
+  return access
 }
 
 export async function updateAdminAccess(
@@ -88,14 +105,8 @@ export async function updateAdminAccess(
   input: { access?: unknown; previousAccess?: unknown },
 ) {
   requireAccessEditor(auth, id)
-  const access = parseAccess(input.access)
+  const access = validateAdminAccess(input.access)
   const expected = parseAccess(input.previousAccess)
-  const selected = new Set(access)
-  for (const key of access) {
-    const [page, action] = key.split(":")
-    if (action !== "read" && !selected.has(page + ":read"))
-      fail(400, "Select Read for each page before granting other actions")
-  }
   const operation = createManagementOperation(auth)
   return getPrisma()!.$transaction(async (tx) => {
     await lockRows(tx, "User", id)

@@ -396,7 +396,7 @@ test.describe("Authentication and session regression", () => {
     const missing = await page.goto("/missing-page")
     expect(missing?.status()).toBe(404)
     await expect(
-      page.getByRole("heading", { name: "Page not found" }),
+      page.getByRole("heading", { name: "Sorry, We couldn't find this page" }),
     ).toBeVisible()
     const main = page.getByRole("main")
     await expect(main).toHaveCSS("background-color", "rgb(16, 21, 33)")
@@ -512,7 +512,7 @@ test.describe("Authentication and session regression", () => {
       })
 
       await page
-        .getByLabel("Email", { exact: true })
+        .getByLabel("Work email", { exact: true })
         .fill(testAccounts[role].email)
       await page
         .getByLabel("Password", { exact: true })
@@ -532,7 +532,7 @@ test.describe("Authentication and session regression", () => {
     await mockApi(page, "ADMIN")
     await page.goto("/internal/login")
     await page
-      .getByLabel("Email", { exact: true })
+      .getByLabel("Work email", { exact: true })
       .fill(testAccounts.ADMIN.email)
     await page.getByLabel("Password", { exact: true }).fill("CorrectHorse123!")
     await page.getByRole("button", { name: "Sign in", exact: true }).click()

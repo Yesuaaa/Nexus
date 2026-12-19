@@ -16,6 +16,10 @@ import {
   sendPublicInquiry,
 } from "../api/public-services-api"
 import { publicServicePath } from "../model/public-service-link"
+import {
+  publicServiceNoteClass,
+  publicServicePrimaryClass,
+} from "../components/public-service-styles"
 import { withInquiryService } from "../model/service-inquiry-link"
 import type { InquiryInput, PublicService } from "../model/types"
 
@@ -168,7 +172,7 @@ export function PublicInquiryPage({
     <>
       <Link
         href={publicServicePath(service)}
-        className="public-services-back public-services-inquiry-back"
+        className="inline-flex min-h-11 items-center gap-2.5 text-xs font-semibold text-(color:--landing-action) underline-offset-[3px] hover:underline"
       >
         <ArrowLeft size={16} aria-hidden="true" className="shrink-0" />
         Back to {service.name} service
@@ -229,7 +233,7 @@ export function PublicInquiryPage({
                   <Alert variant="info" as="span" className="ms-2">
                     {copyFeedback}
                   </Alert>
-                  <p className="public-services-small">
+                  <p className={publicServiceNoteClass}>
                     Keep this reference for future follow-ups with our team.
                   </p>
                 </dd>
@@ -243,7 +247,11 @@ export function PublicInquiryPage({
                 </dd>
               </div>
             </dl>
-            <Button asChild variant="ghost" className="public-services-primary">
+            <Button
+              asChild
+              variant="ghost"
+              className={publicServicePrimaryClass}
+            >
               <Link href="/explore/services">Browse services</Link>
             </Button>
           </section>
@@ -394,12 +402,14 @@ export function PublicInquiryPage({
               <Button
                 type="submit"
                 variant="ghost"
-                className="public-services-primary"
+                className={publicServicePrimaryClass}
               >
                 {sending ? "Sending inquiry…" : "Send inquiry"}
               </Button>
             </fieldset>
-            <p className="public-services-small public-services-client-sign-in">
+            <p
+              className={`${publicServiceNoteClass} public-services-client-sign-in`}
+            >
               Already a client?{" "}
               <Link href={withInquiryService("/login", service.id)}>
                 Sign in to make a service request

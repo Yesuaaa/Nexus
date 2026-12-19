@@ -73,7 +73,7 @@ function PhaseTasks({
         items={phase.tasks}
         getKey={(task) => task.id}
         viewKey={phase.id}
-        animateRows={false}
+        animateRows
         autoRowHeight
         rowClassName={(_task, _index, isLast) =>
           cn(

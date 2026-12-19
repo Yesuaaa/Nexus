@@ -1,5 +1,130 @@
+import { pathToFileURL } from "node:url"
+import {
+  Role,
+  type Prisma,
+  type PrismaClient,
+} from "../../src/generated/prisma/client.js"
 import type { ServiceLogEvent } from "../../src/features/service-operation-logs/log-writer.js"
-import type { Prisma, PrismaClient } from "../../src/generated/prisma/client.js"
+import { hashPassword } from "../../src/features/auth/auth.password.js"
+import {
+  isStrongPassword,
+  PASSWORD_POLICY_MESSAGE,
+} from "../../src/shared/password-policy.js"
+import { getPrisma } from "../../src/lib/db.js"
+
+const accounts = [
+  {
+    role: Role.SUPERADMIN,
+    email: "superadmin@nexus.test",
+    fullName: "Local Superadmin",
+  },
+  { role: Role.ADMIN, email: "admin@nexus.test", fullName: "Local Admin" },
+  { role: Role.STAFF, email: "staff@nexus.test", fullName: "Local Staff" },
+  {
+    role: Role.STAFF,
+    email: "head@nexus.test",
+    fullName: "Local Department Head",
+  },
+  { role: Role.USER, email: "client@nexus.test", fullName: "Local Client" },
+]
+
+const departmentHeadEmail = "head@nexus.test"
+const developmentDepartment = {
+  name: "Development",
+  code: "DEV",
+  description: "Local development department for seeded head workflows",
+}
+
+function assertDevSeedTarget(env: NodeJS.ProcessEnv) {
+  const url = URL.parse(env.DATABASE_URL || env.DIRECT_URL || "")
+  if (
+    env.NODE_ENV !== "development" ||
+    !url ||
+    !["postgresql:", "postgres:"].includes(url.protocol) ||
+    !["127.0.0.1", "localhost", "[::1]", "db"].includes(url.hostname) ||
+    url.pathname !== "/nexus_dev" ||
+    !["", "?sslmode=disable"].includes(url.search)
+  ) {
+    throw new Error(
+      "The development seed requires the local nexus_dev PostgreSQL database and NODE_ENV=development",
+    )
+  }
+}
+
+async function seedDevAccounts(prisma: PrismaClient, password: string) {
+  await prisma.$transaction(
+    async (tx) => {
+      const existing = await tx.user.findMany({
+        select: {
+          email: true,
+          role: true,
+          isActive: true,
+          accountDeletedAt: true,
+        },
+      })
+      const hasOtherAccounts = existing.some(
+        (user) =>
+          !user.isActive ||
+          user.accountDeletedAt !== null ||
+          !accounts.some(
+            ({ email, role }) => email === user.email && role === user.role,
+          ),
+      )
+      if (hasOtherAccounts) {
+        throw new Error(
+          "Use a fresh development database or one with only the expected active development accounts",
+        )
+      }
+
+      for (const account of accounts) {
+        if (existing.some(({ email }) => email === account.email)) continue
+
+        await tx.user.create({
+          data: {
+            ...account,
+            passwordHash: await hashPassword(password),
+            ...(account.role === Role.STAFF && {
+              employee: {
+                create: {
+                  employeeId:
+                    account.email === departmentHeadEmail
+                      ? "EXP-DEV-HEAD"
+                      : "EXP-DEV-STAFF",
+                  fullName: account.fullName,
+                  email: account.email,
+                },
+              },
+            }),
+          },
+        })
+      }
+
+      const departmentHead = await tx.user.findUniqueOrThrow({
+        where: { email: departmentHeadEmail },
+        select: { id: true },
+      })
+      const department = await tx.department.upsert({
+        where: { name: developmentDepartment.name },
+        update: { headId: departmentHead.id },
+        create: { ...developmentDepartment, headId: departmentHead.id },
+        select: { id: true },
+      })
+
+      await tx.user.update({
+        where: { id: departmentHead.id },
+        data: { departmentId: department.id },
+      })
+      await tx.employee.update({
+        where: { userId: departmentHead.id },
+        data: {
+          departmentId: department.id,
+          position: "Department Head",
+        },
+      })
+    },
+    { isolationLevel: "Serializable" },
+  )
+}
 
 export const DEFAULT_DEPARTMENTS = [
   {
@@ -62,7 +187,7 @@ type CatalogService = {
  * were retired by that migration and deleted by
  * 20261207110000_delete_unused_legacy_services; never add them back here.
  */
-export const CATALOG_SERVICES: readonly CatalogService[] = [
+const CATALOG_SERVICES: readonly CatalogService[] = [
   {
     name: "Brand Identity Design",
     description:
@@ -331,4 +456,66 @@ export async function seedServiceCatalog(
     },
     { timeout: 30_000 },
   )
+}
+
+async function main() {
+  await import("dotenv/config")
+
+  const [mode, ...unexpected] = process.argv.slice(2)
+  if (
+    unexpected.length ||
+    !["--dev-accounts", "--services-only", "--additional-services"].includes(
+      mode,
+    )
+  ) {
+    throw new Error(
+      "Choose --dev-accounts, --services-only, or --additional-services",
+    )
+  }
+  const devAccountsOnly = mode === "--dev-accounts"
+  if (devAccountsOnly) assertDevSeedTarget(process.env)
+  const prisma = getPrisma()
+  if (!prisma) throw new Error("Set DATABASE_URL before seeding")
+  const catalogDepartmentsOnly = mode === "--additional-services"
+
+  try {
+    if (devAccountsOnly) {
+      const password = process.env.DEV_SEED_PASSWORD
+      if (!isStrongPassword(password)) {
+        throw new Error(`Set DEV_SEED_PASSWORD. ${PASSWORD_POLICY_MESSAGE}`)
+      }
+      await seedDevAccounts(prisma, password)
+      console.log("Development accounts ready: SUPERADMIN, ADMIN, STAFF, USER")
+      return
+    }
+    const created = await seedServiceCatalog(prisma, { catalogDepartmentsOnly })
+    console.log(
+      created
+        ? `Created ${created} of ${CATALOG_SERVICES.length} catalog services`
+        : "The service catalog is already set up; services were left unchanged",
+    )
+  } finally {
+    await prisma.$disconnect()
+  }
+}
+
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  main().catch((error: unknown) => {
+    if (
+      error instanceof Error &&
+      /self-signed certificate in certificate chain|unable to get local issuer certificate/i.test(
+        error.message,
+      )
+    ) {
+      console.error(
+        "Database TLS certificate is not trusted. Download the database CA certificate from Supabase Database Settings > SSL Configuration, then set sslmode=verify-full and sslrootcert in DATABASE_URL. See README.md.",
+      )
+    } else {
+      console.error(error)
+    }
+    process.exitCode = 1
+  })
 }

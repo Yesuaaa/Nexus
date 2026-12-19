@@ -15,7 +15,8 @@ This guide covers the Prisma 7 setup in Nexus. Run all commands from the reposit
 | [`apps/api/prisma/schema.prisma`](../apps/api/prisma/schema.prisma) | Models, relations, enums, and client generator                            |
 | [`apps/api/prisma/migrations`](../apps/api/prisma/migrations)       | Versioned SQL migrations; commit these with schema changes                |
 | [`apps/api/prisma.config.ts`](../apps/api/prisma.config.ts)         | CLI connection URL, schema path, migrations path, and seed command        |
-| [`apps/api/prisma/seed/seed.ts`](../apps/api/prisma/seed/seed.ts)   | Bootstrap accounts, departments, and services                             |
+| [`apps/api/prisma/seed/seed.ts`](../apps/api/prisma/seed/seed.ts)   | Bootstrap the first Superadmin                                            |
+| [`apps/api/prisma/demo-seed`](../apps/api/prisma/demo-seed)         | Demo data scripts, showcase fixtures, and the local cover backfill        |
 | [`apps/api/src/lib/db.ts`](../apps/api/src/lib/db.ts)               | Shared Prisma Client and PostgreSQL connection pool                       |
 | `apps/api/src/generated/prisma`                                     | Generated client; ignored by Git and regenerated locally or during builds |
 | `apps/api/.env`                                                     | Local API credentials; ignored by Git                                     |
@@ -72,9 +73,9 @@ This initializes a new database from migration history or applies pending migrat
 
 Generating the client updates TypeScript code; it does not update database tables. Prisma 7 requires explicit client generation and seeding after migrations. Nexus's API `dev`, `build`, `typecheck`, and `test` scripts already generate the client. See the [Prisma 7 CLI reference](https://www.prisma.io/docs/orm/v7/reference/prisma-cli-reference).
 
-The seed script creates the standard company departments and the five catalog services (Brand Identity Design, Customer Onboarding, Landing Page Optimization, Marketing Analytics & Reporting, and Technical SEO Audit) with their packages, key benefits, cover image paths, and department assignments. It matches the catalog published by migration `20261207100000_replace_legacy_service_catalog` and never recreates the 15 retired listings. The seed creates the catalog only on a database that has never had one: no services, and no Service Management change still in the 30-day operation log. Once any service exists, rerunning the seed never creates, recreates, or changes a service, so services an admin deleted or renamed are not added back, and every existing service keeps its description, availability, departments, packages, prices, and key benefits.
+The explicit catalog command creates the standard company departments and the five catalog services (Brand Identity Design, Customer Onboarding, Landing Page Optimization, Marketing Analytics & Reporting, and Technical SEO Audit) with their packages, key benefits, cover image paths, and department assignments. It matches the catalog published by migration `20261207100000_replace_legacy_service_catalog` and never recreates the 15 retired listings. The seed creates the catalog only on a database that has never had one: no services, and no Service Management change still in the 30-day operation log. Once any service exists, rerunning the seed never creates, recreates, or changes a service, so services an admin deleted or renamed are not added back, and every existing service keeps its description, availability, departments, packages, prices, and key benefits.
 
-To seed only the prerequisite departments and services without processing account bootstrap variables, run:
+To seed the prerequisite departments and services, run:
 
 ```sh
 pnpm --filter @nexus/api db:seed:services
@@ -164,34 +165,15 @@ The Payroll rollout revokes default table grants for Supabase client roles under
 
 ## Seeding accounts and departments
 
-For the first Superadmin, add these variables to `apps/api/.env`, replacing the example values:
+The main seed creates the first Superadmin. For production, open the [Database seed workflow](../.github/workflows/seed.yml) in GitHub Actions and select **Run workflow** on `main` after the database schema is ready. The workflow verifies the approved Supabase project, uses the API runtime connection, and shares the database release concurrency group. Add `BOOTSTRAP_EMAIL` and `BOOTSTRAP_PASSWORD` as GitHub `production` environment secrets. The workflow uses the same `DATABASE_URL`, `PRODUCTION_SUPABASE_PROJECT_REF`, and `SUPABASE_POOLER_HOST` settings as the release.
 
-```dotenv
-BOOTSTRAP_EMAIL="superadmin@example.com"
-BOOTSTRAP_PASSWORD="replace-with-a-unique-password-of-at-least-12-characters"
-```
-
-Optionally add a separate Admin:
-
-```dotenv
-ADMIN_BOOTSTRAP_EMAIL="admin@example.com"
-ADMIN_BOOTSTRAP_PASSWORD="replace-with-another-unique-password-of-at-least-12-characters"
-```
-
-Then run:
+For a local bootstrap, set the same two credentials in `apps/api/.env`. Use an unused email and a password of at least 12 characters. Then run:
 
 ```sh
 pnpm --filter @nexus/api db:seed
 ```
 
-The seed uses the runtime connection from `getPrisma()` and runs these steps in order:
-
-1. Create a Superadmin if none exists. An existing Superadmin causes this step to be skipped, even if inactive. Otherwise, valid bootstrap credentials and an unused email are required.
-2. Create the optional Admin if both Admin variables are supplied. An existing Admin with that email is skipped; another role using the email causes an error.
-3. Create the Executive, Administration, Advertising, Marketing, Customer Success, SEO, and Information Technology departments that do not exist yet. A department that already uses one of those names or codes (`EXEC`, `ADMIN`, `ADV`, `MKT`, `CS`, `SEO`, `IT`), including one an admin renamed, is left unchanged.
-4. Create the five catalog services if the database has never had a service catalog. Existing services are not changed.
-
-The seed does not reset existing account passwords or reactivate accounts. If an earlier step fails, later steps do not run. Remove bootstrap passwords from the environment after setup.
+If a Superadmin already exists, including an inactive one, the seed skips creation and preserves the existing credentials. Remove the bootstrap credentials after setup. The separate [catalog commands](#common-commands) seed departments and services.
 
 ## Browsing data
 

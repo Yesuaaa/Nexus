@@ -33,6 +33,131 @@ async function fillEmployeeFields(
     .fill("ValidPassword1!")
 }
 
+for (const role of ["Staff", "Admin"] as const) {
+  test(`Superadmin selects ${role} before entering employee details`, async ({
+    page,
+  }) => {
+    await restoreSession(page, "SUPERADMIN")
+    if (role === "Admin") {
+      await page.setViewportSize({ width: 900, height: 603 })
+      await page.route("**/api/auth/settings", (route) =>
+        route.fulfill({
+          json: { preferences: { appearance: "dark" }, sessions: [] },
+        }),
+      )
+    }
+    const submissions: Record<string, unknown>[] = []
+    let catalogRequests = 0
+    await page.route("**/api/employees", async (route) => {
+      if (route.request().method() !== "POST") return route.fallback()
+      submissions.push(route.request().postDataJSON())
+      await route.fulfill({
+        status: 201,
+        json: { employee: { fullName: "Jordan Reyes" } },
+      })
+    })
+    await page.route("**/api/users/access-catalog", async (route) => {
+      catalogRequests += 1
+      if (catalogRequests === 1) {
+        return route.fulfill({
+          status: 503,
+          json: { error: "Permissions unavailable" },
+        })
+      }
+      await route.fulfill({
+        json: {
+          pages: [
+            {
+              id: "employees",
+              group: "People & HR",
+              label: "Employee Management",
+              actions: ["read", "edit"],
+            },
+          ],
+          presets: [],
+        },
+      })
+    })
+    await page.goto("/accounts/employees")
+    if (role === "Admin") {
+      await expect(page.locator("body")).toHaveAttribute(
+        "data-portal-appearance",
+        "dark",
+      )
+    }
+    await page.getByRole("button", { name: "Create Employee" }).click()
+    const dialog = page.getByRole("dialog")
+    await expect(
+      dialog.getByRole("button", { name: "Continue" }),
+    ).toBeDisabled()
+    await expect(dialog.locator("#employee-id")).toHaveCount(0)
+    const progress = dialog.getByRole("navigation", {
+      name: "Employee creation progress",
+    })
+    await expect(progress.locator('[aria-current="step"]')).toContainText(
+      "Role",
+    )
+    const roleLabel = role === "Admin" ? "Administrator" : "Staff"
+    await dialog.getByText(roleLabel, { exact: true }).click()
+    await expect(
+      dialog.getByRole("radio", { name: roleLabel, exact: true }),
+    ).toBeChecked()
+    await dialog.getByRole("button", { name: "Continue" }).click()
+    await expect(progress.locator('[aria-current="step"]')).toContainText(
+      "Details",
+    )
+    await fillEmployeeFields(dialog)
+
+    if (role === "Admin") {
+      await dialog.getByRole("button", { name: "Configure Access" }).click()
+      await expect(progress.locator('[aria-current="step"]')).toContainText(
+        "Access",
+      )
+      await expect(dialog.getByText("Permissions unavailable")).toBeVisible()
+      await expect(
+        dialog.getByRole("button", { name: "Create Admin" }),
+      ).toBeDisabled()
+      await dialog.getByRole("button", { name: "Retry permissions" }).click()
+      await dialog
+        .getByRole("switch", { name: "Edit Employee Management", exact: true })
+        .click()
+      await dialog.getByRole("button", { name: "Back" }).click()
+      await expect(dialog.locator("#employee-email")).toHaveValue(
+        "jordan@example.com",
+      )
+      await dialog.getByRole("button", { name: "Configure Access" }).click()
+      await expect(
+        dialog.getByRole("switch", {
+          name: "Read Employee Management",
+          exact: true,
+        }),
+      ).toBeChecked()
+      await expect(
+        dialog.getByRole("switch", {
+          name: "Edit Employee Management",
+          exact: true,
+        }),
+      ).toBeChecked()
+    } else {
+      await expect(progress.getByText("Access", { exact: true })).toHaveCount(0)
+    }
+    expect(submissions).toHaveLength(0)
+    await dialog.getByRole("button", { name: `Create ${role}` }).click()
+    await expect(dialog).toHaveCount(0)
+    expect(submissions).toHaveLength(1)
+    expect(submissions[0].accountRole).toBe(role.toUpperCase())
+    if (role === "Admin") {
+      expect(submissions[0].adminPageAccess).toEqual([
+        "employees:edit",
+        "employees:read",
+      ])
+    } else {
+      expect(catalogRequests).toBe(0)
+      expect(submissions[0]).not.toHaveProperty("adminPageAccess")
+    }
+  })
+}
+
 test("employee creation blocks invalid contact data before making an API request", async ({
   page,
 }) => {

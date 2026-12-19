@@ -236,7 +236,7 @@ export function WorkspaceTeam({
               getKey={(row) => row.id}
               viewKey={JSON.stringify([settledSearch, streamId])}
               quickKey={settledSearch}
-              animateRows={false}
+              animateRows
               autoRowHeight
               rowClassName={(_person, _index, isLast) =>
                 cn(

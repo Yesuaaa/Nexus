@@ -28,7 +28,7 @@ export function ServicePagination({
     (_, index) => Math.max(1, Math.min(page - 2, pageCount - 4)) + index,
   )
   return (
-    <footer className="mt-5 flex min-h-[62px] items-center justify-between gap-4 rounded-xl border border-[var(--portal-border,#dce3ee)] bg-transparent px-4 py-2 text-xs text-[var(--portal-muted-foreground,#60789e)] max-[560px]:flex-col max-[560px]:justify-center">
+    <footer className="mt-5 flex min-h-[62px] items-center justify-between gap-4 rounded-xl border border-[var(--portal-border,#dce3ee)] bg-transparent px-4 py-2 text-xs max-[560px]:flex-col max-[560px]:justify-center">
       <span
         role="status"
         aria-live="polite"

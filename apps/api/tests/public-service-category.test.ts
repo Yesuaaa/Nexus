@@ -103,6 +103,33 @@ test(
       ["Web 12"],
     )
     assert.equal(body.services[0]?.iconKey, "code")
+
+    for (const page of [1, 2, 3]) {
+      const response = await fetch(
+        `${origin}/api/public/services?q=Website&category=code&page=${page}&pageSize=6`,
+      )
+      assert.equal(response.status, 200)
+      const { services, ...pagination } = (await response.json()) as {
+        total: number
+        page: number
+        pageSize: number
+        services: { name: string; iconKey: string }[]
+      }
+      assert.deepEqual(pagination, { total: 13, page, pageSize: 6 })
+      assert.deepEqual(
+        services.map(({ name }) => name),
+        Array.from(
+          { length: page === 3 ? 1 : 6 },
+          (_, index) =>
+            `Web ${String((page - 1) * 6 + index).padStart(2, "0")}`,
+        ),
+      )
+    }
+    const invalidPageSize = await fetch(
+      `${origin}/api/public/services?pageSize=13`,
+    )
+    assert.equal(invalidPageSize.status, 400)
+
     const invalid = await fetch(
       `${origin}/api/public/services?category=invalid`,
     )
@@ -150,13 +177,17 @@ test(
         description: "An initial listing",
       },
     })
-    const client = await prisma.user.create({
-      data: { email: "catalog@example.com", passwordHash: "unused" },
-    })
+    const clientId = "catalog-fixture-client"
+    // Seed the historical schema directly so newer Prisma defaults are not inserted.
+    await db.query(
+      `INSERT INTO "User" ("id", "email", "passwordHash", "updatedAt")
+       VALUES ($1, $2, $3, now())`,
+      [clientId, "catalog@example.com", "unused"],
+    )
     const booking = await prisma.serviceRequest.create({
       data: {
         serviceId: old.id,
-        clientId: client.id,
+        clientId,
         title: "Existing booking",
       },
     })

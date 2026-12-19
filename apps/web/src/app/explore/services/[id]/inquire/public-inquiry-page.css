@@ -1,13 +1,3 @@
-.public-services-back.public-services-inquiry-back {
-  min-height: 44px;
-  color: var(--landing-action);
-  font-weight: 600;
-}
-.public-services-back.public-services-inquiry-back:hover {
-  color: var(--landing-action);
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
 .public-services-inquiry-layout {
   display: grid;
   grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);

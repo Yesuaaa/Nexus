@@ -456,7 +456,7 @@ test("registration handles HTTP 400 validation responses and permits a corrected
   await createAccountButton(page).click()
 
   await expect(
-    page.getByRole("button", { name: /Account unavailable/ }),
+    page.getByRole("group", { name: "Account unavailable", exact: true }),
   ).toBeVisible()
   await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
     validRegistration.email,
@@ -491,8 +491,10 @@ test("registration server errors retain form values and permit retry", async ({
   await createAccountButton(page).click()
 
   await expect(
-    page.getByText("The server is having trouble. Please try again shortly."),
-  ).toBeVisible()
+    page.getByRole("group", { name: "Account unavailable", exact: true }),
+  ).toHaveAccessibleDescription(
+    "The server is having trouble. Please try again shortly.",
+  )
   await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
     validRegistration.email,
   )
@@ -521,10 +523,10 @@ test("registration rate limits keep the form open without creating a session", a
   await createAccountButton(page).click()
 
   await expect(
-    page.getByText("Too many requests. Wait a minute and try again.", {
-      exact: true,
-    }),
-  ).toBeVisible()
+    page.getByRole("group", { name: "Account unavailable", exact: true }),
+  ).toHaveAccessibleDescription(
+    "Too many requests. Wait a minute and try again.",
+  )
   await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
     validRegistration.email,
   )
@@ -550,10 +552,10 @@ test("registration network failures retain values and permit retry", async ({
   await createAccountButton(page).click()
 
   await expect(
-    page.getByText(
-      "Can't reach the server. Check your connection and try again.",
-    ),
-  ).toBeVisible()
+    page.getByRole("group", { name: "Account unavailable", exact: true }),
+  ).toHaveAccessibleDescription(
+    "Can't reach the server. Check your connection and try again.",
+  )
   await expect(page.getByLabel("Email address", { exact: true })).toHaveValue(
     validRegistration.email,
   )

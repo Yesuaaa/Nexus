@@ -4,8 +4,8 @@ import { startPgliteDatabase } from "../../support/pglite-app.js"
 import {
   assertPhase2Target,
   bootstrapShowcase,
-} from "../../../prisma/seed/showcase-phase2-foundation.js"
-import { seedShowcase } from "../../../prisma/seed/showcase-core.js"
+} from "../../../prisma/demo-seed/showcase-phase2-foundation.js"
+import { seedShowcase } from "../../../prisma/demo-seed/showcase-core.js"
 
 const env = (database: string) => ({
   NODE_ENV: "development",
