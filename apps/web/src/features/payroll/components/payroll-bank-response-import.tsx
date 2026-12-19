@@ -4,7 +4,9 @@ import { Paperclip } from "lucide-react"
 import { AttachmentPreview } from "@/features/request-workflow/components/attachment-preview"
 import { useId, useRef, useState } from "react"
 import { Alert } from "@/components/ui/alert"
+import { AccordionSection } from "@/components/ui/simple-accordion"
 import { Form } from "@/components/ui/form"
+import { Pill, type PillTone } from "@/components/ui/pill"
 import {
   DetailItem,
   DetailList,
@@ -16,25 +18,21 @@ import {
   SidePanelSection,
 } from "@/components/ui/side-panel"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
 import {
   apiRequest,
   downloadAuthenticatedFile,
 } from "@/features/auth/api/auth-api"
 import { errorMessage } from "@/lib/error-message"
+import { formatDateTime, humanizeEnum } from "@/lib/format"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import {
   bankFormatsPath,
   genericBankFormat,
   postBankFile,
+  type BankFile,
 } from "../api/payroll-bank-files-api"
+import { formatPayrollMoney } from "../model/money"
 import { BankFormatSelect } from "./payroll-bank-format-select"
 
 const headers = [
@@ -96,6 +94,22 @@ type Preview = {
     classification: string
     issue: string | null
   }[]
+}
+
+const responseTones: Readonly<Partial<Record<string, PillTone>>> = {
+  SUCCESS: "success",
+  PARTIAL_SUCCESS: "warning",
+  PENDING: "warning",
+  FAILED: "danger",
+  REJECTED: "danger",
+  RETURNED: "danger",
+}
+
+const matchTones: Readonly<Partial<Record<string, PillTone>>> = {
+  EXACT_MATCH: "success",
+  INVALID_REFERENCE: "danger",
+  CONFLICTING_REFERENCE: "danger",
+  UNMATCHED: "warning",
 }
 
 const formatUrl = (id: string) => `${bankFormatsPath}/${id}/response-formats`
@@ -357,23 +371,23 @@ function ResponseFormatsDialog({
 
 export function BankResponseImport({
   path,
-  profileId,
+  file,
   manage,
 }: {
   path: string
-  profileId: string
+  file: BankFile
   manage: boolean
 }) {
   const [open, setOpen] = useState(false)
   return (
     <>
-      <Button variant="outline" onClick={() => setOpen(true)}>
+      <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
         {manage ? "Import Bank Response" : "Bank responses"}
       </Button>
       {open && (
-        <ImportDialog
+        <ImportPanel
           path={path}
-          profileId={profileId}
+          exportFile={file}
           manage={manage}
           close={() => setOpen(false)}
         />
@@ -382,17 +396,18 @@ export function BankResponseImport({
   )
 }
 
-function ImportDialog({
+function ImportPanel({
   path,
-  profileId,
+  exportFile,
   manage,
   close,
 }: {
   path: string
-  profileId: string
+  exportFile: BankFile
   manage: boolean
   close: () => void
 }) {
+  const profileId = exportFile.version.profileId
   const formats = useAsyncResource(
     (signal) => apiRequest<ResponseVersion[]>(formatUrl(profileId), { signal }),
     [profileId],
@@ -409,6 +424,19 @@ function ImportDialog({
   const [error, setError] = useState("")
   const [notice, setNotice] = useState("")
   const [busy, setBusy] = useState(false)
+  const [importingAnother, setImportingAnother] = useState(false)
+  const latest = imports.data?.[0]
+  const completed = Boolean(latest) && !importingAnother
+  const showForm = manage && !imports.loading && !imports.error && !completed
+
+  function resetUpload() {
+    setVersion("")
+    setFile(null)
+    setPreview(null)
+    setError("")
+    setNotice("")
+  }
+
   async function upload(validate: boolean) {
     if (!file || !version) return
     setBusy(true)
@@ -437,13 +465,14 @@ function ImportDialog({
           path,
           request,
         )
-        setNotice(
-          response.replay
-            ? "This file was already imported."
-            : `Imported ${response.record.summary.total} rows for Finance review.`,
-        )
-        setPreview(null)
-        imports.retry()
+        imports.setData((records) => {
+          if (records?.some(({ id }) => id === response.record.id))
+            return records
+          return [response.record, ...(records ?? [])]
+        })
+        resetUpload()
+        setImportingAnother(false)
+        if (response.replay) setNotice("This file was already imported.")
       }
     } catch (reason) {
       setError(errorMessage(reason, "The bank response request failed."))
@@ -452,24 +481,66 @@ function ImportDialog({
     }
   }
   return (
-    <Dialog
+    <SidePanel
       open
+      readable
+      layout="responsive"
+      busy={busy}
       onOpenChange={(next) => {
         if (!next && !busy) close()
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-3xl">
-        <DialogHeader>
-          <DialogTitle>
-            {manage ? "Import Bank Response" : "Bank responses"}
-          </DialogTitle>
-          <DialogDescription>{genericBankFormat}</DialogDescription>
-        </DialogHeader>
+      <SidePanelHeader
+        title={manage ? "Import Bank Response" : "Bank responses"}
+        description={genericBankFormat}
+        meta={completed && <Pill tone="success">Imported</Pill>}
+        closeDisabled={busy}
+      />
+      <SidePanelBody>
+        <SidePanelSection title="Payment file">
+          <DetailList>
+            <DetailItem label="Filename">
+              <span className="break-all">{exportFile.fileName}</span>
+            </DetailItem>
+            <DetailItem label="Instructions">
+              {exportFile.instructionCount}
+            </DetailItem>
+            <DetailItem label="Total">
+              {formatPayrollMoney(exportFile.total)}
+            </DetailItem>
+          </DetailList>
+        </SidePanelSection>
         {(error || imports.error || formats.error) && (
           <Alert role="alert">{error || imports.error || formats.error}</Alert>
         )}
-        {notice && <p role="status">{notice}</p>}
-        {manage && (
+        {notice && (
+          <p role="status" className="text-sm">
+            {notice}
+          </p>
+        )}
+        {completed && latest && (
+          <SidePanelSection title="Response imported">
+            <div role="status">
+              <DetailList layout="summary">
+                <DetailItem label="Rows imported" emphasis>
+                  {latest.summary.total}
+                </DetailItem>
+                <DetailItem label="Matched" emphasis>
+                  {latest.summary.matched}
+                </DetailItem>
+              </DetailList>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Review the imported evidence in Payroll Reconciliation.
+            </p>
+          </SidePanelSection>
+        )}
+        {imports.loading && !latest && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Loading import history.
+          </p>
+        )}
+        {showForm && (
           <div className="grid gap-3">
             <BankFormatSelect
               label="Response format version"
@@ -537,83 +608,177 @@ function ImportDialog({
                 CSV up to 256 KB.
               </p>
             </div>
-            <div>
-              <Button
-                variant="outline"
-                disabled={busy || !file || !version}
-                onClick={() => void upload(true)}
-              >
-                Validate and preview
-              </Button>
-            </div>
             {preview && (
-              <>
-                <p className="text-sm">
-                  {preview.summary.total} rows · {preview.summary.matched}{" "}
-                  matched · {preview.summary.unmatched} unmatched ·{" "}
-                  {preview.summary.invalid} invalid ·{" "}
-                  {preview.summary.duplicates} duplicates
-                </p>
-                <p className="text-sm">
-                  {Object.entries(preview.summary.statuses)
-                    .map(
-                      ([status, count]) =>
-                        `${status.replaceAll("_", " ")} ${count}`,
-                    )
-                    .join(" · ")}
-                </p>
-                <ul className="max-h-48 space-y-1 overflow-auto rounded border p-2 text-sm">
+              <SidePanelSection
+                title="Response preview"
+                action={
+                  <Pill
+                    tone={
+                      preview.summary.invalid || preview.summary.unmatched
+                        ? "warning"
+                        : "success"
+                    }
+                  >
+                    {preview.summary.invalid || preview.summary.unmatched
+                      ? "Needs review"
+                      : "Validated"}
+                  </Pill>
+                }
+              >
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <p className="min-w-0 text-sm">
+                    {preview.summary.total} rows · {preview.summary.matched}{" "}
+                    matched · {preview.summary.unmatched} unmatched ·{" "}
+                    {preview.summary.invalid} invalid ·{" "}
+                    {preview.summary.duplicates} duplicates
+                  </p>
+                  <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1.5">
+                    {Object.entries(preview.summary.statuses).map(
+                      ([status, count]) => (
+                        <Pill
+                          key={status}
+                          tone={responseTones[status] ?? "neutral"}
+                        >
+                          {humanizeEnum(status)} {count}
+                        </Pill>
+                      ),
+                    )}
+                  </div>
+                </div>
+                {preview.rows.length > 0 &&
+                  preview.rows.every(
+                    (row) => row.match === "INVALID_REFERENCE",
+                  ) && (
+                    <Alert>
+                      Check that this response belongs to the payment file shown
+                      above.
+                    </Alert>
+                  )}
+                <ul className="divide-y divide-border rounded-md border border-border text-sm">
                   {preview.rows.map((row) => (
-                    <li key={row.rowNumber}>
-                      Row {row.rowNumber} · {row.currency} {row.amount} ·{" "}
-                      {row.classification} · {row.match}
-                      {row.issue && ` · ${row.issue}`}
+                    <li key={row.rowNumber} className="grid gap-1 px-3 py-2">
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                        <span className="min-w-0 font-medium tabular-nums">
+                          Row {row.rowNumber} · {row.currency} {row.amount}
+                        </span>
+                        <div className="ml-auto flex max-w-full flex-wrap justify-end gap-1.5">
+                          <Pill
+                            tone={
+                              responseTones[row.classification] ?? "neutral"
+                            }
+                          >
+                            {humanizeEnum(row.classification)}
+                          </Pill>
+                          <Pill tone={matchTones[row.match] ?? "neutral"}>
+                            {humanizeEnum(row.match)}
+                          </Pill>
+                        </div>
+                      </div>
+                      {row.issue && <span>{row.issue}</span>}
                     </li>
                   ))}
                 </ul>
-                <div>
-                  <Button disabled={busy} onClick={() => void upload(false)}>
-                    {preview.alreadyImported
-                      ? "Acknowledge import replay"
-                      : "Confirm import"}
-                  </Button>
-                </div>
-              </>
+              </SidePanelSection>
             )}
           </div>
         )}
-        <h3 className="font-medium">Import history</h3>
-        {imports.data?.map((record) => (
-          <div key={record.id} className="grid gap-1 border-b pb-2 text-sm">
-            <p>
-              {record.fileName} · Response v{record.format.version} ·{" "}
-              {record.summary.total} rows
+        <SidePanelSection title="Import history">
+          {!imports.loading && !imports.error && !imports.data?.length && (
+            <p className="text-sm text-muted-foreground">
+              No responses imported yet.
             </p>
-            <p className="break-all">Import {record.id}</p>
-            <p className="break-all">SHA-256 {record.checksum}</p>
-            {manage && (
-              <div>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setError("")
-                    void downloadAuthenticatedFile(
-                      `${path}/${record.id}/download`,
-                      record.fileName,
-                    ).catch((reason: unknown) =>
-                      setError(
-                        errorMessage(reason, "The evidence download failed."),
-                      ),
-                    )
-                  }}
-                >
-                  Download original response
-                </Button>
+          )}
+          {imports.data?.map((record) => (
+            <div
+              key={record.id}
+              className="grid gap-3 rounded-lg border border-border p-4"
+            >
+              <div className="grid gap-1">
+                <p className="break-all text-sm font-medium">
+                  {record.fileName}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {formatDateTime(record.createdAt, "Asia/Manila")} · Response v
+                  {record.format.version} · {record.summary.total}{" "}
+                  {record.summary.total === 1 ? "row" : "rows"}
+                </p>
               </div>
-            )}
-          </div>
-        ))}
-      </DialogContent>
-    </Dialog>
+              <AccordionSection title="Import details">
+                <DetailList layout="rows">
+                  <DetailItem label="Import reference">
+                    <span className="break-all">{record.id}</span>
+                  </DetailItem>
+                  <DetailItem label="SHA-256">
+                    <span className="break-all">{record.checksum}</span>
+                  </DetailItem>
+                </DetailList>
+              </AccordionSection>
+              {manage && (
+                <div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setError("")
+                      void downloadAuthenticatedFile(
+                        `${path}/${record.id}/download`,
+                        record.fileName,
+                      ).catch((reason: unknown) =>
+                        setError(
+                          errorMessage(reason, "The evidence download failed."),
+                        ),
+                      )
+                    }}
+                  >
+                    Download original response
+                  </Button>
+                </div>
+              )}
+            </div>
+          ))}
+        </SidePanelSection>
+      </SidePanelBody>
+      <SidePanelFooter>
+        {manage && completed && (
+          <SidePanelButton
+            variant="secondary"
+            onClick={() => {
+              setNotice("")
+              setImportingAnother(true)
+            }}
+          >
+            Import another response
+          </SidePanelButton>
+        )}
+        <SidePanelButton
+          variant={completed ? "primary" : "secondary"}
+          disabled={busy}
+          onClick={() => {
+            if (importingAnother) {
+              resetUpload()
+              setImportingAnother(false)
+            } else close()
+          }}
+        >
+          {importingAnother ? "Back" : completed || !manage ? "Done" : "Close"}
+        </SidePanelButton>
+        {showForm && (
+          <SidePanelButton
+            variant={preview ? "secondary" : "primary"}
+            disabled={busy || !file || !version}
+            onClick={() => void upload(true)}
+          >
+            {busy && !preview ? "Validating." : "Validate and preview"}
+          </SidePanelButton>
+        )}
+        {showForm && preview && (
+          <SidePanelButton disabled={busy} onClick={() => void upload(false)}>
+            {preview.alreadyImported
+              ? "Acknowledge import replay"
+              : "Confirm import"}
+          </SidePanelButton>
+        )}
+      </SidePanelFooter>
+    </SidePanel>
   )
 }

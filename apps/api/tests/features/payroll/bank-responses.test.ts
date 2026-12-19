@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { createHash, randomUUID } from "node:crypto"
-import { test } from "node:test"
+import { test, type TestContext } from "node:test"
 import { billingPayrollReport } from "../../../src/features/billing/billing-payroll-report.js"
 import { billingCashPlanning } from "../../../src/features/billing/billing-cash-planning.js"
 import {
@@ -103,10 +103,8 @@ test("bank response CSV validates file structure and normalizes controlled statu
   )
 })
 
-test(
-  "bank response import preserves the ledger until independent settlement and linked reversal",
-  { timeout: 90_000 },
-  async (t) => {
+function bankResponseWorkflow(synthetic: boolean) {
+  return async (t: TestContext) => {
     const previous = process.env.PAYROLL_DESTINATION_ENCRYPTION_KEY
     process.env.PAYROLL_DESTINATION_ENCRYPTION_KEY = "42".repeat(32)
     t.after(() => {
@@ -194,7 +192,7 @@ test(
       "BLOCKED",
     )
     const itemId = pay.items[0]!.id
-    const account = "00003450001"
+    const account = synthetic ? "0000000001" : "00003450001"
     const items: {
       payoutItemId: string
       destinationId: string
@@ -204,7 +202,7 @@ test(
     for (const [index, item] of pay.items.entries()) {
       const destinationId = randomUUID()
       const { version, ...cipher } = encryptPayrollDestination(
-        account,
+        synthetic ? "TEST-BPI-0001" : account,
         item.employeeId,
         destinationId,
       )
@@ -212,8 +210,8 @@ test(
         data: {
           id: destinationId,
           employeeId: item.employeeId,
-          environment: "REAL",
-          channel: "BANK_TRANSFER",
+          environment: synthetic ? "XENDIT_TEST" : "REAL",
+          channel: synthetic ? "PH_BPI" : "BANK_TRANSFER",
           status: "APPROVED",
           holderName: "Synthetic employee",
           masked: "**** 0001",
@@ -248,6 +246,10 @@ test(
     }
     const exported = await call(base, maker.headers, exportPath, exportRequest)
     assert.equal(exported.status, 201)
+    assert.equal(
+      String(exported.json.fileName).startsWith("TEST-ONLY_"),
+      synthetic,
+    )
     const path =
       base +
       "/payroll/disbursements" +
@@ -451,6 +453,9 @@ test(
     assert.equal(saved.status, 200)
     assert.match(saved.headers.get("cache-control") ?? "", /no-store/)
     assert.deepEqual(Buffer.from(await saved.arrayBuffer()), bytes)
+    const receipt = Buffer.from(
+      "%PDF-1.4\n" + "Synthetic receipt\n".repeat(1200),
+    )
     const payload = {
       itemId,
       bankInstructionId: instruction.id,
@@ -464,6 +469,16 @@ test(
       reason: "Independently verified amount",
       confirmedLive: true,
     }
+    const attachmentPayload = {
+      ...payload,
+      evidence: undefined,
+      evidenceFile: {
+        name: "synthetic-receipt.pdf",
+        mimeType: "application/pdf",
+        uploadId: randomUUID(),
+        content: receipt.toString("base64"),
+      },
+    }
     const confirm = (body: object, headers = finance.headers) =>
       fetch(reconciliation + "/verified-settlements", {
         method: "POST",
@@ -472,6 +487,18 @@ test(
       })
     assert.equal((await confirm(payload, maker.headers)).status, 403)
     assert.equal((await confirm(payload, supervisor.headers)).status, 403)
+    assert.equal(
+      (
+        await confirm({
+          ...attachmentPayload,
+          evidenceFile: {
+            ...attachmentPayload.evidenceFile,
+            content: "YQ==",
+          },
+        })
+      ).status,
+      400,
+    )
     assert.equal((await confirm({ ...payload, amount: "6000.01" })).status, 409)
     assert.equal((await confirm({ ...payload, currency: "USD" })).status, 400)
     assert.equal(
@@ -514,22 +541,68 @@ test(
     assert.equal(await prisma.payrollBankResponseReview.count(), 0)
     const reject = await rejectConflict()
     assert.equal(reject.status, 201, await reject.clone().text())
+    if (synthetic) {
+      const previousMode = process.env.NODE_ENV
+      t.after(() => {
+        if (previousMode === undefined) delete process.env.NODE_ENV
+        else process.env.NODE_ENV = previousMode
+      })
+      const local = new URL(process.env.DATABASE_URL!)
+      local.pathname = "/nexus_dev"
+      process.env.DATABASE_URL = local.href
+      process.env.NODE_ENV = "production"
+      const blocked = await confirm(attachmentPayload)
+      assert.equal(blocked.status, 409)
+      assert.match(
+        await blocked.text(),
+        /only be confirmed in local development/,
+      )
+      process.env.NODE_ENV = "development"
+      process.env.DATABASE_URL = new URL(
+        "/postgres?sslmode=disable",
+        local,
+      ).href
+      assert.equal((await confirm(attachmentPayload)).status, 409)
+      assert.deepEqual(await readBalances(), opening)
+      process.env.DATABASE_URL = local.href
+    }
     assert.equal(
       (
         await withRejectedBankAudit(prisma, "DISBURSEMENT_BANK_CONSUMED", () =>
-          confirm(payload),
+          confirm(attachmentPayload),
         )
       ).status,
       500,
     )
     assert.deepEqual(await readBalances(), opening)
-    const confirmed = await Promise.all([confirm(payload), confirm(payload)])
+    assert.equal(await prisma.payrollSettlementEvidenceFile.count(), 0)
+    const confirmed = await Promise.all([
+      confirm(attachmentPayload),
+      confirm(attachmentPayload),
+    ])
     assert.deepEqual(
       confirmed.map((response) => response.status).sort(),
       [201, 409],
     )
     const payment = await prisma.payrollVerifiedSettlement.findFirstOrThrow()
     assert.equal(payment.bankResponseRowId, successRow.id)
+    assert.equal(payment.evidence, "synthetic-receipt.pdf")
+    assert.equal(await prisma.payrollSettlementEvidenceFile.count(), 1)
+    const receiptPath =
+      reconciliation + "/verified-settlements/" + payment.id + "/evidence"
+    assert.equal(
+      (await fetch(receiptPath, { headers: supervisor.headers })).status,
+      403,
+    )
+    const receiptResponse = await fetch(receiptPath, {
+      headers: finance.headers,
+    })
+    assert.equal(receiptResponse.status, 200)
+    assert.match(
+      receiptResponse.headers.get("content-disposition") ?? "",
+      /attachment;.*synthetic-receipt.pdf/,
+    )
+    assert.deepEqual(Buffer.from(await receiptResponse.arrayBuffer()), receipt)
     const partial = await readBalances()
     assert.equal(partial.report?.outstanding, "9000.00")
     assert.match(JSON.stringify(partial.allocation), /"bankReserved":"4000"/)
@@ -617,5 +690,16 @@ test(
     assert.match(JSON.stringify(after.allocation), /"bankReserved":"10000"/)
     assert.equal(after.providerCount, 0)
     assert.equal(await prisma.payrollBankResponseImport.count(), 9)
-  },
+  }
+}
+
+test(
+  "bank response import preserves the ledger until independent settlement and linked reversal",
+  { timeout: 90_000 },
+  bankResponseWorkflow(false),
+)
+test(
+  "TEST-ONLY bank responses settle only in local development",
+  { timeout: 90_000 },
+  bankResponseWorkflow(true),
 )

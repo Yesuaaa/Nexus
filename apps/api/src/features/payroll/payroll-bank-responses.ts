@@ -640,7 +640,9 @@ const visibleResponse = {
   resultCode: true,
   issue: true,
   priorSettlementId: true,
-  settlement,
+  settlement: {
+    select: { ...settlement.select, evidenceFile: { select: { name: true } } },
+  },
   reviews: {
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 10,
@@ -1011,6 +1013,7 @@ export async function requireBankResponseSettlement(
           export: {
             select: {
               createdBy: true,
+              fileName: true,
               version: { select: { institution: true } },
             },
           },
@@ -1042,6 +1045,7 @@ export async function requireBankResponseSettlement(
   )
     fail(403, "An independent Finance reviewer must verify the bank response")
   const institution = row.import.export.version.institution
+  const testOnly = row.import.export.fileName.startsWith("TEST-ONLY_")
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(848261, hashtext(lower(${institution})))`
   if (input.reversalId) {
     if (
@@ -1052,7 +1056,7 @@ export async function requireBankResponseSettlement(
         409,
         "Bank return does not match the verified settlement being reversed",
       )
-    return
+    return testOnly
   }
   if (
     !success(row.classification) ||
@@ -1104,4 +1108,5 @@ export async function requireBankResponseSettlement(
       409,
       "Resolve the competing bank response evidence before Finance confirmation",
     )
+  return testOnly
 }

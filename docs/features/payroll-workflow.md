@@ -4,6 +4,8 @@ Documented: 2026-11-20. Describes the current implementation; this is not a depl
 
 Use this guide to run Payroll from initial configuration through approval, document publication and reconciliation. The current payout workflow is a local simulator: generated destinations and simulated success do not establish that an employee received money.
 
+For the bank CSV workflow, see the [Payroll bank batch transfer guide](./payroll-bank-batch-transfer-guide.md).
+
 ## Who can do what
 
 | Role       | Entry point                       | Access                                                                                                                                                                                                                       |

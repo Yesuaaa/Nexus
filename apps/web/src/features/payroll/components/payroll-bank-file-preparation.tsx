@@ -1,7 +1,7 @@
 "use client"
 
 import Link from "next/link"
-import { useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { FormInput } from "@/components/ui/form-input"
 import {
   DetailItem,
@@ -45,6 +45,7 @@ import {
   type BankFormat,
   type PreparedBankBatch,
 } from "../api/payroll-bank-files-api"
+import { formatPayrollMoney } from "../model/money"
 import { BankFormatSelect } from "./payroll-bank-format-select"
 import { BankResponseImport } from "./payroll-bank-response-import"
 
@@ -53,6 +54,26 @@ type BankCandidate = {
   employeeName: string
   available: string
   destinations: { id: string; channel: string; masked: string }[]
+}
+
+type BankPayoutSelection = {
+  destinationId: string
+  expectedAvailable: string
+  amount: string
+}
+
+const maxBankBatchItems = 100
+const paymentAmountPattern = /^\d{1,12}(?:\.\d{1,2})?$/
+
+function defaultBankPayout(candidate: BankCandidate): BankPayoutSelection {
+  return {
+    destinationId:
+      candidate.destinations.length === 1
+        ? (candidate.destinations[0]?.id ?? "")
+        : "",
+    expectedAvailable: candidate.available,
+    amount: candidate.available,
+  }
 }
 
 function BankBatchEditor({
@@ -72,32 +93,73 @@ function BankBatchEditor({
       ),
     [path],
   )
-  const [selected, setSelected] = useState("")
-  const [destinationId, setDestinationId] = useState("")
-  const [amount, setAmount] = useState("")
+  const [selected, setSelected] = useState<Record<string, BankPayoutSelection>>(
+    {},
+  )
+  const [reviewing, setReviewing] = useState(false)
   const [requestId, setRequestId] = useState(() => crypto.randomUUID())
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const candidate = candidates.data?.find(
-    (row) => row.payoutItemId === selected,
+  const stepHeading = useRef<HTMLHeadingElement>(null)
+  const rows = candidates.data ?? []
+  const items = Object.entries(selected).map(([payoutItemId, payout]) => ({
+    payoutItemId,
+    ...payout,
+  }))
+  const candidatesById = new Map(rows.map((row) => [row.payoutItemId, row]))
+  const candidatesChanged = items.some(
+    ({ payoutItemId, destinationId, expectedAvailable }) => {
+      const current = candidatesById.get(payoutItemId)
+      return (
+        current?.available !== expectedAvailable ||
+        (Boolean(destinationId) &&
+          !current?.destinations.some(({ id }) => id === destinationId))
+      )
+    },
   )
+  const canReview =
+    items.length > 0 &&
+    items.length <= maxBankBatchItems &&
+    !candidatesChanged &&
+    !candidates.loading &&
+    !candidates.error
+  const validAmounts = items.every(
+    ({ amount, expectedAvailable }) =>
+      paymentAmountPattern.test(amount) &&
+      Number(amount) > 0 &&
+      Number(amount) <= Number(expectedAvailable),
+  )
+  const canPrepare =
+    canReview && validAmounts && items.every((item) => item.destinationId)
+  const totalCents = validAmounts
+    ? items.reduce((total, { amount }) => {
+        const [whole, fractional = ""] = amount.split(".")
+        return total + BigInt(whole) * 100n + BigInt(fractional.padEnd(2, "0"))
+      }, 0n)
+    : null
+  const total =
+    totalCents === null
+      ? null
+      : formatPayrollMoney(
+          `${totalCents / 100n}.${String(totalCents % 100n).padStart(2, "0")}`,
+        )
+
+  useEffect(() => {
+    stepHeading.current?.focus()
+  }, [reviewing])
+
+  function changeSelection(next: Record<string, BankPayoutSelection>) {
+    setSelected(next)
+    setRequestId(crypto.randomUUID())
+    setError("")
+  }
 
   async function prepare() {
-    if (!candidate || !destinationId || busy) return
+    if (!canPrepare || busy) return
     setBusy(true)
     setError("")
     try {
-      await postBankFile(path, {
-        requestId,
-        items: [
-          {
-            payoutItemId: candidate.payoutItemId,
-            destinationId,
-            expectedAvailable: candidate.available,
-            amount: Number(amount).toFixed(2),
-          },
-        ],
-      })
+      await postBankFile(path, { requestId, items })
       onPrepared()
     } catch (failure) {
       setError(
@@ -119,99 +181,229 @@ function BankBatchEditor({
     >
       <SidePanelHeader
         title="Prepare bank transfer batch"
-        description="Choose an employee, an approved bank destination, and the amount to reserve for export."
+        description={
+          reviewing
+            ? "Confirm the destination and amount for each employee."
+            : "Choose who to include in this bank file."
+        }
         closeDisabled={busy}
       />
       <form
         className="flex min-h-0 flex-1 flex-col"
         onSubmit={(event) => {
           event.preventDefault()
-          void prepare()
+          if (reviewing) void prepare()
+          else if (canReview) setReviewing(true)
         }}
       >
         <SidePanelBody>
+          <h3 ref={stepHeading} tabIndex={-1} className="font-medium">
+            <span className="text-muted-foreground">
+              Step {reviewing ? 2 : 1} of 2 ·{" "}
+            </span>
+            {reviewing ? "Review payouts" : "Select employees"}
+          </h3>
           {(error || candidates.error) && (
             <Alert role="alert">{error || candidates.error}</Alert>
           )}
+          {candidatesChanged && (
+            <Alert role="alert">
+              A balance or destination changed. Clear the affected selections
+              and choose those payouts again.
+            </Alert>
+          )}
           {candidates.loading ? (
-            <p role="status">Loading eligible payouts…</p>
+            <p role="status">Loading eligible payouts.</p>
+          ) : candidates.data && rows.length === 0 ? (
+            <p>
+              No payouts have both an available balance and an approved bank
+              destination.
+            </p>
+          ) : reviewing ? (
+            <ul
+              aria-label="Payouts to review"
+              className="divide-y divide-border rounded-md border border-border"
+            >
+              {rows
+                .filter(({ payoutItemId }) => Boolean(selected[payoutItemId]))
+                .map((candidate) => {
+                  const {
+                    payoutItemId,
+                    employeeName,
+                    available,
+                    destinations,
+                  } = candidate
+                  const payout = selected[payoutItemId]
+                  return (
+                    <li key={payoutItemId} className="grid gap-3 px-3 py-4">
+                      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
+                        <span className="font-medium">{employeeName}</span>
+                        <span className="tabular-nums text-muted-foreground">
+                          {formatPayrollMoney(available)} available
+                        </span>
+                      </div>
+                      <div className="grid min-w-0 gap-3 sm:grid-cols-[minmax(0,1fr)_minmax(7rem,10rem)]">
+                        <BankFormatSelect
+                          label="Approved bank destination"
+                          value={payout.destinationId}
+                          disabled={busy}
+                          options={destinations.map((destination) => [
+                            destination.id,
+                            destination.channel + " " + destination.masked,
+                          ])}
+                          onChange={(destinationId) =>
+                            changeSelection({
+                              ...selected,
+                              [payoutItemId]: { ...payout, destinationId },
+                            })
+                          }
+                        />
+                        <label className="grid gap-1 text-sm">
+                          Amount (PHP)
+                          <FormInput
+                            aria-label={`Amount (PHP) for ${employeeName}`}
+                            type="number"
+                            min="0.01"
+                            max={payout.expectedAvailable}
+                            step="0.01"
+                            required
+                            disabled={busy}
+                            value={payout.amount}
+                            onChange={(event) =>
+                              changeSelection({
+                                ...selected,
+                                [payoutItemId]: {
+                                  ...payout,
+                                  amount: event.target.value,
+                                },
+                              })
+                            }
+                          />
+                        </label>
+                      </div>
+                    </li>
+                  )
+                })}
+            </ul>
           ) : (
-            candidates.data &&
-            (candidates.data.length === 0 ? (
-              <p>
-                No payouts have both an available balance and an approved bank
-                destination. Review Payout Destinations first.
-              </p>
-            ) : (
+            candidates.data && (
               <>
-                <BankFormatSelect
-                  label="Employee payout"
-                  value={selected}
-                  disabled={busy}
-                  options={candidates.data.map((row) => [
-                    row.payoutItemId,
-                    row.employeeName + " · ₱" + row.available + " available",
-                  ])}
-                  onChange={(id) => {
-                    const next = candidates.data?.find(
-                      (row) => row.payoutItemId === id,
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p
+                    className="text-sm text-muted-foreground"
+                    aria-live="polite"
+                  >
+                    {items.length} selected
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {rows.length <= maxBankBatchItems && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="min-h-11"
+                        disabled={items.length === rows.length}
+                        onClick={() =>
+                          changeSelection(
+                            Object.fromEntries(
+                              rows.map((candidate) => [
+                                candidate.payoutItemId,
+                                selected[candidate.payoutItemId] ??
+                                  defaultBankPayout(candidate),
+                              ]),
+                            ),
+                          )
+                        }
+                      >
+                        Select all
+                      </Button>
+                    )}
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="min-h-11"
+                      disabled={items.length === 0}
+                      onClick={() => changeSelection({})}
+                    >
+                      Clear selection
+                    </Button>
+                  </div>
+                </div>
+                <ul
+                  aria-label="Eligible employee payouts"
+                  className="divide-y divide-border overflow-hidden rounded-md border border-border"
+                >
+                  {rows.map((candidate) => {
+                    const { payoutItemId, employeeName, available } = candidate
+                    const payout = selected[payoutItemId]
+                    return (
+                      <li key={payoutItemId}>
+                        <label
+                          data-selected={Boolean(payout)}
+                          className="flex min-h-11 cursor-pointer items-center gap-3 px-3 py-2 text-sm hover:bg-muted/40 data-[selected=true]:bg-muted/60"
+                        >
+                          <Checkbox
+                            aria-label={`Select ${employeeName}`}
+                            checked={Boolean(payout)}
+                            disabled={
+                              !payout && items.length >= maxBankBatchItems
+                            }
+                            onChange={(event) => {
+                              const next = { ...selected }
+                              if (event.target.checked)
+                                next[payoutItemId] =
+                                  defaultBankPayout(candidate)
+                              else delete next[payoutItemId]
+                              changeSelection(next)
+                            }}
+                          />
+                          <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+                            <span className="font-medium">{employeeName}</span>
+                            <span className="tabular-nums text-muted-foreground">
+                              {formatPayrollMoney(available)}
+                            </span>
+                          </span>
+                        </label>
+                      </li>
                     )
-                    setSelected(id)
-                    setDestinationId(
-                      next?.destinations.length === 1
-                        ? next.destinations[0]!.id
-                        : "",
-                    )
-                    setAmount(next?.available ?? "")
-                    setRequestId(crypto.randomUUID())
-                  }}
-                />
-                {candidate && (
-                  <>
-                    <BankFormatSelect
-                      label="Approved bank destination"
-                      value={destinationId}
-                      disabled={busy}
-                      options={candidate.destinations.map((destination) => [
-                        destination.id,
-                        destination.channel + " " + destination.masked,
-                      ])}
-                      onChange={(id) => {
-                        setDestinationId(id)
-                        setRequestId(crypto.randomUUID())
-                      }}
-                    />
-                    <label className="grid gap-1 text-sm">
-                      Amount (PHP)
-                      <FormInput
-                        type="number"
-                        min="0.01"
-                        max={candidate.available}
-                        step="0.01"
-                        required
-                        disabled={busy}
-                        value={amount}
-                        onChange={(event) => {
-                          setAmount(event.target.value)
-                          setRequestId(crypto.randomUUID())
-                        }}
-                      />
-                    </label>
-                  </>
+                  })}
+                </ul>
+                {rows.length > maxBankBatchItems && (
+                  <p className="text-sm text-muted-foreground">
+                    Select up to {maxBankBatchItems} employees per file.
+                  </p>
                 )}
               </>
-            ))
+            )
           )}
         </SidePanelBody>
         <SidePanelFooter>
-          <SidePanelButton variant="secondary" disabled={busy} onClick={close}>
-            Cancel
+          {reviewing && total && (
+            <p
+              className="mr-auto text-sm font-medium tabular-nums"
+              aria-live="polite"
+            >
+              {items.length} selected · {total}
+            </p>
+          )}
+          <SidePanelButton
+            type="button"
+            variant="secondary"
+            disabled={busy}
+            onClick={reviewing ? () => setReviewing(false) : close}
+          >
+            {reviewing ? "Back" : "Cancel"}
           </SidePanelButton>
           <SidePanelButton
             type="submit"
-            disabled={busy || !candidate || !destinationId || !amount}
+            disabled={busy || (reviewing ? !canPrepare : !canReview)}
           >
-            {busy ? "Preparing…" : "Prepare batch"}
+            {reviewing
+              ? busy
+                ? "Preparing."
+                : "Prepare batch"
+              : "Review payouts"}
           </SidePanelButton>
         </SidePanelFooter>
       </form>
@@ -372,7 +564,7 @@ export function PayrollBankFilePreparation({
               <div>
                 <BankResponseImport
                   path={`${path}/${batch.id}/exports/${file.id}/responses`}
-                  profileId={file.version.profileId}
+                  file={file}
                   manage={manage}
                 />
               </div>

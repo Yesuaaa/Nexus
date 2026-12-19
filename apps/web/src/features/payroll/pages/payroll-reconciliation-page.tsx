@@ -426,6 +426,7 @@ function PayoutHistoryDetails({
       </DetailList>
     ) : null
   }
+  if (!payout?.attempt && !payout?.xenditPayout?.attempts.length) return null
   return (
     <>
       <SidePanelSection title="Payout attempt history">
@@ -473,39 +474,34 @@ function PayoutHistoryDetails({
             </DetailList>
           </div>
         ))}
-        {!payout?.attempt && !payout?.xenditPayout?.attempts.length && (
-          <p className="text-xs text-muted-foreground">
-            No recorded payout attempts.
-          </p>
-        )}
       </SidePanelSection>
-      <SidePanelSection title="Provider webhook history">
-        {payout?.xenditPayout?.attempts.flatMap((attempt) =>
-          attempt.events.map((event) => (
-            <div key={event.id} className="min-w-0 border-t border-border py-3">
-              <p className="text-sm font-medium">{label(event.event)}</p>
-              <DetailList>
-                <DetailItem label="Attempt reference">{attempt.id}</DetailItem>
-                <DetailItem label="Provider update">
-                  {date(event.providerUpdatedAt)}
-                </DetailItem>
-                <DetailItem label="Observed">
-                  {date(event.observedAt)}
-                </DetailItem>
-              </DetailList>
-            </div>
-          )),
-        )}
-        {!payout?.xenditPayout?.attempts.some(
-          (attempt) => attempt.events.length,
-        ) && (
-          <p className="text-xs text-muted-foreground">
-            {payout?.attempt && !payout?.xenditPayout
-              ? "Local simulator records do not have provider webhook history."
-              : "No recorded provider webhook events."}
-          </p>
-        )}
-      </SidePanelSection>
+      {payout?.xenditPayout?.attempts.some(
+        (attempt) => attempt.events.length,
+      ) && (
+        <SidePanelSection title="Provider webhook history">
+          {payout?.xenditPayout?.attempts.flatMap((attempt) =>
+            attempt.events.map((event) => (
+              <div
+                key={event.id}
+                className="min-w-0 border-t border-border py-3"
+              >
+                <p className="text-sm font-medium">{label(event.event)}</p>
+                <DetailList>
+                  <DetailItem label="Attempt reference">
+                    {attempt.id}
+                  </DetailItem>
+                  <DetailItem label="Provider update">
+                    {date(event.providerUpdatedAt)}
+                  </DetailItem>
+                  <DetailItem label="Observed">
+                    {date(event.observedAt)}
+                  </DetailItem>
+                </DetailList>
+              </div>
+            )),
+          )}
+        </SidePanelSection>
+      )}
     </>
   )
 }
@@ -1332,8 +1328,8 @@ function ReconciliationDashboard() {
                         ]}
                       />
                       <InfoTip label="About outstanding balances" align="end">
-                        Outstanding is approved net pay less verified settlements
-                        and reflects any linked reversals.
+                        Outstanding is approved net pay less verified
+                        settlements and reflects any linked reversals.
                       </InfoTip>
                     </div>
                   </div>
@@ -1842,10 +1838,6 @@ function ReconciliationDashboard() {
                     value="history"
                     className="mt-0 gap-5 data-[state=active]:grid"
                   >
-                    <PayoutHistoryDetails
-                      path={path}
-                      payrollItemId={selected.employee.payrollItemId}
-                    />
                     <PayrollBankResponseReconciliation
                       key={selected.employee.payrollItemId}
                       runId={runId}
@@ -1858,6 +1850,10 @@ function ReconciliationDashboard() {
                       linkedRunId={runId}
                       scopedItemId={selected.employee.payrollItemId}
                       onChanged={resource.retry}
+                    />
+                    <PayoutHistoryDetails
+                      path={path}
+                      payrollItemId={selected.employee.payrollItemId}
                     />
                   </TabsContent>
                   <TabsContent

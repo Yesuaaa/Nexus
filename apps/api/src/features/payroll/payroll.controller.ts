@@ -51,6 +51,7 @@ import { payrollService } from "./payroll.service.js"
 import {
   listEmploymentPeriods,
   listVerifiedPayrollSettlements,
+  readPayrollSettlementEvidence,
   verifyEmploymentPeriod,
   verifyPayrollSettlement,
 } from "./payroll-phase-one-evidence.js"
@@ -142,7 +143,12 @@ payrollRouter.get(
       filters,
       1,
       true,
-      format !== undefined && !(filters.dashboard && filters.kind !== "summary" && filters.kind !== "remittances"),
+      format !== undefined &&
+        !(
+          filters.dashboard &&
+          filters.kind !== "summary" &&
+          filters.kind !== "remittances"
+        ),
     )
     response.set("Cache-Control", "private, no-store")
     if (format === undefined) {
@@ -747,6 +753,22 @@ payrollRouter.get(
     })
   },
 )
+payrollRouter.get(
+  "/runs/:runId/reconciliation/verified-settlements/:settlementId/evidence",
+  requirePermission(Permission.PAYROLL_MANAGE),
+  async (request, response) => {
+    const file = await readPayrollSettlementEvidence(
+      String(request.params.runId),
+      String(request.params.settlementId),
+    )
+    response.set("Cache-Control", "private, no-store")
+    response.set("X-Content-Type-Options", "nosniff")
+    response
+      .attachment(file.name)
+      .type(file.mimeType)
+      .send(Buffer.from(file.data))
+  },
+)
 payrollRouter.post(
   "/runs/:runId/reconciliation/verified-settlements",
   requirePermission(Permission.PAYROLL_MANAGE),
@@ -928,7 +950,10 @@ payrollRouter.get(
     )
     response.set("Cache-Control", "private, no-store")
     response.set("X-Content-Type-Options", "nosniff")
-    response.attachment(file.name).type(file.mimeType).send(Buffer.from(file.data))
+    response
+      .attachment(file.name)
+      .type(file.mimeType)
+      .send(Buffer.from(file.data))
   },
 )
 

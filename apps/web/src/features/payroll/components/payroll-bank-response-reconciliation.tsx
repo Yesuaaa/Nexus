@@ -1,25 +1,24 @@
 "use client"
 
-import { useState } from "react"
+import { useId, useRef, useState } from "react"
+import { Paperclip } from "lucide-react"
+import { RequiredMark } from "@/components/ui/required-mark"
+import { AttachmentPreview } from "@/features/request-workflow/components/attachment-preview"
+import { prepareDocumentUpload } from "@/lib/file-base64"
 import { Alert } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { FormInput, FormTextarea } from "@/components/ui/form-input"
-import { AccordionSection } from "@/components/ui/simple-accordion"
+import { Pill } from "@/components/ui/pill"
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
+  DetailList,
+  DetailItem,
+  SidePanel,
+  SidePanelHeader,
+  SidePanelBody,
+  SidePanelSection,
+  SidePanelFooter,
+} from "@/components/ui/side-panel"
+import { AccordionSection } from "@/components/ui/simple-accordion"
 import {
   apiRequest,
   downloadAuthenticatedFile,
@@ -28,6 +27,7 @@ import { errorMessage } from "@/lib/error-message"
 import { useAsyncResource } from "@/lib/use-async-resource"
 import { recordVerifiedPayrollSettlement } from "../api/payroll-runs-api"
 import { postBankFile } from "../api/payroll-bank-files-api"
+import { formatPayrollMoney } from "../model/money"
 
 type Settlement = {
   id: string
@@ -48,7 +48,7 @@ type ResponseRow = {
   resultCode: string | null
   issue: string | null
   priorSettlementId: string | null
-  settlement: Settlement | null
+  settlement: (Settlement & { evidenceFile?: { name: string } | null }) | null
   reviews: {
     id: string
     decision: string
@@ -85,6 +85,25 @@ type ResponseRow = {
 
 const human = (value: string) => value.toLowerCase().replaceAll("_", " ")
 
+function canConfirmResponse(row: ResponseRow, manage: boolean) {
+  return (
+    manage &&
+    Boolean(row.instruction) &&
+    ["EXACT_MATCH", "MANUALLY_MATCHED"].includes(row.effectiveMatch) &&
+    !row.settlement &&
+    !row.reviews.some(({ decision }) => decision === "REJECTED") &&
+    (["SUCCESS", "PARTIAL_SUCCESS"].includes(row.classification) ||
+      Boolean(row.priorSettlementId))
+  )
+}
+
+function responseAmount(row: ResponseRow) {
+  if (!row.amount) return "—"
+  return row.currency === "PHP"
+    ? formatPayrollMoney(row.amount)
+    : [row.currency, row.amount].filter(Boolean).join(" ")
+}
+
 type BankResponseReconciliationProps = {
   runId: string
   exceptions: boolean
@@ -97,11 +116,10 @@ export function PayrollBankResponseReconciliation(
   props: BankResponseReconciliationProps,
 ) {
   const [open, setOpen] = useState(false)
+  if (!props.exceptions) return <BankResponseList {...props} />
   return (
     <AccordionSection
-      title={
-        props.exceptions ? "Bank response exceptions" : "Bank response evidence"
-      }
+      title="Bank response exceptions"
       onToggle={(event) => setOpen(event.currentTarget.open)}
     >
       {open && <BankResponseList {...props} />}
@@ -117,7 +135,10 @@ function BankResponseList({
   itemId,
 }: BankResponseReconciliationProps) {
   const [page, setPage] = useState(1)
-  const [row, select] = useState<ResponseRow | null>(null)
+  const [selection, select] = useState<{
+    row: ResponseRow
+    review: boolean
+  } | null>(null)
   const path = `/api/payroll/runs/${encodeURIComponent(runId)}/reconciliation/bank-responses`
   const rows = useAsyncResource(
     (signal) =>
@@ -129,66 +150,103 @@ function BankResponseList({
   )
   return (
     <section className="grid min-w-0 gap-2" aria-label="Bank response evidence">
-      <p className="text-sm text-muted-foreground">
-        Reported by the bank. Verified payments appear in the settlement ledger
-        after Finance review.
-      </p>
+      {!exceptions && (
+        <h3 className="text-sm font-semibold">Bank response evidence</h3>
+      )}
       {rows.error && <Alert role="alert">{rows.error}</Alert>}
       {rows.loading && !rows.data && (
-        <p role="status">Loading bank responses</p>
+        <p role="status" className="text-xs text-muted-foreground">
+          Loading bank responses
+        </p>
       )}
       {!rows.loading && !rows.error && !rows.data?.rows.length && (
-        <p className="text-sm">No bank responses in this view.</p>
+        <p className="text-xs text-muted-foreground">
+          No bank responses recorded.
+        </p>
       )}
       {Boolean(rows.data?.rows.length) && (
-        <Table density="directory" className="min-w-[650px]">
-          <TableHeader tinted>
-            <TableRow>
-              {[
-                "Employee",
-                "Bank reference",
-                "Bank result",
-                "Reported amount",
-                "Finance",
-              ].map((label) => (
-                <TableHead key={label} scope="col">
-                  {label}
-                </TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {rows.data?.rows.map((entry) => (
-              <TableRow key={entry.id}>
-                <TableCell>
-                  {entry.instruction?.payoutItem.payrollItem
-                    .employeeNameSnapshot || "Unassigned"}
-                </TableCell>
-                <TableCell>{entry.bankReference ?? "—"}</TableCell>
-                <TableCell className="capitalize">
-                  {human(entry.classification)} · {human(entry.effectiveMatch)}
-                </TableCell>
-                <TableCell>
-                  {entry.amount ? `${entry.currency} ${entry.amount}` : "—"}
-                </TableCell>
-                <TableCell>
-                  <p>
-                    {entry.settlement
-                      ? `Verified ${entry.settlement.amount}`
-                      : entry.reviews.some(
-                            (review) => review.decision === "REJECTED",
-                          )
-                        ? "Evidence rejected"
-                        : "Awaiting review"}
+        <ul className="m-0 grid list-none gap-2 p-0">
+          {rows.data?.rows.map((entry) => {
+            const review = !exceptions && canConfirmResponse(entry, manage)
+            const rejected = entry.reviews.some(
+              ({ decision }) => decision === "REJECTED",
+            )
+            const status = entry.settlement
+              ? "Verified"
+              : rejected
+                ? "Evidence rejected"
+                : entry.reviews.some(
+                      ({ decision }) => decision === "CLOSED_NO_TRANSFER",
+                    )
+                  ? "No transfer verified"
+                  : "Awaiting review"
+            return (
+              <li
+                key={entry.id}
+                className="grid min-w-0 gap-3 rounded-lg border border-border p-4"
+              >
+                <div className="flex flex-wrap justify-between gap-2">
+                  <div className="min-w-0">
+                    {exceptions && (
+                      <p className="text-sm font-medium">
+                        {entry.instruction?.payoutItem.payrollItem
+                          .employeeNameSnapshot ?? "Unassigned"}
+                      </p>
+                    )}
+                    <p className="text-sm font-semibold tabular-nums">
+                      {responseAmount(entry)}
+                    </p>
+                    <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                      {entry.bankReference ?? "No bank reference"}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-start gap-1.5">
+                    <Pill
+                      tone={
+                        entry.classification === "SUCCESS"
+                          ? "success"
+                          : "neutral"
+                      }
+                    >
+                      <span className="capitalize">
+                        {human(entry.classification)}
+                      </span>
+                    </Pill>
+                    <Pill tone={entry.settlement ? "success" : "neutral"}>
+                      {status}
+                    </Pill>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs text-muted-foreground first-letter:uppercase">
+                    {human(entry.effectiveMatch)}
+                    {entry.settlement &&
+                      " · " + formatPayrollMoney(entry.settlement.amount)}
                   </p>
-                  <Button variant="outline" onClick={() => select(entry)}>
-                    View evidence
-                  </Button>
-                </TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => select({ row: entry, review: false })}
+                    >
+                      View evidence
+                    </Button>
+                    {review && (
+                      <Button
+                        size="sm"
+                        onClick={() => select({ row: entry, review: true })}
+                      >
+                        {entry.priorSettlementId
+                          ? "Review linked reversal"
+                          : "Review settlement"}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              </li>
+            )
+          })}
+        </ul>
       )}
       {(page > 1 || (rows.data?.total ?? 0) > 25) && (
         <div className="flex items-center gap-2">
@@ -209,9 +267,10 @@ function BankResponseList({
           </Button>
         </div>
       )}
-      {row && (
+      {selection && (
         <ResponseDetails
-          row={row}
+          row={selection.row}
+          review={selection.review}
           path={path}
           runId={runId}
           manage={manage}
@@ -229,6 +288,7 @@ function BankResponseList({
 
 function ResponseDetails({
   row,
+  review,
   path,
   runId,
   manage,
@@ -236,12 +296,15 @@ function ResponseDetails({
   changed,
 }: {
   row: ResponseRow
+  review: boolean
   path: string
   runId: string
   manage: boolean
   close: () => void
   changed: () => void
 }) {
+  const formId = useId()
+  const evidenceInput = useRef<HTMLInputElement>(null)
   const [action, setAction] = useState<
     | "ACKNOWLEDGED"
     | "REJECTED"
@@ -249,10 +312,12 @@ function ResponseDetails({
     | "CLOSED_NO_TRANSFER"
     | "CONFIRM"
     | null
-  >(null)
+  >(review ? "CONFIRM" : null)
   const [correctedInstructionId, setCorrectedInstructionId] = useState("")
   const [reason, setReason] = useState("")
   const [evidence, setEvidence] = useState("")
+  const [evidenceFile, setEvidenceFile] = useState<File | null>(null)
+  const [useEvidenceReference, setUseEvidenceReference] = useState(false)
   const [amount, setAmount] = useState("")
   const [reference, setReference] = useState(
     row.classification === "RETURNED" ? "" : (row.bankReference ?? ""),
@@ -261,15 +326,12 @@ function ResponseDetails({
   const [error, setError] = useState("")
   const [busy, setBusy] = useState(false)
   const instruction = row.instruction
-  const canConfirm =
-    manage &&
-    instruction &&
-    ["EXACT_MATCH", "MANUALLY_MATCHED"].includes(row.effectiveMatch) &&
-    !row.settlement &&
-    !row.reviews.some(({ decision }) => decision === "REJECTED") &&
-    (["SUCCESS", "PARTIAL_SUCCESS"].includes(row.classification) ||
-      Boolean(row.priorSettlementId))
+  const canConfirm = canConfirmResponse(row, manage)
+  const attachingEvidence = action === "CONFIRM" && !useEvidenceReference
+  const savedEvidence = row.settlement?.evidenceFile
+  const settlementId = row.settlement?.id
   async function save() {
+    if (attachingEvidence && !evidenceFile) return
     setBusy(true)
     setError("")
     try {
@@ -283,7 +345,14 @@ function ResponseDetails({
           reference,
           paymentDate: row.transactionDate?.slice(0, 10) ?? "",
           reason,
-          evidence,
+          ...(attachingEvidence && evidenceFile
+            ? {
+                evidenceFile: {
+                  ...(await prepareDocumentUpload(evidenceFile)),
+                  uploadId: crypto.randomUUID(),
+                },
+              }
+            : { evidence: evidence.trim() }),
           confirmedLive: confirmed,
           ...(row.priorSettlementId
             ? { reversesId: row.priorSettlementId }
@@ -307,170 +376,207 @@ function ResponseDetails({
     }
   }
   return (
-    <Dialog
+    <SidePanel
       open
+      busy={busy}
+      dismissible={!action}
       onOpenChange={(open) => {
-        if (!open && !busy) close()
+        if (!open) close()
       }}
     >
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle>Bank response evidence</DialogTitle>
-          <DialogDescription>
-            {row.import.export.version.institution} · {row.import.fileName} ·
-            Row {row.rowNumber}
-          </DialogDescription>
-        </DialogHeader>
+      <SidePanelHeader
+        title={
+          review
+            ? row.priorSettlementId
+              ? "Review linked reversal"
+              : "Review settlement"
+            : "Bank response evidence"
+        }
+        description={
+          row.import.export.version.institution + " · Row " + row.rowNumber
+        }
+        closeDisabled={busy}
+      />
+      <SidePanelBody className="grid content-start gap-5">
         {error && <Alert role="alert">{error}</Alert>}
-        <dl className="grid gap-2 break-words text-sm sm:grid-cols-2">
-          <div>
-            <dt>Bank reference</dt>
-            <dd>{row.bankReference ?? "—"}</dd>
-          </div>
-          <div>
-            <dt>Bank result</dt>
-            <dd>
-              {row.resultCode ?? "—"} · {human(row.classification)}
-            </dd>
-          </div>
-          <div>
-            <dt>Matching</dt>
-            <dd>
-              {human(row.match)}
-              {row.issue && ` · ${row.issue}`}
-            </dd>
-          </div>
-          {row.effectiveMatch !== row.match && (
-            <div>
-              <dt>Reviewed match</dt>
-              <dd>
-                {human(row.effectiveMatch)} · {instruction?.id}
-              </dd>
-            </div>
+        <SidePanelSection title="Bank response">
+          <DetailList layout="summary">
+            <DetailItem label="Reported amount" emphasis>
+              {responseAmount(row)}
+            </DetailItem>
+            <DetailItem label="Bank result">
+              <Pill
+                tone={row.classification === "SUCCESS" ? "success" : "neutral"}
+              >
+                <span className="capitalize">{human(row.classification)}</span>
+              </Pill>
+            </DetailItem>
+            <DetailItem label="Bank reference">{row.bankReference}</DetailItem>
+            <DetailItem label="Transaction date">
+              {row.transactionDate?.slice(0, 10)}
+            </DetailItem>
+            <DetailItem label="Match">
+              <span className="capitalize">{human(row.effectiveMatch)}</span>
+            </DetailItem>
+            {instruction && (
+              <DetailItem label="Active allocation">
+                {instruction.reserved === null
+                  ? "Review required"
+                  : formatPayrollMoney(instruction.reserved)}
+              </DetailItem>
+            )}
+          </DetailList>
+          {row.issue && (
+            <p className="text-xs text-muted-foreground">{row.issue}</p>
           )}
-          <div>
-            <dt>Reported amount and date</dt>
-            <dd>
-              {row.currency} {row.amount} · {row.transactionDate?.slice(0, 10)}
-            </dd>
-          </div>
-          <div>
-            <dt>Bank batch</dt>
-            <dd className="break-all">{row.import.export.bankBatchId}</dd>
-          </div>
-          <div>
-            <dt>Export</dt>
-            <dd className="break-all">{row.import.export.id}</dd>
-          </div>
-          <div>
-            <dt>Import and response version</dt>
-            <dd className="break-all">
-              {row.import.id} · v{row.import.format.version}
-            </dd>
-          </div>
-          {instruction && (
-            <>
-              <div>
-                <dt>Approved payroll</dt>
-                <dd>PHP {instruction.approvedAmount}</dd>
-              </div>
-              <div>
-                <dt>Original instruction</dt>
-                <dd>PHP {instruction.amount}</dd>
-              </div>
-              <div>
-                <dt>Active allocation</dt>
-                <dd>
-                  {instruction.reserved === null
-                    ? "Review required"
-                    : `PHP ${instruction.reserved}`}
-                </dd>
-              </div>
-              <div>
-                <dt>Verified settlements and reversals</dt>
-                <dd>
-                  {instruction.settlements
-                    .map(
-                      (entry) =>
-                        `${entry.reversesId ? "Reversal " : ""}PHP ${entry.amount}`,
-                    )
-                    .join(", ") || "—"}
-                </dd>
-              </div>
-            </>
-          )}
-        </dl>
-        {manage && (
-          <div>
+        </SidePanelSection>
+        {manage && settlementId && savedEvidence && (
+          <SidePanelSection title="Supporting evidence">
             <Button
+              type="button"
               variant="outline"
+              size="sm"
+              className="max-w-full"
               onClick={() => {
                 setError("")
+                const evidencePath =
+                  "/api/payroll/runs/" +
+                  encodeURIComponent(runId) +
+                  "/reconciliation/verified-settlements/" +
+                  encodeURIComponent(settlementId) +
+                  "/evidence"
                 void downloadAuthenticatedFile(
-                  `${path}/${row.id}/download`,
-                  row.import.fileName,
+                  evidencePath,
+                  savedEvidence.name,
                 ).catch((failure: unknown) =>
                   setError(
-                    errorMessage(failure, "The evidence download failed."),
+                    errorMessage(
+                      failure,
+                      "The supporting evidence download failed.",
+                    ),
                   ),
                 )
               }}
             >
-              Download original evidence
+              <Paperclip aria-hidden="true" />
+              <span className="truncate">Download {savedEvidence.name}</span>
             </Button>
-          </div>
+          </SidePanelSection>
         )}
-        {row.reviews.map((review) => (
-          <p key={review.id} className="border-t pt-2 text-sm">
-            {human(review.decision)} · {review.createdAt.slice(0, 10)} ·{" "}
-            {review.createdBy} · {review.reason} · {review.evidence}
-            {review.correctedInstructionId &&
-              ` · ${review.correctedInstructionId}`}
-          </p>
-        ))}
+        <AccordionSection title="Evidence details">
+          <DetailList>
+            <DetailItem label="Source file">{row.import.fileName}</DetailItem>
+            <DetailItem label="Result code">{row.resultCode}</DetailItem>
+            {row.effectiveMatch !== row.match && (
+              <>
+                <DetailItem label="Original match">
+                  {human(row.match)}
+                </DetailItem>
+                <DetailItem label="Reviewed instruction">
+                  {instruction?.id}
+                </DetailItem>
+              </>
+            )}
+            <DetailItem label="Bank batch">
+              {row.import.export.bankBatchId}
+            </DetailItem>
+            <DetailItem label="Export">{row.import.export.id}</DetailItem>
+            <DetailItem label="Import and response version">
+              {row.import.id} · v{row.import.format.version}
+            </DetailItem>
+            {instruction && (
+              <>
+                <DetailItem label="Approved payroll">
+                  {formatPayrollMoney(instruction.approvedAmount)}
+                </DetailItem>
+                <DetailItem label="Original instruction">
+                  {formatPayrollMoney(instruction.amount)}
+                </DetailItem>
+                <DetailItem label="Verified settlements and reversals">
+                  {instruction.settlements
+                    .map(
+                      (entry) =>
+                        (entry.reversesId ? "Reversal " : "") +
+                        formatPayrollMoney(entry.amount),
+                    )
+                    .join(", ") || "—"}
+                </DetailItem>
+              </>
+            )}
+          </DetailList>
+          {manage && (
+            <div>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  setError("")
+                  void downloadAuthenticatedFile(
+                    `${path}/${row.id}/download`,
+                    row.import.fileName,
+                  ).catch((failure: unknown) =>
+                    setError(
+                      errorMessage(failure, "The evidence download failed."),
+                    ),
+                  )
+                }}
+              >
+                Download original evidence
+              </Button>
+            </div>
+          )}
+          {row.reviews.map((review) => (
+            <p key={review.id} className="border-t pt-2 text-sm">
+              {human(review.decision)} · {review.createdAt.slice(0, 10)} ·{" "}
+              {review.createdBy} · {review.reason} · {review.evidence}
+              {review.correctedInstructionId &&
+                ` · ${review.correctedInstructionId}`}
+            </p>
+          ))}
+        </AccordionSection>
         {manage && !action && (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setAction("ACKNOWLEDGED")}>
-              Record investigation
-            </Button>
-            {!row.settlement && (
-              <Button variant="outline" onClick={() => setAction("REJECTED")}>
-                Reject evidence
+          <AccordionSection title="Other review actions">
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="outline"
+                onClick={() => setAction("ACKNOWLEDGED")}
+              >
+                Record investigation
               </Button>
-            )}
-            {row.match === "EXACT_MATCH" &&
-              ["FAILED", "REJECTED"].includes(row.classification) &&
-              !row.reviews.some(({ decision }) =>
-                ["REJECTED", "CLOSED_NO_TRANSFER"].includes(decision),
-              ) && (
-                <Button
-                  variant="outline"
-                  onClick={() => setAction("CLOSED_NO_TRANSFER")}
-                >
-                  Verify no transfer
+              {!row.settlement && (
+                <Button variant="outline" onClick={() => setAction("REJECTED")}>
+                  Reject evidence
                 </Button>
               )}
-            {row.effectiveMatch === "UNMATCHED" &&
-              row.classification === "SUCCESS" &&
-              !row.reviews.some(({ decision }) => decision === "REJECTED") && (
-                <Button
-                  variant="outline"
-                  onClick={() => setAction("CORRECT_MATCH")}
-                >
-                  Record verified match
-                </Button>
-              )}
-            {canConfirm && (
-              <Button onClick={() => setAction("CONFIRM")}>
-                {row.priorSettlementId
-                  ? "Review linked reversal"
-                  : "Review settlement"}
-              </Button>
-            )}
-          </div>
+              {row.match === "EXACT_MATCH" &&
+                ["FAILED", "REJECTED"].includes(row.classification) &&
+                !row.reviews.some(({ decision }) =>
+                  ["REJECTED", "CLOSED_NO_TRANSFER"].includes(decision),
+                ) && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setAction("CLOSED_NO_TRANSFER")}
+                  >
+                    Verify no transfer
+                  </Button>
+                )}
+              {row.effectiveMatch === "UNMATCHED" &&
+                row.classification === "SUCCESS" &&
+                !row.reviews.some(
+                  ({ decision }) => decision === "REJECTED",
+                ) && (
+                  <Button
+                    variant="outline"
+                    onClick={() => setAction("CORRECT_MATCH")}
+                  >
+                    Record verified match
+                  </Button>
+                )}
+            </div>
+          </AccordionSection>
         )}
         {action && (
           <form
+            id={formId}
             className="grid gap-3"
             onSubmit={(event) => {
               event.preventDefault()
@@ -481,7 +587,9 @@ function ResponseDetails({
               {action === "CONFIRM" && (
                 <>
                   <label className="grid gap-1 text-sm">
-                    Actual verified PHP amount
+                    <span>
+                      Actual verified PHP amount <RequiredMark />
+                    </span>
                     <FormInput
                       required
                       inputMode="decimal"
@@ -490,7 +598,9 @@ function ResponseDetails({
                     />
                   </label>
                   <label className="grid gap-1 text-sm">
-                    External reference
+                    <span>
+                      External reference <RequiredMark />
+                    </span>
                     <FormInput
                       required
                       value={reference}
@@ -505,13 +615,19 @@ function ResponseDetails({
                       checked={confirmed}
                       onChange={(event) => setConfirmed(event.target.checked)}
                     />{" "}
-                    I independently verified the actual payment evidence.
+                    <span>
+                      I independently verified the actual payment evidence.{" "}
+                      <RequiredMark />
+                    </span>
                   </label>
                 </>
               )}
               {action === "CORRECT_MATCH" && (
                 <label className="grid gap-1 text-sm">
-                  Verified instruction reference from the original export
+                  <span>
+                    Verified instruction reference from the original export{" "}
+                    <RequiredMark />
+                  </span>
                   <FormInput
                     required
                     maxLength={160}
@@ -523,7 +639,9 @@ function ResponseDetails({
                 </label>
               )}
               <label className="grid gap-1 text-sm">
-                Reason
+                <span>
+                  Reason <RequiredMark />
+                </span>
                 <FormTextarea
                   required
                   minLength={3}
@@ -532,37 +650,141 @@ function ResponseDetails({
                   onChange={(event) => setReason(event.target.value)}
                 />
               </label>
-              <label className="grid gap-1 text-sm">
-                Supporting evidence reference
-                <FormInput
-                  required
-                  minLength={3}
-                  maxLength={500}
-                  value={evidence}
-                  onChange={(event) => setEvidence(event.target.value)}
-                />
-              </label>
+              {attachingEvidence ? (
+                <div className="grid gap-2">
+                  <p className="text-sm">
+                    Supporting evidence <RequiredMark />
+                  </p>
+                  <input
+                    ref={evidenceInput}
+                    type="file"
+                    accept=".pdf,.png,.jpg,.jpeg"
+                    aria-label="Supporting evidence file"
+                    aria-describedby={formId + "-evidence-hint"}
+                    className="sr-only"
+                    tabIndex={-1}
+                    onChange={(event) => {
+                      const input = event.currentTarget
+                      const file = input.files?.[0]
+                      input.value = ""
+                      if (!file) return
+                      if (
+                        !file.size ||
+                        file.size > 5 * 1024 * 1024 ||
+                        !/\.(pdf|png|jpe?g)$/i.test(file.name)
+                      ) {
+                        setError(
+                          "Choose a nonempty PDF, PNG, or JPEG up to 5 MB.",
+                        )
+                        return
+                      }
+                      setError("")
+                      setEvidenceFile(file)
+                    }}
+                  />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={() => evidenceInput.current?.click()}
+                    >
+                      <Paperclip aria-hidden="true" />
+                      {evidenceFile ? "Replace file" : "Attach file"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => {
+                        setError("")
+                        setUseEvidenceReference(true)
+                      }}
+                    >
+                      Use a reference instead
+                    </Button>
+                  </div>
+                  {evidenceFile && (
+                    <AttachmentPreview
+                      file={evidenceFile}
+                      onRemove={() => setEvidenceFile(null)}
+                      disabled={busy}
+                      compact
+                    />
+                  )}
+                  <p
+                    id={formId + "-evidence-hint"}
+                    className="text-xs text-muted-foreground"
+                  >
+                    Attach a receipt or bank statement. PDF, PNG, or JPEG up to
+                    5 MB.
+                  </p>
+                </div>
+              ) : (
+                <div className="grid gap-2">
+                  <label className="grid gap-1 text-sm">
+                    <span>
+                      Supporting evidence reference <RequiredMark />
+                    </span>
+                    <FormInput
+                      required
+                      minLength={3}
+                      maxLength={500}
+                      value={evidence}
+                      onChange={(event) => setEvidence(event.target.value)}
+                    />
+                  </label>
+                  {action === "CONFIRM" && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="justify-self-start"
+                      onClick={() => {
+                        setError("")
+                        setUseEvidenceReference(false)
+                      }}
+                    >
+                      Attach a file instead
+                    </Button>
+                  )}
+                </div>
+              )}
             </fieldset>
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setAction(null)}
-              >
-                Cancel
-              </Button>
-              <Button type="submit" disabled={busy}>
-                {action === "CONFIRM"
-                  ? row.priorSettlementId
-                    ? "Confirm linked reversal"
-                    : "Confirm verified settlement"
-                  : "Save decision"}
-              </Button>
-            </div>
           </form>
         )}
-      </DialogContent>
-    </Dialog>
+      </SidePanelBody>
+      <SidePanelFooter>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={busy}
+          onClick={() => (action && !review ? setAction(null) : close())}
+        >
+          {action ? "Cancel" : "Done"}
+        </Button>
+        {action ? (
+          <Button
+            type="submit"
+            form={formId}
+            disabled={busy || (attachingEvidence && !evidenceFile)}
+          >
+            {action === "CONFIRM"
+              ? row.priorSettlementId
+                ? "Confirm linked reversal"
+                : "Confirm verified settlement"
+              : "Save decision"}
+          </Button>
+        ) : (
+          canConfirm && (
+            <Button onClick={() => setAction("CONFIRM")}>
+              {row.priorSettlementId
+                ? "Review linked reversal"
+                : "Review settlement"}
+            </Button>
+          )
+        )}
+      </SidePanelFooter>
+    </SidePanel>
   )
 }

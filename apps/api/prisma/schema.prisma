@@ -1496,6 +1496,7 @@ model PayrollPremiumClaim {
 }
 
 model PayrollVerifiedSettlement {
+  evidenceFile PayrollSettlementEvidenceFile?
   bankResponseRowId String?                 @unique
   bankResponseRow   PayrollBankResponseRow? @relation(fields: [bankResponseRowId], references: [id], onDelete: Restrict)
   bankInstructionId String?
@@ -3412,4 +3413,12 @@ model WorkspaceKanbanAssignment {
 
   @@id([workspaceKey, projectId, taskId])
   @@index([columnId])
+}
+
+model PayrollSettlementEvidenceFile {
+  settlementId String @id
+  settlement PayrollVerifiedSettlement @relation(fields: [settlementId], references: [id], onDelete: Restrict, onUpdate: NoAction)
+  name String
+  mimeType String
+  data Bytes
 }

@@ -109,7 +109,13 @@ for (const returning of [false, true]) {
                 issue: null,
                 priorSettlementId: returning ? "settlement-one" : null,
                 settlement: settlement
-                  ? { id: "synthetic-confirmed", amount: "60.00" }
+                  ? {
+                      id: "synthetic-confirmed",
+                      amount: "60.00",
+                      evidenceFile: returning
+                        ? null
+                        : { name: "synthetic-receipt.pdf" },
+                    }
                   : null,
                 reviews: [],
                 instruction: {
@@ -164,33 +170,55 @@ for (const returning of [false, true]) {
         .click()
       await page.getByRole("tab", { name: "Payment History" }).click()
     }
-    await page
-      .getByText(
-        returning ? "Bank response exceptions" : "Bank response evidence",
-        { exact: true },
-      )
-      .click()
+    if (returning)
+      await page.getByText("Bank response exceptions", { exact: true }).click()
     const evidence = page.getByRole("region", {
       name: "Bank response evidence",
     })
     await expect(evidence.getByText("Awaiting review")).toBeVisible()
-    await evidence.getByRole("button", { name: "View evidence" }).click()
-    const dialog = page.getByRole("dialog", { name: "Bank response evidence" })
-    await expect(dialog.getByText("PHP 40.00", { exact: true })).toBeVisible()
-    await dialog
-      .getByRole("button", {
-        name: returning ? "Review linked reversal" : "Review settlement",
-      })
-      .click()
+    const dialog = page.getByRole("dialog", {
+      name: returning ? "Bank response evidence" : "Review settlement",
+    })
+    if (returning) {
+      await evidence.getByRole("button", { name: "View evidence" }).click()
+      await expect(dialog.getByText("₱40.00", { exact: true })).toBeVisible()
+      await dialog
+        .getByRole("button", { name: "Review linked reversal" })
+        .click()
+    } else {
+      await evidence.getByRole("button", { name: "Review settlement" }).click()
+      await expect(
+        dialog.getByText("Export", { exact: true }),
+      ).not.toBeVisible()
+      await dialog.getByText("Evidence details", { exact: true }).click()
+      await expect(
+        dialog.getByText("bank-export", { exact: true }),
+      ).toBeVisible()
+    }
     await dialog.getByLabel("Actual verified PHP amount").fill("60.00")
     if (returning)
       await dialog.getByLabel("External reference").fill("RETURN-TXN-01")
-    await dialog
-      .getByLabel("Reason", { exact: true })
-      .fill("Independent verification")
-    await dialog
-      .getByLabel("Supporting evidence reference")
-      .fill("Synthetic receipt")
+    await dialog.getByLabel(/^Reason/).fill("Independent verification")
+    if (returning) {
+      await dialog
+        .getByRole("button", { name: "Use a reference instead" })
+        .click()
+      await dialog
+        .getByLabel("Supporting evidence reference")
+        .fill("Synthetic receipt")
+    } else {
+      await expect(
+        dialog.getByRole("button", { name: "Confirm verified settlement" }),
+      ).toBeDisabled()
+      await dialog.getByLabel("Supporting evidence file").setInputFiles({
+        name: "synthetic-receipt.pdf",
+        mimeType: "application/pdf",
+        buffer: Buffer.from("%PDF-1.4\nSynthetic fixture"),
+      })
+      await expect(
+        dialog.getByText("synthetic-receipt.pdf", { exact: true }),
+      ).toBeVisible()
+    }
     await dialog.getByRole("checkbox").check()
     await dialog
       .getByRole("button", {
@@ -205,14 +233,27 @@ for (const returning of [false, true]) {
       amount: "60.00",
       bankResponseRowId: "bank-evidence",
       ...(returning
-        ? { reversesId: "settlement-one", reference: "RETURN-TXN-01" }
-        : { bankInstructionId: "bank-instruction", reference: "BANK-TXN-01" }),
+        ? {
+            reversesId: "settlement-one",
+            reference: "RETURN-TXN-01",
+            evidence: "Synthetic receipt",
+          }
+        : {
+            bankInstructionId: "bank-instruction",
+            reference: "BANK-TXN-01",
+            evidenceFile: {
+              name: "synthetic-receipt.pdf",
+              mimeType: "application/pdf",
+            },
+          }),
       confirmedLive: true,
     })
+    await expect(evidence.getByText("Verified", { exact: true })).toBeVisible()
     if (!returning) {
-      await expect(evidence).toHaveCount(0)
-      await page.getByText("Bank response evidence", { exact: true }).click()
+      await evidence.getByRole("button", { name: "View evidence" }).click()
+      await expect(
+        page.getByRole("button", { name: "Download synthetic-receipt.pdf" }),
+      ).toBeVisible()
     }
-    await expect(evidence.getByText("Verified 60.00")).toBeVisible()
   })
 }

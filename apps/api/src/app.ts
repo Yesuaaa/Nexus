@@ -9,7 +9,10 @@ import { projectLogsRouter } from "./features/project-management-logs/controller
 import { peopleHrLogsRouter } from "./features/people-hr-logs/controller.js"
 import { workforceComplianceLogsRouter } from "./features/workforce-compliance-logs/controller.js"
 import { trustedProxyAddresses } from "./features/auth/session-location.js"
-import { requireAuth, requirePermission } from "./features/auth/auth.middleware.js"
+import {
+  requireAuth,
+  requirePermission,
+} from "./features/auth/auth.middleware.js"
 import {
   BillingCapability,
   hasBillingCapability,
@@ -167,7 +170,9 @@ export function createApp(
       return express.json({ limit: "64kb" })(request, response, next)
     if (
       request.method === "POST" &&
-      /^\/api\/payroll\/runs\/[^/?]+\/benefits\/[^/?]+(?:\?.*)?$/.test(path)
+      /^\/api\/payroll\/runs\/[^/?]+\/(?:benefits\/[^/?]+|reconciliation\/verified-settlements)(?:\?.*)?$/.test(
+        path,
+      )
     ) {
       return requireAuth(request, response, (error?: unknown) => {
         if (error) return next(error)

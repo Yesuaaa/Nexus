@@ -13,8 +13,10 @@ import { approvedSnapshotWhere } from "./payroll-approved-snapshot.js"
 import { payrollReleaseDeadline } from "./payroll-final-pay.js"
 import { manilaToday } from "./payroll.service.js"
 import { requireUnusedPayrollEvidenceReference } from "./payroll-settlement-references.js"
+import { parseWorkflowUpload } from "../request-workflow/workflow.files.js"
 import { payrollPaymentDateIssues } from "./payroll-tax-payment-period.js"
 import { auditBankAllocation } from "./payroll-bank-allocations.js"
+import { isLocalPayrollDevelopmentDatabase } from "./payroll-simulator.js"
 import { requireBankResponseSettlement } from "./payroll-bank-responses.js"
 import {
   bankInstructionBalance,
@@ -55,6 +57,19 @@ export function listVerifiedPayrollSettlements(runId: string) {
     where: { item: { calculation: { runId } } },
     orderBy: [{ paymentDate: "asc" }, { id: "asc" }],
   })
+}
+
+export async function readPayrollSettlementEvidence(
+  runId: string,
+  settlementId: string,
+) {
+  if (!isRecordId(settlementId)) fail(400, "Invalid settlement reference")
+  const file = await getPrisma()!.payrollSettlementEvidenceFile.findFirst({
+    where: { settlementId, settlement: { item: { calculation: { runId } } } },
+    select: { name: true, mimeType: true, data: true },
+  })
+  if (!file) fail(404, "Supporting evidence file was not found.")
+  return file
 }
 
 export async function verifyEmploymentPeriod(
@@ -210,7 +225,21 @@ export async function verifyPayrollSettlement(
     "external transaction reference",
     160,
   )
-  const evidence = requiredText(input.evidence, "supporting evidence", 2000)
+  let evidenceFile:
+    Prisma.PayrollSettlementEvidenceFileCreateWithoutSettlementInput | undefined
+  if (input.evidenceFile !== undefined) {
+    if (!bankResponseRowId)
+      fail(400, "Attachments require a linked bank response")
+    const { name, mimeType, data } = parseWorkflowUpload(input.evidenceFile)
+    if (!["application/pdf", "image/png", "image/jpeg"].includes(mimeType))
+      fail(400, "Choose a PDF, PNG, or JPEG receipt")
+    evidenceFile = { name, mimeType, data: Uint8Array.from(data) }
+  }
+  const evidence = requiredText(
+    input.evidence ?? evidenceFile?.name,
+    "supporting evidence",
+    2000,
+  )
   if (evidence.startsWith(providerEvidencePrefix))
     fail(400, "Enter supporting evidence separately from the provider attempt")
   const reason = requiredText(input.reason, "verification reason", 500)
@@ -356,12 +385,13 @@ export async function verifyPayrollSettlement(
       : null
     if (linkedBankId && !bankInstruction)
       fail(409, "Bank instruction does not match this payroll obligation")
+    let testBankResponse = false
     if (typeof bankResponseRowId === "string") {
       if (!bankInstruction)
         fail(409, "Bank response requires the original bank instruction")
       if (bankInstruction.bankBatch.preparedById === auth.user.id)
         fail(403, "An independent reviewer must verify this bank response")
-      await requireBankResponseSettlement(tx, auth.user.id, {
+      testBankResponse = await requireBankResponseSettlement(tx, auth.user.id, {
         rowId: bankResponseRowId,
         runId,
         itemId,
@@ -400,17 +430,29 @@ export async function verifyPayrollSettlement(
         "Review and link the imported bank response before recording this payment or reversal",
       )
     }
+    const destination = bankInstruction?.destinationSnapshot
+    const localTestBank =
+      testBankResponse &&
+      isLocalPayrollDevelopmentDatabase() &&
+      isPlainObject(destination) &&
+      destination.environment === "XENDIT_TEST" &&
+      destination.channel === "PH_BPI"
+    if (testBankResponse && !localTestBank)
+      fail(
+        409,
+        "Test bank responses can only be confirmed in local development",
+      )
     const bankBalance =
       bankInstruction &&
       bankInstructionBalance(bankInstruction, item.verifiedSettlements)
     if (bankInstruction && bankBalance && !reversesId) {
       if (bankInstruction.bankBatch.preparedById === auth.user.id)
         fail(403, "An independent reviewer must verify this bank payment")
-      const destination = bankInstruction.destinationSnapshot
       if (
-        !isPlainObject(destination) ||
-        destination.environment !== "REAL" ||
-        destination.channel !== "BANK_TRANSFER"
+        !localTestBank &&
+        (!isPlainObject(destination) ||
+          destination.environment !== "REAL" ||
+          destination.channel !== "BANK_TRANSFER")
       )
         fail(409, "Finance confirmation requires a live bank destination")
       if (bankBalance.reversed)
@@ -483,6 +525,10 @@ export async function verifyPayrollSettlement(
         ...(typeof bankResponseRowId === "string" ? { bankResponseRowId } : {}),
       },
     })
+    if (evidenceFile)
+      await tx.payrollSettlementEvidenceFile.create({
+        data: { settlementId: record.id, ...evidenceFile },
+      })
     await writeWorkforceManagementChange(tx, createManagementOperation(auth), {
       action: "VERSION_CREATED",
       origin: "PAYROLL_MANAGEMENT",

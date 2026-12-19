@@ -197,6 +197,7 @@ test("bank response upload previews before writing import history", async ({
   const checksum = "a".repeat(64)
   const csv = "bank_reference;amount\ntxn-01;18.05\n"
   let imported = false
+  let matchesExport = false
   const summary = {
     total: 1,
     matched: 1,
@@ -245,6 +246,7 @@ test("bank response upload previews before writing import history", async ({
     const record = {
       id: "import-one",
       fileName: "bank-response.csv",
+      createdAt: first.createdAt,
       checksum,
       summary,
       format: { version: 1 },
@@ -259,15 +261,20 @@ test("bank response upload previews before writing import history", async ({
       await route.fulfill({
         json: {
           checksum,
-          summary,
+          summary: matchesExport
+            ? summary
+            : { ...summary, matched: 0, invalid: 1 },
           alreadyImported: false,
           rows: [
             {
               rowNumber: 2,
               amount: "18.05",
               currency: "PHP",
-              match: "EXACT_MATCH",
+              match: matchesExport ? "EXACT_MATCH" : "INVALID_REFERENCE",
               classification: "SUCCESS",
+              issue: matchesExport
+                ? null
+                : "No verified instruction reference in this export",
             },
           ],
         },
@@ -289,17 +296,169 @@ test("bank response upload previews before writing import history", async ({
   await tab(page, "Bank files").click()
   await page.getByRole("button", { name: "Import Bank Response" }).click()
   const dialog = page.getByRole("dialog", { name: "Import Bank Response" })
+  await expect(dialog.getByText("outbound.csv", { exact: true })).toBeVisible()
+  const footer = dialog.locator("footer")
   await choose(dialog, "Response format version", "Version 1")
   await dialog.getByLabel("Bank response CSV").setInputFiles({
     name: "bank-response.csv",
     mimeType: "text/csv",
     buffer: Buffer.from(csv),
   })
-  await confirm(dialog, "Validate and preview").click()
+  await confirm(footer, "Validate and preview").click()
+  await expect(
+    dialog.getByText(
+      "Check that this response belongs to the payment file shown above.",
+    ),
+  ).toBeVisible()
+  matchesExport = true
+  await confirm(footer, "Validate and preview").click()
   await expect(dialog.getByText(/1 rows.*1 matched/)).toBeVisible()
+  const row = dialog.getByRole("listitem").filter({ hasText: "Row 2" })
+  await expect(row.getByText("Success", { exact: true })).toBeVisible()
+  await expect(row.getByText("Exact match", { exact: true })).toBeVisible()
   expect(imported).toBe(false)
-  await confirm(dialog, "Confirm import").click()
-  await expect(dialog.getByText("Import import-one")).toBeVisible()
+  await confirm(footer, "Confirm import").click()
+  await expect(
+    dialog.getByRole("heading", { name: "Response imported" }),
+  ).toBeVisible()
+  await expect(dialog.getByLabel("Bank response CSV")).toHaveCount(0)
+  await dialog.getByText("Import details", { exact: true }).click()
+  await expect(dialog.getByText("import-one", { exact: true })).toBeVisible()
+  await confirm(footer, "Done").click()
+  await page.getByRole("button", { name: "Import Bank Response" }).click()
+  await expect(
+    dialog.getByRole("heading", { name: "Response imported" }),
+  ).toBeVisible()
+  await confirm(footer, "Import another response").click()
+  await expect(confirm(footer, "Validate and preview")).toBeDisabled()
+  await expect(dialog.getByRole("button", { name: "Choose CSV" })).toBeVisible()
+  await confirm(footer, "Back").click()
+  await expect(
+    dialog.getByRole("heading", { name: "Response imported" }),
+  ).toBeVisible()
+})
+
+test("bank batch checklist prepares multiple selected payouts in one request", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  const batch = { ...first, status: "BLOCKED", employeeCount: 3 }
+  const batchesPath = `${api}/${batch.id}/bank-batches`
+  const candidates = [
+    {
+      payoutItemId: "payout-alex",
+      employeeName: "Alex Rivera",
+      available: "18.05",
+      destinations: [{ id: "alex-bank", channel: "PH_BPI", masked: "0001" }],
+    },
+    {
+      payoutItemId: "payout-jamie",
+      employeeName: "Jamie Navarro",
+      available: "25.00",
+      destinations: [
+        { id: "jamie-first-bank", channel: "PH_BPI", masked: "0002" },
+        { id: "jamie-second-bank", channel: "PH_BPI", masked: "0003" },
+      ],
+    },
+    {
+      payoutItemId: "payout-robin",
+      employeeName: "Robin Santos",
+      available: "32.00",
+      destinations: [{ id: "robin-bank", channel: "PH_BPI", masked: "0004" }],
+    },
+  ]
+  const prepared = {
+    id: "prepared-multiple",
+    preparedAt: batch.createdAt,
+    _count: { instructions: 2 },
+    exports: [],
+  }
+  let saved = false
+  const hits = await mocks(page, [batch], async (route, hit) => {
+    if (hit.path === `${api}/${batch.id}/bank-batch-candidates`) {
+      await route.fulfill({ json: candidates })
+      return true
+    }
+    if (hit.path !== batchesPath) return false
+    if (hit.method === "POST") {
+      saved = true
+      await route.fulfill({ status: 201, json: prepared })
+    } else {
+      await route.fulfill({ json: saved ? [prepared] : [] })
+    }
+    return true
+  })
+
+  await page.goto(path)
+  await choose(page, "Batch status", "All statuses")
+  await button(page, batch).click()
+  await tab(page, "Bank files").click()
+  await confirm(panel(page), "Prepare bank transfer batch").click()
+  const dialog = page.getByRole("dialog", {
+    name: "Prepare bank transfer batch",
+  })
+  await confirm(dialog, "Select all").click()
+  await expect(dialog.getByText("3 selected")).toBeVisible()
+  await confirm(dialog, "Clear selection").click()
+  await dialog.getByRole("checkbox", { name: "Select Alex Rivera" }).check()
+  await dialog.getByRole("checkbox", { name: "Select Jamie Navarro" }).check()
+  await expect(dialog.getByRole("spinbutton")).toHaveCount(0)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.emulateMedia({ reducedMotion: "reduce", colorScheme: "dark" })
+  await confirm(dialog, "Review payouts").click()
+  await expect(
+    dialog.getByRole("heading", { name: /Review payouts/ }),
+  ).toBeFocused()
+  await expect(dialog.getByText("Robin Santos", { exact: true })).toHaveCount(0)
+  expect(
+    await dialog.evaluate(
+      (element) => element.scrollWidth <= element.clientWidth,
+    ),
+  ).toBe(true)
+  await expect(confirm(dialog, "Prepare batch")).toBeDisabled()
+  await choose(
+    dialog.getByRole("listitem").filter({ hasText: "Jamie Navarro" }),
+    "Approved bank destination",
+    "PH_BPI 0003",
+  )
+  await dialog
+    .getByRole("spinbutton", { name: "Amount (PHP) for Alex Rivera" })
+    .fill("10.05")
+  await expect(dialog.getByText(/2 selected.*35\.05/)).toBeVisible()
+  await page.setViewportSize({ width: 812, height: 375 })
+  await confirm(dialog, "Back").click()
+  await expect(
+    dialog.getByRole("checkbox", { name: "Select Alex Rivera" }),
+  ).toBeChecked()
+  await confirm(dialog, "Review payouts").click()
+  await expect(
+    dialog.getByRole("spinbutton", { name: "Amount (PHP) for Alex Rivera" }),
+  ).toHaveValue("10.05")
+  await confirm(dialog, "Prepare batch").click()
+
+  await expect(panel(page).getByText("2 instructions")).toBeVisible()
+  expect(writes(hits)).toMatchObject([
+    {
+      path: batchesPath,
+      body: {
+        requestId: expect.any(String),
+        items: [
+          {
+            payoutItemId: "payout-alex",
+            destinationId: "alex-bank",
+            expectedAvailable: "18.05",
+            amount: "10.05",
+          },
+          {
+            payoutItemId: "payout-jamie",
+            destinationId: "jamie-second-bank",
+            expectedAvailable: "25.00",
+            amount: "25.00",
+          },
+        ],
+      },
+    },
+  ])
 })
 
 test("bank files validate, generate and download through the disbursement drawer", async ({
@@ -399,6 +558,7 @@ test("bank files validate, generate and download through the disbursement drawer
   await confirm(dialog, "Download CSV").click()
   expect((await downloading).suggestedFilename()).toBe(file.fileName)
   await confirm(dialog, "View export history").click()
+  await panel(page).getByText("Export details", { exact: true }).click()
   await expect(panel(page).getByText(file.fileName)).toBeVisible()
   expect(writes(hits).map((hit) => hit.path)).toEqual([
     exportsPath + "/preview",
@@ -435,10 +595,16 @@ test("bank format directory is read-only for Superadmin", async ({ page }) => {
   )
   await page.goto("/module/payroll/disbursements/bank-formats")
   await expect(
-    page.getByRole("heading", { name: "Bank Formats" }),
+    page.getByRole("heading", { name: "Bank Formats", exact: true }),
   ).toBeVisible()
-  await page.getByText("View versions").click()
-  await expect(page.getByText("Payroll CSV · v1 · Draft")).toBeVisible()
+  await page
+    .getByRole("button", { name: "View versions for Payroll CSV" })
+    .click()
+  const formatPanel = page.getByRole("dialog", { name: "Payroll CSV" })
+  await expect(
+    formatPanel.getByRole("heading", { name: "Version 1" }),
+  ).toBeVisible()
+  await expect(formatPanel.getByText("Draft", { exact: true })).toBeVisible()
   await expect(
     page.getByRole("button", { name: /new bank format|activate|retire/i }),
   ).toHaveCount(0)
@@ -466,6 +632,9 @@ for (const role of ["ADMIN", "SUPERADMIN"] as const) {
             attention: [],
           },
         }),
+      )
+      await page.route("**/api/payroll/reports?**", (route) =>
+        route.fulfill({ json: { metrics: [] } }),
       )
       await page.goto("/module/payroll")
       await page
@@ -776,7 +945,7 @@ for (const mode of [
         await expect(
           panel(page).getByText(first.period, { exact: true }),
         ).toHaveCount(0)
-        await confirm(panel(page), "Close").click()
+        await confirm(panel(page), "Close panel").click()
         await button(page, second).click()
       } else {
         if (mode.startsWith("list")) await search(page).fill("one")
@@ -878,7 +1047,7 @@ for (const [section, widths] of [
           })
           expect(measured.overflow).toBeLessThanOrEqual(1)
           if (section === "batch") {
-            expect(cells).toHaveLength(width < 820 ? 2 : 8)
+            expect(cells).toHaveLength(width < 820 ? 2 : 7)
             const header = surface.getByRole("columnheader", {
               name: "Payroll period",
             })
@@ -1025,7 +1194,7 @@ for (const mode of ["validate", "cancel"] as const) {
           await expect(confirm(panel(page), "Cancel batch")).toHaveCount(0)
         else
           await expect(
-            panel(page).getByText("Blocked", { exact: true }).first(),
+            panel(page).getByText("Validated", { exact: true }).first(),
           ).toBeVisible()
         await tab(page, "Activity history").click()
         await expect(

@@ -9,6 +9,8 @@ import {
 
 test("Payroll formats exact PHP decimal strings without floating-point rounding", () => {
   assert.equal(formatPayrollMoney("72500.10"), "₱72,500.10")
+  assert.equal(formatPayrollMoney("948200"), "₱948,200.00")
+  assert.equal(formatPayrollMoney("18.5"), "₱18.50")
   assert.equal(formatPayrollMoney("9999999999.99"), "₱9,999,999,999.99")
   assert.equal(formatPayrollMoney("999999999999.99"), "₱999,999,999,999.99")
   assert.equal(formatPayrollMoney("0.01"), "₱0.01")
