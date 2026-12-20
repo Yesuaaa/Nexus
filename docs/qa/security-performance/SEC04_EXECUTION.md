@@ -1,0 +1,17 @@
+﻿# SEC-04 · Partial configuration hygiene
+
+At 38c70b00, git rev-parse --is-shallow-repository returned false and git rev-list --all --count returned 1187. The history filename query below and the current tracked file list identified only apps/api/.env.example and apps/web/.env.example among matching paths. git check-ignore confirmed apps/api/.env and apps/web/.env.local are ignored. No local environment values were read.
+
+```text
+git log --all --format= --name-only -- ':(glob)**/.env' ':(glob)**/.env.*'
+git check-ignore apps/api/.env apps/web/.env.local
+```
+
+Gitleaks v8.30.0 in a network-disabled, read-only template worker examined only the two current example files from the Git export. One CPU, 512 MiB, no credential validation, output filtered to counts.
+
+```text
+gitleaks dir --redact=100 --no-banner --timeout 30 --log-level info /templates
+exit 0 · approximately 4173 bytes · no leaks reported
+```
+
+No repository-wide content or historical secret search performed. Filenames cannot establish whether past commits contained sensitive values. No credentials or raw reports retained. SEC-04 remains partial.

@@ -34,3 +34,13 @@ pnpm format exited 0. pnpm lint ran eslint . --max-warnings 0 and exited 0. pnpm
 ## Continuation 02 · 2026-12-20 Singapore
 
 Same HEAD and branch. Ten original digests matched before edits. Original manifest SHA-256 D42688324B81DE3486736BD7E99B723E0E6E68CD53D204C460339E105AAC7C29. All eleven original files retained in checkpoint-01.json. The [continuation report](SEC01_FULL_STACK_READINESS_REPORT.md) records cache gaps, tool identities, safety checks and ownership inventory. No application build, database restart, scan, benchmark or browser run. No application resources created. SEC-01 remains IN PROGRESS. PG-028 remains OPEN. Await independent review and approved offline inputs.
+
+## Continuation 03 · 20 December 2026 · IN PROGRESS
+
+Branch unchanged. HEAD 38c70b00a20924e01cb4d81001cccb5386acbb13 added only the 16 prior SEC-01 artifacts. Previous manifest SHA-256 BB54ABD8CE0FB29702C493725DF1D4FF57D136B90700289C9D99C582454F3741. All 15 prior file hashes matched at entry. Prior report generator pinned its earlier HEAD. The latest report generator binds this revision.
+
+Current API, web, migration and Chromium images built. One SQL-only setup was torn down after readiness failed. Three runs with checked-in Prisma migrations passed. The [latest evidence](SEC01_FULL_STACK_READINESS_REPORT.md) controls runtime status. Only synthetic readiness is admitted. Separate dynamic admission is blocked. [SEC-02](SEC02_EXECUTION.md), [SEC-03](SEC03_EXECUTION.md) and [SEC-04](SEC04_EXECUTION.md) have limited independent observations. PG-028 remains OPEN. No remediation, external datasource access, active testing or performance execution.
+
+### Final rerun and quality checks
+
+Fourth successful Prisma readiness run after the browser helper import adjustment. Final execution and teardown are recorded in the [report](SEC01_FULL_STACK_READINESS_REPORT.md). pnpm format, pnpm lint with zero warnings and pnpm typecheck all returned 0. No application changes. The current manifest covers 21 files and excludes itself.

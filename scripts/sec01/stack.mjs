@@ -1,0 +1,484 @@
+﻿import { admitReadiness } from "./gate.mjs"
+import { execFileSync, spawnSync } from "node:child_process"
+import { readFileSync } from "node:fs"
+import { randomUUID, randomBytes, scryptSync, createHash } from "node:crypto"
+import assert from "node:assert/strict"
+import { setTimeout as sleep } from "node:timers/promises"
+const rev = "38c70b00a20924e01cb4d81001cccb5386acbb13"
+const git = (...a) =>
+  execFileSync("git", a, { encoding: "utf8", maxBuffer: 16000000 }).trim()
+assert.equal(git("rev-parse", "HEAD"), rev)
+assert.equal(
+  git(
+    "status",
+    "--porcelain",
+    "--",
+    "apps",
+    "Dockerfile",
+    "patches",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "package.json",
+  ),
+  "",
+)
+assert.equal(process.argv.length, 2)
+assert.equal(
+  createHash("sha256").update(readFileSync("pnpm-lock.yaml")).digest("hex"),
+  "96f9c8055ceea9d1adaa7ace9f4c1ca0a4506b1686d57688077d2268ce767562",
+)
+const images = {
+  migrate: "4c3d71bb2f9b0826f53bfba8033d610da787fa1c0504b26902bcb9f3ae9db40d",
+  db: "3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f",
+  api: "98b696417719abc9fbe7b59a8c6938de70290bb81869ae02fe88ebce2108759c",
+  web: "f8e00f7efd57d9a096b8852ffdf214b1336b2b1c4c4adfdc4afad3e5280fb8cb",
+  observer: "e0bafa03106d70806133ae45ce92dbba0122ab018aff1e8da4cde85023ecebd8",
+}
+const id = "sec01-" + randomUUID(),
+  label = "converyn.run=" + id
+const secret = () => randomBytes(32).toString("hex")
+const password = secret(),
+  url =
+    "postgresql://qa_app:" +
+    password +
+    "@127.0.0.1:5432/sec01?application_name=" +
+    id
+const env = {
+  ...process.env,
+  POSTGRES_PASSWORD: secret(),
+  JWT_SECRET: secret(),
+  DATABASE_URL: url,
+  DIRECT_URL: url,
+}
+assert(!env.DOCKER_HOST && !env.DOCKER_CONFIG && !env.DOCKER_CONTEXT)
+const started = Date.now()
+function invoke(args, input) {
+  try {
+    return execFileSync("docker", ["--context", "desktop-linux", ...args], {
+      env,
+      input,
+      timeout: 60000,
+      encoding: "utf8",
+      stdio: ["pipe", "pipe", "pipe"],
+      maxBuffer: 4000000,
+    }).trim()
+  } catch {
+    throw Error("docker " + args[0] + " failed")
+  }
+}
+const d = (...args) => invoke(args)
+assert.equal(
+  d(
+    "context",
+    "inspect",
+    "desktop-linux",
+    "--format",
+    "{{.Endpoints.docker.Host}}",
+  ),
+  "npipe:////./pipe/dockerDesktopLinuxEngine",
+)
+const inspect = (kind, key) => JSON.parse(d(kind, "inspect", key))[0]
+const members = {}
+const memory = { migrate: 1024, db: 768, api: 1024, web: 2048, observer: 1536 }
+for (const [name, hash] of Object.entries(images)) {
+  const img = inspect("image", "sha256:" + hash)
+  assert.equal(img.Id, "sha256:" + hash)
+  if (["api", "web", "migrate"].includes(name))
+    assert.equal(img.Config.Labels["org.opencontainers.image.revision"], rev)
+}
+console.log(id)
+let net
+function launch(name, opts, cmd) {
+  const container = d(
+    "run",
+    "-d",
+    "--pull=never",
+    "--label",
+    label,
+    "--name",
+    id + "-" + name,
+    "--network",
+    name === "db" ? net : "container:" + members.db,
+    "--cpus",
+    "1",
+    "--memory",
+    memory[name] + "m",
+    "--pids-limit",
+    "256",
+    "--security-opt",
+    "no-new-privileges",
+    ...opts,
+    "sha256:" + images[name],
+    ...cmd,
+  )
+  members[name] = container
+  console.log(name, container)
+}
+function verify() {
+  assert(Date.now() - started < 210000)
+  const n = inspect("network", net)
+  assert(
+    n.Internal &&
+      !n.EnableIPv6 &&
+      n.Labels["converyn.run"] === id &&
+      n.Options["com.docker.network.bridge.gateway_mode_ipv4"] === "isolated",
+  )
+  assert.deepEqual(Object.keys(n.Containers), [members.db])
+  for (const [name, key] of Object.entries(members)) {
+    const c = inspect("container", key),
+      h = c.HostConfig
+    assert(
+      c.State.Running &&
+        c.Image === "sha256:" + images[name] &&
+        c.Config.Labels["converyn.run"] === id,
+    )
+    assert(
+      !h.Privileged &&
+        h.NanoCpus === 1000000000 &&
+        h.Memory === memory[name] * 1048576 &&
+        h.PidsLimit === 256 &&
+        !Object.keys(h.PortBindings ?? {}).length &&
+        c.Mounts.every((m) => m.Type === "tmpfs"),
+    )
+    assert(h.SecurityOpt.includes("no-new-privileges"))
+    assert.equal(
+      c.Config.Cmd[0],
+      ["observer", "migrate"].includes(name) ? "sleep" : "timeout",
+    )
+    assert(Number(c.Config.Cmd[1]) > 0 && Number(c.Config.Cmd[1]) <= 240)
+    assert.equal(h.NetworkMode, name === "db" ? net : "container:" + members.db)
+    assert(
+      !c.Config.Env.some((x) =>
+        /^(SUPABASE|XENDIT|OPENAI|RESEND|SESSION_GEOLOCATION|PAYROLL_|WORKFLOW_|SMTP|AWS_)/.test(
+          x,
+        ),
+      ),
+    )
+  }
+  assert(
+    !d("exec", members.db, "cat", "/proc/net/route")
+      .split("\n")
+      .some((x) => x.trim().split(/\s+/)[1] === "00000000"),
+  )
+}
+const sql = (input) =>
+  invoke(
+    [
+      "exec",
+      "-i",
+      members.db,
+      "psql",
+      "-XqAt",
+      "-v",
+      "ON_ERROR_STOP=1",
+      "-U",
+      "labowner",
+      "-d",
+      "sec01",
+    ],
+    input,
+  )
+const node = (name, input) =>
+  invoke(["exec", "-i", members[name], "node", "-"], input)
+try {
+  net = d(
+    "network",
+    "create",
+    "--internal",
+    "--driver",
+    "bridge",
+    "--opt",
+    "com.docker.network.bridge.gateway_mode_ipv4=isolated",
+    "--label",
+    label,
+    id,
+  )
+  console.log("network", net)
+  launch(
+    "db",
+    [
+      "--dns",
+      "127.0.0.1",
+      "--tmpfs",
+      "/var/lib/postgresql/data:rw,size=512m",
+      "-e",
+      "POSTGRES_PASSWORD",
+      "-e",
+      "POSTGRES_USER=labowner",
+      "-e",
+      "POSTGRES_DB=sec01",
+    ],
+    [
+      "timeout",
+      "240",
+      "docker-entrypoint.sh",
+      "postgres",
+      "-c",
+      "listen_addresses=127.0.0.1",
+      "-c",
+      "shared_preload_libraries=pg_stat_statements",
+      "-c",
+      "statement_timeout=5000",
+    ],
+  )
+  for (let i = 0; i < 30; i++) {
+    if (
+      d(
+        "exec",
+        members.db,
+        "sh",
+        "-c",
+        "pg_isready -h 127.0.0.1 -U labowner -d sec01 || true",
+      ).endsWith("accepting connections")
+    )
+      break
+    await sleep(1000)
+  }
+  verify()
+  const identity = () =>
+    sql(
+      "select current_database(),current_user,pg_get_userbyid(datdba),current_setting('listen_addresses'),system_identifier from pg_database,pg_control_system() where datname=current_database()",
+    )
+  const cluster = identity()
+  assert.match(cluster, /^sec01\|labowner\|labowner\|127\.0\.0\.1\|\d+$/)
+  console.log(cluster)
+  assert.equal(
+    sql("select count(*) from pg_tables where schemaname='public'"),
+    "0",
+  )
+  const files = git(
+    "ls-tree",
+    "-r",
+    "--name-only",
+    rev,
+    "apps/api/prisma/migrations",
+  )
+    .split("\n")
+    .filter((x) => x.endsWith("/migration.sql"))
+  env.DIRECT_URL = env.DATABASE_URL =
+    "postgresql://labowner:" + env.POSTGRES_PASSWORD + "@127.0.0.1:5432/sec01"
+  launch(
+    "migrate",
+    ["-e", "DIRECT_URL", "-e", "DATABASE_URL"],
+    ["sleep", "120"],
+  )
+  verify()
+  assert.equal(
+    node(
+      "migrate",
+      `const {Client}=require("pg");const c=new Client({connectionString:process.env.DIRECT_URL});c.connect().then(()=>c.query("select current_database(),current_user,pg_get_userbyid(datdba),current_setting('listen_addresses'),system_identifier from pg_database,pg_control_system() where datname=current_database()")).then(r=>console.log(Object.values(r.rows[0]).join('|'))).finally(()=>c.end())`,
+    ),
+    cluster,
+  )
+  d(
+    "exec",
+    members.migrate,
+    "node",
+    "node_modules/prisma/build/index.js",
+    "migrate",
+    "deploy",
+  )
+  assert.equal(
+    sql(
+      "select count(*) from _prisma_migrations where finished_at is not null",
+    ),
+    String(files.length),
+  )
+  console.log("Prisma migrations", files.length)
+  assert.equal(
+    inspect("container", members.migrate).Config.Labels["converyn.run"],
+    id,
+  )
+  d("rm", "-fv", members.migrate)
+  delete members.migrate
+  env.DIRECT_URL = env.DATABASE_URL = url
+  sql(
+    "create extension if not exists pg_stat_statements; create role qa_app login password '" +
+      password +
+      "'; grant usage on schema public to qa_app; grant select,insert,update,delete on all tables in schema public to qa_app; revoke insert,update,delete on _prisma_migrations from qa_app; grant usage,select on all sequences in schema public to qa_app; create table sec_marker(run text); insert into sec_marker values ('" +
+      id +
+      "'); grant select on sec_marker to qa_app",
+  )
+  const actors = ["c1", "c2", "s1", "s2", "h1", "h2", "m1", "m2", "r1"].map(
+    (key) => ({
+      id: key,
+      email: key + "-" + id + "@example.invalid",
+      password: secret(),
+      dept: /^[sh]/.test(key) ? "d" + key[1] : null,
+      role: { c: "USER", s: "STAFF", h: "STAFF", m: "ADMIN", r: "SUPERADMIN" }[
+        key[0]
+      ],
+    }),
+  )
+  let seed =
+    "BEGIN; INSERT INTO \"Department\"(id,name,\"updatedAt\") VALUES ('d1','D1',now()),('d2','D2',now());"
+  for (const a of actors) {
+    const salt = randomBytes(16),
+      hash =
+        "scrypt$16384$8$1$" +
+        salt.toString("hex") +
+        "$" +
+        scryptSync(a.password, salt, 64).toString("hex")
+    const profile =
+      a.id === "m1" ? "'[\"HR\"]'" : a.id === "m2" ? "'[\"PAYROLL\"]'" : "NULL"
+    seed += `INSERT INTO "User"(id,email,"fullName","emailVerifiedAt","passwordHash",role,"updatedAt","departmentId","adminAccessProfiles") VALUES ('${a.id}','${a.email}','Person ${a.id}',now(),'${hash}','${a.role}',now(),${a.dept ? "'" + a.dept + "'" : "NULL"},${profile});`
+    if (a.dept)
+      seed += `INSERT INTO "Employee"(id,"employeeId","fullName","departmentId","userId","updatedAt") VALUES ('e${a.id}','E${a.id}','Person ${a.id}','${a.dept}','${a.id}',now());`
+    if (a.id.startsWith("h"))
+      seed += `UPDATE "Department" SET "headId"='${a.id}' WHERE id='${a.dept}';`
+  }
+  sql(seed + "COMMIT;")
+  const snapshot = () =>
+    createHash("sha256")
+      .update(
+        sql(
+          'SELECT row_to_json(e) FROM "Employee" e ORDER BY id; SELECT row_to_json(d) FROM "Department" d ORDER BY id; SELECT id,role,"isActive","departmentId","adminAccessProfiles" FROM "User" ORDER BY id',
+        ),
+      )
+      .digest("hex")
+  const before = snapshot()
+  launch(
+    "api",
+    [
+      "-e",
+      "DATABASE_URL",
+      "-e",
+      "DIRECT_URL",
+      "-e",
+      "JWT_SECRET",
+      "-e",
+      "AUTH_EMAIL_ENABLED=false",
+      "-e",
+      "WEB_ORIGIN=http://127.0.0.1:5173",
+    ],
+    ["timeout", "180", "node", "dist/index.js"],
+  )
+  verify()
+  assert.equal(
+    node(
+      "api",
+      `const {Client}=require('pg');const c=new Client({connectionString:process.env.DATABASE_URL});c.connect().then(()=>c.query("select current_database(),current_user,run from sec_marker")).then(r=>console.log(Object.values(r.rows[0]).join('|'))).finally(()=>c.end())`,
+    ),
+    "sec01|qa_app|" + id,
+  )
+  const ready = (port) =>
+    `(async()=>{for(let i=0;i<20;i++){try{const r=await fetch("http://127.0.0.1:${port}/api/ready",{redirect:"error",signal:AbortSignal.timeout(2000)});if(r.ok&&(await r.json()).status==="ok")return console.log("ready")}catch{}await new Promise(r=>setTimeout(r,500))}process.exit(1)})()`
+  assert.equal(node("api", ready(3001)), "ready")
+  const login = JSON.stringify({
+    email: actors[0].email,
+    password: actors[0].password,
+  })
+  assert.equal(
+    node(
+      "api",
+      `fetch("http://127.0.0.1:3001/api/auth/login",{method:"POST",redirect:"error",headers:{"content-type":"application/json"},body:JSON.stringify(${login})}).then(r=>console.log(r.status))`,
+    ),
+    "200",
+  )
+  const attest = () => {
+    assert.equal(identity(), cluster)
+    assert.equal(
+      sql(
+        `select run from sec_marker where exists(select 1 from pg_stat_activity where usename='qa_app' and datname='sec01' and application_name='${id}') and exists(select 1 from "Session" where "userId"='c1')`,
+      ),
+      id,
+    )
+    assert.equal(snapshot(), before)
+    assert.equal(sql("select count(*) > 0 from pg_stat_statements"), "t")
+    return true
+  }
+  attest()
+  console.log("verified Express session and protected state", before)
+  launch("web", [], ["timeout", "150", "node", "apps/web/server.js"])
+  verify()
+  assert.equal(node("web", ready(5173)), "ready")
+  launch("observer", [], ["sleep", "120"])
+  function liveChecks() {
+    verify()
+    assert.equal(Object.keys(members).length, 4)
+    assert.equal(
+      inspect("container", members.api).Config.Env.includes(
+        "AUTH_EMAIL_ENABLED=false",
+      ),
+      true,
+    )
+    assert.equal(
+      inspect("container", members.db).HostConfig.Dns.join(","),
+      "127.0.0.1",
+    )
+    assert.equal(sql('select count(*) from "User" where "isActive"'), "9")
+    return attest()
+  }
+  const scope = {
+    revision: git("rev-parse", "HEAD"),
+    action: "synthetic-readiness",
+    origin: "http://127.0.0.1:5173",
+    api: "http://127.0.0.1:3001",
+    actors: actors.length,
+    departments: Number(sql('select count(*) from "Department"')),
+    employees: Number(sql('select count(*) from "Employee"')),
+    liveChecks: liveChecks(),
+  }
+  for (const k of Object.keys(scope))
+    assert.throws(() => admitReadiness({ ...scope, [k]: null }))
+  assert.throws(() => admitReadiness({ ...scope, action: "scan" }))
+  assert.throws(() =>
+    admitReadiness({ ...scope, origin: "http://127.0.0.1:5174" }),
+  )
+  admitReadiness(scope)
+  console.log("readiness admitted, 10 invalid scopes denied")
+  console.log(
+    node(
+      "observer",
+      readFileSync("scripts/sec01/browser.cjs", "utf8") +
+        "\nmodule.exports.run(" +
+        JSON.stringify([null, ...actors]) +
+        ").catch(()=>process.exitCode=1)",
+    ),
+  )
+  assert.equal(
+    sql(
+      'select count(distinct "userId") from "Session" where "expiresAt">now()',
+    ),
+    "9",
+  )
+  liveChecks()
+  for (const name of ["api", "web"]) {
+    const result = spawnSync(
+      "docker",
+      ["--context", "desktop-linux", "logs", members[name]],
+      { encoding: "utf8", timeout: 5000, maxBuffer: 1000000 },
+    )
+    assert.equal(result.status, 0)
+    const logs = result.stdout + result.stderr
+    assert(
+      !/api\.xendit|supabase\.|api\.resend|api\.openai|ipapi\.co|ENETUNREACH|EAI_AGAIN/i.test(
+        logs,
+      ),
+    )
+  }
+  console.log("PASS", Date.now() - started)
+} finally {
+  for (const [name, key] of Object.entries(members).reverse()) {
+    const c = inspect("container", key)
+    assert(
+      c.Config.Labels["converyn.run"] === id &&
+        c.Name === "/" + id + "-" + name,
+    )
+    d("rm", "-fv", key)
+  }
+  if (net && inspect("network", net).Labels["converyn.run"] === id)
+    d("network", "rm", net)
+  for (const kind of ["container", "network", "volume"])
+    assert.equal(
+      d(
+        kind,
+        "ls",
+        kind === "container" ? "-aq" : "-q",
+        "--filter",
+        "label=" + label,
+      ),
+      "",
+    )
+  console.log("owned resources absent", id)
+}

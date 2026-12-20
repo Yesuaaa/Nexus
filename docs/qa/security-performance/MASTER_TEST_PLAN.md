@@ -27,3 +27,9 @@ Record phase-case-variant ID, UTC, revision, actor alias, fixture version, tool/
 ## Continuation decision at 4ce0bdb
 
 [Full-stack readiness](SEC01_FULL_STACK_READINESS_REPORT.md) controls admission. The offline cache comparison failed. Block all application and observer starts. Database-only results remain scoped to the prior run. SEC-02 requires approved Semgrep rules and provenance, SEC-03 requires frozen advisory data, SEC-04 requires independent Gitleaks verification and SEC-05 requires approved passive tooling. A manual review using Burp requires installer and license review before SEC-06. PERF-01 needs a pinned browser and Lighthouse. Before PERF-02 require verified k6 and resource telemetry. Require approved Prometheus and Grafana or independently validated equivalent metrics before PERF-03 and REL-01. No phase transition authorized.
+
+## Owner-approved schedule revision · 20 December 2026
+
+This supersedes the earlier demand for SEC-01 sign-off before independent local work. SEC-02 through SEC-04 may separately record bounded defensive verification when their own source, tool and handling prerequisites hold. All three have partial [execution records](SECURITY_FINDINGS.md). No runtime permission follows. Burp Community may wait for SEC-06. Prometheus and Grafana images are provisioned but dashboards and collection must be verified before their dependent performance and recovery work. No optional tool blocks the current application check.
+
+SEC-01 remains IN PROGRESS. The new gate permits only synthetic readiness. Require independently enforced observer port restrictions and integration evidence before dynamic admission. Proposed SEC-05 scope is passive review of sanitized, approved synthetic traffic for response headers, caching and content types. No scanner target configuration, crawling, active testing, increased load or remediation approved by this result.

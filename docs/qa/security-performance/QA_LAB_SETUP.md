@@ -65,3 +65,22 @@ inventory.ps1 checks the Docker Desktop endpoint and hashes the sorted inventory
 Before replacing the denial, implement fresh independent checks of image and source provenance, allowed endpoints, container labels, namespace membership, internal routes, integration evidence, DB identity, fixture set, resource limits, rate enforcement and deadline. Missing, stale or mismatched values must deny launch. Require negative tests per condition and independent review. No active scanner configuration is included.
 
 report.mjs now checks the archived original manifest and all prior file bytes before emitting a replacement manifest. Use --verify to compare the current 15 entries. checkpoint-01.json contains the original UTF-8 file strings, including original byte order marks where present. It is evidence only.
+
+## Revision-bound readiness runner · 38c70b00
+
+This supersedes the earlier application block and hypothetical observer commands. From the workspace root with the four [pinned QA images](SEC01_FULL_STACK_READINESS_REPORT.md) present on the verified desktop-linux engine, use the following commands.
+
+```powershell
+./scripts/sec01/inventory.ps1
+node scripts/sec01/report.mjs --verify
+node scripts/sec01/stack.mjs
+./scripts/sec01/inventory.ps1
+```
+
+stack.mjs accepts no target arguments. It checks HEAD, Git status of the application inputs, lock hash, local engine, image IDs and revision labels. It creates a UUID-labelled internal bridge with isolated gateway, DNS set to loopback and no published ports. All workers share the database network namespace. No host mounts or Docker socket. A temporary migration worker verifies the owner and cluster before running Prisma against loopback. It exits before the least-privilege application login is used. Secrets are generated in memory and never included in retained logs. Docker administrators remain trusted.
+
+The DB has 768 MiB, API and migration worker 1 GiB each, web 2 GiB and observer 1.5 GiB. Each gets one CPU and 256 PIDs. DB tmpfs 512 MiB. Process limits are 240, 180, 120, 150 and 120 seconds for DB, API, migrator, web and observer. Runner checks elapsed time against 210 seconds. Docker calls have a 60-second timeout. Browser contexts execute sequentially. No performance mode.
+
+gate.mjs denies standalone execution (exit 3). The internal readiness check uses fresh identity, fixture and resource assertions. browser.cjs runs inside the observer, restricts page requests to the local web origin and uses isolated contexts. No user-provided target or bearer token. The smoke interlock is unchanged. The shared namespace allows internal loopback ports at the OS layer. Do not attach a scanner to it. A future observer needs separate enforced port scope and egress telemetry before dynamic use.
+
+On normal exit or caught error the runner removes only container IDs with matching names and labels and its own verified network. After interruption independently recheck the printed UUID with the earlier recovery steps. No global cleanup. Build resources and checksums are recorded in the [readiness report](SEC01_FULL_STACK_READINESS_REPORT.md). The new manifest includes 21 files. Prior manifest and prior scripts are retained in Git at 38c70b00. The original eleven remain in checkpoint-01.json.

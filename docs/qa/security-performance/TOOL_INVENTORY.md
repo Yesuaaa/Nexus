@@ -48,3 +48,24 @@ The earlier table supplies licensing notes. PATH checks and local image inventor
 | 8 Prometheus and Grafana PERF-03 and REL-01 | No verified binaries or images                                                                                                                                                                                                                              | Deferred to telemetry gate. Approve prometheus/prometheus and grafana/grafana distributions, offline dashboards and plugins. Aggregate metrics only. No credentials in labels, remote write or public UI. |
 
 pnpm 12.7.0 resolved under normal user store permissions. The earlier fallback reflected sandbox restrictions. No audit submission. No external verification services were queried.
+
+## Provisioned Docker artifacts · 38c70b00
+
+Current local installation evidence supersedes earlier availability notes. Values below are SHA-256 registry digests from official repository pulls. Runtime checks used immutable local IDs in network-disabled containers. Tags are distribution references only. Registry content identity does not establish independent signing-key verification. No system PATH changes.
+
+| Source                                     | Observed version or purpose                 | Digest                                                           |
+| ------------------------------------------ | ------------------------------------------- | ---------------------------------------------------------------- |
+| docker.io/library/node:24-bookworm-slim    | Node 24.24.0 builder and application base   | 57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 |
+| docker.io/docker/dockerfile:1              | Dockerfile frontend                         | 572cebbc2b15e6f84c077742952674889cb63cd5e9b80abdffcbe587b6f19183 |
+| mcr.microsoft.com/playwright:v1.64.1-noble | Playwright 1.64.1, Chromium 156.0.8078.80   | 2f05f8a734509a7b3f26a912639488ee08f58a7b292d14d62271bcff9038768f |
+| ghcr.io/gitleaks/gitleaks:v8.30.0          | v8.30.0, existing digest matched fresh pull | 691af3c7c5a48b16f187ce3446d5f194838f91238f27270ed36eef6359a574d9 |
+| grafana/k6:2.4.0                           | Linux 2.4.0 dd9395906d                      | d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276 |
+| prom/prometheus:v3.5.0                     | 3.5.0                                       | 63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996 |
+| grafana/grafana:12.2.0                     | 12.2.0                                      | 74144189b38447facf737dfd0f3906e42e0776212bf575dc3334c3609183adf7 |
+| aquasec/trivy:latest                       | 0.77.0                                      | 6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 |
+| semgrep/semgrep:latest                     | 1.189.0                                     | 2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40 |
+| ghcr.io/zaproxy/zaproxy:stable             | 2.17.1, Java 17.0.21.1                      | d0fa70b1d435b883ed66ab97f8b50a5406dc75e9fbaeef80a8884293c8f9437c |
+
+All pulls exited 0. Semgrep initially printed its version but hung and was stopped (137). A 15-second bounded retry with metrics and version checking off exited 0. ZAP logged a hostname resolution warning under network none before reporting its version and exiting 0. No ZAP session against Converyn. Lighthouse 13.9.1 installed with Playwright in the [observer](SEC01_FULL_STACK_READINESS_REPORT.md), version command exited 0. Corepack under the runtime node user could not download pnpm offline. Builder cache check as root returned 12.7.0. Runtime uses node directly. Existing PostgreSQL 16.16 image and pg_stat_statements were reused.
+
+Burp Community deferred until manual review. Trivy advisory databases and broad scanner rules are outside the executed inventory and control checks. No monitoring services left running. Retain these local images and the four labelled QA images for reproducibility. No cloud processing.
