@@ -43,3 +43,27 @@ P, A and BP are performance, accessibility and best practices out of 100. Times 
 Desktop Request Inbox had the highest median blocking time (595.3 ms) and lowest performance score (71.5). Desktop attendance had the longest median LCP (1600 ms). Mobile workload had 502.6 ms blocking. Unused JavaScript, render blocking and legacy JavaScript were flagged in all 40 samples. Payroll transferred 407,506 JS bytes. Investigate main-thread work and script cost before assigning causality.
 
 The evidence lists every audit with non-null score below 0.9 under failed. Color contrast was flagged 34 times, label-content-name-mismatch 36 and errors-in-console 20. Console text was excluded to avoid sensitive data. These are triage signals. Manual accessibility verification and console diagnosis remain NOT RUN. No field Core Web Vitals or security verdict.
+
+## Populated priority pages · PARTIAL
+
+[18 individual samples and waterfall records](populated-ui-3d338351.json). Same Lighthouse 13.9.1, Chromium 156.0.8078.80, fresh browser, viewports and provided throttling as above. H1 for workload and inbox, S1 for check-ins. All samples passed the identity and path checks. The cluster had 242 requests and 119 attendance sessions. UI defaults determine visible dates. The allocation fixture was used only in the separate relationships lane. No claim that this is a fully populated production workload.
+
+Run populated-ui at 50887abf produced the first eight records before the revision guard aborted on a .gitleaksignore-only commit, exit 1. The guard prevented the final traffic witness. At 3d338351 populated-attendance supplied four observations, exit 0. populated-third supplied one further observation for each page and viewport, exit 0. Same application inputs, data recipe and flags. Independent jobs shared the host including quality checks during the third run. Medians below use only the three fresh observations per combination, excluding the original 40. Treat timing spread as descriptive.
+
+| Page                  | Viewport |   P |   A |  BP |    LCP |   FCP |   SI |   TBT |    CLS | JS time | Main thread | JS bytes | All bytes | Elements | Requests | DOM interactive | TBT range |
+| --------------------- | -------- | --: | --: | --: | -----: | ----: | ---: | ----: | -----: | ------: | ----------: | -------: | --------: | -------: | -------: | --------------: | --------- |
+| /staff-workload       | desktop  |  69 |  97 |  96 | 1372.5 | 460.8 | 1466 | 700.8 | 0.0104 |   916.2 |      1572.6 |   387063 |    544208 |      361 |       58 |             316 | 558–1175  |
+| /staff-workload       | mobile   |  81 |  96 |  96 | 1548.4 |   430 | 1562 | 772.9 | 0.0412 |  1086.6 |      2048.2 |   387063 |    544933 |      361 |       58 |             343 | 488–1240  |
+| /request-inbox        | desktop  |  68 |  97 |  96 | 1577.9 |   574 | 1612 | 527.6 |      0 |  1049.2 |      1763.1 |   361760 |    519927 |      559 |       58 |             208 | 432–607   |
+| /request-inbox        | mobile   |  90 |  96 |  96 |   1385 | 368.6 | 1246 | 399.8 |      0 |   595.8 |      1260.7 |   361760 |    521380 |      559 |       58 |             216 | 332–420   |
+| /attendance/check-ins | desktop  |  75 |  97 | 100 | 1408.3 | 456.5 | 1209 | 405.7 | 0.0917 |   797.2 |      1542.4 |   383612 |    540760 |      517 |       54 |             210 | 353–519   |
+| /attendance/check-ins | mobile   |  74 |  96 | 100 | 1164.6 | 369.1 | 1180 | 405.6 | 0.3243 |   684.6 |      1502.7 |   383612 |    540952 |      517 |       54 |             217 | 385–409   |
+
+Times in ms. JS time is Lighthouse bootup-time. DOM elements are a post-navigation count, not a React component trace. Waterfalls retain API path or resource type, start and end offsets, transferred bytes and response code. Query strings, headers and response bodies are excluded.
+
+1. Profile workload script evaluation and rendering first. It transferred 387,063 JS bytes and mobile main-thread work exceeded two seconds at the median. Split unused modules after tracing their cost. Render-blocking was flagged in all samples, but estimated FCP savings were zero in 17 and 100 ms in one.
+2. Inspect attendance layout shifts as current and history data arrive. Reserve space for the eventual content. Mobile median CLS 0.3243 is a lab observation.
+3. Inbox rendered the most elements. Check list rendering costs and correlate the second inbox fetch and repeated attendance-current requests with refresh scheduling before deduplicating. The final auth/me request includes the harness identity check. Do not attribute it to a duplicate UI fetch.
+4. All samples flagged contrast and label mismatch. Verify accessible names, contrast and keyboard flows manually. Head pages recorded 36 HTTP 503 responses on inquiry-conversations/events, consistent with missing realtime credentials in request-conversations.realtime.ts lines 70–80. Twelve samples flagged console errors. Correlation alone cannot identify each console cause. Evaluate reconnect pacing when the dependency is intentionally disabled.
+
+No optimizations applied. Field metrics, warmed cache distributions and component-level attribution remain unverified.

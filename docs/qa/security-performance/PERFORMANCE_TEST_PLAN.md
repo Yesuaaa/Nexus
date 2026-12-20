@@ -37,3 +37,18 @@ From the designated branch and current pinned application inputs use `node scrip
 - `frontend-lab` targets all ten page and actor combinations. If the 810 s deadline is insufficient, preserve partial results. The fixed `frontend-resume` subset starts at Settings mobile and `frontend-attendance` is limited to four check-in navigations. Both have the same isolation and per-run ceilings. Do not count duplicate measurements. [Frontend results](PERF01_FRONTEND_BENCHMARK.md).
 
 The saved runner adds explicit completeness checks for matrix, response and frontend records. Earlier exits alone did not guarantee every requested variant ran. Reconciliation uses individual results. The entry route /attendance redirected, so future frontend lanes use /attendance/check-ins directly. The harness now fails on any unverified sample. The complete revised runner was not re-executed end-to-end.
+
+## Closure profile at 3d338351
+
+On the pinned synthetic benchmark lane, independently check five queries and record plans using the dedicated role. Require live admission and protected history agreement before and after each stage. Stage 1 runs six GETs on each of ten business paths with a 350 ms pause before each. Stage 2 requires all 60 correct responses, stable state, readiness and C1 and C2 identities. Only then allow six pairs of simultaneous C1 and C2 paginated reads, separated by 700 ms. Maximum two clients, four starts per rolling second, one 40 s worker per stage, 4 s request timeout. No stress, endurance or retry traffic. Stop on any status or predicate mismatch, scope or identity drift, 95% sampled CPU, 90% memory, 25 app connections or failed restoration. Retain prior hard container ceilings. Do not promote a partial stage.
+
+### Reproduction and evidence interpretation
+
+Use the authorized branch with the supplied QA changes and pinned 3d338351 application inputs. Check scripts/sec01/inventory.ps1 before and after. Run `node scripts/sec01/stack.mjs` with one named lane at a time. The script provisions the isolated stack, deploys all 197 migrations, checks ownership, admits only fixed actions and removes labeled resources. No new local services or external credentials.
+
+- closure uses populated.sql with the standard read fixtures. It covers individual workflow and attendance reads, account restrictions and session lifecycle. The earlier combined pilot's overtime checks now live only in contracts.
+- contracts loads fixture-access.sql for the dedicated role, then exercises approval sequencing and replay. relationships adds relationships.sql to populated.sql for one project allocation, an owner thread, role transitions and request cancellation.
+- benchmark uses the same scoped read policies, benchmark.mjs plans and monitoring, and series.cjs with fixed observer paths. The stage limits above apply. One performance profile runs per stack. Independent functional and quality jobs shared the host during portions of the UI observations.
+- populated-ui measures two fresh navigations for each viewport on the three priority routes. populated-attendance restricts that to attendance. populated-third adds iteration three for all six combinations. None writes a browser profile to the host.
+
+The final files separate diagnostics from normal cases and enforce nonzero exit for future predicate mismatches. Diagnostic logging was removed. The final refactoring received static checks. Execution evidence relates to the recorded runs, without an additional full rerun of already verified variants.

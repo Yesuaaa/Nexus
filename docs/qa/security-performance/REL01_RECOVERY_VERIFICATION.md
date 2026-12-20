@@ -15,3 +15,9 @@ See [execution key](SEC06_AUTHENTICATION_SESSION_VERIFICATION.md). M and W indep
 | B billing-write and phase-5-7-stale-mutations | Idempotent collections and protected financial data after stale mutation                                                                                                           | Duplicate suppression and both 409s passed with unchanged audit and receipt. [Details](SEC07_AUTHORIZATION_BUSINESS_LOGIC_VERIFICATION.md). | PASS   |
 
 The DB fault changed only the disposable role's ability to connect. A physical crash, failover, repeated faults, in-flight browser cancellation against Express, downstream DB query cancellation and automatic replay across a real outage remain NOT RUN. Recovery latency is one observation. The leave failure and unexecuted continuation are retained in SEC-07.
+
+## Closure · additional recovery checks
+
+[Run records](closure-3d338351.json) and [SHA-256 manifest](integrity.json). Prefix all lane names with `node scripts/sec01/stack.mjs`. Run numbers below refer to the one-based order of the JSON array. In relationships run 6 a Node observer cancelled a pending GET to the local client request list with AbortController. AbortError was observed after 36.23 ms including fetch setup. The next identity call returned 200 in 560 ms including process launch and pacing. Project, allocation, thread, message and protected history hashes matched. No proof of downstream SQL cancellation.
+
+Contracts run 4 returned 201 on same-key submission retry, one persisted adjustment, no extra audit record. The two earlier 500 responses were reproduced on isolated fixture setup and resolved in a separate deployment with scoped synthetic policies. No in-place recovery time can be derived from those runs. Benchmark run 5 verified both sessions and readiness after each stage. Earlier rollback, temporary DB refusal, restart and stale-response checks remain separate. See [remaining gaps](REMAINING_VERIFICATION_GAPS.md).

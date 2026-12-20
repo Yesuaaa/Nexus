@@ -39,3 +39,7 @@ These are execution gaps. No severity, CWE, OWASP classification or CVSS score a
 ## 20 December 2026 · QA-94760-01 · OPEN · functional regression
 
 HEAD 9476091c. Leave overtime review denial text FAIL on the initial API run and two isolated repeats. [Expected and actual](SEC07_AUTHORIZATION_BUSINESS_LOGIC_VERIFICATION.md) · [Filtered records](regression-9476091c.json). The 409 denial held. No unauthorized approval was shown. Review error precedence and isolate each review actor before deciding whether fixture or behavior should change. See apps/api/src/features/attendance/attendance.management.ts lines 1828–1849 and overlap check near 402. No CWE or CVSS assigned. QA-65046-01 stays NOT VERIFIED and PG-028 remains OPEN. The Settings password-change contract passed. No confirmed security control regression in this subset.
+
+## 3d338351 · closure review
+
+QA-94760-01 is reconciled as an outdated expectation with an inconsistent approval setup against the implemented workflow. [Details and conflicting guide](QA-94760-01_RECONCILIATION.md). Preserve all three historical failures. Native notification 500 was a lab policy issue. No new confirmed application defect or security impact established. PG-028 remains OPEN. QA-65046-01 remains a reproduced staged fixture failure with intended payroll assertions NOT VERIFIED. Independent calculated-period reads cannot close it.

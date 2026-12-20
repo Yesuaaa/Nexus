@@ -1,4 +1,4 @@
-﻿import { createHash } from "node:crypto"
+import { createHash } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import assert from "node:assert/strict"
@@ -16,7 +16,40 @@ const original = JSON.parse(prior.trim())
 assert.equal(Object.keys(original.sha256).length, 10)
 for (const [path, digest] of Object.entries(original.sha256))
   assert.equal(hash(archive[path]), digest)
+const baseline = JSON.parse(
+  execFileSync(
+    "git",
+    [
+      "show",
+      "50887abf808fe1a532e9d2801c6d6b6143ce3213:" + root + "integrity.json",
+    ],
+    { encoding: "utf8" },
+  ).trim(),
+)
+assert.equal(Object.keys(baseline.sha256).length, 39)
+for (const [file, expected] of Object.entries(baseline.sha256)) {
+  assert.equal(
+    hash(
+      execFileSync("git", [
+        "show",
+        "50887abf808fe1a532e9d2801c6d6b6143ce3213:" + file,
+      ]),
+    ),
+    expected,
+  )
+}
 const paths = [
+  root + "QA-94760-01_RECONCILIATION.md",
+  root + "PERF03_CONCURRENCY_ASSESSMENT.md",
+  root + "REMAINING_VERIFICATION_GAPS.md",
+  root + "closure-3d338351.json",
+  root + "populated-ui-3d338351.json",
+  "scripts/sec01/benchmark.mjs",
+  "scripts/sec01/closure.mjs",
+  "scripts/sec01/series.cjs",
+  "scripts/sec01/fixture-access.sql",
+  "scripts/sec01/relationships.sql",
+  "scripts/sec01/populated.sql",
   root + "SEC06_AUTHENTICATION_SESSION_VERIFICATION.md",
   root + "SEC07_AUTHORIZATION_BUSINESS_LOGIC_VERIFICATION.md",
   root + "PERF01_FRONTEND_BENCHMARK.md",
@@ -63,7 +96,7 @@ const sha256 = Object.fromEntries(
 const head = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim()
-assert.equal(head, "9476091cf0ec66ef14d5616d1cfdeb644b846373")
+assert.equal(head, "3d3383515209ac2f1bd7434f792b66982fa04cc8")
 const record = {
   phase: "Functional verification",
   kind: "file integrity only",
@@ -78,6 +111,6 @@ if (process.argv[2] === "--verify") {
   console.log(
     "Verified",
     paths.length,
-    "current artifacts and 11 archived originals",
+    "current artifacts, 39 baseline files and 11 archived originals",
   )
 } else console.log(JSON.stringify(record, null, 2))

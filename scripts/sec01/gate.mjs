@@ -1,7 +1,7 @@
-﻿import assert from "node:assert/strict"
+import assert from "node:assert/strict"
 import { pathToFileURL } from "node:url"
 
-export const revision = "9476091cf0ec66ef14d5616d1cfdeb644b846373"
+export const revision = "3d3383515209ac2f1bd7434f792b66982fa04cc8"
 // Only the live stack runner supplies the observations. Never consume CLI attestations.
 export function admitReadiness(scope) {
   assert(
@@ -10,6 +10,11 @@ export function admitReadiness(scope) {
       "frontend-lab",
       "workflow-lab",
       "matrix-lab",
+      "closure",
+      "contracts",
+      "benchmark",
+      "relationships",
+      "populated-ui",
     ].includes(scope.action),
   )
   assert.deepEqual(scope, {

@@ -5,21 +5,41 @@ import { randomUUID, randomBytes, scryptSync, createHash } from "node:crypto"
 import assert from "node:assert/strict"
 import { setTimeout as sleep } from "node:timers/promises"
 const buildRevision = "38c70b00a20924e01cb4d81001cccb5386acbb13"
-const rev = "9476091cf0ec66ef14d5616d1cfdeb644b846373"
+const rev = "3d3383515209ac2f1bd7434f792b66982fa04cc8"
 const git = (...a) =>
   execFileSync("git", a, { encoding: "utf8", maxBuffer: 16000000 }).trim()
 const resume = process.argv[2] === "frontend-resume"
-const attendanceOnly = process.argv[2] === "frontend-attendance"
-const lane =
-  resume || attendanceOnly
-    ? "frontend-lab"
-    : (process.argv[2] ?? "session-regression")
-assert(
-  ["session-regression", "frontend-lab", "workflow-lab", "matrix-lab"].includes(
-    lane,
-  ),
+const attendanceOnly = ["frontend-attendance", "populated-attendance"].includes(
+  process.argv[2],
 )
-const extended = lane === "frontend-lab"
+const third = process.argv[2] === "populated-third"
+const lane =
+  third || process.argv[2] === "populated-attendance"
+    ? "populated-ui"
+    : resume || attendanceOnly
+      ? "frontend-lab"
+      : (process.argv[2] ?? "session-regression")
+assert(
+  [
+    "session-regression",
+    "frontend-lab",
+    "workflow-lab",
+    "matrix-lab",
+    "closure",
+    "contracts",
+    "benchmark",
+    "relationships",
+    "populated-ui",
+  ].includes(lane),
+)
+const populated = [
+  "closure",
+  "contracts",
+  "benchmark",
+  "relationships",
+  "populated-ui",
+].includes(lane)
+const extended = lane === "frontend-lab" || populated
 function source() {
   assert.equal(
     git("branch", "--show-current"),
@@ -386,11 +406,16 @@ try {
   }
   seed += `INSERT INTO "Service"(id,name,slug,description,"updatedAt") VALUES ('qa-service','Synthetic','qa-service','Synthetic',now());
 INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") VALUES ('qa-one','c1','qa-service','Synthetic c1',now()),('qa-two','c2','qa-service','Synthetic c2',now());`
-  if (lane === "workflow-lab")
+  if (lane === "workflow-lab" || populated)
     seed += `INSERT INTO "_ServiceDepartments" ("A","B") VALUES ('d1','qa-service');
 INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") SELECT 'series-'||n||'-'||client,client,'qa-service','Series '||n||' '||client,now() FROM generate_series(1,120) n CROSS JOIN (values('c1'),('c2')) AS clients(client);`
   if (lane === "matrix-lab")
     seed += `INSERT INTO "_ServiceDepartments" ("A","B") VALUES ('d1','qa-service');`
+  if (populated) seed += readFileSync("scripts/sec01/populated.sql", "utf8")
+  if (["contracts", "benchmark"].includes(lane))
+    seed += readFileSync("scripts/sec01/fixture-access.sql", "utf8")
+  if (lane === "relationships")
+    seed += readFileSync("scripts/sec01/relationships.sql", "utf8")
   sql(seed + "COMMIT;")
   const snapshot = () =>
     createHash("sha256")
@@ -590,7 +615,13 @@ INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") SELECT
   )
   admitReadiness(scope)
   console.log(lane, "admitted, 10 invalid scopes denied")
-  if (extended) {
+  if (populated)
+    await (
+      await import("./closure.mjs")
+    ).run({ node, sql, actors, liveChecks, lane, d, members, verify })
+  if (populated && lane !== "populated-ui") {
+    liveChecks()
+  } else if (extended) {
     const helper = readFileSync("scripts/sec01/frontend.cjs", "utf8")
     for (const [path, who] of [
       ["/login", null],
@@ -604,6 +635,15 @@ INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") SELECT
       ["/module", "s1"],
       ["/module", "r1"],
     ]) {
+      if (
+        populated &&
+        ![
+          "/staff-workload",
+          "/request-inbox",
+          "/attendance/check-ins",
+        ].includes(path)
+      )
+        continue
       if (attendanceOnly && path !== "/attendance/check-ins") continue
       liveChecks()
       if (
@@ -613,7 +653,11 @@ INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") SELECT
         continue
       for (const profile of ["desktop", "mobile"]) {
         if (resume && path === "/settings" && profile === "desktop") continue
-        for (let iteration = 1; iteration <= 2; iteration++) {
+        for (
+          let iteration = third ? 3 : 1;
+          iteration <= (third ? 3 : 2);
+          iteration++
+        ) {
           verify()
           const actor = actors.find((a) => a.id === who) ?? null
           assert.equal(actor?.id ?? null, who)

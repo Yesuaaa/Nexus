@@ -1,4 +1,4 @@
-﻿module.exports.run = async function run(actor, path, profile) {
+module.exports.run = async function run(actor, path, profile) {
   const { default: puppet } = await import("puppeteer-core")
   const { chromium } = await import("playwright")
   const { default: lighthouse } = await import("lighthouse")
@@ -99,6 +99,26 @@
       "total-blocking-time",
       "cumulative-layout-shift",
     ].map((k) => audits[k]?.numericValue ?? null)
+    const waterfall = (audits["network-requests"]?.details?.items ?? []).map(
+      (x) => {
+        const path = x.url.startsWith(base + "/api/")
+          ? new URL(x.url).pathname.replace(/sec01-[a-f0-9-]+/g, "fixture")
+          : x.resourceType
+        return [
+          path,
+          Math.round(x.rendererStartTime ?? x.startTime),
+          Math.round(x.networkEndTime ?? x.endTime),
+          x.transferSize,
+          x.statusCode,
+        ]
+      },
+    )
+    const detail = await page.evaluate(() => ({
+      elements: globalThis.document.querySelectorAll("*").length,
+      interactive: Math.round(
+        performance.getEntriesByType("navigation")[0].domInteractive,
+      ),
+    }))
     const failed = Object.values(audits)
       .filter((x) => x.score !== null && x.score < 0.9)
       .map((x) => x.id)
@@ -114,6 +134,11 @@
         js: bytes("script"),
         total: bytes("total"),
         failed,
+        waterfall,
+        detail,
+        main: audits["mainthread-work-breakdown"]?.numericValue,
+        jsTime: audits["bootup-time"]?.numericValue,
+        blocking: audits["render-blocking-insight"]?.metricSavings,
       }),
     )
   } finally {
