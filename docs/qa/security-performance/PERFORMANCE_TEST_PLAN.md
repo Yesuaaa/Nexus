@@ -13,3 +13,11 @@ Abort on first incorrect response, dropped iteration, 10 seconds over 80% CPU qu
 ## Execution hold
 
 The previous k6 environment switch has been removed. scripts/sec01/smoke.js now throws without importing HTTP or resolving a target. The previous proposal is preserved only in checkpoint-01.json. No P1–P4 or R1 profile is executable through this runner. The Windows k6 identity and Chromium path observations do not establish Linux observer readiness. Recheck the [admission gate](QA_LAB_SETUP.md) and obtain separate approval before implementing any executable profile.
+
+## Bounded verification profile · 3b197ed4
+
+Owner authorization permits only the following new smoke checks through the revision-bound lab runner. Keep the standalone interlock closed. Check approved branch, tree, immutable images, live DB marker, isolation and resource ownership before each stage. Stop on drift, any failed assertion, unexpected status or timeout. No stress or scanner admission.
+
+- Session regression uses one isolated context at a time, one second between journeys, 300 ms delay before each scripted API call and a 60 second worker deadline. Navigation asset fan-out stays within the local web origin.
+- P2 smoke uses the verified k6 image in the network-disabled observer namespace. Five sequential GETs to the Next.js health rewrite, one VU, at least one second between starts, no redirects, 1 second request timeout, 12 second scenario deadline, 1 CPU and 512 MiB. Require HTTP 200 and expected status. Retain minimum, median and maximum only. This run cannot establish capacity.
+- P4 and rollback smoke use two native sessions against a dedicated counter and the verified cluster. One transaction per session, 1 second lock limit, 3 second statement timeout, one rollback and one commit. Require independent owner readback of exactly one persisted increment and unchanged protected state. No production data, provider workflows, application fault injection or increased load.

@@ -30,3 +30,7 @@ docker --context desktop-linux run --rm --pull never --label converyn.run=sec01-
 Exit 1, five tests, four passed, one failed, no skips, 12728.64528 ms reported by Node excluding compilation. The mocked geolocation and trusted proxy test passed. The release ledger, project consultation and invoice settlement cases passed. The payroll staging fixture failed before traffic assertions. A pg concurrent-query deprecation warning was observed. See [QA-65046-01](SECURITY_FINDINGS.md). No production conclusion from this offline failure.
 
 The independent repeat used the same command with only tests/features/health/schema-readiness.test.ts. Exit 1, four cases, three passed, one failed, 14797.986963 ms. Exact error was relation "PayrollEmployeeDestination" does not exist. The same staged payroll case failed during fixture creation. Both disposable test workers were removed.
+
+## 3b197ed4 · comprehensive request blocked
+
+PARTIAL. GAP-02-01. Platform restrictions precluded targeted vulnerability discovery before Semgrep or manual weakness assessment began. No discovery rules acquired. Web, API, middleware, Prisma, libraries, utilities, deployment and configuration code remain unassessed for this request, including ownership, headship, grants, session, approval and financial boundaries. The previous positive matches are historical assertions. See [execution metrics](STATIC_SECURITY_ASSESSMENT_SUMMARY.md).

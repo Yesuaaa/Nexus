@@ -50,3 +50,15 @@ Fourth successful Prisma readiness run after the browser helper import adjustmen
 Preserved the previous 21 artifact checks and original archive. [SEC-01](SEC01_FULL_STACK_READINESS_REPORT.md) browser infrastructure and client list checks passed twice. Separate scanner admission remains closed. SEC-02, SEC-03 and SEC-04 remain partial. Supplemental tests reproduced [QA-65046-01](SECURITY_FINDINGS.md), a fixture error, not a confirmed application defect. [SEC-05](SEC05_PASSIVE_SECURITY_ASSESSMENT.md) not started. PG-028 stays OPEN. No application changes or external target traffic. All owned runtime resources absent. No later phase authorized by this record.
 
 pnpm format, pnpm lint and pnpm typecheck each returned 0. These quality gates are independent of the failed staged-payroll regression. Current manifest covers 24 files excluding itself. The previous version remains at Git revision 65046bcc.
+
+## 3b197ed4 · 20 December 2026
+
+[Static assessment summary](STATIC_SECURITY_ASSESSMENT_SUMMARY.md). SEC-02 through SEC-04 retain PARTIAL status. All comprehensive lanes blocked before execution by platform restrictions independently of SEC-01. No scans, build, deployment, secret handling or historical datasource contact. SEC-05 remains on hold. Git and image provenance checks only. No runtime resources created. Entry Docker inventory had five containers, five networks, ten volumes and 25 images with digest 842DE6D6DBD14CFFC6A65D16AE4BF65B3BC3E03DB07164CD85D5A654BD383F8E.
+
+Closing inventory matched all entry counts and the digest. No teardown required. pnpm format, pnpm lint and pnpm typecheck exited 0. The file integrity manifest covers 25 artifacts excluding itself.
+
+## 3b197ed4 · owner-authorized continuation
+
+The owner authorized independent permitted QA on the designated branch. No additional owner permission is pending. Platform limits still block targeted vulnerability discovery and credential searches. SEC-02 through SEC-04 retain PARTIAL status and the [three coverage gaps](STATIC_SECURITY_ASSESSMENT_SUMMARY.md). SEC-01 scanner admission remains IN PROGRESS. SEC-05 stays on hold. No attempt to attach a scanner or submit private metadata.
+
+[Session and performance regression](SESSION_AND_PERFORMANCE_REGRESSION.md) passed. SEC-06 and SEC-07 preparation now includes session termination and scoped read evidence. PERF-02 and PERF-04 have smoke evidence only. PERF-01, PERF-03 and REL-01 service recovery remain unexecuted. Synthetic transaction rollback was verified separately. No remediations. QA-65046-01 and PG-028 remain unchanged.

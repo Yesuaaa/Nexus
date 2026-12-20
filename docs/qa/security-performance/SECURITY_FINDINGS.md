@@ -25,3 +25,13 @@ The PGlite setup at apps/api/tests/features/health/schema-readiness.test.ts:208â
 The [test record](SEC02_EXECUTION.md) reproduced the missing relation before the intended traffic assertions. All 197 migrations completed on each fresh native DB. No deployed failure, vulnerability, CWE, OWASP classification or CVSS inference is supported. Review staged migration dependencies with the release owner. Add a fixture consistency assertion and rerun both staged and complete histories after owner review. No code or migration fix applied.
 
 No new confirmed vulnerability, confirmed security control failure, affected dependency, false positive or scored security alert was established. Broader assessment remains unverified. Keep the original PG-028 ID.
+
+## 3b197ed4 Â· coverage gaps
+
+| ID        | Classification | Unassessed scope                                      |
+| --------- | -------------- | ----------------------------------------------------- |
+| GAP-02-01 | Coverage gap   | Application vulnerability discovery and manual triage |
+| GAP-03-01 | Coverage gap   | Package, OS, container and deployment advisories      |
+| GAP-04-01 | Coverage gap   | Current and historical credential exposure            |
+
+These are execution gaps. No severity, CWE, OWASP classification or CVSS score applies. Security findings and false positives are NOT ASSESSED for this request. QA-65046-01 remains a reproduced fixture failure with payroll assertions NOT VERIFIED. PG-028 remains OPEN under the existing historical record.

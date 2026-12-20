@@ -13,6 +13,7 @@
     const base = "http://127.0.0.1:5173"
     let blocked = 0
     for (const actor of actors) {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
       const context = await browser.newContext({ serviceWorkers: "block" })
       await context.route("**/*", (route) => {
         const url = new URL(route.request().url())
@@ -35,8 +36,14 @@
         console.log("anonymous login render OK")
       } else {
         const result = await page.evaluate(async (a) => {
-          const request = async (path, options = {}) =>
-            fetch("/api/" + path, { redirect: "error", ...options })
+          const request = async (path, options = {}) => {
+            await new Promise((resolve) => setTimeout(resolve, 300))
+            return fetch("/api/" + path, {
+              redirect: "error",
+              ...options,
+              signal: AbortSignal.timeout(4000),
+            })
+          }
           const res = await request("auth/login", {
             method: "POST",
             body: JSON.stringify({ email: a.email, password: a.password }),
@@ -76,6 +83,15 @@
                 ? read.status === 403
                 : read.status === 200 &&
                   JSON.stringify(await read.json()).includes("Person s1")
+          }
+          if (a.id === "c2") {
+            const logout = await request("auth/logout", {
+              method: "POST",
+              headers,
+            })
+            checks.logout = logout.status === 204
+            checks.sessionEnded =
+              (await request("auth/me", { headers })).status === 401
           }
           return checks
         }, actor)

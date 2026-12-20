@@ -5,47 +5,57 @@ import { randomUUID, randomBytes, scryptSync, createHash } from "node:crypto"
 import assert from "node:assert/strict"
 import { setTimeout as sleep } from "node:timers/promises"
 const buildRevision = "38c70b00a20924e01cb4d81001cccb5386acbb13"
-const rev = "65046bcc7a2060659de5f9d1447d4922fe02ad8e"
+const rev = "3b197ed4bcc83cb3292985ecc8482d77ac59ddf1"
 const git = (...a) =>
   execFileSync("git", a, { encoding: "utf8", maxBuffer: 16000000 }).trim()
-assert.equal(git("rev-parse", "HEAD"), rev)
-assert.equal(
-  git(
-    "diff",
-    "--name-only",
-    buildRevision,
-    rev,
-    "--",
-    "apps",
-    "certs",
-    "Dockerfile",
-    ".dockerignore",
-    "patches",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    "package.json",
-  ),
-  "",
-)
-assert.equal(
-  git(
-    "status",
-    "--porcelain",
-    "--",
-    "apps",
-    "Dockerfile",
-    "patches",
-    "pnpm-lock.yaml",
-    "pnpm-workspace.yaml",
-    "package.json",
-  ),
-  "",
-)
-assert.equal(process.argv.length, 2)
-assert.equal(
-  createHash("sha256").update(readFileSync("pnpm-lock.yaml")).digest("hex"),
-  "96f9c8055ceea9d1adaa7ace9f4c1ca0a4506b1686d57688077d2268ce767562",
-)
+function source() {
+  assert.equal(
+    git("branch", "--show-current"),
+    "440-testsec-security-penetration-performance-and-reliability-phases",
+  )
+  assert.equal(git("rev-parse", "HEAD"), rev)
+  const state = git("status", "--porcelain", "--untracked-files=all")
+  console.log("source", rev, createHash("sha256").update(state).digest("hex"))
+  assert.equal(
+    git(
+      "diff",
+      "--name-only",
+      buildRevision,
+      rev,
+      "--",
+      "apps",
+      "certs",
+      "Dockerfile",
+      ".dockerignore",
+      "patches",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "package.json",
+    ),
+    "",
+  )
+  assert.equal(
+    git(
+      "status",
+      "--porcelain",
+      "--",
+      "apps",
+      "Dockerfile",
+      "patches",
+      "pnpm-lock.yaml",
+      "pnpm-workspace.yaml",
+      "package.json",
+    ),
+    "",
+  )
+  assert.equal(process.argv.length, 2)
+  assert.equal(
+    createHash("sha256").update(readFileSync("pnpm-lock.yaml")).digest("hex"),
+    "96f9c8055ceea9d1adaa7ace9f4c1ca0a4506b1686d57688077d2268ce767562",
+  )
+  return state
+}
+const entry = source()
 const images = {
   migrate: "4c3d71bb2f9b0826f53bfba8033d610da787fa1c0504b26902bcb9f3ae9db40d",
   db: "3950ad7c3148ca2175ef1b6c36c9efbf78957ae8fbe8b3a5d7c35af50500382f",
@@ -523,6 +533,7 @@ INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") VALUES
     console.log("isolated observer and loopback witnesses verified")
   }
   function liveChecks() {
+    assert.equal(source(), entry)
     verify()
     boundaries()
     assert.equal(Object.keys(members).length, 4)
@@ -543,7 +554,7 @@ INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") VALUES
   assert.equal(Object.keys(baseline).length, 1)
   const scope = {
     revision: git("rev-parse", "HEAD"),
-    action: "synthetic-readiness",
+    action: "session-regression",
     origin: "http://127.0.0.1:5173",
     api: "http://127.0.0.1:3001",
     actors: actors.length,
@@ -558,7 +569,7 @@ INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") VALUES
     admitReadiness({ ...scope, origin: "http://127.0.0.1:5174" }),
   )
   admitReadiness(scope)
-  console.log("readiness admitted, 10 invalid scopes denied")
+  console.log("session regression admitted, 10 invalid scopes denied")
   console.log(
     node(
       "observer",
@@ -572,10 +583,98 @@ INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") VALUES
     sql(
       'select count(distinct "userId") from "Session" where "expiresAt">now()',
     ),
-    "9",
+    "8",
   )
-  console.log("observing 65 seconds of maintenance")
-  await sleep(65000)
+  assert.equal(sql(`select count(*) from "Session" where "userId"='c2'`), "0")
+  console.log("logout independently verified")
+  liveChecks()
+  const k6 =
+    "sha256:d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276"
+  assert.equal(inspect("image", k6).Id, k6)
+  const samples = invoke(
+    [
+      "run",
+      "--rm",
+      "-i",
+      "--label",
+      label,
+      "--name",
+      id + "-health",
+      "--network",
+      "container:" + members.observer,
+      "--pull=never",
+      "--cpus",
+      "1",
+      "--memory",
+      "512m",
+      "--cap-drop",
+      "ALL",
+      "--pids-limit",
+      "128",
+      k6,
+      "run",
+      "--quiet",
+      "--no-usage-report",
+      "-",
+    ],
+    `
+import http from "k6/http"
+import exec from "k6/execution"
+import {sleep} from "k6"
+export const options={scenarios:{health:{executor:"shared-iterations",iterations:5,vus:1,maxDuration:"12s",gracefulStop:"0s"}},thresholds:{http_reqs:["count==5"]}}
+
+export default function(){
+ const response=http.get("http://127.0.0.1:5173/api/health",{redirects:0,timeout:"1s"})
+ if(response.status!==200||response.json("status")!=="ok")exec.test.abort("health")
+ sleep(1)
+}
+export function handleSummary(data){return {stdout:JSON.stringify({count:data.metrics.http_reqs.values.count,ms:data.metrics.http_req_duration.values})}}
+`,
+  )
+  const summary = JSON.parse(samples)
+  assert.equal(summary.count, 5)
+  console.log(
+    "health",
+    summary.count,
+    summary.ms.min,
+    summary.ms.med,
+    summary.ms.max,
+  )
+  liveChecks()
+  sql(
+    "CREATE TABLE qa_counter(n integer not null); INSERT INTO qa_counter VALUES (0); GRANT SELECT,UPDATE ON qa_counter TO qa_app",
+  )
+  const result = node(
+    "api",
+    `
+const {Client}=require("pg")
+const assert=require("node:assert/strict")
+async function run(){
+ const pair=[0,1].map(()=>new Client({connectionString:process.env.DATABASE_URL,connectionTimeoutMillis:2000}))
+ const [a,b]=pair
+ await Promise.all(pair.map(c=>c.connect()))
+ try{
+ const t=performance.now()
+ await Promise.all(pair.map(c=>c.query("BEGIN; SET LOCAL lock_timeout='1s'; SET LOCAL statement_timeout='3s'")))
+ await a.query("UPDATE qa_counter SET n=n+10")
+ const pending=b.query("UPDATE qa_counter SET n=n+1 RETURNING n")
+ const locked=await a.query("SELECT pg_blocking_pids($1::int) @> ARRAY[pg_backend_pid()] AS blocked",[b.processID])
+ let wait=locked.rows[0].blocked
+ for(let i=0;!wait&&i<10;i++){
+ await new Promise(resolve=>setTimeout(resolve,10))
+ wait=(await a.query("SELECT pg_blocking_pids($1::int) @> ARRAY[pg_backend_pid()] AS blocked",[b.processID])).rows[0].blocked
+ }
+ await a.query("ROLLBACK")
+ assert.equal((await pending).rows[0].n,1)
+ assert(wait)
+ await b.query("COMMIT")
+ console.log("lock observed, rollback then commit ms",performance.now()-t)
+ }finally{await Promise.all(pair.map(c=>c.end()))}
+}
+run()`,
+  )
+  assert.equal(sql("SELECT n FROM qa_counter"), "1")
+  console.log(result, "independent counter 1")
   liveChecks()
   assert.deepEqual(traffic("web"), baseline)
   console.log("non-loopback counters unchanged", JSON.stringify(baseline))
