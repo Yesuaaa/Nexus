@@ -136,3 +136,13 @@ c176578bdc3c33f9eb4356e8407e5a163a3db698:apps/api/prisma/seed/seed-product-photo
 # Non-secret invoice payment idempotency keys in Project Workspace test fixtures.
 06b740b08f7804a9d2c6eaed24e5aa7a08a5c565:apps/api/tests/pg054-workspace-detail.test.ts:generic-api-key:1016
 06b740b08f7804a9d2c6eaed24e5aa7a08a5c565:apps/api/tests/project-workspace.test.ts:generic-api-key:476
+
+# SHA-256 Docker image ID for the API container in the SEC01 QA stack.
+65046bcc7a2060659de5f9d1447d4922fe02ad8e:scripts/sec01/stack.mjs:generic-api-key:33
+
+# SHA-256 checksum of the PERF04 database benchmark document in the QA integrity manifest.
+50887abf808fe1a532e9d2801c6d6b6143ce3213:docs/qa/security-performance/integrity.json:generic-api-key:9
+
+# Verified SHA-256 checksums of the PERF02 benchmark and fixture-access SQL in the QA integrity manifest.
+47a9922e1076f674eb7008794294435ea7967f8c:docs/qa/security-performance/integrity.json:generic-api-key:9
+47a9922e1076f674eb7008794294435ea7967f8c:docs/qa/security-performance/integrity.json:generic-api-key:41

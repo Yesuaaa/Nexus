@@ -1,0 +1,13 @@
+UPDATE "User" SET "adminAccessProfiles"='[]' WHERE id='c2';
+INSERT INTO "RequestConversation"(id,"clientId","departmentId","updatedAt") VALUES ('thread','c1','d1',now());
+UPDATE "ServiceRequest" SET status='ACTIVATED',"acceptedDepartmentId"='d1',"acceptedById"='h1',"acceptedAt"=now(),"conversationId"='thread' WHERE id='qa-one';
+INSERT INTO "RequestWorkflow"("requestId",state,"paymentRequired","agreementRequired","updatedAt") VALUES ('qa-one','ACTIVE_PROJECT',false,false,now());
+INSERT INTO "ServiceRequestMessage"(id,"conversationId","requestId","senderId","clientMessageId",body) VALUES ('msg','thread','qa-one','c1',gen_random_uuid(),'Synthetic meeting');
+INSERT INTO "Project"(id,"requestId","clientId",name,status,"startDate","updatedAt") VALUES ('proj','qa-one','c1','Test project','IN_PROGRESS','2026-12-01',now());
+INSERT INTO "ProjectStaff"(id,"projectId","employeeId","approvedById","weeklyHours","allocationStart","allocationEnd") VALUES ('alloc','proj','es1','h1',8,'2026-12-07','2026-12-31');
+CREATE POLICY qa_thread ON "RequestConversation" FOR SELECT TO qa_app USING (id='thread');
+CREATE POLICY qa_message ON "ServiceRequestMessage" FOR SELECT TO qa_app USING (id='msg');
+CREATE POLICY qa_project ON "Project" FOR SELECT TO qa_app USING (id='proj');
+CREATE POLICY qa_update ON "Project" FOR UPDATE TO qa_app USING (id='proj') WITH CHECK (id='proj');
+CREATE POLICY qa_alloc ON "ProjectStaff" FOR SELECT TO qa_app USING (id='alloc');
+CREATE POLICY qa_workflow ON "RequestWorkflow" FOR SELECT TO qa_app USING ("requestId"='qa-one');

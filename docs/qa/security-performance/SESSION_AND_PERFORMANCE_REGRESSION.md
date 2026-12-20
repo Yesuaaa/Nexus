@@ -1,0 +1,35 @@
+﻿# Authorized functional regression and performance smoke
+
+20 December 2026. Branch 440-testsec-security-penetration-performance-and-reliability-phases, HEAD 3b197ed4bcc83cb3292985ecc8482d77ac59ddf1. This is supplemental QA. It does not complete the independent static assessments or authorize a scanner.
+
+## Execution and custody
+
+PowerShell from repository root, node scripts/sec01/stack.mjs, exit 0. Duration 52.069 seconds before cleanup. Run sec01-f2d0e413-a713-4b45-9a21-604095e9e92d. Branch and HEAD checked at entry and between stages. Working status text SHA-256 b7d148405239cbb6d020d30c70e6b0dfecf6d946c14a15c6d1854525e97b080d stayed constant during execution. This digest covers Git status lines, not file bodies. All 25 prior evidence entries matched before edits.
+
+The [build identities](SEC01_FULL_STACK_READINESS_REPORT.md) remain pinned in stack.mjs. Compared application inputs with build revision 38c70b00. No differences. QA runner changes do not enter the application image. Checked immutable IDs, application revision labels and pnpm-lock.yaml SHA-256 96F9C8055CEEA9D1ADAA7ACE9F4C1CA0A4506B1686D57688077D2268CE767562. No rebuild.
+
+The run used the [isolated browser topology](QA_LAB_SETUP.md) and [bounded profile](PERFORMANCE_TEST_PLAN.md). The gate admitted only the session regression. Eight missing-field variants, an alternative port and a scan action were rejected. The runner rechecked live resources before each smoke stage. No scanner admission. Session and benchmark steps are inseparable in this runner. The standalone smoke.js remains disabled.
+
+## Observations
+
+| Check                                        | Observed result                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Database                                     | PostgreSQL 16.16, database sec01, owner labowner, cluster 7721338559178825775. Verified local migration identity, 197 migrations, qa_app activity and independently observed session marker.                                                                                                                                                                              |
+| Playwright 1.64.1 and Chromium 156.0.8078.80 | Anonymous login render plus nine isolated account contexts. Same-origin browser fetch via Next.js. All role, active status, department, headship and selected admin grant assertions passed. No off-origin requests observed.                                                                                                                                             |
+| Session termination                          | C2 POST /api/auth/logout returned 204. GET /api/auth/me with the previous access token returned 401. Independent SQL returned no C2 session rows and eight distinct users with valid sessions.                                                                                                                                                                            |
+| Authorization                                | Both clients received their own synthetic title without the other title on the service request list. H1 workload read returned 200 with S1 listed. S1 received 403. M1 and M2 matched distinct HR and payroll grants.                                                                                                                                                     |
+| PERF-02 smoke                                | Linux k6 2.4.0, pinned image d41bb79cd8de5a7ad619b53570e3712633e8bff0937010a5c6c57a4747e7a276. One VU through the isolated web rewrite. Five HTTP 200 responses with expected JSON status. http_req_duration in ms was 2.147504 minimum, 2.468763 median and 4.039458 maximum. No tail or capacity inference.                                                             |
+| PERF-04 and rollback smoke                   | Two pg sessions on one disposable QA-only row. First added ten while retaining the lock. Second requested an increment of one. PostgreSQL identified the first as a blocker. The first rolled back and the second committed. Independent owner read returned one. Transaction interval 4.930 ms including orchestration and lock observation, excluding connection setup. |
+| Invariants                                   | Protected snapshot SHA-256 f952dec818105bffb4c29af3ad7023234e8e6ee0f4377373a30d172b70f99424 unchanged. Backend eth0 counters unchanged at 1698 received and 126 transmitted bytes over the observed interval. No matched provider or maintenance errors.                                                                                                                  |
+
+The exact embedded k6 invocation and SQL transactions are in [stack.mjs](../../../scripts/sec01/stack.mjs). Individual request bodies, credentials and tokens were not retained. The worker runs with network access limited to the isolated observer namespace. The API and DB stay on the other side of the Unix socket.
+
+## Disposition and next contracts
+
+SEC-06 preparation covers normal login, current account and logout. Refresh, expiry, cross-session behavior and manual review remain unverified. SEC-07 preparation covers the observed read contracts only. Direct client object decisions, role transitions, delegated mutations, message ownership, payroll posting and approvals remain unverified. The DB smoke measures a synthetic counter, not financial workflow correctness. No end-to-end service restart, restore or failover exercised. No Lighthouse run, sustained benchmark, elevated load, active testing or ZAP traffic.
+
+No new vulnerability or control failure classification is supported. No static alerts, dependency advisories, secrets or false positives were assessed in this run. Keep the previous [coverage gaps](SECURITY_FINDINGS.md) open. QA-65046-01 remains a reproduced setup failure and PG-028 remains OPEN.
+
+## Teardown
+
+Independent label queries after the run found no matching containers, networks or volumes. Before and after scripts/sec01/inventory.ps1 returned five containers, five networks, ten volumes, 25 image entries and SHA-256 842DE6D6DBD14CFFC6A65D16AE4BF65B3BC3E03DB07164CD85D5A654BD383F8E. No ports published. The inventory covers resource identities, not unrelated workload contents. No production target, provider endpoint or historical external datasource was contacted.

@@ -1,0 +1,1620 @@
+[
+  {
+    "command": "node scripts/sec01/stack.mjs closure",
+    "exit": 0,
+    "revision": "50887abf808fe1a532e9d2801c6d6b6143ce3213",
+    "run": "sec01-118095c9-7d4c-466e-b662-d51f89d9c8bd",
+    "cluster": "7721347470189527087",
+    "log": [
+      "Prisma migrations 197",
+      "verified Express session and protected state c05498db9d8fa308a34ebd4274cb1070fe119092486c87b400f2805927a2c46b",
+      "isolated observer and loopback witnesses verified",
+      "closure admitted, 10 invalid scopes denied",
+      "isolated observer and loopback witnesses verified",
+      "DATA 242|119|119|3|11|836000.00|60000.00|251",
+      "isolated observer and loopback witnesses verified",
+      "isolated observer and loopback witnesses verified",
+      "non-loopback counters unchanged {\"eth0\":[1752,126]}",
+      "PASS 22961",
+      "owned resources absent sec01-118095c9-7d4c-466e-b662-d51f89d9c8bd"
+    ],
+    "checks": [],
+    "plans": [],
+    "stats": [],
+    "series": [],
+    "samples": [],
+    "note": "Fixture and admission only"
+  },
+  {
+    "command": "node scripts/sec01/stack.mjs closure",
+    "exit": 0,
+    "revision": "50887abf808fe1a532e9d2801c6d6b6143ce3213",
+    "run": "sec01-bbce451e-8188-41b8-8026-4c9c80d1864b",
+    "cluster": "7721348032355319855",
+    "log": [
+      "Prisma migrations 197",
+      "verified Express session and protected state 0271e9641d86e29315bebc8659ce5971bb9274dc097a0353c8834dba0af5bc52",
+      "isolated observer and loopback witnesses verified",
+      "closure admitted, 10 invalid scopes denied",
+      "isolated observer and loopback witnesses verified",
+      "DATA 242|119|119|3|11|836000.00|60000.00|251",
+      "STATE VERIFIED|h1|/251",
+      "STATE VERIFIED|h1|/251",
+      "isolated observer and loopback witnesses verified",
+      "expired storage 0|0|0",
+      "isolated observer and loopback witnesses verified",
+      "isolated observer and loopback witnesses verified",
+      "isolated observer and loopback witnesses verified",
+      "non-loopback counters unchanged {\"eth0\":[1752,126]}",
+      "PASS 63574",
+      "owned resources absent sec01-bbce451e-8188-41b8-8026-4c9c80d1864b"
+    ],
+    "checks": [
+      {
+        "name": "m1 review overlap",
+        "expected": [
+          409,
+          "Overtime overlaps approved leave. Ask HR to reconcile the leave first.",
+          null,
+          true
+        ],
+        "actual": [403, "Attendance management access is required", null, true],
+        "pass": false
+      },
+      {
+        "name": "r1 review overlap",
+        "expected": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "actual": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "pass": true
+      },
+      {
+        "name": "adjacent submission",
+        "expected": [201, "PENDING", 60],
+        "actual": [500, null, null],
+        "pass": false
+      },
+      {
+        "name": "c1 request-workflows/qa-one",
+        "expected": [200, true],
+        "actual": [200, true],
+        "pass": true
+      },
+      {
+        "name": "c2 request-workflows/qa-one",
+        "expected": [404, true],
+        "actual": [404, true],
+        "pass": true
+      },
+      {
+        "name": "c1 request-workflows/qa-two",
+        "expected": [404, true],
+        "actual": [404, true],
+        "pass": true
+      },
+      {
+        "name": "c2 request-workflows/qa-two",
+        "expected": [200, true],
+        "actual": [200, true],
+        "pass": true
+      },
+      {
+        "name": "h2 request-workflows/qa-one",
+        "expected": [404, true],
+        "actual": [404, true],
+        "pass": true
+      },
+      {
+        "name": "h1 attendance/employees/es1/history",
+        "expected": [200, true],
+        "actual": [200, true],
+        "pass": true
+      },
+      {
+        "name": "h2 attendance/employees/es1/history",
+        "expected": [404, true],
+        "actual": [404, true],
+        "pass": true
+      },
+      {
+        "name": "s2 attendance/employees/es1/history",
+        "expected": [403, true],
+        "actual": [403, true],
+        "pass": true
+      },
+      {
+        "name": "m1 billing/invoices",
+        "expected": [403, true],
+        "actual": [403, true],
+        "pass": true
+      },
+      {
+        "name": "m1 payroll/runs",
+        "expected": [403, true],
+        "actual": [403, true],
+        "pass": true
+      },
+      {
+        "name": "m2 users/c1",
+        "expected": [403, true],
+        "actual": [403, true],
+        "pass": true
+      },
+      {
+        "name": "self status",
+        "expected": 403,
+        "actual": 403,
+        "pass": true
+      },
+      {
+        "name": "self role",
+        "expected": 403,
+        "actual": 403,
+        "pass": true
+      },
+      {
+        "name": "initial c2",
+        "expected": "1|1|0",
+        "actual": "1|1|0",
+        "pass": true
+      },
+      {
+        "name": "rotation",
+        "expected": [200, true, "1|2|1"],
+        "actual": [200, true, "1|2|1"],
+        "pass": true
+      },
+      {
+        "name": "password preserves sessions",
+        "expected": [204, 200, 200, "2|3|1"],
+        "actual": [204, 200, 200, "2|3|1"],
+        "pass": true
+      },
+      {
+        "name": "revoke all",
+        "expected": [204, "0|0|0", 401],
+        "actual": [204, "0|0|0", 401],
+        "pass": true
+      },
+      {
+        "name": "absolute expiry",
+        "expected": [401, 401],
+        "actual": [401, 401],
+        "pass": true
+      },
+      {
+        "name": "deactivate",
+        "expected": [200, 401, 403, "0|0|0"],
+        "actual": [200, 401, 403, "0|0|0"],
+        "pass": true
+      },
+      {
+        "name": "restore active",
+        "expected": 200,
+        "actual": 200,
+        "pass": true
+      },
+      {
+        "name": "logout",
+        "expected": [204, "0|0|0"],
+        "actual": [204, "0|0|0"],
+        "pass": true
+      },
+      {
+        "name": "protected history",
+        "expected": "862334733abb1451a1ec98557d39e66a9cf334a7ccca15d097a727cbe631521e",
+        "actual": "862334733abb1451a1ec98557d39e66a9cf334a7ccca15d097a727cbe631521e",
+        "pass": true
+      }
+    ],
+    "plans": [],
+    "stats": [],
+    "series": [],
+    "samples": [],
+    "note": "Initial combined pilot. Review m1 lacks workforce grant. Adjacent submission 500. Remaining predicates stand independently."
+  },
+  {
+    "command": "node scripts/sec01/stack.mjs contracts",
+    "exit": 0,
+    "revision": "3d3383515209ac2f1bd7434f792b66982fa04cc8",
+    "run": "sec01-2b2d2587-bbab-4cca-9b00-915f8472cbce",
+    "cluster": "7721348660546842671",
+    "log": [
+      "Prisma migrations 197",
+      "verified Express session and protected state 07ba0b3ddfc06f58fc10c8dba005b79071ff01c328cade228d21ef5f943f07c4",
+      "isolated observer and loopback witnesses verified",
+      "contracts admitted, 10 invalid scopes denied",
+      "isolated observer and loopback witnesses verified",
+      "DATA 242|119|119|3|11|836000.00|60000.00|251",
+      "STATE VERIFIED|h1|/251",
+      "STATE VERIFIED|h1|/251",
+      "STATE VERIFIED|h1|/251",
+      "STATE VERIFIED|h1|/251",
+      "isolated observer and loopback witnesses verified",
+      "isolated observer and loopback witnesses verified",
+      "non-loopback counters unchanged {\"eth0\":[1698,126]}",
+      "PASS 34982",
+      "owned resources absent sec01-2b2d2587-bbab-4cca-9b00-915f8472cbce"
+    ],
+    "checks": [
+      {
+        "name": "m1 review overlap",
+        "expected": [
+          403,
+          "Attendance management access is required",
+          null,
+          true
+        ],
+        "actual": [403, "Attendance management access is required", null, true],
+        "pass": true
+      },
+      {
+        "name": "grant workforce",
+        "expected": [200, true],
+        "actual": [200, true],
+        "pass": true
+      },
+      {
+        "name": "m1 review overlap",
+        "expected": [
+          409,
+          "Overtime overlaps approved leave. Ask HR to reconcile the leave first.",
+          null,
+          true
+        ],
+        "actual": [
+          409,
+          "Overtime overlaps approved leave. Ask HR to reconcile the leave first.",
+          null,
+          true
+        ],
+        "pass": true
+      },
+      {
+        "name": "r1 review overlap",
+        "expected": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "actual": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "pass": true
+      },
+      {
+        "name": "adjacent submission",
+        "expected": [201, "PENDING", 60],
+        "actual": [500, null, null],
+        "pass": false
+      },
+      {
+        "name": "restore grants",
+        "expected": 200,
+        "actual": 200,
+        "pass": true
+      },
+      {
+        "name": "m1 review overlap",
+        "expected": [
+          403,
+          "Attendance management access is required",
+          null,
+          true
+        ],
+        "actual": [403, "Insufficient page permissions", null, true],
+        "pass": false
+      },
+      {
+        "name": "protected history",
+        "expected": "53f4d8f8e00e50aba3b606557fbb19885cd2dc3799afec736424b4432e8fdecd",
+        "actual": "53f4d8f8e00e50aba3b606557fbb19885cd2dc3799afec736424b4432e8fdecd",
+        "pass": true
+      }
+    ],
+    "plans": [],
+    "stats": [],
+    "series": [],
+    "samples": [],
+    "note": "Before fixture-only notification policy. new row violates row-level security policy for table \"WorkflowNotification\"' Restoring explicit page access produced a distinct 403 message."
+  },
+  {
+    "command": "node scripts/sec01/stack.mjs contracts",
+    "exit": 0,
+    "revision": "3d3383515209ac2f1bd7434f792b66982fa04cc8",
+    "run": "sec01-551730b8-99d0-42b1-9dcb-6f55f3998123",
+    "cluster": "7721348947167522863",
+    "log": [
+      "Prisma migrations 197",
+      "verified Express session and protected state 27ca58e2439b663cd5be175a5f477bf06d8f377754eb456afab4363f414afc17",
+      "isolated observer and loopback witnesses verified",
+      "contracts admitted, 10 invalid scopes denied",
+      "isolated observer and loopback witnesses verified",
+      "DATA 242|119|119|3|11|836000.00|60000.00|251",
+      "STATE VERIFIED|h1|/251",
+      "STATE VERIFIED|h1|/251",
+      "STATE VERIFIED|h1|/251",
+      "duplicate status 201",
+      "STATE PENDING||/VERIFIED|h1|/252",
+      "STATE PENDING||/VERIFIED|h1|/252",
+      "STATE PENDING||/VERIFIED|h1|/252",
+      "STATE VERIFIED|h1|/VERIFIED|h1|/253",
+      "STATE VERIFIED|h1|/VERIFIED|h1|/253",
+      "STATE APPROVED|h1|m1/VERIFIED|h1|/254",
+      "AUDITS INSERT|s1|PENDING/UPDATE|h1|VERIFIED/UPDATE|m1|APPROVED",
+      "STATE APPROVED|h1|m1/VERIFIED|h1|/254",
+      "isolated observer and loopback witnesses verified",
+      "isolated observer and loopback witnesses verified",
+      "non-loopback counters unchanged {\"eth0\":[1752,126]}",
+      "PASS 36164",
+      "owned resources absent sec01-551730b8-99d0-42b1-9dcb-6f55f3998123"
+    ],
+    "checks": [
+      {
+        "name": "m1 review overlap",
+        "expected": [
+          403,
+          "Attendance management access is required",
+          null,
+          true
+        ],
+        "actual": [403, "Attendance management access is required", null, true],
+        "pass": true
+      },
+      {
+        "name": "grant workforce",
+        "expected": [200, true],
+        "actual": [200, true],
+        "pass": true
+      },
+      {
+        "name": "m1 review overlap",
+        "expected": [
+          409,
+          "Overtime overlaps approved leave. Ask HR to reconcile the leave first.",
+          null,
+          true
+        ],
+        "actual": [
+          409,
+          "Overtime overlaps approved leave. Ask HR to reconcile the leave first.",
+          null,
+          true
+        ],
+        "pass": true
+      },
+      {
+        "name": "r1 review overlap",
+        "expected": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "actual": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "pass": true
+      },
+      {
+        "name": "adjacent submission",
+        "expected": [201, "PENDING", 60],
+        "actual": [201, "PENDING", 60],
+        "pass": true
+      },
+      {
+        "name": "single adjustment on retry",
+        "expected": [1, true],
+        "actual": [1, true],
+        "pass": true
+      },
+      {
+        "name": "h2 review adjacent",
+        "expected": [404, "Adjustment not found", null, true],
+        "actual": [404, "Adjustment not found", null, true],
+        "pass": true
+      },
+      {
+        "name": "m1 review adjacent",
+        "expected": [
+          403,
+          "Department Head verification is required before HR review",
+          null,
+          true
+        ],
+        "actual": [
+          403,
+          "Department Head verification is required before HR review",
+          null,
+          true
+        ],
+        "pass": true
+      },
+      {
+        "name": "r1 review adjacent",
+        "expected": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "actual": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "pass": true
+      },
+      {
+        "name": "h1 review adjacent",
+        "expected": [200, null, "VERIFIED", true],
+        "actual": [200, null, "VERIFIED", true],
+        "pass": true
+      },
+      {
+        "name": "r1 review adjacent",
+        "expected": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "actual": [
+          409,
+          "Department Head verification and independent admin approval are required",
+          null,
+          true
+        ],
+        "pass": true
+      },
+      {
+        "name": "m1 review adjacent",
+        "expected": [200, null, "APPROVED", true],
+        "actual": [200, null, "APPROVED", true],
+        "pass": true
+      },
+      {
+        "name": "stored decision",
+        "expected": "APPROVED|h1|m1|60",
+        "actual": "APPROVED|h1|m1|60",
+        "pass": true
+      },
+      {
+        "name": "restore grants",
+        "expected": 200,
+        "actual": 200,
+        "pass": true
+      },
+      {
+        "name": "m1 review overlap",
+        "expected": [403, "Insufficient page permissions", null, true],
+        "actual": [403, "Insufficient page permissions", null, true],
+        "pass": true
+      },
+      {
+        "name": "protected history",
+        "expected": "27146cb9ad4cbeb6c8facea0079310f1405150f35511a173e228d043d611b692",
+        "actual": "27146cb9ad4cbeb6c8facea0079310f1405150f35511a173e228d043d611b692",
+        "pass": true
+      }
+    ],
+    "plans": [],
+    "stats": [],
+    "series": [],
+    "samples": [],
+    "note": "With scoped synthetic runtime policies."
+  },
+  {
+    "command": "node scripts/sec01/stack.mjs benchmark",
+    "exit": 0,
+    "revision": "3d3383515209ac2f1bd7434f792b66982fa04cc8",
+    "run": "sec01-e76f2c52-9de9-4c53-bcd5-11a7d4ad4bbb",
+    "cluster": "7721349152813445167",
+    "log": [
+      "Prisma migrations 197",
+      "verified Express session and protected state 0dfaca16c76fa554dc3f3fed3b67d126c6f6c3b7120104ba992ff4b3e45d69a5",
+      "isolated observer and loopback witnesses verified",
+      "benchmark admitted, 10 invalid scopes denied",
+      "isolated observer and loopback witnesses verified",
+      "DATA 242|119|119|3|11|836000.00|60000.00|251",
+      "READ range \"29|14460\"",
+      "READ periods \"11|209000.00\"",
+      "READ billing \"24|30000.00\"",
+      "READ department \"2|59\"",
+      "READ pagination \"c1\\nc1\\nc1\\nc1\\nc1\\nc1\\nc1\\nc1\\nc1\\nc1\"",
+      "isolated observer and loopback witnesses verified",
+      "isolated observer and loopback witnesses verified",
+      "STAGE 1 verified 1066bc2535872ab675b4c505b34456246c1a35687bb0fb8db8a8bd49b535133d",
+      "isolated observer and loopback witnesses verified",
+      "isolated observer and loopback witnesses verified",
+      "STAGE 2 verified 1066bc2535872ab675b4c505b34456246c1a35687bb0fb8db8a8bd49b535133d",
+      "PGSTATS 2093|518.681",
+      "isolated observer and loopback witnesses verified",
+      "isolated observer and loopback witnesses verified",
+      "non-loopback counters unchanged {\"eth0\":[1698,126]}",
+      "PASS 79339",
+      "owned resources absent sec01-e76f2c52-9de9-4c53-bcd5-11a7d4ad4bbb"
+    ],
+    "checks": [],
+    "plans": [
+      {
+        "name": "range",
+        "plan": {
+          "Plan": {
+            "Node Type": "Aggregate",
+            "Strategy": "Plain",
+            "Partial Mode": "Simple",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 19.51,
+            "Total Cost": 19.52,
+            "Plan Rows": 1,
+            "Plan Width": 12,
+            "Actual Startup Time": 0.119,
+            "Actual Total Time": 0.119,
+            "Actual Rows": 1,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 61,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Nested Loop",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Join Type": "Inner",
+                "Startup Cost": 4.32,
+                "Total Cost": 19.48,
+                "Plan Rows": 2,
+                "Plan Width": 16,
+                "Actual Startup Time": 0.032,
+                "Actual Total Time": 0.101,
+                "Actual Rows": 29,
+                "Actual Loops": 1,
+                "Inner Unique": false,
+                "Shared Hit Blocks": 61,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Index Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Scan Direction": "Forward",
+                    "Index Name": "AttendanceWorkday_employeeId_workDate_key",
+                    "Relation Name": "AttendanceWorkday",
+                    "Alias": "w",
+                    "Startup Cost": 0.15,
+                    "Total Cost": 8.17,
+                    "Plan Rows": 1,
+                    "Plan Width": 32,
+                    "Actual Startup Time": 0.019,
+                    "Actual Total Time": 0.03,
+                    "Actual Rows": 29,
+                    "Actual Loops": 1,
+                    "Index Cond": "((\"employeeId\" = 'es1'::text) AND (\"workDate\" >= '2026-11-02'::date) AND (\"workDate\" <= '2026-12-11'::date))",
+                    "Rows Removed by Index Recheck": 0,
+                    "Shared Hit Blocks": 3,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  },
+                  {
+                    "Node Type": "Bitmap Heap Scan",
+                    "Parent Relationship": "Inner",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Relation Name": "AttendanceWorkSession",
+                    "Alias": "s",
+                    "Startup Cost": 4.17,
+                    "Total Cost": 11.28,
+                    "Plan Rows": 3,
+                    "Plan Width": 48,
+                    "Actual Startup Time": 0.002,
+                    "Actual Total Time": 0.002,
+                    "Actual Rows": 1,
+                    "Actual Loops": 29,
+                    "Recheck Cond": "(\"workdayId\" = w.id)",
+                    "Rows Removed by Index Recheck": 0,
+                    "Exact Heap Blocks": 29,
+                    "Lossy Heap Blocks": 0,
+                    "Shared Hit Blocks": 58,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Bitmap Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Index Name": "AttendanceWorkSession_workdayId_startedAt_idx",
+                        "Startup Cost": 0,
+                        "Total Cost": 4.17,
+                        "Plan Rows": 3,
+                        "Plan Width": 0,
+                        "Actual Startup Time": 0.001,
+                        "Actual Total Time": 0.001,
+                        "Actual Rows": 1,
+                        "Actual Loops": 29,
+                        "Index Cond": "(\"workdayId\" = w.id)",
+                        "Shared Hit Blocks": 29,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "Planning": {
+            "Shared Hit Blocks": 332,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 0.648,
+          "Triggers": [],
+          "Execution Time": 0.174
+        }
+      },
+      {
+        "name": "periods",
+        "plan": {
+          "Plan": {
+            "Node Type": "Aggregate",
+            "Strategy": "Plain",
+            "Partial Mode": "Simple",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 17,
+            "Total Cost": 17.01,
+            "Plan Rows": 1,
+            "Plan Width": 40,
+            "Actual Startup Time": 0.101,
+            "Actual Total Time": 0.102,
+            "Actual Rows": 1,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 68,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Nested Loop",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Join Type": "Inner",
+                "Startup Cost": 0.58,
+                "Total Cost": 16.99,
+                "Plan Rows": 1,
+                "Plan Width": 18,
+                "Actual Startup Time": 0.059,
+                "Actual Total Time": 0.094,
+                "Actual Rows": 11,
+                "Actual Loops": 1,
+                "Inner Unique": true,
+                "Shared Hit Blocks": 68,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Nested Loop",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Join Type": "Inner",
+                    "Startup Cost": 0.44,
+                    "Total Cost": 16.69,
+                    "Plan Rows": 1,
+                    "Plan Width": 50,
+                    "Actual Startup Time": 0.048,
+                    "Actual Total Time": 0.074,
+                    "Actual Rows": 11,
+                    "Actual Loops": 1,
+                    "Inner Unique": true,
+                    "Shared Hit Blocks": 46,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Nested Loop",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Join Type": "Inner",
+                        "Startup Cost": 0.29,
+                        "Total Cost": 16.38,
+                        "Plan Rows": 1,
+                        "Plan Width": 50,
+                        "Actual Startup Time": 0.037,
+                        "Actual Total Time": 0.052,
+                        "Actual Rows": 11,
+                        "Actual Loops": 1,
+                        "Inner Unique": true,
+                        "Shared Hit Blocks": 24,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0,
+                        "Plans": [
+                          {
+                            "Node Type": "Index Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "payroll_run_item_employee_idx",
+                            "Relation Name": "PayrollRunItem",
+                            "Alias": "i",
+                            "Startup Cost": 0.14,
+                            "Total Cost": 8.16,
+                            "Plan Rows": 1,
+                            "Plan Width": 50,
+                            "Actual Startup Time": 0.019,
+                            "Actual Total Time": 0.022,
+                            "Actual Rows": 11,
+                            "Actual Loops": 1,
+                            "Index Cond": "(\"employeeId\" = 'es1'::text)",
+                            "Rows Removed by Index Recheck": 0,
+                            "Shared Hit Blocks": 2,
+                            "Shared Read Blocks": 0,
+                            "Shared Dirtied Blocks": 0,
+                            "Shared Written Blocks": 0,
+                            "Local Hit Blocks": 0,
+                            "Local Read Blocks": 0,
+                            "Local Dirtied Blocks": 0,
+                            "Local Written Blocks": 0,
+                            "Temp Read Blocks": 0,
+                            "Temp Written Blocks": 0
+                          },
+                          {
+                            "Node Type": "Index Scan",
+                            "Parent Relationship": "Inner",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Scan Direction": "Forward",
+                            "Index Name": "PayrollRunCalculation_pkey",
+                            "Relation Name": "PayrollRunCalculation",
+                            "Alias": "c",
+                            "Startup Cost": 0.15,
+                            "Total Cost": 8.17,
+                            "Plan Rows": 1,
+                            "Plan Width": 64,
+                            "Actual Startup Time": 0.002,
+                            "Actual Total Time": 0.002,
+                            "Actual Rows": 1,
+                            "Actual Loops": 11,
+                            "Index Cond": "(id = i.\"calculationId\")",
+                            "Rows Removed by Index Recheck": 0,
+                            "Shared Hit Blocks": 22,
+                            "Shared Read Blocks": 0,
+                            "Shared Dirtied Blocks": 0,
+                            "Shared Written Blocks": 0,
+                            "Local Hit Blocks": 0,
+                            "Local Read Blocks": 0,
+                            "Local Dirtied Blocks": 0,
+                            "Local Written Blocks": 0,
+                            "Temp Read Blocks": 0,
+                            "Temp Written Blocks": 0
+                          }
+                        ]
+                      },
+                      {
+                        "Node Type": "Index Scan",
+                        "Parent Relationship": "Inner",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "PayrollRun_pkey",
+                        "Relation Name": "PayrollRun",
+                        "Alias": "r",
+                        "Startup Cost": 0.15,
+                        "Total Cost": 0.32,
+                        "Plan Rows": 1,
+                        "Plan Width": 64,
+                        "Actual Startup Time": 0.002,
+                        "Actual Total Time": 0.002,
+                        "Actual Rows": 1,
+                        "Actual Loops": 11,
+                        "Index Cond": "(id = c.\"runId\")",
+                        "Rows Removed by Index Recheck": 0,
+                        "Shared Hit Blocks": 22,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      }
+                    ]
+                  },
+                  {
+                    "Node Type": "Index Scan",
+                    "Parent Relationship": "Inner",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Scan Direction": "Forward",
+                    "Index Name": "PayrollPeriod_pkey",
+                    "Relation Name": "PayrollPeriod",
+                    "Alias": "p",
+                    "Startup Cost": 0.14,
+                    "Total Cost": 0.29,
+                    "Plan Rows": 1,
+                    "Plan Width": 32,
+                    "Actual Startup Time": 0.002,
+                    "Actual Total Time": 0.002,
+                    "Actual Rows": 1,
+                    "Actual Loops": 11,
+                    "Index Cond": "(id = r.\"periodId\")",
+                    "Rows Removed by Index Recheck": 0,
+                    "Filter": "(\"endDate\" <= '2026-11-30'::date)",
+                    "Rows Removed by Filter": 0,
+                    "Shared Hit Blocks": 22,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "Planning": {
+            "Shared Hit Blocks": 647,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 1.192,
+          "Triggers": [],
+          "Execution Time": 0.196
+        }
+      },
+      {
+        "name": "billing",
+        "plan": {
+          "Plan": {
+            "Node Type": "Aggregate",
+            "Strategy": "Plain",
+            "Partial Mode": "Simple",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 8.17,
+            "Total Cost": 8.18,
+            "Plan Rows": 1,
+            "Plan Width": 40,
+            "Actual Startup Time": 0.036,
+            "Actual Total Time": 0.036,
+            "Actual Rows": 1,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 2,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Index Scan",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Scan Direction": "Forward",
+                "Index Name": "Invoice_clientId_createdAt_idx",
+                "Relation Name": "Invoice",
+                "Alias": "Invoice",
+                "Startup Cost": 0.14,
+                "Total Cost": 8.16,
+                "Plan Rows": 1,
+                "Plan Width": 16,
+                "Actual Startup Time": 0.026,
+                "Actual Total Time": 0.03,
+                "Actual Rows": 24,
+                "Actual Loops": 1,
+                "Index Cond": "(\"clientId\" = 'c1'::text)",
+                "Rows Removed by Index Recheck": 0,
+                "Filter": "(status = 'DRAFT'::\"InvoiceStatus\")",
+                "Rows Removed by Filter": 0,
+                "Shared Hit Blocks": 2,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0
+              }
+            ]
+          },
+          "Planning": {
+            "Shared Hit Blocks": 186,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 0.533,
+          "Triggers": [],
+          "Execution Time": 0.088
+        }
+      },
+      {
+        "name": "department",
+        "plan": {
+          "Plan": {
+            "Node Type": "Aggregate",
+            "Strategy": "Plain",
+            "Partial Mode": "Simple",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 19.52,
+            "Total Cost": 19.53,
+            "Plan Rows": 1,
+            "Plan Width": 16,
+            "Actual Startup Time": 0.103,
+            "Actual Total Time": 0.103,
+            "Actual Rows": 1,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 11,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 19.49,
+                "Total Cost": 19.5,
+                "Plan Rows": 3,
+                "Plan Width": 64,
+                "Actual Startup Time": 0.093,
+                "Actual Total Time": 0.095,
+                "Actual Rows": 59,
+                "Actual Loops": 1,
+                "Sort Key": ["e.id"],
+                "Sort Method": "quicksort",
+                "Sort Space Used": 27,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 11,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Nested Loop",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Join Type": "Inner",
+                    "Startup Cost": 4.31,
+                    "Total Cost": 19.47,
+                    "Plan Rows": 3,
+                    "Plan Width": 64,
+                    "Actual Startup Time": 0.047,
+                    "Actual Total Time": 0.067,
+                    "Actual Rows": 59,
+                    "Actual Loops": 1,
+                    "Inner Unique": false,
+                    "Shared Hit Blocks": 8,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0,
+                    "Plans": [
+                      {
+                        "Node Type": "Index Scan",
+                        "Parent Relationship": "Outer",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Scan Direction": "Forward",
+                        "Index Name": "Employee_departmentId_idx",
+                        "Relation Name": "Employee",
+                        "Alias": "e",
+                        "Startup Cost": 0.14,
+                        "Total Cost": 8.16,
+                        "Plan Rows": 1,
+                        "Plan Width": 32,
+                        "Actual Startup Time": 0.017,
+                        "Actual Total Time": 0.018,
+                        "Actual Rows": 2,
+                        "Actual Loops": 1,
+                        "Index Cond": "(\"departmentId\" = 'd1'::text)",
+                        "Rows Removed by Index Recheck": 0,
+                        "Shared Hit Blocks": 2,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0
+                      },
+                      {
+                        "Node Type": "Bitmap Heap Scan",
+                        "Parent Relationship": "Inner",
+                        "Parallel Aware": false,
+                        "Async Capable": false,
+                        "Relation Name": "AttendanceWorkSession",
+                        "Alias": "s",
+                        "Startup Cost": 4.17,
+                        "Total Cost": 11.28,
+                        "Plan Rows": 3,
+                        "Plan Width": 64,
+                        "Actual Startup Time": 0.016,
+                        "Actual Total Time": 0.021,
+                        "Actual Rows": 30,
+                        "Actual Loops": 2,
+                        "Recheck Cond": "(e.id = \"employeeId\")",
+                        "Rows Removed by Index Recheck": 0,
+                        "Exact Heap Blocks": 4,
+                        "Lossy Heap Blocks": 0,
+                        "Shared Hit Blocks": 6,
+                        "Shared Read Blocks": 0,
+                        "Shared Dirtied Blocks": 0,
+                        "Shared Written Blocks": 0,
+                        "Local Hit Blocks": 0,
+                        "Local Read Blocks": 0,
+                        "Local Dirtied Blocks": 0,
+                        "Local Written Blocks": 0,
+                        "Temp Read Blocks": 0,
+                        "Temp Written Blocks": 0,
+                        "Plans": [
+                          {
+                            "Node Type": "Bitmap Index Scan",
+                            "Parent Relationship": "Outer",
+                            "Parallel Aware": false,
+                            "Async Capable": false,
+                            "Index Name": "AttendanceWorkSession_employeeId_startedAt_idx",
+                            "Startup Cost": 0,
+                            "Total Cost": 4.17,
+                            "Plan Rows": 3,
+                            "Plan Width": 0,
+                            "Actual Startup Time": 0.009,
+                            "Actual Total Time": 0.01,
+                            "Actual Rows": 30,
+                            "Actual Loops": 2,
+                            "Index Cond": "(\"employeeId\" = e.id)",
+                            "Shared Hit Blocks": 2,
+                            "Shared Read Blocks": 0,
+                            "Shared Dirtied Blocks": 0,
+                            "Shared Written Blocks": 0,
+                            "Local Hit Blocks": 0,
+                            "Local Read Blocks": 0,
+                            "Local Dirtied Blocks": 0,
+                            "Local Written Blocks": 0,
+                            "Temp Read Blocks": 0,
+                            "Temp Written Blocks": 0
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          },
+          "Planning": {
+            "Shared Hit Blocks": 316,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 0.54,
+          "Triggers": [],
+          "Execution Time": 0.163
+        }
+      },
+      {
+        "name": "pagination",
+        "plan": {
+          "Plan": {
+            "Node Type": "Limit",
+            "Parallel Aware": false,
+            "Async Capable": false,
+            "Startup Cost": 8.17,
+            "Total Cost": 8.18,
+            "Plan Rows": 1,
+            "Plan Width": 72,
+            "Actual Startup Time": 0.258,
+            "Actual Total Time": 0.26,
+            "Actual Rows": 10,
+            "Actual Loops": 1,
+            "Shared Hit Blocks": 11,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0,
+            "Plans": [
+              {
+                "Node Type": "Sort",
+                "Parent Relationship": "Outer",
+                "Parallel Aware": false,
+                "Async Capable": false,
+                "Startup Cost": 8.17,
+                "Total Cost": 8.17,
+                "Plan Rows": 1,
+                "Plan Width": 72,
+                "Actual Startup Time": 0.257,
+                "Actual Total Time": 0.258,
+                "Actual Rows": 20,
+                "Actual Loops": 1,
+                "Sort Key": ["\"createdAt\" DESC", "id DESC"],
+                "Sort Method": "top-N heapsort",
+                "Sort Space Used": 27,
+                "Sort Space Type": "Memory",
+                "Shared Hit Blocks": 11,
+                "Shared Read Blocks": 0,
+                "Shared Dirtied Blocks": 0,
+                "Shared Written Blocks": 0,
+                "Local Hit Blocks": 0,
+                "Local Read Blocks": 0,
+                "Local Dirtied Blocks": 0,
+                "Local Written Blocks": 0,
+                "Temp Read Blocks": 0,
+                "Temp Written Blocks": 0,
+                "Plans": [
+                  {
+                    "Node Type": "Index Scan",
+                    "Parent Relationship": "Outer",
+                    "Parallel Aware": false,
+                    "Async Capable": false,
+                    "Scan Direction": "Forward",
+                    "Index Name": "ServiceRequest_clientId_submissionKey_key",
+                    "Relation Name": "ServiceRequest",
+                    "Alias": "ServiceRequest",
+                    "Startup Cost": 0.14,
+                    "Total Cost": 8.16,
+                    "Plan Rows": 1,
+                    "Plan Width": 72,
+                    "Actual Startup Time": 0.024,
+                    "Actual Total Time": 0.061,
+                    "Actual Rows": 121,
+                    "Actual Loops": 1,
+                    "Index Cond": "(\"clientId\" = 'c1'::text)",
+                    "Rows Removed by Index Recheck": 0,
+                    "Shared Hit Blocks": 5,
+                    "Shared Read Blocks": 0,
+                    "Shared Dirtied Blocks": 0,
+                    "Shared Written Blocks": 0,
+                    "Local Hit Blocks": 0,
+                    "Local Read Blocks": 0,
+                    "Local Dirtied Blocks": 0,
+                    "Local Written Blocks": 0,
+                    "Temp Read Blocks": 0,
+                    "Temp Written Blocks": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "Planning": {
+            "Shared Hit Blocks": 301,
+            "Shared Read Blocks": 0,
+            "Shared Dirtied Blocks": 0,
+            "Shared Written Blocks": 0,
+            "Local Hit Blocks": 0,
+            "Local Read Blocks": 0,
+            "Local Dirtied Blocks": 0,
+            "Local Written Blocks": 0,
+            "Temp Read Blocks": 0,
+            "Temp Written Blocks": 0
+          },
+          "Planning Time": 0.574,
+          "Triggers": [],
+          "Execution Time": 0.278
+        }
+      }
+    ],
+    "stats": [
+      {
+        "resources": "0.01% 19.32% 197.8MiB / 1GiB\n0.04% 16.80% 129MiB / 768MiB\n0.02% 2.76% 56.58MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "12.59% 17.20% 176.1MiB / 1GiB\n4.77% 16.92% 129.9MiB / 768MiB\n1.03% 2.84% 58.13MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "16.43% 18.25% 186.9MiB / 1GiB\n11.99% 17.29% 132.8MiB / 768MiB\n1.17% 2.87% 58.68MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "5.27% 18.85% 193MiB / 1GiB\n2.67% 17.34% 133.2MiB / 768MiB\n0.90% 2.89% 59.09MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "3.30% 19.25% 197.1MiB / 1GiB\n3.11% 17.75% 136.3MiB / 768MiB\n0.43% 2.88% 58.91MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "1.63% 19.82% 203MiB / 1GiB\n2.16% 17.90% 137.4MiB / 768MiB\n0.63% 2.85% 58.3MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "6.80% 20.52% 210.2MiB / 1GiB\n3.48% 18.37% 141.1MiB / 768MiB\n0.79% 2.89% 59.14MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "1.96% 20.62% 211.1MiB / 1GiB\n2.58% 18.35% 140.9MiB / 768MiB\n0.74% 2.88% 58.98MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "0.00% 20.68% 211.8MiB / 1GiB\n0.06% 18.39% 141.2MiB / 768MiB\n0.00% 2.86% 58.62MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "0.02% 20.58% 210.8MiB / 1GiB\n0.05% 18.56% 142.5MiB / 768MiB\n0.01% 2.90% 59.46MiB / 2GiB",
+        "connections": 5
+      },
+      {
+        "resources": "2.45% 20.70% 212MiB / 1GiB\n2.96% 20.23% 155.4MiB / 768MiB\n0.50% 2.90% 59.47MiB / 2GiB",
+        "connections": 9
+      },
+      {
+        "resources": "0.02% 20.62% 211.2MiB / 1GiB\n0.06% 20.64% 158.5MiB / 768MiB\n0.00% 2.97% 60.91MiB / 2GiB",
+        "connections": 9
+      },
+      {
+        "resources": "0.02% 20.62% 211.2MiB / 1GiB\n0.05% 20.69% 158.9MiB / 768MiB\n0.00% 2.96% 60.68MiB / 2GiB",
+        "connections": 9
+      }
+    ],
+    "series": [
+      {
+        "actor": "c1",
+        "path": "client/service-requests?page=2&search=Series",
+        "stage": 1,
+        "times": [84.75, 29.01, 26.75, 29.02, 26.05, 27.14],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2326.98
+      },
+      {
+        "actor": "h1",
+        "path": "request-inbox?view=all&page=2&search=Synthetic",
+        "stage": 1,
+        "times": [41.28, 32.04, 31.18, 31.42, 29.68, 29.57],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2297.36
+      },
+      {
+        "actor": "h1",
+        "path": "workload?week=2026-12-07",
+        "stage": 1,
+        "times": [46.13, 33.78, 39.37, 30.98, 31.71, 26.61],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2310.86
+      },
+      {
+        "actor": "s1",
+        "path": "attendance/me/history?from=2026-11-02&to=2026-12-11",
+        "stage": 1,
+        "times": [40.51, 29.74, 26.96, 26.55, 45.14, 24.15],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2294.88
+      },
+      {
+        "actor": "s1",
+        "path": "attendance/me/overview?from=2026-11-02&to=2026-12-11",
+        "stage": 1,
+        "times": [25.08, 23.26, 25.16, 31.55, 23.47, 22.81],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2253.39
+      },
+      {
+        "actor": "m2",
+        "path": "payroll/periods?year=2026&page=2",
+        "stage": 1,
+        "times": [28.09, 18.81, 21.8, 16.2, 16.68, 17.2],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2220.62
+      },
+      {
+        "actor": "m2",
+        "path": "payroll/overview?periods=12",
+        "stage": 1,
+        "times": [22.93, 18.7, 17, 16.14, 15.31, 18.64],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2211.64
+      },
+      {
+        "actor": "m2",
+        "path": "billing/invoices?status=DRAFT&clientId=c1&page=2",
+        "stage": 1,
+        "times": [33.57, 25.74, 29.01, 23.75, 24.13, 24.02],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2261.9
+      },
+      {
+        "actor": "m2",
+        "path": "billing/overview",
+        "stage": 1,
+        "times": [30.29, 20.67, 22.11, 20.24, 22.04, 19.45],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2235.38
+      },
+      {
+        "actor": "r1",
+        "path": "users",
+        "stage": 1,
+        "times": [19.47, 16.23, 15.95, 16.56, 17.34, 21.59],
+        "codes": [200, 200, 200, 200, 200, 200],
+        "elapsed": 2208.71
+      },
+      {
+        "actor": "c1",
+        "path": "client/service-requests?page=2&search=Series",
+        "stage": 2,
+        "times": [
+          74.89, 42.42, 26.53, 25.62, 20.21, 21.56, 24.03, 23.21, 21.24, 22.37,
+          28.21, 27.63
+        ],
+        "codes": [200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200, 200],
+        "elapsed": 4404.67
+      }
+    ],
+    "samples": []
+  },
+  {
+    "command": "node scripts/sec01/stack.mjs relationships",
+    "exit": 0,
+    "revision": "3d3383515209ac2f1bd7434f792b66982fa04cc8",
+    "run": "sec01-525cedae-32ee-4b3d-8977-583b8b4593e9",
+    "cluster": "7721349733020987439",
+    "log": [
+      "Prisma migrations 197",
+      "verified Express session and protected state 8e885f43bd6844b50052328a50bbcdacb3ff9675754f9d81365062295b3ebef6",
+      "isolated observer and loopback witnesses verified",
+      "relationships admitted, 10 invalid scopes denied",
+      "isolated observer and loopback witnesses verified",
+      "DATA 242|119|119|3|11|836000.00|60000.00|251",
+      "ABORT [\"AbortError\",36.230345]",
+      "restored ms 560",
+      "isolated observer and loopback witnesses verified",
+      "isolated observer and loopback witnesses verified",
+      "non-loopback counters unchanged {\"eth0\":[1698,126]}",
+      "PASS 33148",
+      "owned resources absent sec01-525cedae-32ee-4b3d-8977-583b8b4593e9"
+    ],
+    "checks": [
+      {
+        "name": "thread c1",
+        "expected": [200, true],
+        "actual": [200, true],
+        "pass": true
+      },
+      {
+        "name": "thread c2",
+        "expected": [404, true],
+        "actual": [404, true],
+        "pass": true
+      },
+      {
+        "name": "thread h1",
+        "expected": [200, true],
+        "actual": [200, true],
+        "pass": true
+      },
+      {
+        "name": "thread h2",
+        "expected": [404, true],
+        "actual": [404, true],
+        "pass": true
+      },
+      {
+        "name": "thread s1",
+        "expected": [404, true],
+        "actual": [404, true],
+        "pass": true
+      },
+      {
+        "name": "thread r1",
+        "expected": [404, true],
+        "actual": [404, true],
+        "pass": true
+      },
+      {
+        "name": "assigned staff",
+        "expected": [200, true, true],
+        "actual": [200, true, true],
+        "pass": true
+      },
+      {
+        "name": "cross department allocation",
+        "expected": [
+          409,
+          "Choose active department staff with an active login",
+          true
+        ],
+        "actual": [
+          409,
+          "Choose active department staff with an active login",
+          true
+        ],
+        "pass": true
+      },
+      {
+        "name": "head reassignment prerequisite",
+        "expected": 409,
+        "actual": 409,
+        "pass": true
+      },
+      {
+        "name": "role SUPERADMIN",
+        "expected": [200, "SUPERADMIN", "SUPERADMIN", 200, "SUPERADMIN", 200],
+        "actual": [200, "SUPERADMIN", "SUPERADMIN", 200, "SUPERADMIN", 200],
+        "pass": true
+      },
+      {
+        "name": "role USER",
+        "expected": [200, "USER", "USER", 200, "USER", 403],
+        "actual": [200, "USER", "USER", 200, "USER", 403],
+        "pass": true
+      },
+      {
+        "name": "role audits",
+        "expected": "2",
+        "actual": "2",
+        "pass": true
+      },
+      {
+        "name": "cancel and recover",
+        "expected": ["AbortError", 200, true],
+        "actual": ["AbortError", 200, true],
+        "pass": true
+      },
+      {
+        "name": "protected history",
+        "expected": "1675bba82ea107cc20ec3b9a32ec7bd773071f088c03a7c0891fdc7a0cce9bba",
+        "actual": "1675bba82ea107cc20ec3b9a32ec7bd773071f088c03a7c0891fdc7a0cce9bba",
+        "pass": true
+      }
+    ],
+    "plans": [],
+    "stats": [],
+    "series": [],
+    "samples": []
+  }
+]
