@@ -98,3 +98,15 @@ Branch 440-testsec-security-penetration-performance-and-reliability-phases was c
 Prior 240 passing and one failing Node records including parents, 80 matrix checks, 64 reads, 40 samples, five plans, transaction and recovery evidence remain unchanged. This round adds 23 passing vectors in run 2, 16 in run 4 and 14 in run 6. The two failed run 2 vectors and run 3 diagnostics remain visible. Combined checks and repeated samples are not counted as distinct independent behaviors. The earlier scripts logged predicate mismatches even on exit 0. Reconciliation uses recorded fields. Benchmark evidence adds 60 serial and 12 paired responses and five populated plans. The browser series adds 18 observations with the earlier interruption disclosed.
 
 The QA-only changes include gate, stack, frontend and reporting updates plus six dedicated fixture and worker files documented in the performance plan. No application changes, deployments, historical datasource access or live provider calls initiated. No restricted scan repeated. pnpm format, pnpm lint and pnpm typecheck each exited 0. Final formatting and integrity verification cover the saved evidence. report.mjs also checks the previous 39 files directly from Git at 50887abf and the 11 archived originals.
+
+## FINAL · 20 December 2026 · COMPLETE
+
+**PARTIAL — QUALIFIED CONSOLIDATED ASSESSMENT COMPLETE.** Reporting only. Baseline 47a9922e1076f674eb7008794294435ea7967f8c on 440-testsec-security-penetration-performance-and-reliability-phases. Entry clean. A separate .gitleaksignore edit appeared during reporting and was left untouched. No runtime retesting, infrastructure action, datasource access, code fixes or change to previous outcomes.
+
+[Consolidated report](FINAL_CONSOLIDATED_ASSESSMENT.md) · [Management summary](EXECUTIVE_SUMMARY.md) · [Findings](FINAL_FINDINGS_REGISTER.md) · [Coverage and limitations](FINAL_COVERAGE_AND_LIMITATIONS.md) · [Optimization register](PERFORMANCE_OPTIMIZATION_ROADMAP.md) · [Future plan](REMEDIATION_AND_REGRESSION_PLAN.md).
+
+SEC-01 through SEC-04, SEC-07, PERF-01 and PERF-04 remain PARTIAL. SEC-05 stays ON HOLD. SEC-06 functional, PERF-02 defined baseline, PERF-03 bounded concurrency and REL-01 bounded recovery remain COMPLETE. The 16 overtime passes are included in 53 grouped passes. Historical failures and incomplete traffic evidence remain visible.
+
+Verified 50 incoming paths at 47a9922e, 39 prior paths at 50887abf and 11 archived references with overlapping membership. The [reporting manifest](integrity.json) covers 56 paths, including this appended ledger and six reports. Earlier report.mjs remains pinned to its previous runtime baseline. Independent file checks used SHA-256 with LF normalization only for inventory.ps1. pnpm format, pnpm lint and pnpm typecheck exited 0. Final report formatting was checked separately.
+
+FINAL handoff HEAD a40f310edac55b358a2622cdeccf52f30b0eebeb independently committed only the four .gitleaksignore additions. No application, runner or evidence inputs changed relative to 47a9922e. Quality results apply to the same code. Both independent ignore-file commits are preserved.
