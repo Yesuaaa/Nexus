@@ -17,6 +17,19 @@ assert.equal(Object.keys(original.sha256).length, 10)
 for (const [path, digest] of Object.entries(original.sha256))
   assert.equal(hash(archive[path]), digest)
 const paths = [
+  root + "SEC06_AUTHENTICATION_SESSION_VERIFICATION.md",
+  root + "SEC07_AUTHORIZATION_BUSINESS_LOGIC_VERIFICATION.md",
+  root + "PERF01_FRONTEND_BENCHMARK.md",
+  root + "PERF02_API_BENCHMARK.md",
+  root + "PERF04_DATABASE_BENCHMARK.md",
+  root + "REL01_RECOVERY_VERIFICATION.md",
+  root + "frontend-9476091c.json",
+  root + "functional-9476091c.json",
+  root + "regression-9476091c.json",
+  "scripts/sec01/frontend.cjs",
+  "scripts/sec01/workflows.cjs",
+  "scripts/sec01/matrix.cjs",
+  "scripts/sec01/transactions.cjs",
   ...Object.keys(original.sha256),
   root + "checkpoint-01.json",
   root + "SEC01_FULL_STACK_READINESS_REPORT.md",
@@ -36,13 +49,27 @@ const paths = [
   "scripts/sec01/transport.cjs",
 ]
 const sha256 = Object.fromEntries(
-  paths.sort().map((path) => [path, hash(readFileSync(path))]),
+  paths
+    .sort()
+    .map((path) => [
+      path,
+      hash(
+        path === "scripts/sec01/inventory.ps1"
+          ? readFileSync(path, "utf8").replaceAll("\r\n", "\n")
+          : readFileSync(path),
+      ),
+    ]),
 )
 const head = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim()
-assert.equal(head, "3b197ed4bcc83cb3292985ecc8482d77ac59ddf1")
-const record = { phase: "SEC-01", kind: "file integrity only", head, sha256 }
+assert.equal(head, "9476091cf0ec66ef14d5616d1cfdeb644b846373")
+const record = {
+  phase: "Functional verification",
+  kind: "file integrity only",
+  head,
+  sha256,
+}
 if (process.argv[2] === "--verify") {
   assert.deepEqual(
     JSON.parse(readFileSync(root + "integrity.json", "utf8").trim()),

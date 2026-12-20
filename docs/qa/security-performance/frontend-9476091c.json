@@ -1,0 +1,1214 @@
+{
+  "head": "9476091cf0ec66ef14d5616d1cfdeb644b846373",
+  "runs": [
+    {
+      "command": "node scripts/sec01/stack.mjs frontend-lab",
+      "exit": 1,
+      "id": "sec01-a9af5970-d28b-4cdc-8988-92c305904db7",
+      "cluster": "7721341079636508719",
+      "output": [
+        "frontend-lab admitted, 10 invalid scopes denied",
+        "owned resources absent sec01-a9af5970-d28b-4cdc-8988-92c305904db7",
+        "Error: docker exec failed\r"
+      ]
+    },
+    {
+      "command": "node scripts/sec01/stack.mjs frontend-resume",
+      "exit": 0,
+      "id": "sec01-be5e8349-c291-4955-b63d-03edda803663",
+      "cluster": "7721342993738956847",
+      "output": [
+        "frontend-lab admitted, 10 invalid scopes denied",
+        "non-loopback counters unchanged {\"eth0\":[1752,126]}",
+        "PASS 493181",
+        "owned resources absent sec01-be5e8349-c291-4955-b63d-03edda803663"
+      ]
+    },
+    {
+      "command": "node scripts/sec01/stack.mjs frontend-attendance",
+      "exit": 0,
+      "id": "sec01-c8c45c4c-f892-451f-aaa4-cea37bc81d13",
+      "cluster": "7721345167337697327",
+      "output": [
+        "frontend-lab admitted, 10 invalid scopes denied",
+        "non-loopback counters unchanged {\"eth0\":[1752,126]}",
+        "PASS 111570",
+        "owned resources absent sec01-c8c45c4c-f892-451f-aaa4-cea37bc81d13"
+      ]
+    }
+  ],
+  "metrics": ["LCP ms", "FCP ms", "Speed Index ms", "TBT ms", "CLS"],
+  "freq": {
+    "total-blocking-time": 34,
+    "max-potential-fid": 32,
+    "unused-javascript": 40,
+    "bf-cache": 40,
+    "image-delivery-insight": 6,
+    "legacy-javascript-insight": 40,
+    "network-dependency-tree-insight": 40,
+    "render-blocking-insight": 40,
+    "largest-contentful-paint": 11,
+    "speed-index": 6,
+    "errors-in-console": 20,
+    "color-contrast": 34,
+    "label-content-name-mismatch": 36,
+    "lcp-discovery-insight": 4,
+    "forced-reflow-insight": 5
+  },
+  "audits": [
+    {
+      "path": "/login",
+      "who": null,
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.82,
+        "accessibility": 1,
+        "best-practices": 1
+      },
+      "metrics": [1006.051, 812.828, 917, 367.36800000000017, 0],
+      "js": 260860,
+      "total": 612803,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "unused-javascript",
+        "bf-cache",
+        "image-delivery-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/login",
+      "who": null,
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.96,
+        "accessibility": 1,
+        "best-practices": 1
+      },
+      "metrics": [475.057, 368.003, 433, 176.363, 0],
+      "js": 260860,
+      "total": 612987,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "unused-javascript",
+        "bf-cache",
+        "image-delivery-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/login",
+      "who": null,
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.99,
+        "accessibility": 1,
+        "best-practices": 1
+      },
+      "metrics": [500.827, 500.827, 516, 100.19, 0],
+      "js": 260860,
+      "total": 362132,
+      "failed": [
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/login",
+      "who": null,
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 1,
+        "accessibility": 1,
+        "best-practices": 1
+      },
+      "metrics": [343.693, 343.693, 358, 80.745, 0],
+      "js": 260860,
+      "total": 361993,
+      "failed": [
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/dashboard",
+      "who": "c1",
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.78,
+        "accessibility": 0.96,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1662.791, 451.013, 1389, 342.02400000000006, 0.007810132358520854
+      ],
+      "js": 356539,
+      "total": 589223,
+      "failed": [
+        "largest-contentful-paint",
+        "speed-index",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "image-delivery-insight",
+        "lcp-discovery-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/dashboard",
+      "who": "c1",
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.77,
+        "accessibility": 0.96,
+        "best-practices": 0.96
+      },
+      "metrics": [1358.738, 455.283, 1415, 416.532, 0.0001610952047398068],
+      "js": 356539,
+      "total": 589003,
+      "failed": [
+        "largest-contentful-paint",
+        "speed-index",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "image-delivery-insight",
+        "lcp-discovery-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/dashboard",
+      "who": "c1",
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.94,
+        "accessibility": 1,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1076.839, 276.204, 907, 293.77699999952324, 0.01766065344271416
+      ],
+      "js": 356539,
+      "total": 587111,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "image-delivery-insight",
+        "lcp-discovery-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/dashboard",
+      "who": "c1",
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.92,
+        "accessibility": 1,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1045.367, 344.799, 1027, 342.5669999995231, 0.01766065344271416
+      ],
+      "js": 356539,
+      "total": 587867,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "image-delivery-insight",
+        "lcp-discovery-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/service-requests",
+      "who": "c1",
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.75,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [1262.07, 452.302, 1310, 494.9350000000001, 0],
+      "js": 375007,
+      "total": 532217,
+      "failed": [
+        "largest-contentful-paint",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/service-requests",
+      "who": "c1",
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.75,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [1352.021, 452.798, 1402, 469.6289999999998, 0],
+      "js": 375007,
+      "total": 534398,
+      "failed": [
+        "largest-contentful-paint",
+        "speed-index",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "forced-reflow-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/service-requests",
+      "who": "c1",
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.88,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1081.873, 286.664, 1114, 484.60299999952304, 0.01386761303654455
+      ],
+      "js": 375007,
+      "total": 532701,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/service-requests",
+      "who": "c1",
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.93,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1151.456, 538.135, 1174, 334.0740000000002, 0.01386761303654455
+      ],
+      "js": 375007,
+      "total": 532279,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/settings",
+      "who": "c1",
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.85,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1073.345, 370.912, 1089, 306.1249999999998, 0.03710304526748971
+      ],
+      "js": 347088,
+      "total": 506309,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/settings",
+      "who": "c1",
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.8,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1290.805, 500.711, 1304, 364.1569999999998, 0.04087076263024254
+      ],
+      "js": 347088,
+      "total": 506774,
+      "failed": [
+        "largest-contentful-paint",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 1
+    },
+    {
+      "path": "/settings",
+      "who": "c1",
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.97,
+        "accessibility": 0.96,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        987.968, 473.876, 1029, 187.3489999990466, 0.0472029189336752
+      ],
+      "js": 347088,
+      "total": 503623,
+      "failed": [
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/settings",
+      "who": "c1",
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.96,
+        "accessibility": 0.96,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        858.356, 257.739, 911, 192.43200000000013, 0.0747747173762425
+      ],
+      "js": 347088,
+      "total": 504098,
+      "failed": [
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/staff-workload",
+      "who": "h1",
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.77,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1169.124, 361.884, 1178, 464.3960000000002, 0.01037846328400899
+      ],
+      "js": 387063,
+      "total": 542639,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/staff-workload",
+      "who": "h1",
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.75,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1256.557, 350.902, 1296, 479.08599999999973, 0.01037846328400899
+      ],
+      "js": 387063,
+      "total": 544334,
+      "failed": [
+        "largest-contentful-paint",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "forced-reflow-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/staff-workload",
+      "who": "h1",
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.85,
+        "accessibility": 0.96,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1356.89, 275.628, 1354, 589.8750000000001, 0.04120091573754592
+      ],
+      "js": 387063,
+      "total": 542976,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/staff-workload",
+      "who": "h1",
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.9,
+        "accessibility": 0.96,
+        "best-practices": 0.96
+      },
+      "metrics": [
+        1366.539, 555.393, 1378, 415.3059999999997, 0.04120091573754592
+      ],
+      "js": 387063,
+      "total": 543589,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "forced-reflow-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/request-inbox",
+      "who": "h1",
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.75,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [1220.004, 313.262, 1311, 499.5820000000002, 0],
+      "js": 361760,
+      "total": 518948,
+      "failed": [
+        "largest-contentful-paint",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/request-inbox",
+      "who": "h1",
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.68,
+        "accessibility": 0.97,
+        "best-practices": 0.96
+      },
+      "metrics": [1507.363, 495.987, 1568, 691.1129999999998, 0],
+      "js": 361760,
+      "total": 518673,
+      "failed": [
+        "largest-contentful-paint",
+        "speed-index",
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/request-inbox",
+      "who": "h1",
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.92,
+        "accessibility": 0.96,
+        "best-practices": 0.96
+      },
+      "metrics": [1120.026, 407.176, 1179, 357.19499999999994, 0],
+      "js": 361760,
+      "total": 518358,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/request-inbox",
+      "who": "h1",
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.92,
+        "accessibility": 0.96,
+        "best-practices": 0.96
+      },
+      "metrics": [1156.907, 443.055, 1205, 340.6119999999997, 0],
+      "js": 361760,
+      "total": 517063,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "errors-in-console",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/attendance",
+      "who": "s1",
+      "profile": "desktop",
+      "iteration": 1,
+      "status": "redirect-or-incomplete",
+      "run": 2
+    },
+    {
+      "path": "/attendance",
+      "who": "s1",
+      "profile": "mobile",
+      "iteration": 1,
+      "status": "redirect-or-incomplete",
+      "run": 2
+    },
+    {
+      "path": "/module/payroll/runs",
+      "who": "m2",
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.83,
+        "accessibility": 0.97,
+        "best-practices": 1
+      },
+      "metrics": [1071.057, 358.654, 1076, 339.6779999990464, 0],
+      "js": 407506,
+      "total": 628041,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module/payroll/runs",
+      "who": "m2",
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.81,
+        "accessibility": 0.97,
+        "best-practices": 1
+      },
+      "metrics": [1277.105, 459.604, 1326, 335.34099999999967, 0],
+      "js": 407506,
+      "total": 625871,
+      "failed": [
+        "largest-contentful-paint",
+        "speed-index",
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "forced-reflow-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module/payroll/runs",
+      "who": "m2",
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.95,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [987.024, 379.728, 1008, 260.23800000000006, 0],
+      "js": 407506,
+      "total": 625995,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module/payroll/runs",
+      "who": "m2",
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.93,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [981.008, 285.896, 996, 314.776, 0],
+      "js": 407506,
+      "total": 625360,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module",
+      "who": "s1",
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.94,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [976.969, 453.636, 1082, 170.47599999999994, 0],
+      "js": 336787,
+      "total": 484525,
+      "failed": [
+        "total-blocking-time",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module",
+      "who": "s1",
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.9,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [1065.815, 470.575, 1150, 221.83099999999996, 0],
+      "js": 336787,
+      "total": 484907,
+      "failed": [
+        "total-blocking-time",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module",
+      "who": "s1",
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.99,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [786.19, 284.745, 816, 135.22000000000003, 0],
+      "js": 336787,
+      "total": 485803,
+      "failed": [
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module",
+      "who": "s1",
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.93,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [1215.907, 404.605, 1220, 330.94500000000016, 0],
+      "js": 336787,
+      "total": 486054,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "forced-reflow-insight",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module",
+      "who": "r1",
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.93,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [953.319, 341.937, 1024, 195.20099999999996, 0],
+      "js": 336787,
+      "total": 489496,
+      "failed": [
+        "total-blocking-time",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module",
+      "who": "r1",
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.91,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [1055.413, 364.664, 1110, 204.71399999999994, 0],
+      "js": 336787,
+      "total": 488629,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module",
+      "who": "r1",
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.93,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [1052.862, 349.402, 1066, 305.44499999999977, 0],
+      "js": 336787,
+      "total": 490021,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/module",
+      "who": "r1",
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.98,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [1001.438, 493.382, 1017, 167.469, 0],
+      "js": 336787,
+      "total": 490465,
+      "failed": [
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 2
+    },
+    {
+      "path": "/attendance/check-ins",
+      "who": "s1",
+      "profile": "desktop",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.71,
+        "accessibility": 0.97,
+        "best-practices": 1
+      },
+      "metrics": [1755.708, 553.266, 1422, 468.5060000000002, 0],
+      "js": 383612,
+      "total": 538342,
+      "failed": [
+        "largest-contentful-paint",
+        "speed-index",
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 3
+    },
+    {
+      "path": "/attendance/check-ins",
+      "who": "s1",
+      "profile": "desktop",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.74,
+        "accessibility": 0.97,
+        "best-practices": 1
+      },
+      "metrics": [1444.279, 358.347, 1199, 477.43100000000027, 0],
+      "js": 383612,
+      "total": 538410,
+      "failed": [
+        "largest-contentful-paint",
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 3
+    },
+    {
+      "path": "/attendance/check-ins",
+      "who": "s1",
+      "profile": "mobile",
+      "iteration": 1,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.91,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [
+        1470.016, 340.804, 1270, 391.7910000000001, 0.02329894449119085
+      ],
+      "js": 383612,
+      "total": 539130,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 3
+    },
+    {
+      "path": "/attendance/check-ins",
+      "who": "s1",
+      "profile": "mobile",
+      "iteration": 2,
+      "version": "13.9.1",
+      "scores": {
+        "performance": 0.93,
+        "accessibility": 0.96,
+        "best-practices": 1
+      },
+      "metrics": [
+        1467.141, 384.853, 1281, 321.6599999999999, 0.02329894449119085
+      ],
+      "js": 383612,
+      "total": 537236,
+      "failed": [
+        "total-blocking-time",
+        "max-potential-fid",
+        "color-contrast",
+        "label-content-name-mismatch",
+        "unused-javascript",
+        "bf-cache",
+        "legacy-javascript-insight",
+        "network-dependency-tree-insight",
+        "render-blocking-insight"
+      ],
+      "run": 3
+    }
+  ]
+}

@@ -1,0 +1,34 @@
+﻿# SEC-06 · Authentication and sessions · PARTIAL
+
+20 December 2026 · HEAD 9476091cf0ec66ef14d5616d1cfdeb644b846373. [Commands, exits and named test results](regression-9476091c.json) · [Runtime evidence](functional-9476091c.json) · [SHA-256 by file](integrity.json). Source paths below are relative to this revision. For each named offline test, its checked-in assertions define the expected fields, statuses and state. A tick records that the test returned successfully. Node did not emit individual assertion values or counts. Parent tests are included in its totals.
+
+## Execution key shared with SEC-07 and REL-01
+
+| Run | Environment                                 | Result                                       |
+| --- | ------------------------------------------- | -------------------------------------------- |
+| M   | `node scripts/sec01/stack.mjs matrix-lab`   | exit 0, 68.125 s before cleanup              |
+| W   | `node scripts/sec01/stack.mjs workflow-lab` | exit 0, 48.030 s before cleanup              |
+| A   | First API command, 17 files                 | exit 1, 162 PASS, 1 FAIL in leave, 142.066 s |
+| B   | Second API command, 10 files                | exit 0, 60 PASS, 85.087 s                    |
+| C   | Web auth and abort helpers                  | exit 0, 18 PASS, 0.362 s                     |
+
+A and B ran existing Node 24.24 tests including PGlite and mocked repositories in network-disabled disposable workers with 2 CPUs, 3 GiB and 330 s timeout. C used an in-memory archive of the pinned tree and an offline Node worker. M and W reached the existing Express image via Next.js and used an independent PostgreSQL owner connection for persistence checks. No live deliveries. See scripts/sec01/{matrix,workflows}.cjs and stack.mjs.
+
+## Contract results
+
+Each PASS row states both the expectation and the observed result. Offline paths start at apps/api/tests.
+
+| Run and reference                                                                        | Expected and observed                                                                                                                                                                                                                                                                    | Status |
+| ---------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| W POST /api/auth/login                                                                   | Empty body 400 error “Provide a valid email and password”, incorrect synthetic password 401 error “Invalid email or password”. Neither returned a usable token.                                                                                                                          | PASS   |
+| M login and GET auth/me, auth/settings                                                   | 9/9 valid logins 200 with matching user.id. Nine current identities with active flag, role, department and headship matching fixtures. One current session per settings response. SQL counted nine distinct session owners. Anonymous identity and settings each 401.                    | PASS   |
+| A jwt-session.test.ts registration                                                       | 202 challenge then 201, no-store, 900 second lifetime, three token segments and 43-character refresh value. Subject matches ID, email and role absent from claims. Identity 200.                                                                                                         | PASS   |
+| A jwt-session.test.ts expiry and rotation                                                | Expired access 401 with ACCESS_TOKEN_EXPIRED and successful refresh 200. Refresh rotates, old refresh 401, subsequently rotated access and refresh 401. Concurrent refresh yields one success and one rejection. Failed rotation rolls back. Absolute expiry rejects access and refresh. | PASS   |
+| A jwt-session.test.ts logout and account lifecycle                                       | Logout 204 then identity and refresh 401. Independent session remains usable. Deleted session, deactivated or archived account rejected. Role read from current account. See also features/auth/administrative-conversations.test.ts for permission removal.                             | PASS   |
+| A features/users/account-status.test.ts                                                  | Repository double verifies inactive login 403 with no new session, old access 401, successful reactivation and new login 200.                                                                                                                                                            | PASS   |
+| A jwt-session.test.ts lines 275–317                                                      | Change 204, previous password 401 and new password 200. Both existing sessions still resolve and refresh 200. Explicit revoke-all 204 then both identity and refresh 401. This matches approved Settings behavior.                                                                       | PASS   |
+| A settings-regression.test.ts, settings.test.ts and features/auth/pg062-settings.test.ts | 1024-byte password accepted, old credential invalid and 1025 rejected. Session variants include foreign, missing, peer, current, others, no peers and all. Individual V IDs in A.                                                                                                        | PASS   |
+| B features/users/account-password.test.ts                                                | Only superadmin can reset another account and revoke its sessions. Separate from self-service change.                                                                                                                                                                                    | PASS   |
+| C apps/web/test/auth-api.test.mjs                                                        | Malformed responses rejected before storage, wrong portal clears session, sign-out clears tab and delayed responses cannot replace newer identity.                                                                                                                                       | PASS   |
+
+The lifecycle variants above span different harnesses. Full native DB row-by-row validation of every rotation, permission change and revocation, browser interruption during these operations and penetration testing remain NOT RUN. Prior browser evidence is retained separately. No password-change defect or confirmed security control regression from these results.

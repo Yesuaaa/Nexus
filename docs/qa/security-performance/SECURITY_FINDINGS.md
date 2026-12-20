@@ -35,3 +35,7 @@ No new confirmed vulnerability, confirmed security control failure, affected dep
 | GAP-04-01 | Coverage gap   | Current and historical credential exposure            |
 
 These are execution gaps. No severity, CWE, OWASP classification or CVSS score applies. Security findings and false positives are NOT ASSESSED for this request. QA-65046-01 remains a reproduced fixture failure with payroll assertions NOT VERIFIED. PG-028 remains OPEN under the existing historical record.
+
+## 20 December 2026 · QA-94760-01 · OPEN · functional regression
+
+HEAD 9476091c. Leave overtime review denial text FAIL on the initial API run and two isolated repeats. [Expected and actual](SEC07_AUTHORIZATION_BUSINESS_LOGIC_VERIFICATION.md) · [Filtered records](regression-9476091c.json). The 409 denial held. No unauthorized approval was shown. Review error precedence and isolate each review actor before deciding whether fixture or behavior should change. See apps/api/src/features/attendance/attendance.management.ts lines 1828–1849 and overlap check near 402. No CWE or CVSS assigned. QA-65046-01 stays NOT VERIFIED and PG-028 remains OPEN. The Settings password-change contract passed. No confirmed security control regression in this subset.

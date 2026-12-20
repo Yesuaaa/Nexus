@@ -1,0 +1,231 @@
+{
+  "head": "9476091cf0ec66ef14d5616d1cfdeb644b846373",
+  "workflow": {
+    "command": "node scripts/sec01/stack.mjs workflow-lab",
+    "exit": 0,
+    "id": "sec01-2d5b8b9d-7051-4b56-ab7b-92373cf9a883",
+    "cluster": "7721342088201609263",
+    "protected": "f5ed590afb7ea4e59f285c8ac28cd2a0658be7eec9de808861fcfd7edea27393",
+    "output": [
+      "observer e954b63d332522501ef20a99bcff984bdfea0622101949f7989988dd0d3cb909",
+      "source 9476091cf0ec66ef14d5616d1cfdeb644b846373 1f0e219c70a82081f84f105942b00a66d1416291a611f02a3c58b2ba60e5ecac",
+      "isolated observer and loopback witnesses verified",
+      "workflow-lab admitted, 10 invalid scopes denied",
+      "stats api db web 3.81% 186.9MiB / 1GiB",
+      "5.46% 133.1MiB / 768MiB",
+      "1.31% 70.44MiB / 2GiB pool 9",
+      "stats api db web 4.61% 193.1MiB / 1GiB",
+      "5.87% 129.5MiB / 768MiB",
+      "1.39% 58.38MiB / 2GiB pool 5",
+      "stats api db web 3.78% 221.8MiB / 1GiB",
+      "5.57% 131.9MiB / 768MiB",
+      "1.01% 57.66MiB / 2GiB pool 5",
+      "stats api db web 13.95% 224.6MiB / 1GiB",
+      "6.53% 132.5MiB / 768MiB",
+      "1.03% 57.88MiB / 2GiB pool 5",
+      "stats api db web 10.64% 231.3MiB / 1GiB",
+      "12.95% 137.9MiB / 768MiB",
+      "0.72% 56.96MiB / 2GiB pool 5",
+      "workflow output {\"name\":\"required\",\"expected\":400,\"actual\":400,\"fields\":true}",
+      "{\"name\":\"invalid\",\"expected\":401,\"actual\":401,\"fields\":true}",
+      "{\"key\":\"c1\",\"path\":\"auth/me\",\"status\":200,\"times\":[36.446,22.871,29.635,33.651,22.684,21.409,21.785,25.215],\"elapsed\":2296}",
+      "{\"key\":\"c1\",\"path\":\"client/service-requests\",\"status\":200,\"times\":[48.466,30.219,31.002,33.439,34.594,35.832,37.83,35.518],\"elapsed\":2368.72}",
+      "{\"key\":\"c1\",\"path\":\"client/service-requests?page=2&search=Series\",\"status\":200,\"times\":[43.615,28.08,26.838,28.044,27.063,24.975,27.003,32.997],\"elapsed\":2321.23}",
+      "{\"key\":\"h1\",\"path\":\"request-inbox?view=all&page=2&search=Synthetic\",\"status\":200,\"times\":[41.191,55.356,31.139,31.823,28.894,35.626,28.429,34.59],\"elapsed\":2368.28}",
+      "{\"key\":\"h1\",\"path\":\"workload?week=2026-12-14\",\"status\":200,\"times\":[76.16,47.894,39.34,37.444,31.26,32.313,31.408,37.241],\"elapsed\":2416.19}",
+      "{\"key\":\"s1\",\"path\":\"attendance/me/overview\",\"status\":200,\"times\":[23.769,23.223,21.156,21.699,21.65,20.949,23.04,30.197],\"elapsed\":2268.3}",
+      "{\"key\":\"m2\",\"path\":\"payroll/overview\",\"status\":200,\"times\":[29.465,24.156,38.27,33.092,19.545,19.138,19.062,18.969],\"elapsed\":2284.43}",
+      "{\"key\":\"m2\",\"path\":\"billing/overview\",\"status\":200,\"times\":[44.537,48.292,28.696,35.632,31.924,24.633,38.211,21.488],\"elapsed\":2354.52}",
+      "",
+      "source 9476091cf0ec66ef14d5616d1cfdeb644b846373 1f0e219c70a82081f84f105942b00a66d1416291a611f02a3c58b2ba60e5ecac",
+      "isolated observer and loopback witnesses verified",
+      "stats calls 1574|767.981",
+      "plan client {\"ms\":0.07,\"planning\":0.498,\"hits\":7,\"nodes\":[[\"Limit\",10,null],[\"Index Only Scan\",20,\"ServiceRequest_clientId_createdAt_id_idx\"]]}",
+      "plan department {\"ms\":0.029,\"planning\":0.439,\"hits\":1,\"nodes\":[[\"Seq Scan\",2,null]]}",
+      "plan attendance {\"ms\":0.052,\"planning\":0.282,\"hits\":2,\"nodes\":[[\"Aggregate\",1,null],[\"Bitmap Heap Scan\",0,null],[\"Bitmap Index Scan\",0,\"AttendanceWorkday_employeeId_workDate_key\"]]}",
+      "plan payroll {\"ms\":0.044,\"planning\":0.291,\"hits\":0,\"nodes\":[[\"Aggregate\",1,null],[\"Seq Scan\",0,null]]}",
+      "plan billing {\"ms\":0.042,\"planning\":0.43,\"hits\":2,\"nodes\":[[\"Aggregate\",1,null],[\"Index Scan\",0,\"Invoice_clientId_createdAt_idx\"]]}",
+      "indexes Employee_employeeId_key,Employee_departmentId_idx,ServiceRequest_clientId_createdAt_id_idx,ServiceRequest_clientId_submissionKey_key,AttendanceWorkday_employeeId_workDate_key,AttendanceWorkday_id_employeeId_key,Invoice_clientId_createdAt_idx",
+      "request lock and rollback ms 19.047565000000006",
+      "source 9476091cf0ec66ef14d5616d1cfdeb644b846373 1f0e219c70a82081f84f105942b00a66d1416291a611f02a3c58b2ba60e5ecac",
+      "isolated observer and loopback witnesses verified",
+      "outage 500 offline",
+      "recovery ms 1264",
+      "session survived, record count stable",
+      "source 9476091cf0ec66ef14d5616d1cfdeb644b846373 1f0e219c70a82081f84f105942b00a66d1416291a611f02a3c58b2ba60e5ecac",
+      "isolated observer and loopback witnesses verified",
+      "non-loopback counters unchanged {\"eth0\":[1752,126]}",
+      "PASS 48030",
+      "owned resources absent sec01-2d5b8b9d-7051-4b56-ab7b-92373cf9a883"
+    ]
+  },
+  "matrix": {
+    "command": "node scripts/sec01/stack.mjs matrix-lab",
+    "exit": 0,
+    "id": "sec01-187c15d5-9fcd-4a2a-b260-875d846dbbe5",
+    "cluster": "7721342702628614191",
+    "protected": "394f28130b5c48c76fb33ba348532c743be99282252e0b55ac70bb1d81c3d027",
+    "columns": [
+      "me",
+      "settings",
+      "users",
+      "client",
+      "inbox",
+      "workload",
+      "payroll",
+      "billing"
+    ],
+    "tuple": ["expected", "actual", "responseAssertion"],
+    "results": [
+      {
+        "key": "anon",
+        "results": [
+          [401, 401, true],
+          [401, 401, true],
+          [401, 401, true],
+          [401, 401, true],
+          [401, 401, true],
+          [401, 401, true],
+          [401, 401, true],
+          [401, 401, true]
+        ]
+      },
+      {
+        "key": "c1",
+        "results": [
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true]
+        ]
+      },
+      {
+        "key": "c2",
+        "results": [
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true]
+        ]
+      },
+      {
+        "key": "s1",
+        "results": [
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true]
+        ]
+      },
+      {
+        "key": "s2",
+        "results": [
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true]
+        ]
+      },
+      {
+        "key": "h1",
+        "results": [
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true],
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true]
+        ]
+      },
+      {
+        "key": "h2",
+        "results": [
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true],
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true]
+        ]
+      },
+      {
+        "key": "m1",
+        "results": [
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true]
+        ]
+      },
+      {
+        "key": "m2",
+        "results": [
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [200, 200, true],
+          [200, 200, true]
+        ]
+      },
+      {
+        "key": "r1",
+        "results": [
+          [200, 200, true],
+          [200, 200, true],
+          [200, 200, true],
+          [403, 403, true],
+          [403, 403, true],
+          [403, 403, true],
+          [200, 200, true],
+          [200, 200, true]
+        ]
+      }
+    ],
+    "other": [
+      "web 84f6c3b967f589f615258dbc8bc6f1329f6ffdb05d309feb9c66c693aa26a7d0",
+      "observer 3ab2bb67c88bce844f6ac6a6d5550f44cf8af14f0e8663b7d79a36f23cf964bf",
+      "source 9476091cf0ec66ef14d5616d1cfdeb644b846373 d61c526bcc19124cb2ae3cdda70ece615080e01026aa878fdbac74e4ae975965",
+      "isolated observer and loopback witnesses verified",
+      "matrix-lab admitted, 10 invalid scopes denied",
+      "source 9476091cf0ec66ef14d5616d1cfdeb644b846373 d61c526bcc19124cb2ae3cdda70ece615080e01026aa878fdbac74e4ae975965",
+      "isolated observer and loopback witnesses verified",
+      "initial DB 200 ok",
+      "unavailable DB 503 unavailable",
+      "restored DB 200 ok",
+      "matrix assertions passed 80",
+      "source 9476091cf0ec66ef14d5616d1cfdeb644b846373 d61c526bcc19124cb2ae3cdda70ece615080e01026aa878fdbac74e4ae975965",
+      "isolated observer and loopback witnesses verified",
+      "non-loopback counters unchanged {\"eth0\":[1698,126]}",
+      "PASS 68125",
+      "owned resources absent sec01-187c15d5-9fcd-4a2a-b260-875d846dbbe5",
+      ""
+    ]
+  }
+}

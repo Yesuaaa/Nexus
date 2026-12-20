@@ -21,3 +21,19 @@ Owner authorization permits only the following new smoke checks through the revi
 - Session regression uses one isolated context at a time, one second between journeys, 300 ms delay before each scripted API call and a 60 second worker deadline. Navigation asset fan-out stays within the local web origin.
 - P2 smoke uses the verified k6 image in the network-disabled observer namespace. Five sequential GETs to the Next.js health rewrite, one VU, at least one second between starts, no redirects, 1 second request timeout, 12 second scenario deadline, 1 CPU and 512 MiB. Require HTTP 200 and expected status. Retain minimum, median and maximum only. This run cannot establish capacity.
 - P4 and rollback smoke use two native sessions against a dedicated counter and the verified cluster. One transaction per session, 1 second lock limit, 3 second statement timeout, one rollback and one commit. Require independent owner readback of exactly one persisted increment and unchanged protected state. No production data, provider workflows, application fault injection or increased load.
+
+## Functional profile 9476091c
+
+The bounded frontend-lab lane allows one Chromium process and navigation at a time with one second of rest after each measurement. Two independent cold profiles per route and viewport, 40 navigations maximum, 60 second process limit per sample and 810 second admission deadline. Container fail-safe limits are 900 seconds for PostgreSQL, 880 for API, 860 for web and 840 for observer. Same CPU, memory, network and owner restrictions as session regression. Only synthetic sessions. Abort on scope or identity drift. Client-side resource loading is local. No capacity test or parallel user load.
+
+The workflow-lab lane uses one active client, at most 10 measured reads per workflow, paced at 250 ms or longer, fixed local routes only, 4 second HTTP timeout, no redirects, no retries except a bounded recovery check. Restrict fault injection to a disposable API restart with DB retained. No host or external action.
+
+## Recorded scope and reproduction at 9476091c
+
+From the designated branch and current pinned application inputs use `node scripts/sec01/stack.mjs` with exactly one lane below. Review inventory before and after. Each invocation provisions its own labeled PostgreSQL and services, rechecks isolation and removes only owned resources. The QA changes in this workspace are required. No host target arguments, scanner or multi-user load admission.
+
+- `matrix-lab` performs the ten-persona reads at 300 ms spacing. Its bounded DB fault sets qa_app NOLOGIN only in the verified disposable cluster, waits up to 16 one-second intervals for idle connections to drain and restores LOGIN in finally.
+- `workflow-lab` uses eight reads per route, five representative SQL plans, two transaction clients and one restart. Stop both non-browser lanes by the 210 s stage deadline. [API](PERF02_API_BENCHMARK.md) and [database](PERF04_DATABASE_BENCHMARK.md) give exact data sizes.
+- `frontend-lab` targets all ten page and actor combinations. If the 810 s deadline is insufficient, preserve partial results. The fixed `frontend-resume` subset starts at Settings mobile and `frontend-attendance` is limited to four check-in navigations. Both have the same isolation and per-run ceilings. Do not count duplicate measurements. [Frontend results](PERF01_FRONTEND_BENCHMARK.md).
+
+The saved runner adds explicit completeness checks for matrix, response and frontend records. Earlier exits alone did not guarantee every requested variant ran. Reconciliation uses individual results. The entry route /attendance redirected, so future frontend lanes use /attendance/check-ins directly. The harness now fails on any unverified sample. The complete revised runner was not re-executed end-to-end.

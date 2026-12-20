@@ -62,3 +62,29 @@ Closing inventory matched all entry counts and the digest. No teardown required.
 The owner authorized independent permitted QA on the designated branch. No additional owner permission is pending. Platform limits still block targeted vulnerability discovery and credential searches. SEC-02 through SEC-04 retain PARTIAL status and the [three coverage gaps](STATIC_SECURITY_ASSESSMENT_SUMMARY.md). SEC-01 scanner admission remains IN PROGRESS. SEC-05 stays on hold. No attempt to attach a scanner or submit private metadata.
 
 [Session and performance regression](SESSION_AND_PERFORMANCE_REGRESSION.md) passed. SEC-06 and SEC-07 preparation now includes session termination and scoped read evidence. PERF-02 and PERF-04 have smoke evidence only. PERF-01, PERF-03 and REL-01 service recovery remain unexecuted. Synthetic transaction rollback was verified separately. No remediations. QA-65046-01 and PG-028 remain unchanged.
+
+## 9476091c · 20 December 2026 · functional verification
+
+Branch 440-testsec-security-penetration-performance-and-reliability-phases, HEAD 9476091cf0ec66ef14d5616d1cfdeb644b846373. Entry was clean. Application inputs unchanged from 38c70b00. Existing images reused. Prior 26 working-tree hashes verified before editing. The prior manifest remains at HEAD:docs/qa/security-performance/integrity.json. Git stores inventory.ps1 with LF while its original working copy used mixed endings. The new manifest normalizes only this script to LF and retains verification of the 11 archived originals.
+
+| Scope                                                        | Status      | Evidence                                                                                                             |
+| ------------------------------------------------------------ | ----------- | -------------------------------------------------------------------------------------------------------------------- |
+| SEC-01                                                       | IN PROGRESS | Scanner gate closed. No new build or installation.                                                                   |
+| SEC-02 to SEC-04                                             | PARTIAL     | Restricted assessments left unattempted this round.                                                                  |
+| SEC-05                                                       | ON HOLD     | No scanner admission.                                                                                                |
+| [SEC-06](SEC06_AUTHENTICATION_SESSION_VERIFICATION.md)       | PARTIAL     | Native identities and credential errors, offline expiry, refresh, revocation and Settings contract.                  |
+| [SEC-07](SEC07_AUTHORIZATION_BUSINESS_LOGIC_VERIFICATION.md) | PARTIAL     | 80/80 combined HTTP and body checks. QA-94760-01 FAIL with two confirmations. Later assertions in that case BLOCKED. |
+| [PERF-01](PERF01_FRONTEND_BENCHMARK.md)                      | PARTIAL     | 40 retained measurements, two excluded entry redirects and one interrupted worker.                                   |
+| [PERF-02](PERF02_API_BENCHMARK.md)                           | PARTIAL     | 64/64 serial business reads. Concurrent baseline not admitted.                                                       |
+| PERF-03                                                      | NOT RUN     | Stress, spike and endurance excluded.                                                                                |
+| [PERF-04](PERF04_DATABASE_BENCHMARK.md)                      | PARTIAL     | Five native SQL plans and one confirmed blocking and rollback sequence. Empty financial aggregates.                  |
+| [REL-01](REL01_RECOVERY_VERIFICATION.md)                     | PARTIAL     | DB access restored and API restarted. No failover exercise.                                                          |
+| FINAL                                                        | NOT RUN     | Coverage gaps remain.                                                                                                |
+
+The offline commands reported 241 test records including parents, 240 PASS and 1 FAIL, excluding repeat diagnostics. No comprehensive vulnerability assessment or security regression established. QA-65046-01 NOT VERIFIED. PG-028 OPEN and untouched. Review leave denial precedence and prepare populated attendance and finance fixtures next. No application fixes or changes to prior outcomes.
+
+### Safety and teardown
+
+Run IDs, cluster identifiers, filtered outputs and exit codes are in functional-9476091c.json, regression-9476091c.json and frontend-9476091c.json. All five stack runs reported owned resources absent. Standalone workers used --rm and network none. Entry scripts/sec01/inventory.ps1 reported 5 containers, 5 networks, 10 volumes, 25 images, digest 842DE6D6DBD14CFFC6A65D16AE4BF65B3BC3E03DB07164CD85D5A654BD383F8E. Two post-run inventories reported 7, 5, 10 and 25, digest 7662AE933DB99C9CC49B70DCC8C51F291A2FE1177F2CB16D2DAEA80E5BB368FA. Docker desktop-linux container ls -aq, volume ls -q and network ls -q filtered on label=converyn.run each returned zero, exit 0. Omitting only new unlabeled container IDs b523647a0656 and 13f26d3f8c52 from the in-memory inventory restored the original digest exactly. No action taken on either or on an independently appearing .gitleaksignore edit. No external datasource or live provider activity initiated.
+
+pnpm format, pnpm lint and pnpm typecheck exited 0. Later runner guard changes received targeted Prettier and ESLint checks. Evidence hashes cover the final saved artifacts, not an immutable snapshot of every intermediate runner.
