@@ -16,3 +16,17 @@ exit 0 · 3 rules · 3 TypeScript targets · 3 expected matches
 These matches establish registration. They cannot prove effectiveness across all paths. Manual contract checks observed JWT key validation and production DB checks in server.ts, current session lookup in features/auth/auth.middleware.ts and department head resolution in features/workload/workload.controller.ts. Login normalizes email and checks password size in features/auth/auth.service.ts. app.ts sets separate client and assistant body limits of 64 KiB and 128 KiB. Web features/auth/api/auth-api.ts uses sessionStorage for token persistence and clearing. No token contents retained.
 
 The [runtime report](SEC01_FULL_STACK_READINESS_REPORT.md) has independent readiness observations. No general vulnerability-discovery rules, adversarial cases or complete authorization review were executed. SEC-02 remains partial.
+
+## 65046bcc · supplemental regression evidence
+
+No new Semgrep or repository-wide vulnerability assessment. New scan scope is empty. Rule count, parsed files, skips, timeouts, alert severity, confidence and false positives are not applicable to a scan that did not run. The preceding three positive checks remain historical. The application source tree is unchanged.
+
+The existing session-location and schema-readiness tests ran with Docker network none, two CPUs, 3 GiB, 128 PIDs and 384 MiB temporary test build storage. No host volumes. Command in the immutable migration image follows.
+
+```text
+docker --context desktop-linux run --rm --pull never --label converyn.run=sec01-65046bcc-unit --network none --tmpfs /workspace/apps/api/.test-build:rw,size=384m,mode=1777 --cpus 2 --memory 3g --pids-limit 128 4c3d71bb2f9b timeout 180 node scripts/run-tests.mjs tests/features/auth/session-location.test.ts tests/features/health/schema-readiness.test.ts
+```
+
+Exit 1, five tests, four passed, one failed, no skips, 12728.64528 ms reported by Node excluding compilation. The mocked geolocation and trusted proxy test passed. The release ledger, project consultation and invoice settlement cases passed. The payroll staging fixture failed before traffic assertions. A pg concurrent-query deprecation warning was observed. See [QA-65046-01](SECURITY_FINDINGS.md). No production conclusion from this offline failure.
+
+The independent repeat used the same command with only tests/features/health/schema-readiness.test.ts. Exit 1, four cases, three passed, one failed, 14797.986963 ms. Exact error was relation "PayrollEmployeeDestination" does not exist. The same staged payroll case failed during fixture creation. Both disposable test workers were removed.

@@ -29,6 +29,9 @@ const paths = [
   root + "SEC02_EXECUTION.md",
   root + "SEC03_EXECUTION.md",
   root + "SEC04_EXECUTION.md",
+  root + "SEC05_PASSIVE_SECURITY_ASSESSMENT.md",
+  root + "readiness-65046bcc.json",
+  "scripts/sec01/transport.cjs",
 ]
 const sha256 = Object.fromEntries(
   paths.sort().map((path) => [path, hash(readFileSync(path))]),
@@ -36,7 +39,7 @@ const sha256 = Object.fromEntries(
 const head = execFileSync("git", ["rev-parse", "HEAD"], {
   encoding: "utf8",
 }).trim()
-assert.equal(head, "38c70b00a20924e01cb4d81001cccb5386acbb13")
+assert.equal(head, "65046bcc7a2060659de5f9d1447d4922fe02ad8e")
 const record = { phase: "SEC-01", kind: "file integrity only", head, sha256 }
 if (process.argv[2] === "--verify") {
   assert.deepEqual(

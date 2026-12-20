@@ -33,3 +33,9 @@ Record phase-case-variant ID, UTC, revision, actor alias, fixture version, tool/
 This supersedes the earlier demand for SEC-01 sign-off before independent local work. SEC-02 through SEC-04 may separately record bounded defensive verification when their own source, tool and handling prerequisites hold. All three have partial [execution records](SECURITY_FINDINGS.md). No runtime permission follows. Burp Community may wait for SEC-06. Prometheus and Grafana images are provisioned but dashboards and collection must be verified before their dependent performance and recovery work. No optional tool blocks the current application check.
 
 SEC-01 remains IN PROGRESS. The new gate permits only synthetic readiness. Require independently enforced observer port restrictions and integration evidence before dynamic admission. Proposed SEC-05 scope is passive review of sanitized, approved synthetic traffic for response headers, caching and content types. No scanner target configuration, crawling, active testing, increased load or remediation approved by this result.
+
+## 65046bcc · independent status gates
+
+Separate infrastructure readiness, fixture readiness and scanner admission. A successful browser run cannot grant scan permission. SEC-01 now has isolated browser evidence and client request list fixtures. Direct object workflows, hourly maintenance effects and scanner admission remain unverified. Keep SEC-01 IN PROGRESS. SEC-02 through SEC-04 retain their previous partial scope. SEC-05 is [not started](SEC05_PASSIVE_SECURITY_ASSESSMENT.md). No later activity inherits a pass.
+
+Record dispositions as CONFIRMED VULNERABILITY, CONFIRMED SECURITY CONTROL FAILURE, AFFECTED DEPENDENCY, POTENTIAL VULNERABILITY, FALSE POSITIVE, SECURITY HARDENING OPPORTUNITY, NOT VERIFIED or HISTORICAL FINDING. Do not score a setup failure as a security defect.

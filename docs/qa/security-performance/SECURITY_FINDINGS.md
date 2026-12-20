@@ -10,3 +10,18 @@
 PG-028 remains OPEN under the original incident record. No datasource contact or inference about historical effects. Cross-process port isolation and complete provider observation remain lab acceptance gaps. No application defect classification follows from either.
 
 For future confirmed findings record ID, module, source revision and lines, classification, CWE, OWASP mapping, severity rationale and applicable CVSS v4 vector, redacted verification evidence, impact, remediation and regression expectations. Keep alerts, hypotheses, false positives and confirmations separate.
+
+## 65046bcc · disposition update
+
+| ID          | Disposition        | Evidence and confidence                                                                                            |
+| ----------- | ------------------ | ------------------------------------------------------------------------------------------------------------------ |
+| QA-65046-01 | NOT VERIFIED       | Payroll staged-release behavior. High confidence in the reproduced fixture failure. No security severity assigned. |
+| PG-028      | HISTORICAL FINDING | Existing external datasource incident, OPEN. Retain original record and owner review. No new external contact.     |
+
+### QA-65046-01 · incomplete staged payroll fixture
+
+The PGlite setup at apps/api/tests/features/health/schema-readiness.test.ts:208–223 excludes the staged set at apps/api/src/features/health/payroll-schema-release.ts:3–20. That excludes 20261210120000_payroll_employee_destinations/migration.sql:1, which creates PayrollEmployeeDestination. The later 20261211210000_payroll_destination_context/migration.sql:1 remains in the fixture and starts by altering the absent table. Both migration paths are relative to apps/api/prisma/migrations.
+
+The [test record](SEC02_EXECUTION.md) reproduced the missing relation before the intended traffic assertions. All 197 migrations completed on each fresh native DB. No deployed failure, vulnerability, CWE, OWASP classification or CVSS inference is supported. Review staged migration dependencies with the release owner. Add a fixture consistency assertion and rerun both staged and complete histories after owner review. No code or migration fix applied.
+
+No new confirmed vulnerability, confirmed security control failure, affected dependency, false positive or scored security alert was established. Broader assessment remains unverified. Keep the original PG-028 ID.

@@ -4,10 +4,29 @@ import { readFileSync } from "node:fs"
 import { randomUUID, randomBytes, scryptSync, createHash } from "node:crypto"
 import assert from "node:assert/strict"
 import { setTimeout as sleep } from "node:timers/promises"
-const rev = "38c70b00a20924e01cb4d81001cccb5386acbb13"
+const buildRevision = "38c70b00a20924e01cb4d81001cccb5386acbb13"
+const rev = "65046bcc7a2060659de5f9d1447d4922fe02ad8e"
 const git = (...a) =>
   execFileSync("git", a, { encoding: "utf8", maxBuffer: 16000000 }).trim()
 assert.equal(git("rev-parse", "HEAD"), rev)
+assert.equal(
+  git(
+    "diff",
+    "--name-only",
+    buildRevision,
+    rev,
+    "--",
+    "apps",
+    "certs",
+    "Dockerfile",
+    ".dockerignore",
+    "patches",
+    "pnpm-lock.yaml",
+    "pnpm-workspace.yaml",
+    "package.json",
+  ),
+  "",
+)
 assert.equal(
   git(
     "status",
@@ -84,10 +103,15 @@ for (const [name, hash] of Object.entries(images)) {
   const img = inspect("image", "sha256:" + hash)
   assert.equal(img.Id, "sha256:" + hash)
   if (["api", "web", "migrate"].includes(name))
-    assert.equal(img.Config.Labels["org.opencontainers.image.revision"], rev)
+    assert.equal(
+      img.Config.Labels["org.opencontainers.image.revision"],
+      buildRevision,
+    )
 }
 console.log(id)
-let net
+let net, volume
+const mode = (name) =>
+  name === "observer" ? "none" : name === "db" ? net : "container:" + members.db
 function launch(name, opts, cmd) {
   const container = d(
     "run",
@@ -98,7 +122,7 @@ function launch(name, opts, cmd) {
     "--name",
     id + "-" + name,
     "--network",
-    name === "db" ? net : "container:" + members.db,
+    mode(name),
     "--cpus",
     "1",
     "--memory",
@@ -138,7 +162,15 @@ function verify() {
         h.Memory === memory[name] * 1048576 &&
         h.PidsLimit === 256 &&
         !Object.keys(h.PortBindings ?? {}).length &&
-        c.Mounts.every((m) => m.Type === "tmpfs"),
+        c.Mounts.every(
+          (m) =>
+            m.Type === "tmpfs" ||
+            (["web", "observer"].includes(name) &&
+              m.Type === "volume" &&
+              m.Name === volume &&
+              m.Destination === "/handoff" &&
+              m.RW === (name === "web")),
+        ),
     )
     assert(h.SecurityOpt.includes("no-new-privileges"))
     assert.equal(
@@ -146,7 +178,7 @@ function verify() {
       ["observer", "migrate"].includes(name) ? "sleep" : "timeout",
     )
     assert(Number(c.Config.Cmd[1]) > 0 && Number(c.Config.Cmd[1]) <= 240)
-    assert.equal(h.NetworkMode, name === "db" ? net : "container:" + members.db)
+    assert.equal(h.NetworkMode, mode(name))
     assert(
       !c.Config.Env.some((x) =>
         /^(SUPABASE|XENDIT|OPENAI|RESEND|SESSION_GEOLOCATION|PAYROLL_|WORKFLOW_|SMTP|AWS_)/.test(
@@ -327,12 +359,14 @@ try {
     if (a.id.startsWith("h"))
       seed += `UPDATE "Department" SET "headId"='${a.id}' WHERE id='${a.dept}';`
   }
+  seed += `INSERT INTO "Service"(id,name,slug,description,"updatedAt") VALUES ('qa-service','Synthetic','qa-service','Synthetic',now());
+INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") VALUES ('qa-one','c1','qa-service','Synthetic c1',now()),('qa-two','c2','qa-service','Synthetic c2',now());`
   sql(seed + "COMMIT;")
   const snapshot = () =>
     createHash("sha256")
       .update(
         sql(
-          'SELECT row_to_json(e) FROM "Employee" e ORDER BY id; SELECT row_to_json(d) FROM "Department" d ORDER BY id; SELECT id,role,"isActive","departmentId","adminAccessProfiles" FROM "User" ORDER BY id',
+          'SELECT row_to_json(r) FROM "ServiceRequest" r ORDER BY id; SELECT row_to_json(e) FROM "Employee" e ORDER BY id; SELECT row_to_json(d) FROM "Department" d ORDER BY id; SELECT id,role,"isActive","departmentId","adminAccessProfiles" FROM "User" ORDER BY id',
         ),
       )
       .digest("hex")
@@ -389,12 +423,108 @@ try {
   }
   attest()
   console.log("verified Express session and protected state", before)
-  launch("web", [], ["timeout", "150", "node", "apps/web/server.js"])
+  volume = d(
+    "volume",
+    "create",
+    "--label",
+    label,
+    "--driver",
+    "local",
+    "--opt",
+    "type=tmpfs",
+    "--opt",
+    "device=tmpfs",
+    "--opt",
+    "o=size=1m,mode=1777",
+    id,
+  )
+  assert.equal(volume, id)
+  const mount = "type=volume,source=" + volume + ",target=/handoff"
+  launch(
+    "web",
+    ["--mount", mount],
+    ["timeout", "150", "node", "apps/web/server.js"],
+  )
   verify()
   assert.equal(node("web", ready(5173)), "ready")
-  launch("observer", [], ["sleep", "120"])
+  launch(
+    "observer",
+    ["--mount", mount + ",readonly", "--cap-drop", "ALL"],
+    ["sleep", "120"],
+  )
+  const transport = readFileSync("scripts/sec01/transport.cjs", "utf8").trim()
+  for (const lane of ["web", "observer"]) {
+    invoke(
+      ["exec", "-i", members[lane], "node", "-"],
+      "require('fs').writeFileSync('/tmp/transport.cjs'," +
+        JSON.stringify(transport) +
+        ")",
+    )
+    d("exec", "-d", members[lane], "node", "/tmp/transport.cjs", lane)
+  }
+  await sleep(600)
+  const probe = (name, ports) =>
+    JSON.parse(
+      node(
+        name,
+        `const net=require('net'); Promise.all(${JSON.stringify(ports)}.map(port=>new Promise((resolve,reject)=>{const s=net.connect({host:"127.0.0.1",port},()=>{s.destroy();resolve(true)});s.setTimeout(2000,()=>{s.destroy();reject()});s.on("error",e=>e.code==="ECONNREFUSED"?resolve(false):reject())}))).then(x=>console.log(JSON.stringify(x)))`,
+      ),
+    )
+  function traffic(name) {
+    const lines = d("exec", members[name], "cat", "/proc/net/dev")
+      .split("\n")
+      .slice(2)
+    const counts = {}
+    for (const line of lines) {
+      const [iface, columns] = line.trim().split(":")
+      if (iface === "lo") continue
+      const parts = columns.trim().split(/\s+/)
+      counts[iface] = [Number(parts[0]), Number(parts[8])]
+    }
+    return counts
+  }
+  function boundaries() {
+    assert.deepEqual(traffic("observer"), {})
+    assert.equal(
+      d("exec", members.observer, "ls", "-A", "/handoff"),
+      "web.sock",
+    )
+    assert.equal(
+      d("exec", members.observer, "readlink", "/proc/self/ns/net") ===
+        d("exec", members.web, "readlink", "/proc/self/ns/net"),
+      false,
+    )
+    const vol = inspect("volume", volume)
+    assert(vol.Labels["converyn.run"] === id && vol.Options.type === "tmpfs")
+    const ports = [5173, 3001, 5432, 12375, 18080, 18443]
+    assert.deepEqual(probe("web", ports), [true, true, true, true, true, false])
+    assert.deepEqual(probe("observer", ports), [
+      true,
+      false,
+      false,
+      false,
+      false,
+      true,
+    ])
+    assert.equal(
+      d("exec", members.observer, "cat", "/proc/net/route").split("\n").length,
+      1,
+    )
+    for (const key of [members.observer, members.web, members.api]) {
+      d(
+        "exec",
+        key,
+        "sh",
+        "-c",
+        "test ! -e /var/run/docker.sock && test ! -e /run/docker.sock",
+      )
+    }
+    assert.equal(node("observer", ready(5173)), "ready")
+    console.log("isolated observer and loopback witnesses verified")
+  }
   function liveChecks() {
     verify()
+    boundaries()
     assert.equal(Object.keys(members).length, 4)
     assert.equal(
       inspect("container", members.api).Config.Env.includes(
@@ -409,6 +539,8 @@ try {
     assert.equal(sql('select count(*) from "User" where "isActive"'), "9")
     return attest()
   }
+  const baseline = traffic("web")
+  assert.equal(Object.keys(baseline).length, 1)
   const scope = {
     revision: git("rev-parse", "HEAD"),
     action: "synthetic-readiness",
@@ -442,7 +574,11 @@ try {
     ),
     "9",
   )
+  console.log("observing 65 seconds of maintenance")
+  await sleep(65000)
   liveChecks()
+  assert.deepEqual(traffic("web"), baseline)
+  console.log("non-loopback counters unchanged", JSON.stringify(baseline))
   for (const name of ["api", "web"]) {
     const result = spawnSync(
       "docker",
@@ -452,7 +588,7 @@ try {
     assert.equal(result.status, 0)
     const logs = result.stdout + result.stderr
     assert(
-      !/api\.xendit|supabase\.|api\.resend|api\.openai|ipapi\.co|ENETUNREACH|EAI_AGAIN/i.test(
+      !/api\.xendit|supabase\.|api\.resend|api\.openai|ipapi\.co|ENETUNREACH|EAI_AGAIN|Unable to (purge|process local billing|reconcile project|complete elapsed)/i.test(
         logs,
       ),
     )
@@ -467,6 +603,8 @@ try {
     )
     d("rm", "-fv", key)
   }
+  if (volume && inspect("volume", volume).Labels["converyn.run"] === id)
+    d("volume", "rm", volume)
   if (net && inspect("network", net).Labels["converyn.run"] === id)
     d("network", "rm", net)
   for (const kind of ["container", "network", "volume"])

@@ -1,7 +1,7 @@
 ﻿import assert from "node:assert/strict"
 import { pathToFileURL } from "node:url"
 
-export const revision = "38c70b00a20924e01cb4d81001cccb5386acbb13"
+export const revision = "65046bcc7a2060659de5f9d1447d4922fe02ad8e"
 // Only the live stack runner supplies the observations. Never consume CLI attestations.
 export function admitReadiness(scope) {
   assert.deepEqual(scope, {

@@ -61,6 +61,14 @@
                 user.permissions.includes("employees:read") ===
                   (a.id === "m1")),
           }
+          if (a.id === "c1" || a.id === "c2") {
+            const rows = await request("client/service-requests", { headers })
+            const body = await rows.text()
+            checks.ownRequest =
+              rows.status === 200 &&
+              body.includes("Synthetic " + a.id) &&
+              !body.includes("Synthetic " + (a.id === "c1" ? "c2" : "c1"))
+          }
           if (a.id === "h1" || a.id === "s1") {
             const read = await request("workload?week=2026-12-14", { headers })
             checks.workload =

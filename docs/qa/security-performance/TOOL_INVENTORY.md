@@ -69,3 +69,7 @@ Current local installation evidence supersedes earlier availability notes. Value
 All pulls exited 0. Semgrep initially printed its version but hung and was stopped (137). A 15-second bounded retry with metrics and version checking off exited 0. ZAP logged a hostname resolution warning under network none before reporting its version and exiting 0. No ZAP session against Converyn. Lighthouse 13.9.1 installed with Playwright in the [observer](SEC01_FULL_STACK_READINESS_REPORT.md), version command exited 0. Corepack under the runtime node user could not download pnpm offline. Builder cache check as root returned 12.7.0. Runtime uses node directly. Existing PostgreSQL 16.16 image and pg_stat_statements were reused.
 
 Burp Community deferred until manual review. Trivy advisory databases and broad scanner rules are outside the executed inventory and control checks. No monitoring services left running. Retain these local images and the four labelled QA images for reproducibility. No cloud processing.
+
+## Revision 65046bcc
+
+No installations or advisory downloads. Reused the pinned Linux images above. Chromium reported 156.0.8078.80. The migration image supplied the repository Node test runner and offline PGlite. No scanner tool version or database freshness inference from previous setup. No new Semgrep rules, Trivy databases, pnpm advisory requests, Gitleaks content inspection or ZAP proxy work.

@@ -12,3 +12,7 @@ Transient JSON SHA-256 2DDC82FA5B4E8DE32314CF1EA59E3CA87C134AE140FB70C915C190255
 The Dockerfile review confirmed separate dependency and runtime stages and non-root node users for the API and standalone web targets. Temporary QA builds pinned base and frontend digests and disabled network for application compilation. Registry installation occurred before isolated runtime. See [build evidence](SEC01_FULL_STACK_READINESS_REPORT.md).
 
 No advisory database imported, image vulnerability analysis, pnpm audit submission or known-vulnerability determination. No security clearance. Retain SEC-03 as partial.
+
+## 65046bcc · no new advisory assessment
+
+The application build inputs match the prior image revision. The lockfile SHA-256 remains 96F9C8055CEEA9D1ADAA7ACE9F4C1CA0A4506B1686D57688077D2268CE767562. The runtime runner checked immutable image IDs. No new Trivy vulnerability execution, pnpm audit submission or advisory metadata acquisition. No database timestamp, CVE disposition or fix version is available. Workspace production and development dependencies, transitive paths, OS packages and four application image vulnerability states remain unverified. The prior 377-component record remains inventory only.

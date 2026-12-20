@@ -1,0 +1,58 @@
+﻿{
+  "revision": "65046bcc7a2060659de5f9d1447d4922fe02ad8e",
+  "imageRevision": "38c70b00a20924e01cb4d81001cccb5386acbb13",
+  "command": "node scripts/sec01/stack.mjs",
+  "runs": [
+    {
+      "id": "sec01-2d1d8060-f119-4a0c-b79a-d614c139ff83",
+      "cluster": "7721333960579551279",
+      "exit": 0,
+      "elapsedBeforeTeardownMs": 22321,
+      "protectedSHA256": "03cb8032b229e2939b42ba3f8f62a90e7308dded79f72bdfa3907c816273dab6"
+    },
+    {
+      "id": "sec01-41eb5a2e-b7f4-4f59-9cfe-f1c90004626d",
+      "cluster": "7721334204635910191",
+      "exit": 0,
+      "elapsedBeforeTeardownMs": 91127,
+      "protectedSHA256": "b18b9599fe8c88e54f41c259c001341ab9c06aa9efa2334d1f50d77fcf250563",
+      "idleSeconds": 65,
+      "eth0Bytes": {
+        "initial": [1752, 126],
+        "final": [1752, 126]
+      }
+    }
+  ],
+  "observedEachRun": {
+    "ports": [5173, 3001, 5432, 12375, 18080, 18443],
+    "backendLoopback": [true, true, true, true, true, false],
+    "observerLoopback": [true, false, false, false, false, true],
+    "unauthorizedBrowserRequests": 0,
+    "scopeRejections": 10,
+    "personas": 10,
+    "authenticatedSessionsByDistinctUser": 9,
+    "clientListFiltering": ["c1", "c2"],
+    "workload": {
+      "h1": 200,
+      "s1": 403
+    },
+    "ownedRemaining": 0
+  },
+  "nodeTests": [
+    {
+      "exit": 1,
+      "total": 5,
+      "passed": 4,
+      "durationMs": 12728.64528
+    },
+    {
+      "exit": 1,
+      "total": 4,
+      "passed": 3,
+      "durationMs": 14797.986963
+    }
+  ],
+  "regression": "QA-65046-01",
+  "inventoryHashBeforeAndAfter": "842DE6D6DBD14CFFC6A65D16AE4BF65B3BC3E03DB07164CD85D5A654BD383F8E",
+  "scannerAdmission": false
+}

@@ -44,3 +44,9 @@ Current API, web, migration and Chromium images built. One SQL-only setup was to
 ### Final rerun and quality checks
 
 Fourth successful Prisma readiness run after the browser helper import adjustment. Final execution and teardown are recorded in the [report](SEC01_FULL_STACK_READINESS_REPORT.md). pnpm format, pnpm lint with zero warnings and pnpm typecheck all returned 0. No application changes. The current manifest covers 21 files and excludes itself.
+
+## 65046bcc · 20 December 2026
+
+Preserved the previous 21 artifact checks and original archive. [SEC-01](SEC01_FULL_STACK_READINESS_REPORT.md) browser infrastructure and client list checks passed twice. Separate scanner admission remains closed. SEC-02, SEC-03 and SEC-04 remain partial. Supplemental tests reproduced [QA-65046-01](SECURITY_FINDINGS.md), a fixture error, not a confirmed application defect. [SEC-05](SEC05_PASSIVE_SECURITY_ASSESSMENT.md) not started. PG-028 stays OPEN. No application changes or external target traffic. All owned runtime resources absent. No later phase authorized by this record.
+
+pnpm format, pnpm lint and pnpm typecheck each returned 0. These quality gates are independent of the failed staged-payroll regression. Current manifest covers 24 files excluding itself. The previous version remains at Git revision 65046bcc.
