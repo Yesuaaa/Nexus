@@ -1,0 +1,22 @@
+﻿{
+  "phase": "SEC-01",
+  "kind": "file integrity only",
+  "head": "4ce0bdbe2eb235710e5bd7e10dae98ed0b9a6f03",
+  "sha256": {
+    "docs/qa/security-performance/ARCHITECTURE_AND_THREAT_MODEL.md": "ca079641637a4ed5c8e31b96dc4602a57f4dc793ab4471a62bff066c90cda216",
+    "docs/qa/security-performance/MASTER_TEST_PLAN.md": "9c39e899dff63fa3b61e6f1baad0ed85062e145f5ba86cafc725c77a34d8cdab",
+    "docs/qa/security-performance/PERFORMANCE_TEST_PLAN.md": "c94d200d0e2e4b0b02443e2c6ec7b050079875856e3af09c990598567ce66223",
+    "docs/qa/security-performance/PROGRESS_LEDGER.md": "ba3860e89d1ddc168df35c76f5e6bf050f8b76892d9053c7817dab9c74873c27",
+    "docs/qa/security-performance/QA_LAB_SETUP.md": "4ea4143cc80d5ffb8ab0981a5f05bc8b80006bdefc31f1b358320b151a994d49",
+    "docs/qa/security-performance/SEC01_FULL_STACK_READINESS_REPORT.md": "3c3cc83ba8078366c5de26ae94baef9ded097c6e0f6eeea36320095b0542741e",
+    "docs/qa/security-performance/SECURITY_COVERAGE_MATRIX.md": "c1f816deca362d80cbf04776023ea16817b83675abdc339290bd58b248fc700f",
+    "docs/qa/security-performance/TOOL_INVENTORY.md": "13cdeda5f36f9444cda149641e2378c31f73eb5f12e0af4f98503a577f569ff1",
+    "docs/qa/security-performance/checkpoint-01.json": "d07619dd2589f148f07a776b46f31555b3b1080c25b57deefd43de94e1d81690",
+    "scripts/sec01/cache.mjs": "37e6e133b72288dd2c76facc0e848313f2fcd42011e3cdf1af78c95ac13d740e",
+    "scripts/sec01/gate.mjs": "1a6eb516b7f5ac8554437c4a13c348136053f91a946b3f0e9b3bec10130d54f0",
+    "scripts/sec01/inventory.ps1": "1e47719903cff8d867976fd9e57dd29cc132f9aab36ea8d29b3024fc602fa8b1",
+    "scripts/sec01/lab.mjs": "bbf050f46ed86d680415a106159dd4859096c2f93969d02608c7efd50371f1b4",
+    "scripts/sec01/report.mjs": "1cc4a972485e16e47423bdfbe0306f4251e10eff49e4091f48bb038e219b62ed",
+    "scripts/sec01/smoke.js": "800f7787d3369918bab2fa93329e600d064cdcd4bc4228bb6ab14b4ad46c6bce"
+  }
+}
