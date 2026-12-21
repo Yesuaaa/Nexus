@@ -146,3 +146,13 @@ c176578bdc3c33f9eb4356e8407e5a163a3db698:apps/api/prisma/seed/seed-product-photo
 # Verified SHA-256 checksums of the PERF02 benchmark and fixture-access SQL in the QA integrity manifest.
 47a9922e1076f674eb7008794294435ea7967f8c:docs/qa/security-performance/integrity.json:generic-api-key:9
 47a9922e1076f674eb7008794294435ea7967f8c:docs/qa/security-performance/integrity.json:generic-api-key:41
+
+# SHA-256 checksums of service management QA evidence in the integrity manifest.
+27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:9
+27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:10
+27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:11
+27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:27
+27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:46
+27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:47
+27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:120
+27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:124

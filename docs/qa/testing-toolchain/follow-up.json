@@ -1,0 +1,45 @@
+{
+  "revision": "82cbcd6c62b836bdbb14aa499ecd29bd10285fba",
+  "date": "2026-12-21",
+  "fixture": {
+    "id": "3f5a2730-2f18-4a08-84f9-e2e8d3827606",
+    "exit": 0,
+    "semgrepMarkers": 1,
+    "gitleaksMarkers": 1,
+    "rawMarkerInGitleaksReport": false,
+    "cycloneDxComponent": "qa-fixture",
+    "zapVersion": "2.17.1",
+    "containersAbsent": true
+  },
+  "database": {
+    "id": "3afdc695-799b-402d-b703-5dff2c7d68b1",
+    "exit": 0,
+    "schema": 2,
+    "source": "ghcr.io/aquasecurity/trivy-db:2",
+    "containersAbsent": true
+  },
+  "desktop": {
+    "id": "a6881f07-490a-4fc9-a4df-2702153400bd",
+    "exit": 0,
+    "release": "2026.12.4",
+    "java": "21.0.13.1",
+    "vendorHashMatched": true,
+    "help": true,
+    "communitySession": false,
+    "containersAbsent": true
+  },
+  "integrated": {
+    "id": "sec01-6f497f49-b9d7-4929-af6c-c6018a349c0c",
+    "exit": 0,
+    "elapsedBeforeCleanupMs": 109571,
+    "actors": 9,
+    "requests": 12,
+    "errors": 0,
+    "concurrentP95Ms": 3.336,
+    "dbCalls": 420,
+    "dbMs": 241.409,
+    "panels": 11,
+    "ownedResourcesAbsent": true
+  },
+  "applicationSecurityAssessment": false
+}

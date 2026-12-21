@@ -1,0 +1,7 @@
+# Browser and database fixtures
+
+From apps/api run `node scripts/run-tests.mjs tests/service-verification.test.ts` for the existing offline Express workflow fixture backed by PGlite. Keep dependent writes transactional. Use the shared tests/support/pglite-app.ts harness for new backend suites. Web unit and Playwright cases remain in apps/web/test and apps/web/e2e. The Docker probe uses the SEC-01 Playwright helper directly and avoids page-specific historical runners.
+
+The stack seeds nine random-password accounts, two departments, four employees, a service and two client requests. c1 and c2 are separate users, s1 and s2 staff, h1 and h2 department heads with STAFF role, m1 and m2 HR and payroll admins, r1 superadmin. Helpers check same-origin browser fetch results, user identity, permissions, client visibility, workload access and logout. Database checks independently require eight distinct active session owners, no remaining c2 session and unchanged protected rows. The browser blocks service workers and off-origin requests. Authenticated Lighthouse state uses sessionStorage. Capture only aggregate checks, metrics and fixture aliases.
+
+For new coverage select a reviewed profile from scripts/qa/modules.mjs inside the admitted runner. Add deterministic domain records, browser response witnesses, independent before and after SQL and an expected denial for the peer where applicable. Reuse the existing migration and cleanup lifecycle. Never source a historical datasource.

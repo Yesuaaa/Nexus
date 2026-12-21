@@ -1,0 +1,38 @@
+{
+  "source": "sanitized terminal observations",
+  "fixtures": {
+    "head": "27cabf877abd9b4c518fbaac3be100ef37e9f671",
+    "run": "6b9fdcb6-5598-4ba3-84dd-597f9d2b4169",
+    "exit": 0,
+    "semgrepMarkers": 1,
+    "gitleaksMarkers": 1,
+    "trivyComponent": "qa-fixture",
+    "zapVersion": "2.17.1",
+    "containersAbsent": true
+  },
+  "integrated": {
+    "head": "82cbcd6c62b836bdbb14aa499ecd29bd10285fba",
+    "run": "sec01-e3ccc13d-d919-48c1-bb00-253aa0b9f995",
+    "exit": 0,
+    "migrations": 197,
+    "actors": 9,
+    "invalidScopesDenied": 10,
+    "offOrigin": 0,
+    "lcpMs": {
+      "desktop": 779.369,
+      "mobile": 479.381
+    },
+    "vus": [1, 2, 1],
+    "requests": [4, 4, 4],
+    "errors": [0, 0, 0],
+    "p95Ms": [3.422, 6.119, 3.327],
+    "rps": [1.983, 3.955, 1.985],
+    "calls": 421,
+    "queryMs": 228.252,
+    "connections": 2,
+    "cpuPercentRange": [0.896, 7.708],
+    "memoryBytesRange": [24760320, 256057344],
+    "dashboardPanels": 11,
+    "ownedResourcesAbsent": true
+  }
+}
