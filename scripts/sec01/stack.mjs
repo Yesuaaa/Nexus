@@ -1,11 +1,12 @@
-﻿import { admitReadiness } from "./gate.mjs"
+﻿import { admitReadiness, qaRevision } from "./gate.mjs"
 import { execFileSync, spawnSync, spawn } from "node:child_process"
 import { readFileSync } from "node:fs"
 import { randomUUID, randomBytes, scryptSync, createHash } from "node:crypto"
 import assert from "node:assert/strict"
 import { setTimeout as sleep } from "node:timers/promises"
 const buildRevision = "38c70b00a20924e01cb4d81001cccb5386acbb13"
-const rev = "3d3383515209ac2f1bd7434f792b66982fa04cc8"
+const qa = process.argv[2] === "qa-ready"
+const rev = qa ? qaRevision : "3d3383515209ac2f1bd7434f792b66982fa04cc8"
 const git = (...a) =>
   execFileSync("git", a, { encoding: "utf8", maxBuffer: 16000000 }).trim()
 const resume = process.argv[2] === "frontend-resume"
@@ -22,6 +23,7 @@ const lane =
 assert(
   [
     "session-regression",
+    "qa-ready",
     "frontend-lab",
     "workflow-lab",
     "matrix-lab",
@@ -39,7 +41,7 @@ const populated = [
   "relationships",
   "populated-ui",
 ].includes(lane)
-const extended = lane === "frontend-lab" || populated
+const extended = qa || lane === "frontend-lab" || populated
 function source() {
   assert.equal(
     git("branch", "--show-current"),
@@ -63,6 +65,7 @@ function source() {
       "pnpm-lock.yaml",
       "pnpm-workspace.yaml",
       "package.json",
+      ...(qa ? [":(exclude)apps/api/tests/service-verification.test.ts"] : []),
     ),
     "",
   )
@@ -72,6 +75,8 @@ function source() {
       "--porcelain",
       "--",
       "apps",
+      "certs",
+      ".dockerignore",
       "Dockerfile",
       "patches",
       "pnpm-lock.yaml",
@@ -619,7 +624,22 @@ INSERT INTO "ServiceRequest"(id,"clientId","serviceId",title,"updatedAt") SELECT
     await (
       await import("./closure.mjs")
     ).run({ node, sql, actors, liveChecks, lane, d, members, verify })
-  if (populated && lane !== "populated-ui") {
+  if (qa) {
+    await (
+      await import("../qa/ready.mjs")
+    ).run({
+      node,
+      sql,
+      actors,
+      liveChecks,
+      d,
+      invoke,
+      members,
+      label,
+      inspect,
+      id,
+    })
+  } else if (populated && lane !== "populated-ui") {
     liveChecks()
   } else if (extended) {
     const helper = readFileSync("scripts/sec01/frontend.cjs", "utf8")

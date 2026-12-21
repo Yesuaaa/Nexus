@@ -1,0 +1,8 @@
+{
+  "source": "ghcr.io/aquasecurity/trivy-db:2",
+  "folder": "trivy-20261221",
+  "Version": 2,
+  "UpdatedAt": "2026-12-21T11:02:03.660774006Z",
+  "NextUpdate": "2026-12-22T11:02:03.660773425Z",
+  "sha256": "6d344b2fc8d7d76c7ef3bf17898cbe2de716dbedc51fe0137f2ec6ba58f22e31"
+}
