@@ -156,3 +156,9 @@ c176578bdc3c33f9eb4356e8407e5a163a3db698:apps/api/prisma/seed/seed-product-photo
 27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:47
 27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:120
 27cabf877abd9b4c518fbaac3be100ef37e9f671:docs/qa/service-management-verification/integrity.json:generic-api-key:124
+
+# SHA-256 checksums of archived Department Management QA evidence.
+cb06333d9564900e8db29b8fcb39f3cef26695ba:docs/qa/department-management-verification/integrity.json:generic-api-key:31
+cb06333d9564900e8db29b8fcb39f3cef26695ba:docs/qa/department-management-verification/integrity.json:generic-api-key:32
+cb06333d9564900e8db29b8fcb39f3cef26695ba:docs/qa/department-management-verification/integrity.json:generic-api-key:33
+cb06333d9564900e8db29b8fcb39f3cef26695ba:docs/qa/department-management-verification/integrity.json:generic-api-key:38

@@ -8,6 +8,8 @@ overrides:
   "cross-spawn@>=7.0.0 <7.1.1": "7.1.1"
   # Keep glob consumers on a release that fixes GHSA-g3hv-75wg-m249.
   "minimatch@>=7.0.0 <11.0.1": "11.0.9"
+  # Keep Prisma's MySQL driver on a release that fixes GHSA-f763-mv98-7rv9.
+  "mysql2@<=3.24.6": "3.25.0"
   # Remove once typescript-estree can use a picomatch release that fixes GHSA-fc5q-39xc-vjpf.
   "@typescript-eslint/typescript-estree@8.72.0>tinyglobby": "-"
 
