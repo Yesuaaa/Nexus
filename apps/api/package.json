@@ -8,6 +8,7 @@
     "build": "prisma generate && node node_modules/typescript/lib/tsc.js",
     "typecheck": "prisma generate && node node_modules/typescript/lib/tsc.js --noEmit -p tests/tsconfig.json",
     "test": "prisma generate && node scripts/run-tests.mjs",
+    "test:postman": "prisma generate && node --import tsx --test tests/postman-smoke.mjs",
     "start": "node dist/index.js",
     "db:generate": "prisma generate",
     "db:seed": "prisma generate && prisma db seed",

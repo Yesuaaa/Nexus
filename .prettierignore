@@ -26,3 +26,7 @@ docs/qa/page-verification/phase-2/PG-063/browser-closeout/
 docs/qa/page-verification/phase-2/PG-063/browser-targeted/
 docs/qa/page-verification/phase-2/PG-063/mock-attempt-*/
 docs/qa/page-verification/phase-2/PG-063/rewrite-attempt-*/
+
+# Generated Postman negative API collections and large QA phase artifacts
+qa-api/qa-negative-phase-*.json
+docs/qa/phase-artifacts/
