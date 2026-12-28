@@ -1,7 +1,7 @@
 {
   "name": "nexus-starter",
   "private": true,
-  "packageManager": "pnpm@12.7.0",
+  "packageManager": "pnpm@12.10.0",
   "scripts": {
     "dev:mobile": "node -e \"const { spawnSync } = require('node:child_process'); const result = spawnSync('adb', ['reverse', 'tcp:3001', 'tcp:3001'], { stdio: 'ignore' }); if (result.error || result.status !== 0) console.warn('ADB reverse skipped; install Android platform-tools and connect an emulator/device for mobile API access.');\" && pnpm --filter @nexus/api dev",
     "dev:mobile:docker": "node scripts/run-mobile-docker.mjs",

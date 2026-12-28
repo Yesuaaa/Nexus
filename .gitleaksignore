@@ -162,3 +162,8 @@ cb06333d9564900e8db29b8fcb39f3cef26695ba:docs/qa/department-management-verificat
 cb06333d9564900e8db29b8fcb39f3cef26695ba:docs/qa/department-management-verification/integrity.json:generic-api-key:32
 cb06333d9564900e8db29b8fcb39f3cef26695ba:docs/qa/department-management-verification/integrity.json:generic-api-key:33
 cb06333d9564900e8db29b8fcb39f3cef26695ba:docs/qa/department-management-verification/integrity.json:generic-api-key:38
+# SHA-256 checksums of Employee Management QA evidence in the integrity manifest.
+76a33e0a5dda274f2d42858e9d77be6580023587:docs/qa/employee-management-verification/integrity.json:generic-api-key:42
+76a33e0a5dda274f2d42858e9d77be6580023587:docs/qa/employee-management-verification/integrity.json:generic-api-key:49
+76a33e0a5dda274f2d42858e9d77be6580023587:docs/qa/employee-management-verification/integrity.json:generic-api-key:50
+76a33e0a5dda274f2d42858e9d77be6580023587:docs/qa/employee-management-verification/integrity.json:generic-api-key:111
