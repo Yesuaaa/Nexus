@@ -30,6 +30,7 @@
  * matching team and department deletion before they archive a chat.
  */
 import { Prisma } from "../../generated/prisma/client.js"
+import { fail } from "../http-error.js"
 
 /** Acquire before the transaction's first read. The attendance table predates the Payroll rollout. */
 export async function lockPayrollPremiumSources(
@@ -39,6 +40,53 @@ export async function lockPayrollPremiumSources(
   if (mode === "approval")
     await tx.$executeRaw`LOCK TABLE "AttendancePolicy" IN SHARE MODE`
   else await tx.$executeRaw`LOCK TABLE "AttendancePolicy" IN ROW EXCLUSIVE MODE`
+}
+
+/**
+ * Payroll is lower priority than live attendance. Never queue an approval
+ * behind a source writer, or allow a second approval to hold the attendance
+ * barrier while waiting for the first. The exclusive SHARE ROW EXCLUSIVE
+ * barrier preserves the existing source conflict and first-read guarantee.
+ */
+export async function tryLockPayrollApprovalSources(
+  tx: Prisma.TransactionClient,
+) {
+  try {
+    await tx.$executeRaw`LOCK TABLE "AttendancePolicy" IN SHARE ROW EXCLUSIVE MODE NOWAIT`
+  } catch (error) {
+    if (isLockUnavailable(error))
+      fail(
+        409,
+        "Attendance or another payroll approval is currently being updated. Retry payroll approval shortly.",
+      )
+    throw error
+  }
+}
+
+function isLockUnavailable(error: unknown) {
+  return (
+    error instanceof Prisma.PrismaClientKnownRequestError &&
+    error.code === "P2010" &&
+    (error.meta?.code === "55P03" ||
+      /Raw query failed\. Code: `55P03`\./.test(error.message))
+  )
+}
+
+/** The attendance barrier must not remain held while a payroll row is busy. */
+export async function tryLockPayrollApprovalRun(
+  tx: Prisma.TransactionClient,
+  runId: string,
+) {
+  try {
+    await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${runId} FOR UPDATE NOWAIT`
+  } catch (error) {
+    if (isLockUnavailable(error))
+      fail(
+        409,
+        "This payroll run is being updated. Retry payroll approval shortly.",
+      )
+    throw error
+  }
 }
 
 export type LockableTable =

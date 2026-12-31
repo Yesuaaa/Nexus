@@ -73,7 +73,8 @@ test("superadmin can inspect destinations without review actions", async ({
   const details = page.getByRole("dialog", {
     name: "Payout destination details",
   })
-  await expect(details.getByText("BPI · •••• 0001")).toBeVisible()
+  await expect(details.getByText("BPI", { exact: true })).toBeVisible()
+  await expect(details.getByText("•••• 0001", { exact: true })).toBeVisible()
   await expect(details.getByRole("button", { name: "Approve" })).toHaveCount(0)
   await expect(details.getByRole("button", { name: "Reject" })).toHaveCount(0)
 })
@@ -252,7 +253,8 @@ for (const appearance of ["light", "dark"] as const) {
     const details = page.getByRole("dialog", {
       name: "Payout destination details",
     })
-    await expect(details.getByText("GCash · •••• 0001")).toBeVisible()
+    await expect(details.getByText("GCash", { exact: true })).toBeVisible()
+    await expect(details.getByText("•••• 0001", { exact: true })).toBeVisible()
     await details.getByRole("button", { name: "Approve", exact: true }).click()
     await expect(details.getByText("Approved", { exact: true })).toBeVisible()
   })

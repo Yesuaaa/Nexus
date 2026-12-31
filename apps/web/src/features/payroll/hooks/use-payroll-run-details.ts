@@ -158,7 +158,11 @@ export function usePayrollRunDetails({
     latest?.status === "COMPLETE" &&
     latest.calculatedItemCount > 0 &&
     !latest.reviewItemCount &&
-    !latest.blockedItemCount
+    !latest.blockedItemCount &&
+    (!run.data?.period.freezeChangedAt ||
+      (run.data.period.status === "FROZEN" &&
+        Date.parse(latest.calculatedAt) >
+          Date.parse(run.data.period.freezeChangedAt)))
 
   function openApproval(action: PayrollApprovalAction) {
     setActionError("")

@@ -100,6 +100,7 @@ import {
 } from "./payroll-preferences.js"
 import {
   validatePayrollPeriodGeneration,
+  validatePayrollPeriodFreeze,
   validatePayrollRunCreation,
 } from "./payroll-runs.schema.js"
 
@@ -228,6 +229,27 @@ payrollRouter.post(
       )
   },
 )
+
+for (const action of ["freeze", "reopen"] as const) {
+  payrollRouter.post(
+    "/periods/:periodId/" + action,
+    requirePermission(Permission.PAYROLL_MANAGE),
+    async (request, response) => {
+      const periodId = String(request.params.periodId)
+      if (!isRecordId(periodId)) fail(400, "Choose a valid payroll period")
+      const parsed = validatePayrollPeriodFreeze(request.body)
+      if ("error" in parsed) fail(400, parsed.error)
+      response.json(
+        await payrollRunsService.changePeriodFreeze(
+          request.auth!,
+          periodId,
+          action,
+          parsed.value.reason,
+        ),
+      )
+    },
+  )
+}
 
 payrollRouter.get(
   ["/runs", "/approvals"],

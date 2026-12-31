@@ -1047,3 +1047,112 @@ test("[PG-039-F001-A010-T010] submits the current revision with exact retry payl
   await expect(submit).toHaveCount(0)
   expect(writes.submit).toHaveLength(2)
 })
+
+test("period freeze requires a reason and a fresh revision before submission", async ({
+  page,
+}) => {
+  await restoreSession(page, "ADMIN")
+  const { setDetail } = await mockDetails(page)
+  let freezeChangedAt = "2026-02-02T00:00:00.000Z"
+  let periodStatus = "OPEN"
+  let history = [revision(2), revision(1)]
+  const mutations: string[] = []
+  const update = (status = "CALCULATED") => {
+    const detail = {
+      ...runDetail(history, status),
+      period: { ...firstRun.period, status: periodStatus, freezeChangedAt },
+    }
+    setDetail(detail)
+    return detail
+  }
+  await page.route(
+    "**/api/payroll/periods/pg039-period-01/*",
+    async (route) => {
+      const action = new URL(route.request().url()).pathname.split("/").at(-1)
+      expect(route.request().method()).toBe("POST")
+      expect(route.request().postDataJSON()).toEqual({
+        reason: "Synthetic cutoff review",
+      })
+      mutations.push(action ?? "")
+      periodStatus = action === "freeze" ? "FROZEN" : "OPEN"
+      freezeChangedAt = "2026-02-03T00:00:00.000Z"
+      return route.fulfill({ json: update().period })
+    },
+  )
+  await page.route(
+    "**/api/payroll/runs/pg039-run-01/calculate",
+    async (route) => {
+      expect(route.request().method()).toBe("POST")
+      history = [
+        { ...revision(3), calculatedAt: "2026-02-04T00:00:00.000Z" },
+        ...history,
+      ]
+      mutations.push("calculate")
+      return route.fulfill({ json: update() })
+    },
+  )
+  await page.route("**/api/payroll/runs/pg039-run-01/submit", async (route) => {
+    expect(route.request().postDataJSON()).toEqual({
+      calculationId: "pg039-revision-3",
+      reason: "",
+    })
+    mutations.push("submit")
+    return route.fulfill({ json: update("PENDING_APPROVAL") })
+  })
+  await page.goto(runsPath)
+  await openRun(page)
+  const change = async (action: "Freeze" | "Reopen") => {
+    await page
+      .getByRole("button", { name: action + " period", exact: true })
+      .click()
+    const modal = page.getByRole("dialog", {
+      name: action + " payroll period?",
+    })
+    const confirm = modal.getByRole("button", {
+      name: action + " period",
+      exact: true,
+    })
+    await expect(confirm).toBeDisabled()
+    await modal.getByLabel("Reason").fill("Synthetic cutoff review")
+    await confirm.click()
+  }
+  await change("Freeze")
+  await expect(
+    page.getByText("Recalculate the run before submission.", { exact: true }),
+  ).toBeVisible()
+  await page.getByRole("tab", { name: "Approval", exact: true }).click()
+  await expect(
+    page.getByRole("button", { name: "Submit for Approval" }),
+  ).toHaveCount(0)
+  await page.getByRole("tab", { name: "Summary", exact: true }).click()
+  await change("Reopen")
+  await expect(
+    page.getByText(
+      "Freeze the period again and recalculate before submission.",
+      { exact: true },
+    ),
+  ).toBeVisible()
+  await change("Freeze")
+  await expect(
+    page.getByText("Recalculate the run before submission.", { exact: true }),
+  ).toBeVisible()
+  await page
+    .getByRole("button", { name: "Recalculate payroll run", exact: true })
+    .click()
+  await page
+    .getByRole("dialog", { name: "Recalculate this draft run?" })
+    .getByRole("button", { name: "Recalculate", exact: true })
+    .click()
+  await expect(
+    page.getByText("Recalculate the run before submission.", { exact: true }),
+  ).toHaveCount(0)
+  await page.getByRole("tab", { name: "Approval", exact: true }).click()
+  await page.getByRole("button", { name: "Submit for Approval" }).click()
+  await page
+    .getByRole("dialog", { name: "Submit payroll for approval?" })
+    .getByRole("button", { name: "Submit", exact: true })
+    .click()
+  await expect
+    .poll(() => mutations)
+    .toEqual(["freeze", "reopen", "freeze", "calculate", "submit"])
+})

@@ -388,6 +388,23 @@ test(
     )
     assert.equal(conflicts.length, 1)
     assert.deepEqual(conflicts[0].claimIds, [claim.id])
+    const nonOverlapping = {
+      ...candidate,
+      start: "2026-01-01T04:00:00Z",
+      end: "2026-01-01T05:00:00Z",
+    }
+    const boundary = await prisma.$transaction((tx) =>
+      findPremiumClaimConflicts(tx, [
+        ...Array.from({ length: 100 }, () => nonOverlapping),
+        candidate,
+        { ...candidate, category: "NIGHT_DIFFERENTIAL" },
+        { ...candidate, employeeId: "different-employee" },
+      ]),
+    )
+    assert.equal(boundary.length, 2)
+    assert.deepEqual(boundary[0].claimIds, [claim.id])
+    assert.equal(boundary[1].candidate.category, "NIGHT_DIFFERENTIAL")
+    assert.notDeepEqual(boundary[1].claimIds, [claim.id])
     await assert.rejects(
       db.query(
         `INSERT INTO "PayrollPremiumClaim" (id, "evidenceId", "employeeId", "sessionId", category, "startedAt", "endedAt") VALUES ('overlap', $1, $2, $3, 'WORK_COMPENSATION', '2026-01-01T02:00:00Z', '2026-01-01T04:00:00Z')`,

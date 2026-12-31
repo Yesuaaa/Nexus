@@ -314,11 +314,6 @@ for (const width of [559, 560, 561]) {
         toggleWidth: node.getBoundingClientRect().width,
         parentWidth: node.parentElement!.getBoundingClientRect().width,
         toolbarDisplay: getComputedStyle(node.parentElement!).display,
-        gridSecondTrack: Number.parseFloat(
-          getComputedStyle(node.parentElement!).gridTemplateColumns.split(
-            " ",
-          )[1] ?? "",
-        ),
         toggleMargin: getComputedStyle(node).marginLeft,
         localOverflow: document.querySelector(
           'section[aria-label="Payslips"] table',
@@ -338,7 +333,7 @@ for (const width of [559, 560, 561]) {
         expect.soft(sample.toolbarDisplay).toBe("grid")
         expect.soft(sample.toggleMargin).toBe("0px")
         expect
-          .soft(Math.abs(sample.toggleWidth - sample.gridSecondTrack))
+          .soft(Math.abs(sample.toggleWidth - sample.parentWidth))
           .toBeLessThanOrEqual(1)
       } else {
         expect.soft(sample.toolbarDisplay).toBe("flex")
@@ -373,26 +368,30 @@ for (const width of [559, 560, 561]) {
       await expect.soft(viewSlip(page)).toBeFocused()
       await runDrawer(page, false)
       const close = dialog(page).getByRole("button", {
-        name: "Close",
+        name: "Close payslip details",
         exact: true,
       })
       await expect(close).toBeVisible()
-      await expect(
-        dialog(page).getByRole("button", { name: "Generate payslips" }),
-      ).toBeEnabled()
-      await expect
-        .configure({ soft: true })
-        .poll(() =>
-          close.evaluate(
-            (node) => node.parentElement!.getBoundingClientRect().right,
-          ),
-        )
-        .toBeLessThanOrEqual(width)
-      const align = await close.evaluate(
-        (node) => getComputedStyle(node.parentElement!).alignItems,
-      )
-      if (width < 560) expect.soft(align).toBe("stretch")
-      else expect.soft(align).not.toBe("stretch")
+      const generate = dialog(page).getByRole("button", {
+        name: "Generate payslips",
+      })
+      const publish = dialog(page).getByRole("button", {
+        name: "Publish payslips",
+      })
+      await expect(generate).toBeEnabled()
+      await expect(publish).toBeVisible()
+      for (const control of [close, generate, publish]) {
+        await expect
+          .poll(() =>
+            control.evaluate((node) => {
+              const bounds = node.getBoundingClientRect()
+              return bounds.left >= 0 && bounds.right <= innerWidth + 1
+            }),
+          )
+          .toBe(true)
+      }
+      await close.click()
+      await expect(dialog(page)).toHaveCount(0)
     },
   )
 }
@@ -533,7 +532,12 @@ test("PG-036-F005-A004-T021 regenerates only a manageable draft and recovers the
   } finally {
     gate.release()
   }
-  await expect(page.getByText("Synthetic draft conflict")).toBeVisible()
+  const conflict = page.getByRole("group", {
+    name: "Couldn't regenerate the payslip",
+  })
+  await expect(conflict).toBeVisible()
+  await conflict.hover()
+  await expect(conflict.getByText("Synthetic draft conflict")).toBeVisible()
   await expect(previewFrame(page)).toHaveAttribute("src", original!)
   await regenerate.click()
   await expect(page.getByText("Payslip regenerated")).toBeVisible()

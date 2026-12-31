@@ -74,7 +74,16 @@ export function payrollPageGrants(
     case "reports":
       return [["payroll-reports", path.endsWith("/export") ? "create" : "read"]]
     case "periods":
-      return read ? payrollRead(payrollReaders) : [["payroll-runs", "create"]]
+      return read
+        ? payrollRead(payrollReaders)
+        : [
+            [
+              "payroll-runs",
+              operation === "freeze" || operation === "reopen"
+                ? "edit"
+                : "create",
+            ],
+          ]
     case "compensation":
       return [["payroll-compensation", read ? "read" : "edit"]]
     case "settings":

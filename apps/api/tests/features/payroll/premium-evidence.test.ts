@@ -166,7 +166,11 @@ test(
           status,
           requestedById: admin.user.id,
           ...(status === "VERIFIED"
-            ? { verifiedById: head.user.id, verifiedAt: new Date("2026-01-01") }
+            ? {
+                verifiedById: head.user.id,
+                verifiedAt: new Date("2026-01-01"),
+                verificationNote: "Synthetic verification",
+              }
             : {}),
           ...(status === "APPROVED"
             ? { reviewedById: reviewer.user.id, reviewedAt: new Date() }

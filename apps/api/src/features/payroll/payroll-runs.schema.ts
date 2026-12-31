@@ -42,6 +42,17 @@ export function validatePayrollPeriodGeneration(
   return { value: { year: input.year } }
 }
 
+export function validatePayrollPeriodFreeze(
+  input: unknown,
+): Validation<{ reason: string }> {
+  if (!exactObject(input, ["reason"]) || typeof input.reason !== "string")
+    return { error: "Enter a reason for changing the period freeze" }
+  const reason = input.reason.trim()
+  if (reason.length < 5 || reason.length > 500)
+    return { error: "Enter a reason between 5 and 500 characters" }
+  return { value: { reason } }
+}
+
 export function validatePayrollRunCreation(
   input: unknown,
 ): Validation<{ periodId: string }> {

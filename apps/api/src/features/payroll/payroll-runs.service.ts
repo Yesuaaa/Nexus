@@ -58,7 +58,10 @@ import {
   revalidateAllowanceApproval,
 } from "./payroll-allowance-claims.js"
 import { isRecordId } from "../../shared/validation.js"
-import { lockPayrollPremiumSources } from "../../shared/db/locks.js"
+import {
+  tryLockPayrollApprovalRun,
+  tryLockPayrollApprovalSources,
+} from "../../shared/db/locks.js"
 import { randomUUID } from "node:crypto"
 import {
   PayrollCalculationStatus,
@@ -248,6 +251,7 @@ function periodView<
     endDate: Date
     cutoffLabel: string
     status: string
+    freezeChangedAt?: Date | null
     createdAt: Date
     configuration: {
       id: string
@@ -274,6 +278,9 @@ function periodView<
     endDate: dateKey(value.endDate),
     cutoffLabel: value.cutoffLabel,
     status: value.status,
+    ...(value.freezeChangedAt
+      ? { freezeChangedAt: value.freezeChangedAt.toISOString() }
+      : {}),
     frequency: value.configuration.frequency,
     firstCutoffDay: value.configuration.firstCutoffDay,
     currency: value.configuration.currency.trim(),
@@ -330,6 +337,7 @@ function runView<
     period: {
       id: string
       isBenefitRelease?: boolean
+      freezeChangedAt?: Date | null
       configurationId: string
       startDate: Date
       endDate: Date
@@ -393,6 +401,9 @@ function runView<
       cutoffLabel: value.period.cutoffLabel,
       ...(value.period.isBenefitRelease ? { isBenefitRelease: true } : {}),
       status: value.period.status,
+      ...(value.period.freezeChangedAt
+        ? { freezeChangedAt: value.period.freezeChangedAt.toISOString() }
+        : {}),
       frequency: value.period.configuration.frequency,
       firstCutoffDay: value.period.configuration.firstCutoffDay,
       currency: value.period.configuration.currency.trim(),
@@ -1080,9 +1091,23 @@ export const payrollRunsService = {
   ) {
     return getPrisma()!.$transaction(
       async (tx) => {
-        if (action !== "reject") await lockPayrollPremiumSources(tx, "approval")
-        await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
-        await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${runId} FOR UPDATE`
+        if (action === "reject") {
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(848225, hashtext(${runId}))`
+          await tx.$queryRaw`SELECT id FROM "PayrollRun" WHERE id = ${runId} FOR UPDATE`
+        } else {
+          await tryLockPayrollApprovalSources(tx)
+          // Never hold the attendance barrier idle while a calculation or
+          // settlement is already updating the same run.
+          const [runLock] = await tx.$queryRaw<
+            { acquired: boolean }[]
+          >`SELECT pg_try_advisory_xact_lock(848225, hashtext(${runId})) AS acquired`
+          if (!runLock?.acquired)
+            fail(
+              409,
+              "This payroll run is being updated. Retry payroll approval shortly.",
+            )
+          await tryLockPayrollApprovalRun(tx, runId)
+        }
         const run = await tx.payrollRun.findUnique({
           where: { id: runId },
           include: runInclude,
@@ -1128,9 +1153,26 @@ export const payrollRunsService = {
             403,
             "The run preparer and calculation author cannot approve this revision",
           )
+        if (
+          action !== "reject" &&
+          run.period.freezeChangedAt &&
+          (run.period.status !== "FROZEN" ||
+            revision.calculatedAt <= run.period.freezeChangedAt)
+        )
+          fail(
+            409,
+            "Freeze the payroll period and recalculate before submitting or approving.",
+          )
         let premiumClaims: ReconciledPremiumClaim[] = []
         if (action !== "reject") {
-          await tx.$executeRaw`SELECT pg_advisory_xact_lock(848234, 1)`
+          const [financialLock] = await tx.$queryRaw<
+            { acquired: boolean }[]
+          >`SELECT pg_try_advisory_xact_lock(848234, 1) AS acquired`
+          if (!financialLock?.acquired)
+            fail(
+              409,
+              "Another payroll calculation is being updated. Retry payroll approval shortly.",
+            )
           const skipPremiumReview =
             allowsPayrollWithoutPremiumReview(run.reference) &&
             !(await tx.payrollRunItem.findFirst({
@@ -1344,6 +1386,106 @@ export const payrollRunsService = {
         )
       },
       { isolationLevel: "Serializable", timeout: 30_000 },
+    )
+  },
+
+  async changePeriodFreeze(
+    auth: AuthContext,
+    periodId: string,
+    action: "freeze" | "reopen",
+    reason: string,
+  ) {
+    return getPrisma()!.$transaction(
+      async (tx) => {
+        // Use the existing source barrier and never queue behind attendance.
+        await tryLockPayrollApprovalSources(tx)
+        const period = await tx.payrollPeriod.findUnique({
+          where: { id: periodId },
+          include: periodInclude,
+        })
+        if (!period) fail(404, "Payroll period not found")
+        if (period.isBenefitRelease || period.isTransitionAdjustment)
+          fail(409, "Only regular payroll periods can be frozen")
+        if (period.run) {
+          const [lock] = await tx.$queryRaw<
+            { acquired: boolean }[]
+          >`SELECT pg_try_advisory_xact_lock(848225, hashtext(${period.run.id})) AS acquired`
+          if (!lock?.acquired)
+            fail(409, "This payroll run is being updated. Retry shortly.")
+          await tryLockPayrollApprovalRun(tx, period.run.id)
+          const run = await tx.payrollRun.findUniqueOrThrow({
+            where: { id: period.run.id },
+          })
+          if (run.status === "PENDING_APPROVAL" || run.status === "APPROVED")
+            fail(
+              409,
+              "Reject a pending revision before changing the freeze. Approved periods cannot be reopened.",
+            )
+        }
+        const status = action === "freeze" ? "FROZEN" : "OPEN"
+        if (period.status === status)
+          fail(409, "The payroll period is already in this state")
+        if (action === "freeze") {
+          if (period.endDate >= manilaToday())
+            fail(409, "Freeze only completed payroll periods")
+          const end = new Date(
+            plusOneDay(period.endDate).getTime() - 8 * 60 * 60 * 1000,
+          )
+          const start = new Date(
+            period.startDate.getTime() - 8 * 60 * 60 * 1000,
+          )
+          const unfinished = await tx.attendanceWorkSession.findFirst({
+            where: {
+              startedAt: { lt: end },
+              OR: [
+                { endedAt: null },
+                { endedAt: { gt: start }, breaks: { some: { endedAt: null } } },
+              ],
+            },
+            select: { id: true },
+          })
+          if (unfinished)
+            fail(
+              409,
+              "Resolve unfinished attendance sessions and breaks before freezing",
+            )
+          const unresolved = await tx.attendanceAdjustment.findFirst({
+            where: {
+              status: { in: ["PENDING", "VERIFIED"] },
+              OR: [
+                {
+                  proposedStartedAt: { lt: end },
+                  proposedEndedAt: { gt: start },
+                },
+                {
+                  session: {
+                    startedAt: { lt: end },
+                    OR: [{ endedAt: null }, { endedAt: { gt: start } }],
+                  },
+                },
+              ],
+            },
+            select: { id: true },
+          })
+          if (unresolved)
+            fail(409, "Resolve pending attendance adjustments before freezing")
+        }
+        const updated = await tx.payrollPeriod.update({
+          where: { id: periodId },
+          data: { status, freezeChangedAt: new Date() },
+          include: periodInclude,
+        })
+        await writeWorkforceManagementChange(tx, payrollOperation(auth), {
+          action: WorkforceManagementAction.PAYROLL_PERIOD_FREEZE_CHANGED,
+          origin: WorkforceManagementOrigin.PAYROLL_MANAGEMENT,
+          subjectType: WorkforceManagementSubject.PAYROLL_PERIOD,
+          subjectId: periodId,
+          changedFields: ["status", "reason"],
+          changes: { status: { before: period.status, after: status }, reason },
+        })
+        return periodView(updated)
+      },
+      { isolationLevel: "ReadCommitted" },
     )
   },
 

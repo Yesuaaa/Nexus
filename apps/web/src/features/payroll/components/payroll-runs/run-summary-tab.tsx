@@ -5,8 +5,10 @@ import { ConfirmationDialog } from "@/components/ui/confirmation-dialog"
 import { DateInput } from "@/components/ui/date-input"
 import { FormTextarea } from "@/components/ui/form-input"
 import { errorMessage } from "@/lib/error-message"
+import { sileo } from "@/lib/toast"
 import {
   updatePayrollPaymentSchedule,
+  changePayrollPeriodFreeze,
   type PayrollCalculationSummary,
 } from "../../api/payroll-runs-api"
 import { CircleAlert, RefreshCw } from "lucide-react"
@@ -53,6 +55,15 @@ export function RunSummaryTab({
 
   return (
     <>
+      {!data.period.isBenefitRelease && !data.transitionTargetRunId && (
+        <PeriodFreeze
+          key={data.period.id}
+          run={data}
+          canManage={details.canManage}
+          busy={pending}
+          onChanged={details.run.retry}
+        />
+      )}
       {summary ? (
         <>
           <SidePanelSection
@@ -344,6 +355,138 @@ function PaymentSchedule({
               />
             </div>
           )}
+        </ConfirmationDialog>
+      )}
+    </SidePanelSection>
+  )
+}
+
+/** Period lifecycle controls reuse the standard confirmation and form primitives. */
+function PeriodFreeze({
+  run,
+  canManage,
+  busy,
+  onChanged,
+}: {
+  run: PayrollRun
+  canManage: boolean
+  busy: boolean
+  onChanged: () => void
+}) {
+  const [action, setAction] = useState<"freeze" | "reopen" | null>(null)
+  const [reason, setReason] = useState("")
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState("")
+  const frozen = run.period.status === "FROZEN"
+  const today = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date())
+  const canChange =
+    canManage &&
+    run.status !== "PENDING_APPROVAL" &&
+    run.status !== "APPROVED" &&
+    (frozen || run.period.endDate < today)
+  const needsCalculation = Boolean(
+    run.period.freezeChangedAt &&
+    (!frozen ||
+      !run.latestCalculation ||
+      Date.parse(run.latestCalculation.calculatedAt) <=
+        Date.parse(run.period.freezeChangedAt)),
+  )
+
+  async function confirm() {
+    if (!action || pending || reason.trim().length < 5) return
+    setPending(true)
+    setError("")
+    try {
+      await changePayrollPeriodFreeze(run.period.id, action, reason.trim())
+      sileo.success({
+        title:
+          action === "freeze"
+            ? "Payroll period frozen"
+            : "Payroll period reopened",
+      })
+      setAction(null)
+      onChanged()
+    } catch (cause) {
+      setError(
+        errorMessage(cause, "Couldn't change the payroll period freeze."),
+      )
+    } finally {
+      setPending(false)
+    }
+  }
+
+  return (
+    <SidePanelSection
+      title="Payroll period"
+      action={
+        <Pill tone={frozen ? "info" : "neutral"}>
+          {frozen ? "Frozen" : "Open"}
+        </Pill>
+      }
+    >
+      <p className="m-0 text-sm text-muted-foreground">
+        {frozen
+          ? "Attendance and compensation source changes within this cutoff are locked."
+          : "Attendance and compensation source changes are allowed."}
+      </p>
+      {needsCalculation && (
+        <Alert variant="text">
+          {frozen
+            ? "Recalculate the run before submission."
+            : "Freeze the period again and recalculate before submission."}
+        </Alert>
+      )}
+      {canChange && (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={busy || pending}
+          onClick={() => {
+            setReason("")
+            setError("")
+            setAction(frozen ? "reopen" : "freeze")
+          }}
+        >
+          {frozen ? "Reopen period" : "Freeze period"}
+        </Button>
+      )}
+      {action && (
+        <ConfirmationDialog
+          title={
+            action === "freeze"
+              ? "Freeze payroll period?"
+              : "Reopen payroll period?"
+          }
+          subject={run.period.cutoffLabel}
+          description={
+            action === "freeze"
+              ? "Historical attendance and compensation changes affecting this cutoff will be blocked. A new calculation is required."
+              : "Allow corrections to the cutoff. Freeze it again and recalculate before submitting."
+          }
+          confirmLabel={action === "freeze" ? "Freeze period" : "Reopen period"}
+          pendingLabel="Saving."
+          pending={pending}
+          confirmDisabled={reason.trim().length < 5}
+          destructive={false}
+          error={error}
+          onClose={() => setAction(null)}
+          onConfirm={() => void confirm()}
+        >
+          <label className="mt-4 grid gap-2 text-sm">
+            Reason
+            <FormTextarea
+              value={reason}
+              maxLength={500}
+              minLength={5}
+              onChange={(event) => setReason(event.target.value)}
+              required
+            />
+          </label>
         </ConfirmationDialog>
       )}
     </SidePanelSection>

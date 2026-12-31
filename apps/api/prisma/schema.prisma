@@ -103,6 +103,7 @@ enum WorkforceManagementAction {
   DELETED
   VERSION_CREATED
   PAYROLL_PERIOD_CREATED
+  PAYROLL_PERIOD_FREEZE_CHANGED
   PAYROLL_RUN_CREATED
   PAYROLL_CALCULATED
   PAYROLL_RECALCULATED
@@ -141,6 +142,7 @@ enum PayrollFrequency {
 
 enum PayrollPeriodStatus {
   OPEN
+  FROZEN
 }
 
 enum PayrollRunStatus {
@@ -1317,6 +1319,7 @@ model PayrollPeriod {
   endDate         DateTime             @db.Date
   cutoffLabel     String               @db.VarChar(80)
   status          PayrollPeriodStatus  @default(OPEN)
+  freezeChangedAt DateTime?            @db.Timestamptz(3)
   createdById     String
   createdBy       User                 @relation("PayrollPeriodCreator", fields: [createdById], references: [id], onDelete: Restrict)
   createdAt       DateTime             @default(now()) @db.Timestamptz(3)

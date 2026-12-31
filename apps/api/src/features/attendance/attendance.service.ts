@@ -452,7 +452,10 @@ export function createAttendanceService(clock: Clock = () => new Date()) {
           }
           return workdayResponse(tx, employee.id, session.workdayId, now)
         },
-        { isolationLevel: "ReadCommitted" },
+        // A burst of employee punches may queue behind payroll and other
+        // punches. Match the connection pool's bounded acquisition window;
+        // the transaction execution timeout and server-recorded time stay unchanged.
+        { isolationLevel: "ReadCommitted", maxWait: 5_000 },
       )
     },
 

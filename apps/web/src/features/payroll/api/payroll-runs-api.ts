@@ -9,7 +9,8 @@ export type PayrollPeriod = {
   startDate: string
   endDate: string
   cutoffLabel: string
-  status: "OPEN"
+  status: "OPEN" | "FROZEN"
+  freezeChangedAt?: string | null
   frequency: PayrollFrequency
   firstCutoffDay: number | null
   currency: "PHP"
@@ -129,7 +130,8 @@ export type PayrollRun = {
     startDate: string
     endDate: string
     cutoffLabel: string
-    status: "OPEN"
+    status: "OPEN" | "FROZEN"
+    freezeChangedAt?: string | null
     frequency: PayrollFrequency
     firstCutoffDay: number | null
     currency: "PHP"
@@ -316,6 +318,17 @@ export async function listAllPayrollPeriodsForYear(
     ),
   )
   return [...firstPage.rows, ...rest.flatMap(({ rows }) => rows)]
+}
+
+export function changePayrollPeriodFreeze(
+  periodId: string,
+  action: "freeze" | "reopen",
+  reason: string,
+) {
+  return apiRequest<PayrollPeriod>(
+    `/api/payroll/periods/${encodeURIComponent(periodId)}/${action}`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+  )
 }
 
 export function generatePayrollPeriods(year: number) {

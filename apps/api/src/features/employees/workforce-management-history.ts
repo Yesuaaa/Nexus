@@ -94,6 +94,10 @@ type Payloads = Record<
     versionId: string
     reason: string
   }
+  PAYROLL_PERIOD_FREEZE_CHANGED: {
+    status: Transition<"OPEN" | "FROZEN">
+    reason: string
+  }
   PAYROLL_PERIOD_CREATED: {
     configurationId: string
     startDate: string
@@ -219,6 +223,7 @@ type ActionSubjects = Record<PayrollApprovalAuditAction, "PAYROLL_RUN"> & {
     | "PAYROLL_CONFIGURATION"
     | "PAYROLL_EMPLOYMENT_PERIOD"
     | "PAYROLL_VERIFIED_SETTLEMENT"
+  PAYROLL_PERIOD_FREEZE_CHANGED: "PAYROLL_PERIOD"
   PAYROLL_PERIOD_CREATED: "PAYROLL_PERIOD"
   PAYROLL_DOCUMENT_ACTIVITY: "PAYROLL_RUN" | "PAYROLL_REQUEST"
   PAYROLL_PAYMENT_SCHEDULE_CHANGED: "PAYROLL_RUN"
@@ -420,6 +425,19 @@ export async function writeWorkforceManagementChange(
         versionId: isRecordId,
         reason: (value) =>
           typeof value === "string" && value.length >= 3 && value.length <= 500,
+      }
+      required = [...fields]
+      break
+    case Action.PAYROLL_PERIOD_FREEZE_CHANGED:
+      if (input.subjectType !== Subject.PAYROLL_PERIOD)
+        throw new Error("Payroll freeze history requires a PayrollPeriod")
+      fields = ["status", "reason"]
+      checks = {
+        status: historyTransition(
+          (value) => value === "OPEN" || value === "FROZEN",
+        ),
+        reason: (value) =>
+          typeof value === "string" && value.length >= 5 && value.length <= 500,
       }
       required = [...fields]
       break
