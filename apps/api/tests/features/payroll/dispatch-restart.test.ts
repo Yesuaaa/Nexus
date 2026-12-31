@@ -51,8 +51,12 @@ for (const scenario of [
   "native webhook interruption and race",
   "native early reversal",
   "native residual restart",
-] as const)
-  test("standalone worker: " + scenario, { timeout: 150_000 }, async (t) => {
+] as const) {
+  const slowFixture =
+    scenario === "twenty aged payouts" &&
+    !process.env.PAYROLL_NATIVE_DISPATCH_TEST
+  const timeout = slowFixture ? 240_000 : 150_000
+  test("standalone worker: " + scenario, { timeout }, async (t) => {
     const { prisma, base } = (await (async () => {
       if (!process.env.PAYROLL_NATIVE_DISPATCH_TEST)
         return scenario.startsWith("native ") || scenario === "scheduled retry"
@@ -68,7 +72,21 @@ for (const scenario of [
         { name: string; version: string }[]
       >`SELECT current_database() AS name, version()`
       assert.equal(identity?.name, url.pathname.slice(1))
-      assert.match(identity?.version ?? "", /^PostgreSQL .* on /)
+      if (
+        /^PostgreSQL \d+(?:\.\d+)*, compiled by Visual C\+\+ build \d+, 64-bit$/.test(
+          identity?.version ?? "",
+        )
+      ) {
+        const [location] = await prisma.$queryRaw<
+          { directory: string }[]
+        >`SELECT current_setting('data_directory') AS directory`
+        assert.match(
+          location!.directory.replaceAll("\\", "/"),
+          /\/\.test-build\/payroll-stabilization-[a-f0-9]{32}$/,
+        )
+      } else {
+        assert.match(identity?.version ?? "", /^PostgreSQL .* on /)
+      }
       assert.equal(await prisma.payrollDisbursementBatch.count(), 0)
       process.env.JWT_SECRET = randomUUID().repeat(2)
       const { server, origin } = await listen(createApp())
@@ -240,15 +258,21 @@ for (const scenario of [
       return child
     }
     const waitFor = async (check: () => boolean | Promise<boolean>) => {
-      for (
-        let index = 0;
-        index < (scenario === "native residual restart" ? 800 : 300);
-        index++
-      ) {
+      // The single-connection embedded socket fixture took roughly six seconds
+      // per dispatch in a measured run; native PostgreSQL passed the original
+      // deadline. Preserve the native timing and all exact payout assertions.
+      const pollsAllowed = slowFixture
+        ? 1200
+        : scenario === "native residual restart"
+          ? 800
+          : 300
+      for (let index = 0; index < pollsAllowed; index++) {
         if (await check()) return
         await delay(100)
       }
-      assert.fail("Worker did not reach expected state")
+      assert.fail(
+        `Worker did not reach expected state (mock requests: ${requests.length}, polls: ${polls})`,
+      )
     }
     if (scenario === "native residual restart") {
       const originalWorker = start(false)
@@ -298,7 +322,10 @@ for (const scenario of [
           "/reconciliation/verified-settlements",
         {
           method: "POST",
-          headers: { ...reviewer.headers, "Content-Type": "application/json" },
+          headers: {
+            ...reviewer.headers,
+            "Content-Type": "application/json",
+          },
           body: JSON.stringify({
             itemId: source.items[0]!.id,
             providerAttemptId: original.id,
@@ -840,3 +867,4 @@ for (const scenario of [
     assert.equal(amounts.providerConfirmed, "324.90")
     assert.equal(amounts.unresolved, "36.10")
   })
+}

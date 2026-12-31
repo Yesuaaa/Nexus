@@ -207,7 +207,7 @@ for (const actor of [
         actor === "USER"
           ? "/dashboard"
           : actor === "anonymous"
-            ? "/login"
+            ? "/internal/login"
             : "/module"
       await expect(page).toHaveURL((url) => url.pathname === path)
       await expect(heading(page)).toHaveCount(0)
@@ -289,7 +289,9 @@ for (const state of [
       await expect(approve(panel)).toHaveCount(0)
       await expect(reject(panel)).toHaveCount(0)
       if (state === "stale")
-        await expect(panel.getByText(/current revision/i)).toBeVisible()
+        await expect(
+          panel.getByText(/select the submitted revision to make a decision/i),
+        ).toBeVisible()
     } else {
       await expect(approve(panel)).toBeDisabled()
       await expect(reject(panel)).toBeEnabled()

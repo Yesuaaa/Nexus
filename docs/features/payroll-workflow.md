@@ -17,6 +17,16 @@ For the bank CSV workflow, see the [Payroll bank batch transfer guide](./payroll
 
 Use two different Admin accounts for preparation and approval. Superadmin is not a substitute approver. A run's preparer and calculation author cannot approve that revision.
 
+## Optional period freeze (regular payroll)
+
+In Payroll Runs, create or open the draft run and use **Freeze period** in the Summary tab after the cutoff has ended (Manila dates). Resolve unfinished attendance and pending adjustments before freezing. Payroll managers with edit access can record a reason and freeze or reopen a period. Superadmins remain read-only.
+
+Frozen periods reject attendance workday, session, break, adjustment, compensation version/component, and verified employment-period writes that affect the cutoff. Future-effective compensation changes remain possible if they leave the frozen dates unchanged. Existing premium and financial freshness checks still apply; this freeze is not a substitute for those checks or a blanket freeze of every configuration input.
+
+A period that entered the freeze workflow must be frozen and recalculated after its last freeze transition before submitting. Reject a pending revision before reopening. Approved runs cannot be reopened; approved calculation snapshots remain immutable. Existing periods that have never been frozen retain the original workflow for compatibility. Benefit releases and transition adjustments do not have a separate freeze.
+
+The API and database enforce the restrictions; the interface is not the source of authority. Freeze and reopen reasons are retained in workforce management history. No bank selection or payment provider is involved.
+
 ## The complete flow
 
 ```mermaid
@@ -130,6 +140,10 @@ Submission requires a complete current revision with calculated employees and no
 - Approve with a different eligible Admin from the preparer/calculation author.
 - Reject with a meaningful reason if correction is needed. Correct the source, recalculate and resubmit the new revision.
 - If another actor changed the run, refresh the details. Stale revision requests receive conflicts rather than approving an unseen version.
+
+Submission and approval give live attendance writes priority at admission. If attendance, another approval, the run advisory lock, the run row itself, or the shared financial validation lock is busy, the API returns a retryable HTTP 409 without changing the run or queuing a payroll lock behind the writer. Refresh and retry the same current revision; if the source evidence changed, reject/recalculate as appropriate rather than bypassing the freshness check. An already-admitted approval still holds the source barrier until commit, so long-running approvals can still delay attendance. This is a contention mitigation, not a guarantee of nonblocking attendance or production readiness.
+
+Employee punch transactions use a bounded five-second connection acquisition window (matching the database pool connection timeout) instead of Prisma's default two seconds. The execution timeout and server-recorded timestamp behavior are unchanged. A native 50-employee burst with ten connections exposed acquisition failures at the default; the same fixture passed with the bounded window. This does not eliminate saturation risk at higher load or under a slower database.
 
 Approval freezes the financial source. Database guards protect approved calculations, employee items and components, including before PDF generation. Do not manually edit approved rows or describe reconciliation decisions as financial corrections. There is no general post-approval adjustment/reversal executor in this workflow.
 

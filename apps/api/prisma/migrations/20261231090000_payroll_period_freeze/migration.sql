@@ -1,0 +1,3 @@
+ALTER TYPE "PayrollPeriodStatus" ADD VALUE 'FROZEN';
+ALTER TYPE "WorkforceManagementAction" ADD VALUE 'PAYROLL_PERIOD_FREEZE_CHANGED';
+ALTER TABLE "PayrollPeriod" ADD COLUMN "freezeChangedAt" TIMESTAMPTZ(3);

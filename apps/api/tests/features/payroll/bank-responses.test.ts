@@ -17,6 +17,7 @@ import {
   startDisbursements,
   withRejectedBankAudit,
 } from "../../support/pg035-disbursements.js"
+import { startNativePayrollQa } from "../../support/payroll-native-qa.js"
 
 const responseFormat = {
   delimiter: ";",
@@ -103,7 +104,14 @@ test("bank response CSV validates file structure and normalizes controlled statu
   )
 })
 
-function bankResponseWorkflow(synthetic: boolean) {
+function bankResponseWorkflow(
+  synthetic: boolean,
+  start: (
+    t: TestContext,
+  ) => Promise<
+    Pick<Awaited<ReturnType<typeof startDisbursements>>, "prisma" | "base">
+  > = startDisbursements,
+) {
   return async (t: TestContext) => {
     const previous = process.env.PAYROLL_DESTINATION_ENCRYPTION_KEY
     process.env.PAYROLL_DESTINATION_ENCRYPTION_KEY = "42".repeat(32)
@@ -112,7 +120,7 @@ function bankResponseWorkflow(synthetic: boolean) {
         delete process.env.PAYROLL_DESTINATION_ENCRYPTION_KEY
       else process.env.PAYROLL_DESTINATION_ENCRYPTION_KEY = previous
     })
-    const { prisma, base } = await startDisbursements(t)
+    const { prisma, base } = await start(t)
     const maker = await actor(prisma, "response-maker")
     const finance = await actor(prisma, "response-finance")
     const investigator = await actor(prisma, "response-investigator")
@@ -783,3 +791,10 @@ test(
   { timeout: 90_000 },
   bankResponseWorkflow(true),
 )
+if (process.env.PAYROLL_BANK_NATIVE_URL) {
+  test(
+    "native bank response import, independent settlement and linked reversal",
+    { timeout: 180_000 },
+    bankResponseWorkflow(false, startNativePayrollQa),
+  )
+}

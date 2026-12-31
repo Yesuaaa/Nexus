@@ -75,6 +75,24 @@ export function prismaHttpError(
   error: unknown,
   overrides: PrismaErrorResponses = {},
 ): HttpError | null {
+  if (
+    error instanceof Error &&
+    (isPrismaCode(error, "P2039") ||
+      isPrismaCode(error, "P2004") ||
+      isPrismaCode(error, "P2010") ||
+      isPrismaCode(error, "P2011") ||
+      error.name === "PrismaClientUnknownRequestError") &&
+    /PAYROLL_PERIOD_FROZEN|payroll_period_source_frozen/.test(error.message)
+  )
+    return new HttpError(
+      409,
+      "These source dates belong to a frozen payroll period.",
+      undefined,
+      {
+        code: "PAYROLL_PERIOD_FROZEN",
+        cause: error,
+      },
+    )
   const code = prismaCodes.find((candidate) => isPrismaCode(error, candidate))
   if (!code) return null
   const { status, message } = overrides[code] ?? defaultPrismaResponses[code]

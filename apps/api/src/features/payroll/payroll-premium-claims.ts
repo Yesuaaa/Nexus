@@ -328,11 +328,9 @@ export async function findPremiumClaimConflicts(
   tx: Prisma.TransactionClient,
   candidates: PremiumClaimCandidate[],
 ) {
-  const conflicts: { candidate: PremiumClaimCandidate; claimIds: string[] }[] =
-    []
-  for (const candidate of candidates) {
-    const start = new Date(candidate.start),
-      end = new Date(candidate.end)
+  const intervals = candidates.map((candidate) => {
+    const start = new Date(candidate.start)
+    const end = new Date(candidate.end)
     if (
       !candidate.employeeId ||
       !candidate.sessionId ||
@@ -342,18 +340,44 @@ export async function findPremiumClaimConflicts(
       !["WORK_COMPENSATION", "NIGHT_DIFFERENTIAL"].includes(candidate.category)
     )
       throw new Error("Invalid premium claim interval")
+    return { candidate, start, end }
+  })
+  const conflicts: { candidate: PremiumClaimCandidate; claimIds: string[] }[] =
+    []
+  // Bound the query parameters, but avoid one database round trip per priced
+  // segment while the payroll approval holds the attendance source barrier.
+  for (let offset = 0; offset < intervals.length; offset += 100) {
+    const batch = intervals.slice(offset, offset + 100)
     const rows = await tx.payrollPremiumClaim.findMany({
       where: {
-        employeeId: candidate.employeeId,
-        category: candidate.category,
-        startedAt: { lt: end },
-        endedAt: { gt: start },
+        OR: batch.map(({ candidate, start, end }) => ({
+          employeeId: candidate.employeeId,
+          category: candidate.category,
+          startedAt: { lt: end },
+          endedAt: { gt: start },
+        })),
       },
-      select: { id: true },
+      select: {
+        id: true,
+        employeeId: true,
+        category: true,
+        startedAt: true,
+        endedAt: true,
+      },
       orderBy: { id: "asc" },
     })
-    if (rows.length)
-      conflicts.push({ candidate, claimIds: rows.map((row) => row.id) })
+    for (const { candidate, start, end } of batch) {
+      const claimIds = rows
+        .filter(
+          (row) =>
+            row.employeeId === candidate.employeeId &&
+            row.category === candidate.category &&
+            row.startedAt < end &&
+            row.endedAt > start,
+        )
+        .map(({ id }) => id)
+      if (claimIds.length) conflicts.push({ candidate, claimIds })
+    }
   }
   return conflicts
 }

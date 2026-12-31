@@ -146,10 +146,17 @@ test(
         result: expected,
       })),
     )
-    assert.deepEqual([submitted.status, approved.status], [200, 200])
+    // Legacy revisions were seeded before premium evidence was required.
+    // They must fail closed even for authorized operators.
+    assert.deepEqual([submitted.status, approved.status], [409, 409])
+    for (const response of [submitted, approved])
+      assert.match(
+        ((await response.json()) as { error: string }).error,
+        /Premium evidence is incomplete/,
+      )
     assert.deepEqual(states, [
-      { id: prepared.id, status: "PENDING_APPROVAL" },
-      { id: review.id, status: "APPROVED" },
+      { id: prepared.id, status: "CALCULATED" },
+      { id: review.id, status: "PENDING_APPROVAL" },
     ])
 
     const generated = await request(base, admin, "/payroll/periods", "POST", {
@@ -259,6 +266,15 @@ test(
       "PENDING_APPROVAL",
     )
 
+    const positiveApprove = await request(
+      base,
+      approver,
+      `/payroll/runs/${submittedRunId}/approve`,
+      "POST",
+      { calculationId: submittedRevision },
+    )
+    assert.equal(positiveApprove.status, 200)
+
     const rejectedRunId = await createControlledRun("02")
     const rejectedRevision = await calculateAndReadRevision(rejectedRunId)
     const positiveSubmitForReject = await request(
@@ -300,12 +316,15 @@ test(
       [
         {
           id: submittedRunId,
-          status: "PENDING_APPROVAL",
+          status: "APPROVED",
           createdById: admin.user.id,
           revisions: [
             {
               id: submittedRevision,
-              events: [{ action: "PAYROLL_SUBMITTED", actorId: admin.user.id }],
+              events: [
+                { action: "PAYROLL_APPROVED", actorId: approver.user.id },
+                { action: "PAYROLL_SUBMITTED", actorId: admin.user.id },
+              ],
             },
           ],
         },
@@ -549,6 +568,7 @@ test(
           ])
       }
       assert.deepEqual(Object.keys(observation.item).sort(), [
+        "attendanceReviewHours",
         "attendanceSnapshot",
         "blocks",
         "calculation",
@@ -565,6 +585,7 @@ test(
         "netAmount",
         "payslip",
         "payslipStatus",
+        "premiumEvidence",
         "status",
         "warnings",
       ])
@@ -576,6 +597,8 @@ test(
       assert.equal(observation.item.employeeNumber, "PG033-EMP-001")
       assert.deepEqual(observation.item.compensationSnapshot, [])
       assert.deepEqual(observation.item.attendanceSnapshot, {})
+      assert.deepEqual(observation.item.attendanceReviewHours, [])
+      assert.equal(observation.item.premiumEvidence, null)
       assert.deepEqual(
         [
           observation.item.grossAmount,

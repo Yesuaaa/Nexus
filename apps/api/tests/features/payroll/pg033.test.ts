@@ -375,7 +375,7 @@ test(
       }
       keys(
         itemBody,
-        "id employeeId employeeNumber employeeName employmentType status currency grossAmount deductionsAmount netAmount compensationSnapshot attendanceSnapshot warnings blocks calculation payslip payslipStatus components premiumEvidence",
+        "id employeeId employeeNumber employeeName employmentType status currency grossAmount deductionsAmount netAmount compensationSnapshot attendanceSnapshot attendanceReviewHours warnings blocks calculation payslip payslipStatus components premiumEvidence",
       )
       assert.deepEqual(
         [

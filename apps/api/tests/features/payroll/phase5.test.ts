@@ -1,6 +1,10 @@
 import { writeFile } from "node:fs/promises"
 import { randomUUID } from "node:crypto"
 import {
+  buildRunPremiumPreviews,
+  persistRunPremiumPreviews,
+} from "../../../src/features/payroll/payroll-premium-snapshot.js"
+import {
   type readReconciliation,
   recordReconciliationExceptions,
 } from "../../../src/features/payroll/payroll-reconciliation.service.js"
@@ -117,7 +121,7 @@ test(
             deductionsAmount: "45.67",
             netAmount: "12300.00",
             compensationSnapshot: {},
-            attendanceSnapshot: {},
+            attendanceSnapshot: { workdays: [], overtimeAdjustments: [] },
             warnings: [],
             blocks: [],
             components: {
@@ -237,6 +241,26 @@ test(
     await prisma.payrollRun.update({
       where: { id: run.id },
       data: { status: "CALCULATED" },
+    })
+    // Build real premium evidence for the synthetic document amounts. Missing
+    // evidence remains a hard approval failure; do not enable a simulator bypass.
+    await prisma.$transaction(async (tx) => {
+      const items = await tx.payrollRunItem.findMany({
+        where: { calculationId: revision.id },
+        include: { components: true },
+      })
+      await persistRunPremiumPreviews(
+        tx,
+        await buildRunPremiumPreviews(
+          tx,
+          revision.id,
+          run.id,
+          revision.revision,
+          "2026-11-01",
+          "2026-11-30",
+          items,
+        ),
+      )
     })
     assert.equal(
       (
